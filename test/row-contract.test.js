@@ -2118,6 +2118,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     headNameHtml: Glyph.headNameHtml,
     taskNameHtml: Glyph.taskNameHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
+    asksNameHtml: Glyph.asksNameHtml,
     windowHtml: Glyph.windowHtml,
     windowHostHtml: Glyph.windowHostHtml,
     stateHtml: Glyph.stateHtml,
@@ -3070,6 +3071,65 @@ test('щелчок hide dimmed windows не пересобирает списо�
   assert.deepStrictEqual({ ...r.calls }, { render: 1, regroup: 0, saveUi: 1, resend: 1 });
   assert.deepStrictEqual({ ...r.ctx.uiToggles.hideDimmedWindows }, { list: true, statusline: true });
 });
+// ── метка вопросов в последнем ответе ───────────────────────────────────────
+
+test('признак вопросов доезжает от ответа агрегатора до «?» сразу после имени', () => {
+  const agent = { ...aggregatorSession().agent, asks: true };
+  const { items } = renderSessionRows({
+    ok: true,
+    sessions: [
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000011', title: 'asking',
+        agent, worktree: { path: '/home/user/x.wt', branch: 'x' }, head: 'lead' }),
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000012', title: 'plain' }),
+    ],
+  });
+  const asking = items.find(i => i.html.includes('>asking<')).html;
+  // Сразу после имени: всё, что правее, в узком списке может не поместиться.
+  assert.match(asking, /<span class="label">asking<\/span><span class="asks"[^>]*>\?<\/span><span class="wtname"/);
+  assert.ok(asking.includes('class="hname"'), asking);
+  const plain = items.find(i => i.html.includes('>plain<')).html;
+  assert.ok(!plain.includes('class="asks"'), plain);
+});
+
+test('«?» есть у живой сессии с окном и без него, а у закрытой его нет', () => {
+  const agent = { ...aggregatorSession().agent, asks: true };
+  const row = (n, title, extra) => aggregatorSession({
+    id: `aaaa0000-0000-4000-8000-00000000002${n}`, title, agent, window: null, windows: [], ...extra });
+  const win = { title: 'windowed', host: 'demo-host', focusedAt: 0 };
+  const { items, rows } = renderSessionRows({
+    ok: true,
+    sessions: [
+      row(1, 'windowed', { window: win, windows: [win] }),
+      row(2, 'windowless'),
+      row(3, 'finished', { live: false, pid: 0 }),
+    ],
+  });
+  const find = title => ({
+    html: items.find(i => i.html.includes(`<span class="label">${title}<`)).html,
+    row: rows.find(r => r.title === title),
+  });
+  // Признак доехал до всех трёх строк: метку у закрытой снимает `live`.
+  for (const title of ['windowed', 'windowless', 'finished']) {
+    assert.strictEqual(find(title).row.agentAsks, true, title);
+  }
+  assert.ok(find('windowed').row.window, 'у строки с окном нет окна — тест сторожит не то');
+  assert.strictEqual(find('windowless').row.window, null);
+  assert.ok(find('windowed').html.includes('class="asks"'), find('windowed').html);
+  assert.ok(find('windowless').html.includes('class="asks"'), find('windowless').html);
+  assert.ok(find('finished').html.includes(' closed'), find('finished').html);
+  assert.ok(!find('finished').html.includes('class="asks"'), find('finished').html);
+});
+
+test('метка вопросов не сжимается, а её цвет — токен темы', () => {
+  // Без `flex: 0 0 auto` метку сжимало бы вместе с соседними подписями.
+  // Уступать место должно имя: у него есть многоточие.
+  const style = SESSIONS_HTML.match(/<style>[\s\S]*?<\/style>/)[0];
+  const rule = style.match(/\.name \.asks \{[^}]*\}/);
+  assert.ok(rule, 'нет правила .name .asks');
+  assert.match(rule[0], /flex: 0 0 auto/);
+  assert.match(rule[0], /color: var\(--[a-z-]+\)/);
+});
+
 // ── сессия из git worktree ──────────────────────────────────────────────────
 //
 // Владельца считает агрегатор: `projectCwd`/`projectType` у сессии из worktree

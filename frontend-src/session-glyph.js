@@ -948,6 +948,22 @@
   }
 
   /**
+   * Метка «?» у имени: в последнем ответе есть вопросы, и они ждут человека.
+   *
+   * Есть ли вопросы, решает агрегатор (`asks` в ccfzf), здесь добавлена
+   * только живость. Она та же, что у подписи zellij: закрытая сессия в
+   * истории ответа не ждёт. Окно не спрашивается, его проверяет только доска,
+   * поэтому у живой сессии без окна метка есть, а кнопок ответов нет.
+   *
+   * Просмотр метку не снимает: вопрос ждёт ответа, а не взгляда. Знак —
+   * обычный ASCII, он есть в любом шрифте, и SVG, как у worktree, не нужен.
+   */
+  function asksNameHtml(session) {
+    if (!session?.live || session.agentAsks !== true) return '';
+    return '<span class="asks" title="The last answer has questions for you">?</span>';
+  }
+
+  /**
    * Подпись задачи вольта после имени сессии — над какой задачей она работает.
    *
    * Связь пишет скилл sess2task подпунктом `- Сессия <имя>` в tasks.md вольта,
@@ -1089,7 +1105,7 @@
     TERMINAL_GLYPHS, terminalOf,
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml,
-    worktreeNameHtml, snapshotNameHtml,
+    worktreeNameHtml, asksNameHtml, snapshotNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
   };
 });

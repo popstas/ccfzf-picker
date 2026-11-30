@@ -436,6 +436,12 @@
           // разрешения, это единственное, что о ней известно — текста самого
           // вопроса там нет нигде.
           agentMessage: (agent || {}).message || '',
+          // В последнем ответе сессии есть вопросы (`asks` в ccfzf). Это
+          // факт об ответе: живость проверяет метка (asksNameHtml). Запись —
+          // самой сессии (`s.agent`), а не фонового агента: кнопки доски
+          // отвечают на её вопросы. Строго `true`: поле пишет чужой
+          // репозиторий, а старый ccfzf его не знает.
+          agentAsks: (s.agent || {}).asks === true,
           agentDescription: agentApi.sessionDescription(agent),
           agentPrompt: (agent || {}).prompt || '',
           agentCostUsd: (agent || {}).costUsd || 0,

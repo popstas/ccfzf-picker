@@ -1277,6 +1277,31 @@ test('текст задачи экранируется: его пишет чел
   assert.ok(!html.includes('"><i>'), html);
 });
 
+// ── Метка вопросов у имени (поле `asks` записи агента от ccfzf) ─────────────
+
+test('вопросы в последнем ответе помечены «?» с английской подсказкой', () => {
+  const { asksNameHtml } = require('../frontend-src/session-glyph');
+  assert.strictEqual(asksNameHtml({ live: true, agentAsks: true }),
+    '<span class="asks" title="The last answer has questions for you">?</span>');
+});
+
+test('без признака вопросов метки нет', () => {
+  const { asksNameHtml } = require('../frontend-src/session-glyph');
+  for (const row of [null, undefined, {}, { live: true }, { live: true, agentAsks: false },
+    { live: true, agentAsks: 'true' },
+    // Открытый вопрос и запрос разрешения показывает кружок, а не метка.
+    { live: true, agentState: 'question' }]) {
+    assert.strictEqual(asksNameHtml(row), '', JSON.stringify(row));
+  }
+});
+
+test('у закрытой сессии метки вопросов нет, даже если признак есть', () => {
+  const { asksNameHtml } = require('../frontend-src/session-glyph');
+  for (const live of [false, undefined]) {
+    assert.strictEqual(asksNameHtml({ live, agentAsks: true }), '', String(live));
+  }
+});
+
 // ── Значок git worktree у имени (поле `worktree` от ccfzf) ──────────────────
 
 const WT = { path: '/home/user/projects/ccfzf-picker.bell-children', branch: 'feat/bell-children' };

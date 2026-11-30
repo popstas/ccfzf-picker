@@ -781,6 +781,41 @@ test('без worktree и с мусором вместо него — null', () =
   assert.deepStrictEqual(rows[0].worktree, { path: '/p', branch: '' });
 });
 
+// ── вопросы в последнем ответе: `agent.asks` от ccfzf ──────────────────────
+
+test('признак вопросов доезжает до строки, и просмотр его не снимает', () => {
+  const agent = { state: 'review', updated: 500, asks: true };
+  for (const seen of [{}, { a: 400 }, { a: 900 }]) {
+    const rows = buildSessionList({ sessions: [state({ agent })], seen });
+    assert.strictEqual(rows[0].agentAsks, true, JSON.stringify(seen));
+  }
+});
+
+test('без asks и с мусором вместо него признака нет', () => {
+  // Старый агрегатор поля не отдаёт. Кривое поле стоит только метки, а не
+  // опроса: validateState к нему не придирается.
+  const { validateState } = require('../frontend-src/state-shape');
+  for (const asks of [undefined, null, false, 'true', 1, {}]) {
+    const s = state({ agent: { state: 'review', updated: 500, asks } });
+    assert.strictEqual(buildSessionList({ sessions: [s] })[0].agentAsks, false, JSON.stringify(asks));
+    assert.deepStrictEqual(validateState({ generated: 1, sessions: [s] }), [], JSON.stringify(asks));
+  }
+  assert.strictEqual(buildSessionList({ sessions: [state()] })[0].agentAsks, false);
+});
+
+test('признак вопросов — свой у сессии, а не у её фонового агента', () => {
+  // Остальные поля агента строка берёт у форка, если его запись свежее. Здесь
+  // так нельзя: кнопки доски отвечают на вопросы самой сессии.
+  const pair = (own, fork) => buildSessionList({ sessions: [
+    state({ id: 'p', agent: { state: 'review', updated: 500, ...own } }),
+    state({ id: 'f', kind: 'background', parent: 'p', agent: { state: 'review', updated: 900, ...fork } }),
+  ] });
+  const [mine] = pair({ asks: true }, {});
+  assert.strictEqual(mine.agentBackground, true);
+  assert.strictEqual(mine.agentAsks, true);
+  assert.strictEqual(pair({}, { asks: true })[0].agentAsks, false);
+});
+
 test('флаг автокомпакта: выключает только явное false', () => {
   // Агрегатор пишет поле, только когда автокомпакт сессии выключен; нет поля —
   // включён, как у комментария нет поля — пусто.
