@@ -3091,6 +3091,35 @@ test('признак вопросов доезжает от ответа агр�
   assert.ok(!plain.includes('class="asks"'), plain);
 });
 
+test('«?» есть у живой сессии с окном и без него, а у закрытой его нет', () => {
+  const agent = { ...aggregatorSession().agent, asks: true };
+  const row = (n, title, extra) => aggregatorSession({
+    id: `aaaa0000-0000-4000-8000-00000000002${n}`, title, agent, window: null, windows: [], ...extra });
+  const win = { title: 'windowed', host: 'demo-host', focusedAt: 0 };
+  const { items, rows } = renderSessionRows({
+    ok: true,
+    sessions: [
+      row(1, 'windowed', { window: win, windows: [win] }),
+      row(2, 'windowless'),
+      row(3, 'finished', { live: false, pid: 0 }),
+    ],
+  });
+  const find = title => ({
+    html: items.find(i => i.html.includes(`<span class="label">${title}<`)).html,
+    row: rows.find(r => r.title === title),
+  });
+  // Признак доехал до всех трёх строк: метку у закрытой снимает `live`.
+  for (const title of ['windowed', 'windowless', 'finished']) {
+    assert.strictEqual(find(title).row.agentAsks, true, title);
+  }
+  assert.ok(find('windowed').row.window, 'у строки с окном нет окна — тест сторожит не то');
+  assert.strictEqual(find('windowless').row.window, null);
+  assert.ok(find('windowed').html.includes('class="asks"'), find('windowed').html);
+  assert.ok(find('windowless').html.includes('class="asks"'), find('windowless').html);
+  assert.ok(find('finished').html.includes(' closed'), find('finished').html);
+  assert.ok(!find('finished').html.includes('class="asks"'), find('finished').html);
+});
+
 test('метка вопросов не сжимается, а её цвет — токен темы', () => {
   // Без `flex: 0 0 auto` метку сжимало бы вместе с соседними подписями.
   // Уступать место должно имя: у него есть многоточие.
