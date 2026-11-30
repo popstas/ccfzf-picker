@@ -948,6 +948,19 @@
   }
 
   /**
+   * Метка «?» у имени: в последнем ответе есть вопросы, и они ждут человека.
+   *
+   * Условие считает агрегатор, оно общее с кнопками ответов на доске. Здесь
+   * только рисунок. Просмотр метку не снимает: вопрос ждёт ответа, а не
+   * взгляда. Знак — обычный ASCII, он есть в любом шрифте, и SVG, как у
+   * worktree, не нужен.
+   */
+  function asksNameHtml(session) {
+    if (session?.agentAsks !== true) return '';
+    return '<span class="asks" title="The last answer has questions for you">?</span>';
+  }
+
+  /**
    * Подпись задачи вольта после имени сессии — над какой задачей она работает.
    *
    * Связь пишет скилл sess2task подпунктом `- Сессия <имя>` в tasks.md вольта,
@@ -1089,7 +1102,7 @@
     TERMINAL_GLYPHS, terminalOf,
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml,
-    worktreeNameHtml, snapshotNameHtml,
+    worktreeNameHtml, asksNameHtml, snapshotNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
   };
 });

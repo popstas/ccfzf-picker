@@ -497,6 +497,13 @@
         .name .wname, .name .sname, .name .zname, .name .hname {
             margin-left: 6px; font-size: 11px; color: var(--fg-dim); font-weight: normal;
         }
+        /* Метка «?» — в последнем ответе есть вопросы (asksNameHtml). Цвет тот
+           же, что у кружка «агент спрашивает»: в обоих случаях ждут человека.
+           Не сжимается: в узком списке место уступает имя, у него есть
+           многоточие. */
+        .name .asks {
+            flex: 0 0 auto; margin-left: 5px; color: var(--warn); font-weight: 600;
+        }
         /* Значок git worktree (worktreeNameHtml) — подпись того же рода и той
            же тусклостью, но без текста: inline SVG красится `currentColor`,
            то есть цветом отсюда, и в обеих темах. `align-self: center`, как у
@@ -1510,7 +1517,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, snapshotNameHtml,
-    worktreeNameHtml,
+    worktreeNameHtml, asksNameHtml,
   } = window.SessionGlyph;
 
   // Чекбоксы статуслайна и их обработчики — из одной таблицы. Клик по самому
@@ -1977,6 +1984,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // не сдвигается. См. windowIconHtml и requestWindowIcons.
       windowIconHtml(session, windowIcons) +
       `<span class="label">${escapeHtml(session.label)}</span>` +
+      // Вопросы в последнем ответе — раньше всех подписей: в узком списке
+      // видно то, что ближе к имени. См. asksNameHtml.
+      asksNameHtml(session) +
       // Сессия из git worktree — значок вплотную к имени, ветка и путь в
       // подсказке: см. worktreeNameHtml.
       worktreeNameHtml(session) +

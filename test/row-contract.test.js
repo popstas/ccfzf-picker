@@ -2118,6 +2118,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     headNameHtml: Glyph.headNameHtml,
     taskNameHtml: Glyph.taskNameHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
+    asksNameHtml: Glyph.asksNameHtml,
     windowHtml: Glyph.windowHtml,
     windowHostHtml: Glyph.windowHostHtml,
     stateHtml: Glyph.stateHtml,
@@ -3070,6 +3071,36 @@ test('щелчок hide dimmed windows не пересобирает списо�
   assert.deepStrictEqual({ ...r.calls }, { render: 1, regroup: 0, saveUi: 1, resend: 1 });
   assert.deepStrictEqual({ ...r.ctx.uiToggles.hideDimmedWindows }, { list: true, statusline: true });
 });
+// ── метка вопросов в последнем ответе ───────────────────────────────────────
+
+test('признак вопросов доезжает от ответа агрегатора до «?» сразу после имени', () => {
+  const agent = { ...aggregatorSession().agent, asks: true };
+  const { items } = renderSessionRows({
+    ok: true,
+    sessions: [
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000011', title: 'asking',
+        agent, worktree: { path: '/home/user/x.wt', branch: 'x' }, head: 'lead' }),
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000012', title: 'plain' }),
+    ],
+  });
+  const asking = items.find(i => i.html.includes('>asking<')).html;
+  // Сразу после имени: всё, что правее, в узком списке может не поместиться.
+  assert.match(asking, /<span class="label">asking<\/span><span class="asks"[^>]*>\?<\/span><span class="wtname"/);
+  assert.ok(asking.includes('class="hname"'), asking);
+  const plain = items.find(i => i.html.includes('>plain<')).html;
+  assert.ok(!plain.includes('class="asks"'), plain);
+});
+
+test('метка вопросов не сжимается, а её цвет — токен темы', () => {
+  // Без `flex: 0 0 auto` метку сжимало бы вместе с соседними подписями.
+  // Уступать место должно имя: у него есть многоточие.
+  const style = SESSIONS_HTML.match(/<style>[\s\S]*?<\/style>/)[0];
+  const rule = style.match(/\.name \.asks \{[^}]*\}/);
+  assert.ok(rule, 'нет правила .name .asks');
+  assert.match(rule[0], /flex: 0 0 auto/);
+  assert.match(rule[0], /color: var\(--[a-z-]+\)/);
+});
+
 // ── сессия из git worktree ──────────────────────────────────────────────────
 //
 // Владельца считает агрегатор: `projectCwd`/`projectType` у сессии из worktree
