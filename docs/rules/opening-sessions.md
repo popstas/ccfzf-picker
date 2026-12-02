@@ -628,7 +628,8 @@
   (решение 4a — иначе codex получил бы `danger-full-access` из конфига), и
   пикер их не знает намеренно. Перехвата нет ни в каком виде, даже с
   настоящим `pid` процесса codex: ни `reptyr`, ни `takeover` в стратегии, ни
-  «Copy reptyr command», «Reopen session» и `auto-compact` в `^K`, а
+  «Copy reptyr command», «Reopen session» и `auto-compact` в `^K` (и сам
+  таймер `auto_compact.rs` codex молча пропускает по `vendor`), а
   `buildOpenCommand` отказывает и навязанному перехвату (`opts.reopen`). Живой
   codex, чьё окно отсюда не поднять, получает стратегию `none`: Enter не
   уходит ни менеджеру, ни в терминал, а статус говорит «Codex window not

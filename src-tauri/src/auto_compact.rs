@@ -194,6 +194,13 @@ impl Memory {
             if !crate::state_source::looks_like_session_id(id) {
                 continue;
             }
+            // Codex-сессия — не кандидат вовсе, молча, как выключенная галкой:
+            // `/compact` — команда Claude Code, а `claude-wt` доставил бы её в
+            // окно codex обычным вводом. Явно, а не по отсутствию `cacheAt`:
+            // ccfzf может начать отдавать его и у codex (решение coord 02.12).
+            if session.get("vendor").and_then(|v| v.as_str()) == Some("codex") {
+                continue;
+            }
             let agent = session.get("agent");
             let agent_state = agent.and_then(|a| a.get("state")).and_then(|v| v.as_str());
             // Законченный ход, в том числе непросмотренный. Работающую трогать
@@ -569,6 +576,16 @@ mod tests {
             ],
         }));
         assert!(sent(&plan(vec![s])));
+    }
+
+    /// Codex-строка, у которой есть всё остальное (простой, контекст,
+    /// `cacheAt`, окно здесь), не получает `/compact` и не пишет отказ в
+    /// журнал; та же строка без `vendor` — получает.
+    #[test]
+    fn codex_ne_kandidat() {
+        assert!(plan(vec![session(json!({"vendor": "codex"}))]).is_empty());
+        assert!(sent(&plan(vec![session(json!({"vendor": "claude"}))])));
+        assert!(sent(&plan(vec![session(json!({}))])));
     }
 
     #[test]
