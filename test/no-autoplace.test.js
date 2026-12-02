@@ -66,12 +66,14 @@ function bodyOf(name, opts) {
   return ctx.result.then(() => sent);
 }
 
-// Три просьбы, кончающиеся новым окном терминала. Забудь любую — и модификатор
+// Четыре просьбы, кончающиеся новым окном терминала. Забудь любую — и модификатор
 // работал бы через раз: строка сессии слушалась бы, а строка проекта молчала.
 const BRANCHES = [
   ['openViaManager', 'open_session_mqtt'],
   ['openProjectRow', 'open_project_mqtt'],
   ['newSessionHere', 'new_session_mqtt'],
+  // «Open in Codex» — тоже новое окно терминала у менеджера.
+  ['codexNewHere', 'codex_new_mqtt'],
 ];
 
 for (const [fn, command] of BRANCHES) {

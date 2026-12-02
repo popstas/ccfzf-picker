@@ -23,6 +23,26 @@
   const transportApi = typeof module === 'object' && module.exports
     ? require('./open-transport')
     : globalThis.OpenTransport;
+  // Признак codex-строки — тот же, по которому рисуется метка и выбирается
+  // стратегия открытия. session-list.js стоит раньше в обоих списках загрузки.
+  const listApi = typeof module === 'object' && module.exports
+    ? require('./session-list')
+    : globalThis.SessionList;
+
+  /**
+   * Пункт «Open in Codex» — новый codex в каталоге строки, без контекста
+   * (решение Стаса 02.12, 3a) — или null.
+   *
+   * Только у строк с ssh-источника (`isSshRow`, решение head 02.12): шина
+   * claude-wt и обёртка `claude-wt agent codex` живут на машине агрегатора, у
+   * местного источника их нет. Без каталога звать нечего — то же правило, что
+   * у `New session`. У codex-строки на этом месте свой пункт, см. ниже.
+   */
+  function codexNewAction(row) {
+    const r = row || {};
+    if (!r.cwd || !transportApi.isSshRow(r) || listApi.isCodexRow(r)) return null;
+    return { id: 'codex-new', label: 'Open in Codex' };
+  }
 
   // Номер PR берётся у отрисовщика строки, а не разбирается здесь вторым
   // регэкспом. Два разбора одной ссылки разъезжаются молча: строка показала бы
@@ -166,6 +186,10 @@
         // что условия ему, в отличие от общей ветки, не нужно.
         { id: 'terminal', label: 'Open terminal' },
       ];
+      // Местную строку под Windows isSshRow и так не пропустит: мерка у
+      // пункта своя, по источнику, и шелл здесь не нужен вовсе.
+      const codexNew = codexNewAction(row);
+      if (codexNew) forProject.push(codexNew);
       forProject.push(...folderActions());
       forProject.push(...projectTypeActions(row, opts));
       return forProject;
@@ -248,7 +272,7 @@
     // (где поднимать). На Windows у своей строки и у сессии приложения пункта
     // нет по тем же причинам, что у переклейки ниже.
     if (row && row.live && row.disconnected === true && Number(row.pid) > 0 && row.cwd
-      && !winLocal && !transportApi.isDesktopRow(row)) {
+      && !winLocal && !transportApi.isDesktopRow(row) && !listApi.isCodexRow(row)) {
       actions.push({ id: 'reopen', label: 'Reopen session' });
     }
     // Переклейка предлагается только там, где ей есть за что тянуть: живая
@@ -264,8 +288,12 @@
     //
     // На Windows у своей строки его нет по второй причине: команда уходит
     // через `/bin/sh -c`, а `reptyr` — про POSIX-машину.
+    //
+    // Codex перехвата не получает ни в каком виде (решение head 02.12), даже
+    // с настоящим pid процесса codex: это граница между вендорами, и `^K` её
+    // держит так же, как Enter (chooseOpenStrategy) и Reopen выше.
     if (row && row.live && !transportApi.isDesktopRow(row) && !winLocal
-      && openApi.buildAttachCommand(row)) {
+      && !listApi.isCodexRow(row) && openApi.buildAttachCommand(row)) {
       actions.push({ id: 'attach', label: 'Copy reptyr command' });
     }
     // Сессию приложения Enter возвращает в приложение (`chooseEnterAction`),
@@ -304,6 +332,17 @@
     // Менеджера этот пункт не просит вовсе, то есть на Windows у своей строки
     // он кончается `/bin/sh -c` без всяких развилок.
     if (row && row.cwd && !winLocal) actions.push({ id: 'terminal', label: 'Open terminal' });
+    // Codex в каталоге сессии Claude — рядом с соседями по каталогу.
+    const codexNew = codexNewAction(row);
+    if (codexNew) actions.push(codexNew);
+    // У закрытого codex на этом месте — продолжение. Это исключение из правила
+    // «открытие висит на Enter, в меню его нет», заказанное дизайном: пункт
+    // называет то, что сделает Enter, и стоит там, где у сессии Claude стоит
+    // «Open in Codex». Только у закрытого (решение coord 02.12): живой codex
+    // Enter поднимает или не трогает, а продолжение подняло бы второй процесс.
+    if (row && listApi.isCodexRow(row) && !row.live && row.id && row.cwd && !winLocal) {
+      actions.push({ id: 'codex-continue', label: 'Continue in Codex' });
+    }
     // Комментарий — у любой строки с настоящим id: он про сессию, а не про её
     // окно, живость или каталог. Живёт общим списком на машине агрегатора, и
     // потому же не спрашивает ни pathMap, ни трекера.
@@ -322,8 +361,10 @@
     // живая сессия (неживой слать `/compact` некому). Местному источнику — ни
     // на какой системе: таймер ему не шлёт (`claude-wt` живёт на машине
     // агрегатора), и флаг там ничего бы не выключал.
+    // Codex — тоже нет: таймер шлёт `/compact` через claude-wt, а это команда
+    // Claude Code.
     if (row && row.id && row.live && !winLocal && row.source !== 'local'
-      && (cfg.autoCompact || {}).enabled === true) {
+      && !listApi.isCodexRow(row) && (cfg.autoCompact || {}).enabled === true) {
       actions.push({
         id: 'auto-compact',
         label: row.autoCompact === false ? 'Auto-compact: off' : 'Auto-compact: on',

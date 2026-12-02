@@ -1,0 +1,302 @@
+// Codex-сессии в пикере: метка вендора, Enter, меню.
+//
+// Строки codex приезжают от того же `ccfzf --state` с полем `vendor: "codex"`
+// (участники шины claude-wt на ssh-машине). Отличаются они тремя вещами:
+// продолжает их `ccfzf --session <id> --kiosk` (флаги прав подставляет ccfzf,
+// пикер их не знает), перехват (reptyr, takeover) им не предлагается вовсе, и
+// живой codex без окна не запускается заново — второй процесс на той же
+// сессии (решение coord 02.12).
+//
+// Вторая половина файла — сторожа того, что сессии Claude не изменились:
+// буквальные ожидания на строках без `vendor`.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { buildSessionList, isCodexRow } = require('../frontend-src/session-list');
+const { validateState } = require('../frontend-src/state-shape');
+const Glyph = require('../frontend-src/session-glyph');
+const {
+  chooseOpenStrategy, buildOpenCommand, resumeCommand, codexNewCommand, inDir, q,
+} = require('../frontend-src/open-strategy');
+const { chooseEnterAction, isSshRow } = require('../frontend-src/open-transport');
+const { availableActions, reopenableRows } = require('../frontend-src/session-actions');
+
+const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+
+const ALL_CAPS = [{}, { reptyr: true }, { takeover: true }, { reptyr: true, takeover: true }];
+
+/** Строка списка codex с ssh-машины: закрытая, без окна. */
+function codexRow(extra) {
+  return {
+    id: '019a-codex-0001', cwd: '/home/user/projects/x', title: 'x-codex',
+    kind: 'interactive', vendor: 'codex', source: 'remote-host',
+    live: false, pid: 0, window: null, windows: [], agentUpdated: 0, agentSeen: false,
+    ...extra,
+  };
+}
+
+/** Строка списка Claude с той же машины — та же форма, без вендора. */
+function claudeRow(extra) {
+  return {
+    id: 'f8ef5e26-24b7-47f7-822c-812a5c25002a', cwd: '/home/user/projects/x', title: 'x',
+    kind: 'interactive', vendor: '', source: 'remote-host',
+    live: false, pid: 0, window: null, windows: [], agentUpdated: 0, agentSeen: false,
+    ...extra,
+  };
+}
+
+// --- форма строки ---
+
+test('vendor доезжает от агрегатора до строки, у Claude — пустая строка', () => {
+  const rows = buildSessionList({ seen: {}, sessions: [
+    { id: 'a', cwd: '/p', title: 'a', mtime: 1, live: false, kind: 'interactive', vendor: 'codex' },
+    { id: 'b', cwd: '/p', title: 'b', mtime: 1, live: false, kind: 'interactive' },
+    // Поле пишет чужой репозиторий: не строка — пусто, а не «undefined».
+    { id: 'c', cwd: '/p', title: 'c', mtime: 1, live: false, kind: 'interactive', vendor: 7 },
+  ] });
+  const byId = Object.fromEntries(rows.map(r => [r.id, r]));
+  assert.strictEqual(byId.a.vendor, 'codex');
+  assert.strictEqual(byId.a.kind, 'interactive', 'kind остаётся interactive — иначе строка выпадет из SESSION_ID_ROW_KINDS');
+  assert.strictEqual(byId.b.vendor, '');
+  assert.strictEqual(byId.c.vendor, '');
+  assert.strictEqual(isCodexRow(byId.a), true);
+  assert.strictEqual(isCodexRow(byId.b), false);
+  assert.strictEqual(isCodexRow(null), false);
+});
+
+test('живая codex-строка без pid и agent без updated не роняют опрос', () => {
+  const codex = {
+    id: 'a', cwd: '/p', title: 'a', mtime: 1, live: true, kind: 'interactive',
+    vendor: 'codex', agent: { state: 'active' },
+  };
+  assert.deepStrictEqual(validateState({ generated: 1, sessions: [codex] }), []);
+});
+
+test('у Claude те же претензии остаются: pid у живой и agent.updated', () => {
+  const claude = {
+    id: 'a', cwd: '/p', title: 'a', mtime: 1, live: true, kind: 'interactive',
+    agent: { state: 'active' },
+  };
+  assert.deepStrictEqual(validateState({ generated: 1, sessions: [claude] }), [
+    'sessions[0].pid is not a number',
+    'sessions[0].agent.updated is not a number',
+  ]);
+});
+
+// --- метка ---
+
+test('codex-строка получает метку вендора, Claude — нет', () => {
+  const html = Glyph.vendorNameHtml(codexRow());
+  assert.strictEqual(html, '<span class="vname" title="Codex session">codex</span>');
+  assert.strictEqual(Glyph.vendorNameHtml(claudeRow()), '');
+  assert.strictEqual(Glyph.vendorNameHtml({}), '');
+});
+
+test('метка codex не зависит от галки имён терминалов, а глиф c у Claude Desktop — прежний', () => {
+  // Колонка окна у codex не меняется: `c` остаётся знаком приложения Claude.
+  const desktop = { entrypoint: 'claude-desktop', windows: [] };
+  assert.strictEqual(Glyph.windowHtml(desktop, true, true), '<div class="win open" title="Claude Desktop">c</div>');
+  assert.strictEqual(Glyph.windowHtml(codexRow(), true, true), '<div class="win"></div>');
+  assert.strictEqual(Glyph.windowHtml(claudeRow(), true, true), '<div class="win"></div>');
+});
+
+test('цвет метки — токеном палитры, а не литералом', () => {
+  assert.match(SESSIONS_HTML, /\.name \.vname \{[^}]*color: var\(--[a-z-]+\);/);
+});
+
+// --- стратегия открытия ---
+
+test('codex с pid: ни reptyr, ни takeover ни при каких caps', () => {
+  for (const caps of ALL_CAPS) {
+    for (const live of [true, false]) {
+      const s = chooseOpenStrategy(codexRow({ live, pid: 4242 }), caps, {});
+      assert.ok(!['reptyr', 'takeover'].includes(s), `live=${live} caps=${JSON.stringify(caps)}: ${s}`);
+    }
+  }
+});
+
+test('живой codex без окна: стратегии, запускающей процесс, нет', () => {
+  for (const caps of ALL_CAPS) {
+    for (const pid of [0, 4242]) {
+      const row = codexRow({ live: true, pid });
+      const strategy = chooseOpenStrategy(row, caps, { canFocus: false });
+      assert.strictEqual(strategy, 'none', `pid=${pid} caps=${JSON.stringify(caps)}`);
+      assert.strictEqual(buildOpenCommand(row, strategy, { terminal: { file: 'kitty', args: [] } }), null);
+      // Окно на чужой машине (подъём отсюда невозможен) — то же самое.
+      const foreign = codexRow({ live: true, pid, window: { host: 'other-host' } });
+      assert.strictEqual(chooseOpenStrategy(foreign, caps, { canFocus: false }), 'none');
+    }
+  }
+});
+
+test('живой codex с окном здесь — подъём окна', () => {
+  const row = codexRow({ live: true, pid: 4242, window: { host: 'here' } });
+  assert.strictEqual(chooseOpenStrategy(row, { reptyr: true }, { canFocus: true }), 'focus');
+});
+
+test('Enter на живом codex без окна не уходит ни менеджеру, ни в терминал', () => {
+  const row = codexRow({ live: true, pid: 4242 });
+  const strategy = chooseOpenStrategy(row, {}, { canFocus: false });
+  const manager = { host: 'win-host' };
+  assert.strictEqual(chooseEnterAction(row, strategy, manager, 'win-host', true), 'none');
+  assert.strictEqual(chooseEnterAction(row, strategy, null, '', false), 'none');
+});
+
+test('страница на ветке none ничего не открывает и говорит об этом в статусе', () => {
+  const src = SESSIONS_HTML.match(/\n {2}async function openSession\(row, opts = \{\}\) \{[\s\S]*?\n {2}\}\n/);
+  assert.ok(src, 'openSession не найдена — тест сторожит не то');
+  const branch = src[0].match(/if \(action === 'none'\) \{([\s\S]*?)\n {4}\}/);
+  assert.ok(branch, 'ветки none в openSession нет');
+  assert.match(branch[1], /error = /, 'отказ обязан быть виден в статусе');
+  assert.match(branch[1], /return;/);
+  assert.doesNotMatch(branch[1], /invoke\(/, 'ветка none ничего не просит');
+  // Ветка стоит до менеджера и до сборки команды.
+  const at = src[0].indexOf("if (action === 'none')");
+  assert.ok(at > 0 && at < src[0].indexOf("if (action === 'manager')"));
+});
+
+test('закрытый codex продолжается ccfzf --session --kiosk через интерактивный шелл', () => {
+  const row = codexRow();
+  for (const caps of ALL_CAPS) assert.strictEqual(chooseOpenStrategy(row, caps, {}), 'resume');
+  const cmd = buildOpenCommand(row, 'resume', { terminal: { file: 'kitty', args: [] } });
+  assert.deepStrictEqual(cmd, {
+    argv: ['kitty', 'ssh', '-t', 'remote-host', inDir(row.cwd, `ccfzf --session ${q(row.id)} --kiosk`)],
+    destructive: false,
+  });
+  assert.ok(!cmd.argv.join(' ').includes('claude --resume'));
+  assert.strictEqual(resumeCommand(row.cwd, row.id, 'codex'), inDir(row.cwd, `ccfzf --session ${q(row.id)} --kiosk`));
+});
+
+test('перехват codex не собирается, даже если стратегию навязали (Reopen)', () => {
+  const row = codexRow({ live: true, pid: 4242, disconnected: true });
+  const opts = { terminal: { file: 'kitty', args: [] } };
+  assert.strictEqual(buildOpenCommand(row, 'takeover', opts), null);
+  assert.strictEqual(buildOpenCommand(row, 'reptyr', opts), null);
+});
+
+test('codex на своей машине под Windows: голого claude --resume нет', () => {
+  const row = codexRow({ source: 'local' });
+  assert.strictEqual(buildOpenCommand(row, 'resume', { os: 'windows', terminal: { file: 'wt.exe', args: [] } }), null);
+});
+
+test('новый codex в каталоге: ccfzf --codex-new через интерактивный шелл, путь с ; — отказ', () => {
+  assert.strictEqual(
+    codexNewCommand('/home/user/projects/x/'),
+    inDir('/home/user/projects/x', `ccfzf --codex-new ${q('/home/user/projects/x')} --kiosk`),
+  );
+  assert.strictEqual(codexNewCommand("/home/user/it's"), inDir("/home/user/it's", `ccfzf --codex-new ${q("/home/user/it's")} --kiosk`));
+  assert.strictEqual(codexNewCommand('/home/user/a;b'), '');
+  assert.strictEqual(codexNewCommand(''), '');
+  // Ни одной `;` в собранной команде: Windows Terminal режет по ней панели.
+  assert.ok(!codexNewCommand('/home/user/projects/x').includes(';'));
+});
+
+// --- меню ---
+
+test('строка с ssh-источника — только с непустым source, кроме local', () => {
+  assert.strictEqual(isSshRow({ source: 'remote-host' }), true);
+  assert.strictEqual(isSshRow({ source: 'local' }), false);
+  assert.strictEqual(isSshRow({ source: '' }), false);
+  assert.strictEqual(isSshRow({}), false);
+  assert.strictEqual(isSshRow(null), false);
+});
+
+const ids = (row, opts) => availableActions(row, {}, opts).map(a => a.id);
+
+test('Open in Codex — у сессии Claude и у проекта с ssh-источника, с подписью', () => {
+  const claude = availableActions(claudeRow(), {});
+  assert.deepStrictEqual(claude.find(a => a.id === 'codex-new'), { id: 'codex-new', label: 'Open in Codex' });
+  const project = { kind: 'project', id: '/home/user/projects/x', cwd: '/home/user/projects/x', source: 'remote-host' };
+  assert.ok(ids(project).includes('codex-new'));
+});
+
+test('у локальных строк пункта Open in Codex нет ни на одной системе', () => {
+  for (const os of [undefined, 'windows', 'macos', 'linux']) {
+    assert.ok(!ids(claudeRow({ source: 'local' }), { os }).includes('codex-new'), `сессия, os=${os}`);
+    const project = { kind: 'project', id: '/p', cwd: '/p', source: 'local' };
+    assert.ok(!ids(project, { os }).includes('codex-new'), `проект, os=${os}`);
+  }
+  // Без каталога звать нечего.
+  assert.ok(!ids(claudeRow({ cwd: '' })).includes('codex-new'));
+});
+
+test('у закрытого codex вместо Open in Codex — Continue in Codex', () => {
+  const actions = availableActions(codexRow(), {});
+  assert.ok(!actions.some(a => a.id === 'codex-new'));
+  assert.deepStrictEqual(actions.find(a => a.id === 'codex-continue'), { id: 'codex-continue', label: 'Continue in Codex' });
+});
+
+test('у живого codex нет ни Continue, ни Open in Codex', () => {
+  for (const window of [null, { host: 'here' }]) {
+    const got = ids(codexRow({ live: true, pid: 4242, window }));
+    assert.ok(!got.includes('codex-continue'));
+    assert.ok(!got.includes('codex-new'));
+  }
+});
+
+test('у codex с pid в меню нет перехвата: ни reptyr, ни Reopen, ни auto-compact', () => {
+  const row = codexRow({ live: true, pid: 4242, disconnected: true, agentUpdated: 1 });
+  const got = ids(row);
+  assert.ok(!got.includes('attach'), got.join());
+  assert.ok(!got.includes('reopen'), got.join());
+  assert.deepStrictEqual(reopenableRows([row], {}), []);
+  const compact = availableActions(row, { autoCompact: { enabled: true } }).map(a => a.id);
+  assert.ok(!compact.includes('auto-compact'), compact.join());
+});
+
+test('runAction разбирает оба новых пункта', () => {
+  const src = SESSIONS_HTML.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/);
+  assert.ok(src, 'runAction не найден');
+  for (const id of ['codex-new', 'codex-continue']) {
+    assert.ok(src[0].includes(`id === '${id}'`), `пункт ${id} не разобран`);
+  }
+});
+
+// --- Claude не изменился ---
+
+test('Claude: стратегия при всех caps — прежняя', () => {
+  const live = claudeRow({ live: true, pid: 4242 });
+  assert.deepStrictEqual(ALL_CAPS.map(c => chooseOpenStrategy(live, c, {})), ['resume', 'reptyr', 'takeover', 'reptyr']);
+  assert.deepStrictEqual(ALL_CAPS.map(c => chooseOpenStrategy(claudeRow(), c, {})), ['resume', 'resume', 'resume', 'resume']);
+  assert.strictEqual(chooseOpenStrategy(claudeRow({ window: {} }), {}, { canFocus: true }), 'focus');
+});
+
+test('Claude: argv продолжения — claude --resume, буквально', () => {
+  const row = claudeRow();
+  assert.deepStrictEqual(buildOpenCommand(row, 'resume', { terminal: { file: 'kitty', args: [] } }), {
+    argv: ['kitty', 'ssh', '-t', 'remote-host',
+      "exec $SHELL -ic 'cd -- '\\''/home/user/projects/x'\\'' && claude --resume '\\''f8ef5e26-24b7-47f7-822c-812a5c25002a'\\'''"],
+    destructive: false,
+  });
+  assert.strictEqual(resumeCommand('/p', 'id'), "exec $SHELL -ic 'cd -- '\\''/p'\\'' && claude --resume '\\''id'\\'''");
+  // Windows-ветка у своей строки — прежний голый argv.
+  assert.deepStrictEqual(
+    buildOpenCommand(claudeRow({ source: 'local' }), 'resume', { os: 'windows', terminal: { file: 'wt.exe', args: [] } }),
+    { argv: ['wt.exe', 'claude', '--resume', 'f8ef5e26-24b7-47f7-822c-812a5c25002a'], destructive: false, cwd: '/home/user/projects/x' },
+  );
+  // Перехват у Claude собирается, как раньше.
+  const takeover = buildOpenCommand(claudeRow({ live: true, pid: 42 }), 'takeover', { terminal: { file: 'kitty', args: [] } });
+  assert.strictEqual(takeover.destructive, true);
+  assert.ok(takeover.argv[4].includes('claude --resume'), takeover.argv[4]);
+});
+
+test('Claude: Enter на живой сессии без окна идёт прежней дорогой', () => {
+  const row = claudeRow({ live: true, pid: 42 });
+  const manager = { host: 'win-host' };
+  assert.strictEqual(chooseEnterAction(row, 'resume', manager, 'win-host', true), 'manager');
+  assert.strictEqual(chooseEnterAction(row, 'resume', null, '', false), 'local');
+});
+
+test('Claude: меню живой сессии — прежнее плюс Open in Codex перед комментарием', () => {
+  const row = claudeRow({ live: true, pid: 42, agentUpdated: 1, agentSeen: true });
+  assert.deepStrictEqual(ids(row), ['unread', 'attach', 'new', 'terminal', 'codex-new', 'comment', 'info']);
+  // Своя машина: ровно прежний список, без нового пункта.
+  // Своей строке пункт редактора даёт местный путь — это прежнее поведение.
+  assert.deepStrictEqual(ids({ ...row, source: 'local' }), ['editor', 'unread', 'attach', 'new', 'terminal', 'comment', 'info']);
+});
+
+test('Claude: метки вендора в строке нет, глиф Claude Desktop на месте', () => {
+  assert.strictEqual(Glyph.vendorNameHtml(claudeRow({ entrypoint: 'claude-desktop' })), '');
+});

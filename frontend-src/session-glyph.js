@@ -964,6 +964,27 @@
   }
 
   /**
+   * Метка вендора `codex` у имени — или ничего.
+   *
+   * Подпись в строке имени, а не глиф в колонке окна, хотя образец — `c` у
+   * Claude Desktop. Колонка отвечает «чем сессия открыта» и слушается галки
+   * имён терминалов (`showTerminalIcon`): с выключенной галкой codex стал бы
+   * неотличим от Claude, а Enter у него ведёт себя иначе — без перехвата,
+   * продолжение через `ccfzf --session`, живой без окна не запускается. Окно
+   * у codex — обычный терминал, и его буква (`w`, `z`) встаёт в колонку как у
+   * всех. Тот же довод, что у подписи zellij. Свободных букв там к тому же
+   * почти нет: `c` занята приложением Claude, `z k g i w a T` — терминалами.
+   *
+   * Слово, а не буква: его ищут (`codex` в стоге поиска, picker-filter.js) и
+   * читают без легенды. Не сжимается, как «?»: место уступает имя, у него
+   * многоточие. Живость не спрашивается — вендор у закрытой сессии тот же.
+   */
+  function vendorNameHtml(session) {
+    if (!listApi.isCodexRow(session)) return '';
+    return '<span class="vname" title="Codex session">codex</span>';
+  }
+
+  /**
    * Подпись задачи вольта после имени сессии — над какой задачей она работает.
    *
    * Связь пишет скилл sess2task подпунктом `- Сессия <имя>` в tasks.md вольта,
@@ -1105,7 +1126,7 @@
     TERMINAL_GLYPHS, terminalOf,
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml,
-    worktreeNameHtml, asksNameHtml, snapshotNameHtml,
+    worktreeNameHtml, asksNameHtml, vendorNameHtml, snapshotNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
   };
 });

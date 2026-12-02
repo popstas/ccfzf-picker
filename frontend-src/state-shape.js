@@ -47,13 +47,19 @@
       for (const [key, type] of SESSION_FIELDS) {
         if (typeof (s || {})[key] !== type) out.push(`sessions[${i}].${key} is not a ${type}`);
       }
+      // Codex-строке (`vendor: "codex"`) обе проверки ниже не предъявляются.
+      // pid её ничем не служит пикеру — перехвата у codex нет, — а `agent`
+      // собирается из rollout-файла, который может пропасть или оборваться
+      // на полуслове. Любая претензия отсюда отбрасывает опрос целиком, и
+      // одна такая строка заморозила бы список сессий Claude.
+      const codex = Boolean(s) && s.vendor === 'codex';
       // pid и tty есть только у живой сессии: у остальных процесса нет.
-      if (s && s.live && typeof s.pid !== 'number') out.push(`sessions[${i}].pid is not a number`);
+      if (s && s.live && !codex && typeof s.pid !== 'number') out.push(`sessions[${i}].pid is not a number`);
       // agent отсутствует, когда сказать о сессии нечего: у пустого
       // транскрипта и у сессии, про которую не писал ни хук, ни хвост. На
       // машине с хуками это «хук ни разу не сработал», на машине без них —
       // «в хвосте не нашлось ни одной записи агента».
-      if (s && s.agent && typeof s.agent.updated !== 'number') {
+      if (s && s.agent && !codex && typeof s.agent.updated !== 'number') {
         out.push(`sessions[${i}].agent.updated is not a number`);
       }
       // `task` (задача вольта) здесь не проверяется намеренно: любая претензия

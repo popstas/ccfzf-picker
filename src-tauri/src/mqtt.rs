@@ -58,6 +58,12 @@ const OPEN_TOPIC: &str = "/claude-session-open";
 /// говорит не об одной сессии, а обо всём экране машины: расставляет окна сам
 /// трекер, а пикер называет лишь порядок.
 const PLACE_TOPIC: &str = "/claude-place";
+/// Просьба открыть новый codex в каталоге — пункт «Open in Codex» в `^K`.
+/// Своим топиком, а не действием у `claude-session-open`: тело и поведение
+/// просьб Claude не меняются (граница проекта «codex в связке claude-wt»), а
+/// менеджер запускает здесь `ccfzf --codex-new <cwd> --kiosk`, а не
+/// `--session`. Тело то же, что у http-пути `/claude-wt/codex-new`.
+const CODEX_NEW_TOPIC: &str = "/claude-codex-new";
 
 /// Раскладки, которые понимает приёмник (`parse_arrange` в `mwm-core`).
 /// Незнакомую он отбрасывает молча — расставить окна наугад хуже, чем не
@@ -510,6 +516,25 @@ pub(crate) fn open_new_payload(cwd: &str, name: &str, place: Placement) -> Strin
     serde_json::Value::Object(body).to_string()
 }
 
+/// Попросить менеджер открыть новый codex в каталоге `cwd`.
+pub fn codex_new(broker: &Broker, base: &str, cwd: &str, place: Placement) -> Result<(), String> {
+    publish(broker, base, CODEX_NEW_TOPIC, &codex_new_payload(cwd, place))
+}
+
+/// Тело просьбы о новом codex: `{cwd, cursor?, noAutoplace?}`.
+///
+/// Без `action` и без `name`: топик свой, а имя (`<dir>-codex`) и права
+/// выбирает ccfzf (`--codex-new`). Поля размещения — те же ключи верхнего
+/// уровня, что у остальных просьб (`put_placement`), форма согласована с coord
+/// 02.12. Одно тело на оба транспорта — `manager_http.rs` зовёт эту же
+/// функцию.
+pub(crate) fn codex_new_payload(cwd: &str, place: Placement) -> String {
+    let mut body = serde_json::Map::new();
+    body.insert("cwd".to_string(), serde_json::Value::String(cwd.to_string()));
+    put_placement(&mut body, place);
+    serde_json::Value::Object(body).to_string()
+}
+
 /// Попросить новую сессию с первым промптом (`/p <проект> <промпт>`).
 ///
 /// Своё действие `terminal-prompt`, а не поле `prompt` у `terminal-new`, по
@@ -751,10 +776,10 @@ fn publish(broker: &Broker, base: &str, tail: &str, payload: &str) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::{
-        broker_from_config, group_payload, open_new_payload, open_payload, open_project_payload,
+        broker_from_config, codex_new_payload, group_payload, open_new_payload, open_payload, open_project_payload,
         open_prompt_payload, place_payload, project_type_body,
         resolve_base, restore_payload, terminal_name, topic_of, unread_bases, Placement,
-        FOCUS_TOPIC,
+        CODEX_NEW_TOPIC, FOCUS_TOPIC,
         OPEN_TOPIC, PLACE_TOPIC, RESTORE_TOPIC, SEEN_TOPIC, UNREAD_TOPIC,
     };
 
@@ -1268,6 +1293,20 @@ mod tests {
     // `id` не едет и сюда, даже когда нажали на строке живой сессии: с ним
     // приёмник поднял бы ровно ту сессию, рядом с которой просили открыть
     // новую.
+    // Тело «нового codex»: только каталог и поля размещения, без `action`,
+    // `id` и `name` — топик свой, имя и права выбирает ccfzf. Топик — тот,
+    // что слушает менеджер (`claude-codex-new`).
+    #[test]
+    fn codex_new_body_is_cwd_and_placement() {
+        assert_eq!(codex_new_payload("/p/site", NOWHERE), r#"{"cwd":"/p/site"}"#);
+        let here = pinned(10.0, 20.0);
+        assert_eq!(
+            codex_new_payload("/p/site", here),
+            r#"{"cursor":{"x":10,"y":20},"cwd":"/p/site","noAutoplace":true}"#
+        );
+        assert_eq!(CODEX_NEW_TOPIC, "/claude-codex-new");
+    }
+
     #[test]
     fn open_new_body_names_the_session() {
         assert_eq!(

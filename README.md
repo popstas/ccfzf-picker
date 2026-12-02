@@ -28,6 +28,13 @@ and a session opens in the terminal of your choice.
   Set `claudeUsageUrl` to a JSON with the limits.
 - **Enter opens the session** — in a terminal, or back inside Claude Desktop for
   the sessions that came from it.
+- **Codex sessions** — codex agents that joined the claude-wt bus on the ssh
+  host show up with a `codex` mark after the name. Enter raises a running one's
+  window and resumes a closed one with the permissions it was started with
+  (`ccfzf --session`); a running codex without a window here is left alone.
+  `^K` → **Open in Codex** starts a new codex in the folder of a project or a
+  Claude session, **Continue in Codex** resumes a closed codex. Rows from the
+  ssh host only; needs `ccfzf` and `claude-wt` there.
 - **Reopen disconnected sessions** — a session whose ssh link died while the
   agent lived on (the laptop slept, the network dropped) gets a hollow circle.
   `^K` → **Reopen session**, or **Reopen disconnected sessions** in the tray menu,
