@@ -15,6 +15,11 @@
     ? require('./session-windows')
     : globalThis.SessionWindows;
   const { normHost } = windowApi;
+  // Признак codex-строки — общий `isCodexRow`; session-list.js стоит раньше
+  // и в sessions.html, и в prepare-frontend.js.
+  const listApi = typeof module === 'object' && module.exports
+    ? require('./session-list')
+    : globalThis.SessionList;
 
   /**
    * Кто открывает сессию.
@@ -96,6 +101,11 @@
    */
   function canOpenRemote(row, manager, configHost, managerReachable) {
     if (!row || !SESSION_ID_ROW_KINDS.has(row.kind)) return false;
+    // Живой codex без окна: менеджер не найдёт его среди слотов и позовёт
+    // `ccfzf --session`, то есть второй процесс на той же сессии — ровно то,
+    // что стратегия `none` запрещает Enter (решение coord 02.12). С окном
+    // пункт остаётся: менеджер найдёт слот и поднимет окно.
+    if (listApi.isCodexRow(row) && row.live && !row.window) return false;
     if (!manager || !manager.host) return false;
     if (!managerReachable) return false;
     return chooseOpenTransport(manager, configHost, managerReachable) === 'local';

@@ -20,7 +20,8 @@ const Glyph = require('../frontend-src/session-glyph');
 const {
   chooseOpenStrategy, buildOpenCommand, resumeCommand, codexNewCommand, inDir, q,
 } = require('../frontend-src/open-strategy');
-const { chooseEnterAction, isSshRow } = require('../frontend-src/open-transport');
+const { chooseEnterAction, isSshRow, canOpenRemote } = require('../frontend-src/open-transport');
+const { buildProjectList } = require('../frontend-src/project-list');
 const { availableActions, reopenableRows } = require('../frontend-src/session-actions');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
@@ -181,6 +182,19 @@ test('codex на своей машине под Windows: голого claude --r
   assert.strictEqual(buildOpenCommand(row, 'resume', { os: 'windows', terminal: { file: 'wt.exe', args: [] } }), null);
 });
 
+test('«Open on <host>» не обходит запрет: у живого codex без окна пункта нет', () => {
+  const manager = { host: 'win-host' };
+  // Пикер на машине без менеджера, менеджер соседней машины достижим.
+  const open = row => canOpenRemote(row, manager, 'mac-host', true);
+  assert.strictEqual(open(codexRow({ live: true, pid: 4242 })), false);
+  // С окном — менеджер найдёт слот и поднимет окно, пункт остаётся.
+  assert.strictEqual(open(codexRow({ live: true, pid: 4242, window: { host: 'win-host' } })), true);
+  // Закрытый codex продолжается так же, как его продолжил бы Enter.
+  assert.strictEqual(open(codexRow()), true);
+  // Claude — прежнее поведение.
+  assert.strictEqual(open(claudeRow({ live: true, pid: 42 })), true);
+});
+
 test('новый codex в каталоге: ccfzf --codex-new через интерактивный шелл, путь с ; — отказ', () => {
   assert.strictEqual(
     codexNewCommand('/home/user/projects/x/'),
@@ -210,6 +224,17 @@ test('Open in Codex — у сессии Claude и у проекта с ssh-ис�
   assert.deepStrictEqual(claude.find(a => a.id === 'codex-new'), { id: 'codex-new', label: 'Open in Codex' });
   const project = { kind: 'project', id: '/home/user/projects/x', cwd: '/home/user/projects/x', source: 'remote-host' };
   assert.ok(ids(project).includes('codex-new'));
+});
+
+test('Open in Codex у проекта — от настоящей формы ответа: метку source ставит слияние в Rust', () => {
+  const state = { projects: [
+    { path: '/home/user/projects/x', name: 'x', sessions: 1, live: 0, mtime: 1, source: 'remote-host' },
+    { path: '/home/user/projects/y', name: 'y', sessions: 1, live: 0, mtime: 1, source: 'local' },
+  ] };
+  const rows = buildProjectList(state, '');
+  const byPath = Object.fromEntries(rows.map(r => [r.cwd, r]));
+  assert.ok(ids(byPath['/home/user/projects/x']).includes('codex-new'));
+  assert.ok(!ids(byPath['/home/user/projects/y']).includes('codex-new'));
 });
 
 test('у локальных строк пункта Open in Codex нет ни на одной системе', () => {
