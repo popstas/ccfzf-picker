@@ -225,7 +225,11 @@ test('продукт ждёт процесс 10 секунд, проверяя �
 
 test('takeoverPrefix снимает процесс и пропускает хвост', () => {
   const pid = orphan('exec sleep 60');
-  const out = childProcess.execSync(`sh -c '${takeoverPrefix(pid)} && echo resumed'`).toString();
+  // Шаг мельче продуктового: первая проверка `kill -0` идёт сразу за HUP, и,
+  // не успей процесс умереть, цикл уснул бы на полсекунды. Запас по времени
+  // тот же — 10 секунд.
+  const prefix = takeoverPrefix(pid, { tries: 200, step: 0.05 });
+  const out = childProcess.execSync(`sh -c '${prefix} && echo resumed'`).toString();
   assert.strictEqual(out.trim(), 'resumed');
   assert.throws(() => process.kill(pid, 0));
 });
@@ -661,11 +665,12 @@ test('предел промпта назван, а не обрезан молч�
 });
 
 test('промпт доезжает до claude целиком: оба шелла настоящие, claude подставной',
-  { skip: process.platform === 'win32' }, () => {
+  { skip: process.platform === 'win32' }, (t) => {
     // Местная дорога: `/bin/sh -c <команда>` (commandParts без ssh), внутри —
     // `$SHELL -ic`. На ssh-дороге первый шелл — чужой, но разбирает он ту же
     // строку тем же POSIX-правилом.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-prompt-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const bin = path.join(dir, 'bin');
     fs.mkdirSync(bin);
     const out = path.join(dir, 'argv');
