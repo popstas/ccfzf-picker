@@ -209,6 +209,20 @@ function orphan(script) {
   return Number(childProcess.execSync(`sh -c '${script} >/dev/null 2>&1 & echo $!'`).toString().trim());
 }
 
+// Скрипт перехвата, разобранный обратно из base64.
+function takeoverScript(prefix) {
+  return Buffer.from(prefix.match(/printf %s (\S+) \|/)[1], 'base64').toString('utf8');
+}
+
+test('продукт ждёт процесс 10 секунд, проверяя раз в полсекунды', () => {
+  // Тесты ниже гоняют цикл короче, и сторожем умолчания служит этот: продукт
+  // параметров не передаёт, и короче ожидание стать не должно молча.
+  const script = takeoverScript(takeoverPrefix(42));
+  assert.ok(script.includes('for i in $(seq 20); do kill -0 42 2>/dev/null || break; sleep 0.5; done'), script);
+  // Мусор в параметрах — умолчание, а не кусок шелла.
+  assert.strictEqual(takeoverPrefix(42, { tries: '2; reboot', step: 'x' }), takeoverPrefix(42));
+});
+
 test('takeoverPrefix снимает процесс и пропускает хвост', () => {
   const pid = orphan('exec sleep 60');
   const out = childProcess.execSync(`sh -c '${takeoverPrefix(pid)} && echo resumed'`).toString();
@@ -219,9 +233,12 @@ test('takeoverPrefix снимает процесс и пропускает хв�
 test('takeoverPrefix не пускает хвост, пока процесс жив', { timeout: 20000 }, () => {
   // SIGHUP проигнорирован, и после exec игнор остаётся — процесс переживает
   // перехват, а второй процесс на том же транскрипте хуже, чем никакой.
+  // Цикл короткий: проверяется проверка после ожидания, а не его длина —
+  // длину сторожит тест умолчания выше. С продуктовым циклом тест ждал 10 с.
   const pid = orphan('trap \"\" HUP; exec sleep 60');
   try {
-    const r = childProcess.spawnSync('sh', ['-c', `${takeoverPrefix(pid)} && echo resumed`]);
+    const prefix = takeoverPrefix(pid, { tries: 2, step: 0.1 });
+    const r = childProcess.spawnSync('sh', ['-c', `${prefix} && echo resumed`]);
     assert.notStrictEqual(r.status, 0);
     assert.ok(!r.stdout.toString().includes('resumed'));
     assert.match(r.stderr.toString(), new RegExp(`process ${pid} is still alive`));

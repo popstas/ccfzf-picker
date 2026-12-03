@@ -371,12 +371,19 @@
    *
    * `seq` и `base64 --decode` — те же, что уже стоят у первого промпта; GNU-
    * шных `tail --pid` и `timeout` нет на маке.
+   *
+   * `tries` и `step` (секунды) — для тестов: проверка «процесс пережил HUP»
+   * иначе честно ждёт все 10 секунд. Продукт их не передаёт, и при умолчании
+   * скрипт знак в знак прежний. Оба уезжают в текст шелла, поэтому берутся
+   * только положительными числами, иначе — умолчание.
    */
-  function takeoverPrefix(pid) {
+  function takeoverPrefix(pid, { tries = 20, step = 0.5 } = {}) {
     const n = Number(pid);
+    const count = Number.isInteger(tries) && tries > 0 ? tries : 20;
+    const pause = Number.isFinite(step) && step > 0 ? step : 0.5;
     const script = [
       `kill -HUP ${n} 2>/dev/null`,
-      `for i in $(seq 20); do kill -0 ${n} 2>/dev/null || break; sleep 0.5; done`,
+      `for i in $(seq ${count}); do kill -0 ${n} 2>/dev/null || break; sleep ${pause}; done`,
       `if kill -0 ${n} 2>/dev/null; then echo "ccfzf-picker: process ${n} is still alive" >&2; exit 1; fi`,
       '',
     ].join('\n');
