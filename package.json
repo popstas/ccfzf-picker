@@ -4,6 +4,6 @@
   "description": "Cross-platform picker for claude-wt sessions",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node --test \"test/**/*.test.js\""
   }
 }
