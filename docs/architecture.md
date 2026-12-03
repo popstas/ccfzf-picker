@@ -34,7 +34,9 @@ cargo tauri build             # build
 ```
 
 Tests are `node --test` only, with no dependencies. Run them with `npm test`;
-`node --test test/` does not work on these Node versions.
+`node --test test/` does not work on these Node versions. `npm test` runs
+only `test/**/*.test.js`: the `vendor/ccfzf` submodule is tested in its own
+repository.
 
 The aggregator does not live here and is not tested here: it has its own
 repository with its own tests.
