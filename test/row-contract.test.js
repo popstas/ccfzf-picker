@@ -2119,6 +2119,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     taskNameHtml: Glyph.taskNameHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
     asksNameHtml: Glyph.asksNameHtml,
+    vendorNameHtml: Glyph.vendorNameHtml,
     windowHtml: Glyph.windowHtml,
     windowHostHtml: Glyph.windowHostHtml,
     stateHtml: Glyph.stateHtml,
@@ -2381,6 +2382,24 @@ test('дочерняя сессия head доезжает до строки с �
   });
   const row = plain.find(i => i.key.startsWith('s:'));
   assert.ok(!row.html.includes('hname'), row.html);
+});
+
+// Метка codex — на настоящей разметке по той же причине, что zellij и head:
+// вызов из шаблона строки не сторожит больше ничто. Строка Claude той же
+// формы проходит без метки — сессии Claude не меняются.
+test('codex-сессия доезжает от ответа агрегатора до метки после имени и до поиска', () => {
+  const codex = aggregatorSession({ title: 'x-codex', vendor: 'codex', agent: undefined });
+  const { items } = renderSessionRows({ ok: true, sessions: [codex] });
+  const session = items.find(i => i.key.startsWith('s:'));
+  assert.ok(session.html.includes('<span class="label">x-codex</span><span class="vname" title="Codex session">codex</span>'), session.html);
+
+  const { items: plain } = renderSessionRows({ ok: true, sessions: [aggregatorSession({ title: 'x-codex' })] });
+  const row = plain.find(i => i.key.startsWith('s:'));
+  assert.ok(!row.html.includes('vname'), row.html);
+
+  const groups = buildSessionsPayload({ ok: true, sessions: [codex, aggregatorSession({ id: 'b', title: 'other' })] }, 'cost').groups;
+  const found = filterSessions(groups, 'codex').flatMap(g => g.sessions).map(s => s.id);
+  assert.deepStrictEqual(found, [codex.id]);
 });
 
 test('открытая задача вольта — между цветом имени и тусклым, закрытая — цветом «готово»', () => {

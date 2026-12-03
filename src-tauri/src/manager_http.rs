@@ -16,13 +16,13 @@
 //! человеку, что именно не так, — отдельная задача.
 //!
 //! Развилку транспорта (звать этот модуль или `mqtt.rs`) заводит `transport_for`
-//! в `main.rs` — она же зовёт все десять просьб ниже по девяти командам и
+//! в `main.rs` — она же зовёт все одиннадцать просьб ниже по десяти командам и
 //! хоткею плитки.
 
 use std::time::Duration;
 
 use crate::mqtt::{
-    focus_body, open_new_payload, open_payload, open_project_payload, open_prompt_payload, place_payload,
+    codex_new_payload, focus_body, open_new_payload, open_payload, open_project_payload, open_prompt_payload, place_payload,
     restore_payload, Placement,
 };
 
@@ -33,7 +33,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// Хвост топика → путь у приёмника. Общего источника правды у этих пар нет,
 /// как нет его и у имён команд; согласие держит сторож
 /// `test/manager-routes.test.js`.
-pub const ROUTES: [(&str, &str); 9] = [
+pub const ROUTES: [(&str, &str); 10] = [
     ("/claude-focus", "/claude-wt/focus"),
     ("/claude-session-unread", "/claude-wt/session-unread"),
     ("/claude-session-seen", "/claude-wt/session-seen"),
@@ -43,6 +43,7 @@ pub const ROUTES: [(&str, &str); 9] = [
     ("/claude-cache-warn", "/claude-wt/cache-warn"),
     ("/claude-project-type", "/claude-wt/project-type"),
     ("/claude-taskbar-hide", "/claude-wt/taskbar-hide"),
+    ("/claude-codex-new", "/claude-wt/codex-new"),
 ];
 
 fn route_for(topic_tail: &str) -> Option<&'static str> {
@@ -206,6 +207,11 @@ pub fn open_prompt(
         "/claude-session-open",
         open_prompt_payload(cwd, name, prompt, place),
     )
+}
+
+/// Попросить открыть новый codex в каталоге — «Open in Codex».
+pub fn codex_new(endpoint: &str, cwd: &str, place: Placement) -> Result<(), String> {
+    post(endpoint, "/claude-codex-new", codex_new_payload(cwd, place))
 }
 
 /// Попросить поднять раскладку снимка — целиком или одну её сессию.
@@ -385,7 +391,7 @@ mod tests {
     #[test]
     fn every_public_request_carries_its_own_route() {
         let placement = Placement::default();
-        let cases: [(&str, Result<(), String>); 12] = [
+        let cases: [(&str, Result<(), String>); 13] = [
             ("/claude-wt/focus", focus("bad", "id")),
             ("/claude-wt/session-unread", unread("bad", "id")),
             ("/claude-wt/session-seen", seen("bad", "id")),
@@ -398,6 +404,7 @@ mod tests {
             ("/claude-wt/cache-warn", cache_warn("bad", "{}")),
             ("/claude-wt/project-type", project_type("bad", "{}")),
             ("/claude-wt/taskbar-hide", taskbar_hide("bad", "{}")),
+            ("/claude-wt/codex-new", codex_new("bad", "cwd", placement)),
         ];
         for (route, result) in cases {
             let want = format!("manager address is malformed: bad (route {route})");

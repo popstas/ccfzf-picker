@@ -619,3 +619,43 @@
 
   Enter на разорванной строке не менялся (подъём окна или менеджер, как у
   любой строки) — вопрос отдан владельцу.
+- **Codex продолжает ccfzf, перехвата у codex нет, а живой codex без окна не
+  запускается.** Строка `vendor: "codex"` (участник шины claude-wt на
+  ssh-машине, решение Стаса 02.12, 1a) идёт через тот же `chooseOpenStrategy`,
+  но с тремя отличиями. Закрытый продолжается командой
+  `ccfzf --session <id> --kiosk` внутри `inDir` (`resumeCommand` с
+  `vendor`): флаги прав запуска знает только ccfzf, без них он отказывает
+  (решение 4a — иначе codex получил бы `danger-full-access` из конфига), и
+  пикер их не знает намеренно. Перехвата нет ни в каком виде, даже с
+  настоящим `pid` процесса codex: ни `reptyr`, ни `takeover` в стратегии, ни
+  «Copy reptyr command», «Reopen session» и `auto-compact` в `^K` (и сам
+  таймер `auto_compact.rs` codex молча пропускает по `vendor`), а
+  `buildOpenCommand` отказывает и навязанному перехвату (`opts.reopen`). Живой
+  codex, чьё окно отсюда не поднять, получает стратегию `none`: Enter не
+  уходит ни менеджеру, ни в терминал, а статус говорит «Codex window not
+  found» (решение coord 02.12); пункт «Open on <host>» у такой строки тоже
+  не появляется (`canOpenRemote`) — его страница добавляет мимо стратегии.
+  Все эти дороги кончились бы `ccfzf --session`, то
+  есть вторым процессом на той же сессии: `claude-wt agent codex --resume`
+  всегда шлёт промпт. Под Windows у своей строки codex не продолжается вовсе —
+  голый `claude --resume` поднял бы Claude. Признак один на всех —
+  `isCodexRow` в `session-list.js`. Сторожа — `test/codex-sessions.test.js`,
+  там же буквальные ожидания на строках Claude.
+- **«Open in Codex» — только у строк с ssh-источника, и просьба у него своя.**
+  Пункт `^K` у проекта и у сессии Claude (`codexNewAction` в
+  `session-actions.js`) — новый codex в каталоге строки, без контекста
+  (решение 3a). Мерка — `isSshRow` (`open-transport.js`): шина claude-wt и
+  обёртка `claude-wt agent codex` живут на машине агрегатора, у местного
+  источника их нет (решение head 02.12); пустой `source` за ssh не считается.
+  У закрытого codex на этом месте «Continue in Codex» — тот же `openSession`,
+  что у Enter; у живого codex нет ни того, ни другого. Дорогу выбирает
+  `chooseProjectOpenAction`, как у «New session»: на машине менеджера —
+  команда `codex_new_mqtt`, топик `<base>/windows/claude-codex-new` или http
+  `/claude-wt/codex-new`, тело `{cwd, cursor?, noAutoplace?}` (форма
+  согласована с coord 02.12; тела просьб Claude не менялись, поэтому топик
+  свой, а не действие у `claude-session-open`). Менеджер запускает
+  `ccfzf --codex-new <cwd> --kiosk`. Без менеджера пикер открывает терминал
+  сам той же командой по ssh (`codexNewCommand`). Имя (`<dir>-codex`) и права
+  выбирает ccfzf, поэтому имени пикер не считает и не занимает, в отличие от
+  `^N`. Гашение пикера до просьбы и всплеск опроса — как у соседей
+  (`test/hide-before-request.test.js`, `every_branch_that_ends_in_a_terminal_starts_a_burst`).

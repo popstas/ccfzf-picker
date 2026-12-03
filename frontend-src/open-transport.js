@@ -15,6 +15,11 @@
     ? require('./session-windows')
     : globalThis.SessionWindows;
   const { normHost } = windowApi;
+  // Признак codex-строки — общий `isCodexRow`; session-list.js стоит раньше
+  // и в sessions.html, и в prepare-frontend.js.
+  const listApi = typeof module === 'object' && module.exports
+    ? require('./session-list')
+    : globalThis.SessionList;
 
   /**
    * Кто открывает сессию.
@@ -96,6 +101,11 @@
    */
   function canOpenRemote(row, manager, configHost, managerReachable) {
     if (!row || !SESSION_ID_ROW_KINDS.has(row.kind)) return false;
+    // Живой codex без окна: менеджер не найдёт его среди слотов и позовёт
+    // `ccfzf --session`, то есть второй процесс на той же сессии — ровно то,
+    // что стратегия `none` запрещает Enter (решение coord 02.12). С окном
+    // пункт остаётся: менеджер найдёт слот и поднимет окно.
+    if (listApi.isCodexRow(row) && row.live && !row.window) return false;
     if (!manager || !manager.host) return false;
     if (!managerReachable) return false;
     return chooseOpenTransport(manager, configHost, managerReachable) === 'local';
@@ -187,6 +197,10 @@
    */
   function chooseEnterAction(row, strategy, manager, configHost, managerReachable) {
     if (strategy === 'focus') return 'focus';
+    // `none` — живой codex, чьё окно отсюда не поднять (chooseOpenStrategy).
+    // Ни менеджеру, ни в терминал: обе дороги кончаются `ccfzf --session`, то
+    // есть вторым процессом codex на той же сессии.
+    if (strategy === 'none') return 'none';
     if (isDesktopRow(row)) return 'desktop';
     if (!row || !SESSION_ID_ROW_KINDS.has(row.kind)) return 'local';
     if (!trackerKnowsSession(row) && !rowProjectDir(row)) return 'local';
@@ -243,6 +257,20 @@
   }
 
   /**
+   * Строка с ssh-источника — приехала от `ccfzf --state` соседней машины.
+   *
+   * Пункт «Open in Codex» есть только у таких строк (решение head 02.12):
+   * codex-участники шины claude-wt живут на машине агрегатора, а у местного
+   * источника пикера ни шины, ни обёртки `claude-wt agent codex` нет. Пустой
+   * `source` — тоже не ssh: строка старого ответа, про которую ничего не
+   * сказано, и пункт по догадке хуже отсутствующего.
+   */
+  function isSshRow(row) {
+    const source = String((row || {}).source || '').trim();
+    return Boolean(source) && source !== 'local';
+  }
+
+  /**
    * Кто открывает терминал по каталогу: 'manager' | 'local'.
    *
    * Общая для двух поводов: Enter на строке проекта и «New session» (`^N` и
@@ -289,6 +317,6 @@
 
   return {
     chooseOpenTransport, canOpenRemote, chooseEnterAction, rowProjectDir,
-    chooseProjectOpenAction, noAutoplaceWanted, isDesktopRow, isWindowsLocalRow,
+    chooseProjectOpenAction, noAutoplaceWanted, isDesktopRow, isWindowsLocalRow, isSshRow,
   };
 });

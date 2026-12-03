@@ -431,6 +431,11 @@ test('каждый встроенный пункт меню обработан �
     ...availableActions({ kind: 'project', id: '/p', cwd: '/p' }),
     // Сессия приложения: у неё свой пункт, и он тоже обязан быть разобран.
     ...availableActions(DESKTOP_ROW),
+    // Строки с ssh-источника: «Open in Codex» у сессии Claude и у проекта,
+    // «Continue in Codex» у закрытого codex.
+    ...availableActions({ ...rich, source: 'remote-host' }),
+    ...availableActions({ kind: 'project', id: '/p', cwd: '/p', source: 'remote-host' }),
+    ...availableActions({ ...rich, live: false, vendor: 'codex', source: 'remote-host' }),
     // Этот пункт availableActions не отдаёт вовсе — его добавляет страница
     // (`actionsFor`), когда окно можно открыть на машине трекера.
     { id: 'open-remote' },

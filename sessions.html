@@ -504,6 +504,13 @@
         .name .asks {
             flex: 0 0 auto; margin-left: 5px; color: var(--warn); font-weight: 600;
         }
+        /* Метка `codex` (vendorNameHtml) — подпись того же рода, что head и
+           zellij, но не сжимается, как «?»: вендор решает, что сделает Enter,
+           и в узком списке место уступает имя. Цвет ссылки, а не тусклый:
+           отличить codex от Claude — то, ради чего метка и заведена. */
+        .name .vname {
+            flex: 0 0 auto; margin-left: 6px; font-size: 11px; color: var(--link); font-weight: normal;
+        }
         /* Значок git worktree (worktreeNameHtml) — подпись того же рода и той
            же тусклостью, но без текста: inline SVG красится `currentColor`,
            то есть цветом отсюда, и в обеих темах. `align-self: center`, как у
@@ -1517,7 +1524,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, snapshotNameHtml,
-    worktreeNameHtml, asksNameHtml,
+    worktreeNameHtml, asksNameHtml, vendorNameHtml,
   } = window.SessionGlyph;
 
   // Чекбоксы статуслайна и их обработчики — из одной таблицы. Клик по самому
@@ -1987,6 +1994,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Вопросы в последнем ответе — раньше всех подписей: в узком списке
       // видно то, что ближе к имени. См. asksNameHtml.
       asksNameHtml(session) +
+      // Codex-сессия — слово `codex` у имени: Enter у неё другой (без
+      // перехвата, продолжение через ccfzf). См. vendorNameHtml.
+      vendorNameHtml(session) +
       // Сессия из git worktree — значок вплотную к имени, ветка и путь в
       // подсказке: см. worktreeNameHtml.
       worktreeNameHtml(session) +
@@ -3418,6 +3428,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Окно уже открыто, и поднять его умеет только эта дорога: она гасит пикер
     // до публикации и выдаёт трекеру право на передний план.
     if (action === 'focus') return focusSession(row);
+    // Живой codex, чьё окно отсюда не поднять: продолжение подняло бы второй
+    // процесс codex на той же сессии, перехвата у codex нет (решение coord
+    // 02.12). Ничего не запускаем — только говорим, почему.
+    if (action === 'none') {
+      error = `Codex window not found: "${sessionName(row)}" is running, and its window cannot be raised from here`;
+      render();
+      return;
+    }
     // Сессию завело приложение Claude Desktop — туда её и возвращаем. Флаг
     // `viaTerminal` ставит пункт меню «Resume in terminal»: он и существует
     // затем, чтобы у такой строки осталась прежняя дорога. Пропущенная ветка
@@ -4331,6 +4349,79 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * «Open in Codex» — новый codex в каталоге строки, без контекста.
+   *
+   * Дорога та же, что у `newSessionHere`, и решает её та же
+   * `chooseProjectOpenAction`: на машине менеджера просьба уходит ему
+   * (`codex_new_mqtt` → `claude-codex-new`, тело `{cwd, cursor?,
+   * noAutoplace?}`), и окно встаёт с профилем Windows Terminal по каталогу;
+   * иначе терминал открывает сам пикер — `ccfzf --codex-new` по ssh на машине
+   * строки. Имя (`<dir>-codex`) и права выбирает ccfzf в обоих случаях, поэтому
+   * имени здесь, в отличие от `^N`, не считают и не занимают.
+   *
+   * Гасится до просьбы — то же правило и та же цена, что у `newSessionHere`.
+   */
+  async function codexNewHere(row, opts = {}) {
+    const dir = window.OpenTransport.rowProjectDir(row);
+    if (!dir) return;
+    const action = window.OpenTransport.chooseProjectOpenAction(
+      row, openManagerHere(), CONFIG.windowHost, managerReachable(),
+    );
+    if (action !== 'manager') return codexNewLocal(row);
+    await invoke('hide_picker');
+    try {
+      await invoke('codex_new_mqtt', {
+        cwd: dir, base: managerBase(), http: managerHttpHere(),
+        noAutoplace: opts.noAutoplace === true,
+      });
+    } catch (e) {
+      // Менеджер прежней версии маршрута не знает: по http это 404, и
+      // подсказка «обновить» тут честнее голого кода.
+      error = /404|unsupported/.test(String(e))
+        ? `The manager cannot open Codex yet — update windows11-manager: ${e}`
+        : String(e);
+      render();
+      return;
+    }
+    error = '';
+  }
+
+  /**
+   * «Open in Codex» там, где менеджера нет: терминал пикера, ssh на машину
+   * строки, `ccfzf --codex-new`. Ход тот же, что у `openTerminalHere`, —
+   * команда собирается `codexNewCommand`, argv — единственной `terminalArgv`.
+   */
+  async function codexNewLocal(row) {
+    const cwd = (row || {}).cwd;
+    if (!cwd || noSources()) return;
+    const remote = window.OpenStrategy.codexNewCommand(cwd);
+    if (!remote) {
+      error = window.OpenStrategy.pathProblem(cwd);
+      render();
+      return;
+    }
+    const terminal = await currentTerminal();
+    const argv = window.OpenStrategy.terminalArgv(
+      terminal,
+      window.OpenStrategy.commandParts(remote, row.source || CONFIG.sshHost),
+      { helperPath: await helperPath(terminal) },
+    );
+    if (!argv) {
+      error = helperError || 'terminal helper is not available';
+      render();
+      return;
+    }
+    try {
+      await invoke('spawn_detached', { argv });
+    } catch (e) {
+      error = String(e);
+      render();
+      return;
+    }
+    invoke('hide_picker');
+  }
+
+  /**
    * Enter на строке проекта: попросить менеджера открыть проект.
    *
    * Развилку «поднять окно этого каталога или завести сессию» принимает он:
@@ -4568,6 +4659,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (id === 'terminal') {
       openTerminalHere(row);
+      return;
+    }
+    if (id === 'codex-new') {
+      codexNewHere(row);
+      return;
+    }
+    // «Continue in Codex» — ровно то, что делает Enter на закрытом codex, и
+    // той же openSession: стратегию, дорогу (менеджер или терминал) и отметку
+    // «посмотрел» второй раз здесь не пишем.
+    if (id === 'codex-continue') {
+      openSession(row);
       return;
     }
     // «Resume in terminal» — прежняя дорога Enter у сессии приложения. Зовётся

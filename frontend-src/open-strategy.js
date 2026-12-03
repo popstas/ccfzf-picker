@@ -7,6 +7,12 @@
   const nameApi = typeof module === 'object' && module.exports
     ? require('./session-name')
     : globalThis.SessionName;
+  // Признак codex-строки — один на всех читателей (`isCodexRow`). Загрузка
+  // это выдерживает: session-list.js стоит раньше и в sessions.html, и в
+  // prepare-frontend.js.
+  const listApi = typeof module === 'object' && module.exports
+    ? require('./session-list')
+    : globalThis.SessionList;
 
   /** Одинарные кавычки в POSIX-строке: закрыть, экранировать, открыть заново. */
   function q(s) {
@@ -151,6 +157,14 @@
   function chooseOpenStrategy(row, caps, opts) {
     if (!row) return 'resume';
     if (row.window && (opts || {}).canFocus) return 'focus';
+    // Codex: перехвата нет вовсе (решение head), и у живого `none` — окно не
+    // здесь или его нет, а продолжение подняло бы второй процесс на той же
+    // сессии: `claude-wt agent codex --resume` всегда шлёт промпт. Решение
+    // coord 02.12 — ничего не запускать, сказать в статусе. Закрытый codex
+    // продолжается `resume`, а команду ему собирает `resumeCommand` по
+    // вендору. tmux и zellij ниже codex не касаются: обёртка claude-wt
+    // открывает его своим окном, и полей этих у его строки нет.
+    if (listApi.isCodexRow(row)) return row.live ? 'none' : 'resume';
     if (row.tmux || row.zellij) return 'attach';
     // Ни переносить, ни перехватывать нечего без pid: живой сессию мог назвать
     // и эвристический разбор /proc, который процесс так и не нашёл.
@@ -204,10 +218,36 @@
       : '';
   }
 
-  /** Отказ (пустая строка) — на пути с `;`, см. pathProblem. */
-  function resumeCommand(cwd, id) {
+  /**
+   * Отказ (пустая строка) — на пути с `;`, см. pathProblem.
+   *
+   * `vendor === 'codex'` — продолжение codex: `ccfzf --session <id> --kiosk`.
+   * Как продолжить codex, знает только ccfzf: он находит запись журнала,
+   * поднимает `claude-wt agent codex --resume` с флагами прав запуска, а без
+   * сохранённых флагов отказывает (решение Стаса 02.12, 4a — иначе codex
+   * получил бы права из конфига). Пикер флагов не знает и знать не должен.
+   * Через тот же `inDir`: `ccfzf` живёт в `~/bin`, и PATH к нему ставит rc
+   * интерактивного шелла.
+   */
+  function resumeCommand(cwd, id, vendor) {
     if (pathProblem(cwd)) return '';
+    if (vendor === 'codex') return inDir(cwd, `ccfzf --session ${q(id)} --kiosk`);
     return inDir(cwd, `claude --resume ${q(id)}`);
+  }
+
+  /**
+   * Новый codex в каталоге — пункт «Open in Codex» там, где менеджера нет.
+   *
+   * Форма — `ccfzf --codex-new <dir> --kiosk`, та же, что запускает менеджер
+   * по просьбе `claude-codex-new`: имя (`<dir>-codex`) и права (из конфига
+   * codex, решение 3a) выбирает ccfzf. Каталог идёт аргументом и ещё раз в
+   * `cd` — ccfzf проверяет его сам. Отказ (пустая строка) — пустой путь и
+   * путь с `;`, тем же `pathProblem`, что у соседей.
+   */
+  function codexNewCommand(cwd) {
+    const path = String(cwd == null ? '' : cwd).replace(/\/+$/, '');
+    if (!path || pathProblem(path)) return '';
+    return inDir(path, `ccfzf --codex-new ${q(path)} --kiosk`);
   }
 
   /**
@@ -371,13 +411,17 @@
       // buildAttachCommand и архив скилла claude-wt.
       remote = `exec reptyr -T ${Number(row.pid)}`;
     } else if (strategy === 'resume') {
-      remote = resumeCommand(row.cwd, row.id);
+      remote = resumeCommand(row.cwd, row.id, row.vendor);
     } else if (strategy === 'takeover') {
       destructive = true;
       remote = `${takeoverPrefix(row.pid)} && ${resumeCommand(row.cwd, row.id)}`;
     }
 
     if (remote === null) return null;
+    // Перехват codex не собирается, даже навязанный (`openSession` с
+    // `reopen` ставит takeover мимо chooseOpenStrategy): у codex его нет
+    // вовсе, а `resumeCommand` в хвосте takeover поднял бы Claude.
+    if (listApi.isCodexRow(row) && (strategy === 'takeover' || strategy === 'reptyr')) return null;
     // Источник — у строки; sshHost остаётся откатом для строк, которым
     // источник не проставлен (старый ответ, тесты соседних функций).
     const source = String((row || {}).source || '') || String(sshHost || '');
@@ -390,6 +434,9 @@
     // Только `resume`: `attach`, `reptyr` и `takeover` — про POSIX-машину, и
     // на Windows у строки нет ни tmux, ни pid чужого шелла.
     if ((opts || {}).os === 'windows' && source === LOCAL_SOURCE && strategy === 'resume') {
+      // Codex на своей машине под Windows продолжать нечем: шины claude-wt и
+      // ccfzf-обёртки здесь нет, а голый `claude --resume` поднял бы Claude.
+      if (listApi.isCodexRow(row)) return null;
       const bare = terminalArgv(terminal, ['claude', '--resume', row.id], opts);
       return bare === null ? null : { argv: bare, destructive: false, cwd: row.cwd };
     }
@@ -501,7 +548,7 @@
   // рано или поздно разойдётся с первым.
   return {
     q, inDir, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand,
-    takeoverPrefix, newSessionCommand, newSessionName, terminalCommand, terminalArgv, toBase64, pathProblem,
+    takeoverPrefix, newSessionCommand, newSessionName, terminalCommand, codexNewCommand, terminalArgv, toBase64, pathProblem,
     promptProblem, PROMPT_MAX_BYTES,
     commandParts, LOCAL_SOURCE,
     HELPER_PLACEHOLDER, COMMAND_B64_PLACEHOLDER,
