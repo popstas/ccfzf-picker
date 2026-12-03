@@ -81,7 +81,6 @@ test('строка с настоящего пути доезжает до име
   // label назначает labelSessions внутри buildSessionsPayload: имя рисуется
   // прямо из него (sessions.html), и по нему же ищут.
   assert.strictEqual(row.label, 'cup-dashboard');
-  assert.notStrictEqual(row.label, undefined);
   assert.strictEqual(Glyph.escapeHtml(row.label), 'cup-dashboard');
 
   const groups = buildSessionsPayload({ ok: true, sessions: [aggregatorSession()] }, 'cost').groups;
@@ -590,10 +589,15 @@ test('отбор проектов и порядок строк — тот же, 
 });
 
 test('выключенный чекбокс путей убирает путь только из тела строки', () => {
-  const { items } = renderProjectRows(AGGREGATOR_PROJECTS, '', { showPaths: false });
+  // Имя проекта не совпадает с basename: иначе projectLine гасит каталог и без
+  // галки, и тело строки галки не видело бы.
+  const { items } = renderProjectRows([{
+    path: '/home/user/projects/ccfzf-picker', name: 'mac-wezterm',
+    mark: false, sessions: 1, live: 0, mtime: 1786045860,
+  }], '', { showPaths: false });
   assert.ok(!items[0].html.includes('class="cwd"'), items[0].html);
   // Подсказка остаётся: она и заведена для того, чего в строке не видно.
-  assert.ok(items[0].html.includes('title="~/projects/ccfzf"'), items[0].html);
+  assert.ok(items[0].html.includes('title="~/projects/ccfzf-picker"'), items[0].html);
 });
 
 // Задачи 4 и 7 довели row.hotkey и row.hotkeyTaken до строки проекта, но
@@ -2248,7 +2252,8 @@ test('колонки строки проекта одной ширины на в
   assert.match(style, /#list \.row\.project \.age \{[^}]*min-width: 0/);
   // Счёт задач выровнен влево: вопрос был именно про его левый край.
   assert.match(style, /#list \.row\.project \.todo \{[^}]*text-align: left/);
-  assert.ok(SESSIONS_HTML.includes('paintProjectColumns(sections, nowSec)'),
+  // Вызов — в теле render(): объявление функции по всему файлу совпало бы и так.
+  assert.ok(pageFunctions('render()').includes('paintProjectColumns(sections, nowSec)'),
     'render() перестал считать ширины — переменные --pcol-* некому ставить');
   // Отступ звезды — правилом, а не пробелом в разметке: строка имени у проекта
   // стала flex, и пробел между flex-элементами схлопывается. Поймано глазами
@@ -3180,8 +3185,8 @@ test('строка сессии из worktree несёт значок, а под
   assert.ok(child.html.includes('Git worktree: feat/bell-children — ' + WT_PATH), child.html);
   assert.ok(child.html.includes('<div class="cwd">ccfzf-picker</div>'), child.html);
   // Полный путь worktree не пропал: он в подсказке строки, как у всех.
-  assert.ok(child.html.includes('~/projects/ccfzf-picker.bell-children') || child.html.includes(WT_PATH),
-    child.html);
+  // Короткий путь пишет только подсказка строки: в подсказке значка он полный.
+  assert.ok(child.html.includes('~/projects/ccfzf-picker.bell-children'), child.html);
   // Сессия не из worktree — без значка.
   const parent = items.find(i => i.html.includes('>lead<'));
   assert.ok(!parent.html.includes('wtname'), parent.html);

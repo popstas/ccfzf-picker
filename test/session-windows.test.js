@@ -245,7 +245,8 @@ test('свой трекер, не берущийся открывать сесс
 
 test('свой трекер важнее чужого', () => {
   const state = {
-    windowHosts: [{ host: 'windows-box', pid: 42 }, { host: 'other-box', pid: 43 }],
+    // Свой — вторым: первым он выигрывал бы и у «первого попавшегося».
+    windowHosts: [{ host: 'other-box', pid: 43 }, { host: 'windows-box', pid: 42 }],
   };
   assert.equal(SessionWindows.openManager(state, 'windows-box').host, 'windows-box');
 });
@@ -325,19 +326,6 @@ test('unreadTargets читает sessionWindows карточки, а не её �
       { host: 'windows-box', mqttBase: 'home/pc/windows' },
     ],
   };
-  assert.deepStrictEqual(unreadTargets(row, {}), [
-    { base: 'home/mac/windows', http: '' },
-    { base: 'home/pc/windows', http: '' },
-  ]);
-});
-
-test('unreadTargets без sessionWindows откатывается на windowsOf(row, state)', () => {
-  // Строки, собранные не buildSessionList (старые вызовы в тестах, чужие
-  // источники строк), поля sessionWindows не несут вовсе.
-  const row = { windows: [
-    { host: 'mac-host', mqttBase: 'home/mac/windows' },
-    { host: 'windows-box', mqttBase: 'home/pc/windows' },
-  ] };
   assert.deepStrictEqual(unreadTargets(row, {}), [
     { base: 'home/mac/windows', http: '' },
     { base: 'home/pc/windows', http: '' },

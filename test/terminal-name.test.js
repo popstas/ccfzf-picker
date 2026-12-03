@@ -82,7 +82,6 @@ test('семейное имя — не то же самое, что id прес�
   const wez = PRESETS.filter(p => p.terminal === 'wezterm');
   assert.strictEqual(wez.length, 2, 'ожидались два пресета WezTerm');
   assert.notStrictEqual(wez[0].id, wez[1].id);
-  for (const p of wez) assert.strictEqual(p.terminal, 'wezterm');
 });
 
 test('у «Custom» имени нет и в списке оно последнее', () => {

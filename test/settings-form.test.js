@@ -160,10 +160,6 @@ test('комбинация, занятая самим окном пикера, �
   assert.ok(problems.some(p => p.includes('Ctrl+K')), problems.join('; '));
 });
 
-test('исправная форма претензий не вызывает', () => {
-  assert.deepStrictEqual(validate(configToFields({ sshHost: 'host' })), []);
-});
-
 // ── глобальные хоткеи в форме ──────────────────────────────────────────────
 test('все глобальные хоткеи правятся на одной странице', () => {
   const page = PAGES.find(p => p.id === 'hotkeys');

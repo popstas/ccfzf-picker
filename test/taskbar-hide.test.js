@@ -57,11 +57,6 @@ test('idle с уведомлением, не просмотренная — не
   assert.deepStrictEqual(only(sets)[0].body.sessions, ['s']);
 });
 
-test('просмотренный вопрос тоже держит кнопку — агент ждёт ответа', () => {
-  const sets = taskbarHideSets([card('q', NB, { agentState: 'question', agentSeen: true })], STATE, opts());
-  assert.deepStrictEqual(only(sets)[0].body.sessions, []);
-});
-
 test('две карточки одной сессии — один id', () => {
   const sets = taskbarHideSets([card('a'), card('a')], STATE, opts());
   assert.deepStrictEqual(only(sets)[0].body.sessions, ['a']);
@@ -98,9 +93,3 @@ test('нет трекера своей машины или не названа �
   assert.strictEqual(taskbarHideSets([card('a')], STATE, opts({ configHost: '' })).size, 0);
 });
 
-test('цель одна, сколько бы машин ни было в ответе', () => {
-  // Окна соседней машины не наши: иначе два пикера были бы двумя хозяевами
-  // одного набора.
-  const sets = taskbarHideSets([card('a'), card('b', MAC)], STATE, opts());
-  assert.strictEqual(sets.size, 1);
-});

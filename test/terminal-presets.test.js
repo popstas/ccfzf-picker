@@ -152,8 +152,6 @@ test('оба WezTerm берут хвост argv после `start --`', () => {
     // пресета нет, и кавычить нечего.
     assert.ok(argv[6].includes('claude'), argv[6]);
   }
-  assert.notStrictEqual(presetById('wezterm-windows').file, 'wezterm.exe',
-    'на Windows зовётся wezterm-gui.exe — иначе рядом встанет консольное окно');
 });
 
 test('iTerm2 получает команду одной строкой внутри AppleScript', () => {

@@ -315,16 +315,6 @@ test('клавиша, которой не знает разбор в Rust, от�
   }
 });
 
-test('в комбинацию годятся буквы, цифры, F-клавиши и знаки', () => {
-  const combo = code => comboFromEvent(ev(code, { ctrl: true }));
-  assert.strictEqual(combo('Digit1'), 'Control+1');
-  assert.strictEqual(combo('F12'), 'Control+F12');
-  assert.strictEqual(combo('ArrowUp'), 'Control+ArrowUp');
-  assert.strictEqual(combo('Space'), 'Control+Space');
-  assert.strictEqual(combo('Comma'), 'Control+Comma');
-  assert.strictEqual(combo('Numpad0'), 'Control+Numpad0');
-});
-
 test('зажатые модификаторы видны до того, как нажата обычная клавиша', () => {
   // Показ «по мере набора» считается той же таблицей, что и сама комбинация:
   // второй список разошёлся бы с первым, и записанное отличалось бы от

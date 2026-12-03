@@ -31,7 +31,12 @@ test('курсор над блоком истории делает яркими 
 
 test('гашение по проекту (dim-other) курсор над историей не снимает', () => {
   const rule = ruleWith('[data-block="past"]:hover', '.row.stale');
-  assert.ok(rule && rule.selector.includes(':not(.dim-other)'), rule && rule.selector);
+  assert.ok(rule, 'правило для блока истории под курсором пропало');
+  // Комментарий перед правилом ruleWith захватывает вместе с селектором, а
+  // `:not(.dim-other)` в нём назван словами — сверять надо сами селекторы,
+  // и каждый: истории по рабочим столам гасятся по проекту так же.
+  const selectors = rule.selector.replace(/\/\*[\s\S]*?\*\//g, '').split(',');
+  assert.ok(selectors.every(s => s.includes(':not(.dim-other)')), rule.selector);
 });
 
 // Стас 16.11.2026: «затемнение пропало, но также пропала подсветка строки при

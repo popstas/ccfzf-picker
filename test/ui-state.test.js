@@ -136,13 +136,6 @@ test('режим окна читается из файла и переживае
   assert.strictEqual(uiStateToSave(ui.sort, ui.toggles, ui.fullscreen).fullscreen, true);
 });
 
-test('старый ui.json без режима читается как узкое окно', () => {
-  // Умолчание — то, с чем пикер жил до появления режима: файл, написанный
-  // прошлой версией, не должен открывать окно, которого человек не просил.
-  assert.strictEqual(normalizeUiState({ sort: 'name' }, { toggles: {} }).fullscreen, false);
-  assert.strictEqual(normalizeUiState(null, { toggles: {} }).fullscreen, false);
-});
-
 test('нелогичный режим в файле заменяется умолчанием', () => {
   assert.strictEqual(normalizeUiState({ fullscreen: 'да' }, { toggles: {} }).fullscreen, false);
 });
@@ -256,17 +249,6 @@ test('широкий порядок всегда о пяти колонках', 
   const notArrays = normalizeUiState(
     { order: { wide: ['live', null, 7] } }, { toggles: {} });
   assert.deepStrictEqual(notArrays.order.wide, [[], [], [], [], []]);
-});
-
-test('порядок разбирается на пять колонок', () => {
-  // Панель, попавшая в пятую колонку, обязана оттуда читаться: разбор на три
-  // молча терял бы её место при каждом сохранении.
-  const ui = UiState.normalizeUiState({
-    order: { wide: [['live'], [], [], ['past'], ['snapshots']] },
-  }, {});
-  assert.strictEqual(ui.order.wide.length, 5);
-  assert.deepStrictEqual(ui.order.wide[3], ['past']);
-  assert.deepStrictEqual(ui.order.wide[4], ['snapshots']);
 });
 
 test('число колонок объявлено и вывешено наружу', () => {

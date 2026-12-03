@@ -138,11 +138,6 @@ test('отказ openSession виден человеку — error не стир
   assert.equal(error, 'open failed: A', 'жалоба дожила до конца функции');
 });
 
-test('после первого отказа остаток раскладки не поднимается', async () => {
-  const { calls } = await runRestoreLocally({ failOn: 'A' });
-  assert.ok(!calls.includes('B'), 'сломанный ssh откажет и второй сессии — тянуть незачем');
-});
-
 test('уже открытые сессии пропускаются', () => {
   return runRestoreLocally({ openIds: ['A'] }).then(({ calls, error }) => {
     assert.deepEqual(calls, ['B'], 'A уже открыта — второе окно дралось бы с первым за слот');

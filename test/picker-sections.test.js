@@ -474,8 +474,10 @@ test('порядок применяется и под запросом, хотя
   // Перетаскивание живёт только там, где набор секций постоянный (foldable),
   // но применять уже назначенный порядок надо всегда: иначе секции прыгали бы
   // местами на первую же набранную букву.
+  // Запрос совпадает со всеми строками: под `a` история выпадала, и
+  // порядок с ней сравнивать было не с чем.
   const sections = buildSections(base({
-    layout: 'narrow', query: 'a', order: ['past', 'live'],
+    layout: 'narrow', query: 'user', order: ['past', 'live'],
   }));
   const keys = sections.map(s => s.key);
   assert.ok(keys.indexOf('past') < keys.indexOf('live'), keys.join(' '));
@@ -559,7 +561,11 @@ test('в узком списке свёрнутая секция никуда н
   // Там секции идут одним потоком, «низа колонки» не существует, а свёрнутая
   // секция и так занимает ровно строку заголовка. Уехавшая вниз история
   // выглядела бы самовольной перестановкой списка.
-  const sections = buildSections(base({ layout: 'narrow', collapsed: { past: true } }));
+  // Проекты и снимки развёрнуты явно: в узком списке они свёрнуты по
+  // умолчанию вместе с историей, и опускание свёрнутых порядка бы не тронуло.
+  const sections = buildSections(base({
+    layout: 'narrow', collapsed: { past: true, projects: false, snapshots: false },
+  }));
   assert.deepStrictEqual(sections.map(s => s.key), ['live', 'past', 'projects', 'snapshots']);
 });
 
@@ -576,7 +582,8 @@ test('спрятанная панель не попадает в список в
 test('прятанье переживает непустой запрос', () => {
   // Свернуть значит «покажи одной строкой», спрятать — «убери». Запрос
   // разворачивает свёрнутое, но отменять просьбу убрать ему не за чем.
-  const sections = buildSections(base({ layout: 'wide', query: 'a', hidden: { past: true } }));
+  // Запрос находит строку истории: иначе она пропала бы и без прятанья.
+  const sections = buildSections(base({ layout: 'wide', query: 'old', hidden: { past: true } }));
   assert.ok(!sections.some(s => s.key === 'past'), sections.map(s => s.key).join(' '));
 });
 

@@ -65,5 +65,6 @@ test('меню держит переменную-ключ, а не menuSessionId
     'menuSessionId всё ещё в коде — переменная не переведена на ключ карточки');
   assert.match(SESSIONS_HTML, /let menuKey = null;/);
   assert.match(SESSIONS_HTML, /menuKey = data\.key;/);
-  assert.match(SESSIONS_HTML, /menuKey = null;/);
+  // Сброс в closeMenu, а не объявление: `let menuKey = null;` совпало бы и так.
+  assert.match(SESSIONS_HTML, /^\s+menuKey = null;$/m);
 });

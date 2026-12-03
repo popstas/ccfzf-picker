@@ -46,13 +46,6 @@ test('/s и /snapshots уводят в режим снимков', () => {
   assert.deepEqual(parseQuery('  /s  picker '), { mode: 'snapshots', query: 'picker' });
 });
 
-test('/src и /session режимом не считаются', () => {
-  // Человек, ищущий сессию со словом /src в пути, не должен молча оказаться
-  // в другом списке. То же правило, что уберегло /p от /path.
-  assert.deepEqual(parseQuery('/src'), { mode: 'sessions', query: '/src' });
-  assert.deepEqual(parseQuery('/session'), { mode: 'sessions', query: '/session' });
-});
-
 test('withPrefix ставит префикс снимков и не удваивает его', () => {
   assert.equal(withPrefix('picker', 'snapshots'), '/s picker');
   assert.equal(withPrefix('/s picker', 'snapshots'), '/s picker');

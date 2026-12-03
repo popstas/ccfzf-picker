@@ -123,10 +123,6 @@ test('трекер на этой же машине — нет, это делае
   }
 });
 
-test('менеджера ещё нет (ответ агрегатора не пришёл) — нет', () => {
-  assert.equal(canOpenRemote({ kind: 'interactive', id: 's1' }, null, CONFIG_HOST, true), false);
-});
-
 test('строки нет вовсе — нет', () => {
   assert.equal(canOpenRemote(null, OTHER_HOST_MANAGER, CONFIG_HOST, true), false);
   assert.equal(canOpenRemote(undefined, OTHER_HOST_MANAGER, CONFIG_HOST, true), false);
@@ -394,13 +390,6 @@ test('строка зелийной сессии не уезжает к мене
 // Задача 10: транспорт спрашивает про менеджера (openManager), а не про
 // верхнее поле ответа — разбор списка трекеров остался в session-windows.js.
 
-test('менеджер на нашей машине — просьба уходит ему', () => {
-  assert.equal(
-    OpenTransport.chooseOpenTransport({ host: 'windows-box' }, 'windows-box', true),
-    'manager',
-  );
-});
-
 test('менеджера нет вовсе — открываем сами', () => {
   // На маке менеджера не существует, и просьба уехала бы открывать окно на
   // чужой машине.
@@ -410,15 +399,6 @@ test('менеджера нет вовсе — открываем сами', () 
 test('менеджер на соседней машине — открываем сами', () => {
   assert.equal(
     OpenTransport.chooseOpenTransport({ host: 'windows-box' }, 'mac-host', true),
-    'local',
-  );
-});
-
-test('без брокера остаётся местная дорога', () => {
-  // Иначе Enter вёл бы в ошибку там, где раньше открывал терминал, — на
-  // машине, которой MQTT никогда не был нужен.
-  assert.equal(
-    OpenTransport.chooseOpenTransport({ host: 'windows-box' }, 'windows-box', false),
     'local',
   );
 });

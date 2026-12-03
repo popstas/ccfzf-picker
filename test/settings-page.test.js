@@ -354,7 +354,8 @@ test('второй столбец фильтров объяснён иначе, 
 test('блок фильтров отбит от таблицы колонок', () => {
   // Без отступа шапка второй таблицы читалась последней строкой первой — то
   // есть колонкой `window`.
-  assert.match(axesHtml(), /class="field axes-group"/);
+  // Именно у фильтров: тем же классом отбиты и обе таблицы колонок.
+  assert.match(axesHtml(), /<div class="field axes-group"><label>Filters<\/label>/);
 });
 
 test('оси колонок идут list затем statusline', () => {
@@ -827,19 +828,19 @@ test('вкладка Log показывает состояние сигнала 
 
 test('renderPage знает columns и paths, а не ui и integrations', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
-  assert.match(src, /current === 'columns'/);
+  // Маршрут страницы, а не любое упоминание: `current === 'columns'` есть и в persistOnce.
+  assert.match(src, /current === 'columns' \? axesTableHtml\(\)/);
   assert.match(src, /current === 'paths'/);
   assert.doesNotMatch(src, /current === 'ui'/);
   assert.doesNotMatch(src, /current === 'integrations'/);
   assert.match(src, /Focus, snapshots, and opening a session through a window manager need MQTT/);
-  assert.match(src, /<details/);
 });
 
 // ── <details> терминала открыт ровно когда пресет свой ──────────────────────
 //
-// Текстовый тест выше сторожит только наличие `<details` в файле — он остался
-// бы зелёным, даже переверни кто-нибудь условие `open` или сломай пару
-// terminal.file/terminal.args в generalBodyHtml. Здесь настоящие
+// Текстом наличие `<details` не сторожится вовсе: в файле он стоит и в
+// комментариях, а такой сторож остался бы зелёным, даже переверни кто-нибудь
+// условие `open` или сломай пару terminal.file/terminal.args в generalBodyHtml. Здесь настоящие
 // currentPreset/fieldHtml/generalBodyHtml вычитаны из страницы и прогнаны
 // через настоящий TerminalPresets — как axesHtml/panelsHtml выше, но ещё и
 // с реальным матчером, а не подставным: два вызова matchPreset, разошедшиеся
@@ -917,7 +918,6 @@ test('autosave и Save зовут одну persist', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
   assert.match(src, /async function persist\(/);
   assert.match(src, /setTimeout\(\(\) => \{ saveTimer = null; persist\(\); \}, 400\)/);
-  assert.match(src, /400/);
   assert.match(src, /#save \{[^}]*padding/);
 });
 
