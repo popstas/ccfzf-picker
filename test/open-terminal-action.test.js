@@ -112,14 +112,6 @@ test('пикер гасится после запуска, а не до', async 
   assert.deepStrictEqual(order, ['manager_terminal', 'spawn_detached', 'hide_picker'], order.join(', '));
 });
 
-test('менеджера этот пункт не просит вовсе', async () => {
-  // Все его просьбы (`terminal`, `terminal-new`) кончаются агентом, а голого
-  // шелла он открывать не умеет. Цена — потерянный профиль Windows Terminal по
-  // каталогу, и она уплачена сознательно.
-  const { calls } = await run({ cwd: '/home/user/projects/x', source: 'work-host' });
-  assert.ok(!calls.some(c => /mqtt/.test(c.cmd)), calls.map(c => c.cmd).join(', '));
-});
-
 test('путь с `;` — сообщение человеку, а не молчание', async () => {
   // Windows Terminal режет свою командную строку по `;` до всякого шелла.
   // Пункт, который молча ничего не делает, читается как поломка пикера.

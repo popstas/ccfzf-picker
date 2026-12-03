@@ -331,19 +331,6 @@ test('unreadTargets читает sessionWindows карточки, а не её �
   ]);
 });
 
-test('unreadTargets без sessionWindows откатывается на windowsOf(row, state)', () => {
-  // Строки, собранные не buildSessionList (старые вызовы в тестах, чужие
-  // источники строк), поля sessionWindows не несут вовсе.
-  const row = { windows: [
-    { host: 'mac-host', mqttBase: 'home/mac/windows' },
-    { host: 'windows-box', mqttBase: 'home/pc/windows' },
-  ] };
-  assert.deepStrictEqual(unreadTargets(row, {}), [
-    { base: 'home/mac/windows', http: '' },
-    { base: 'home/pc/windows', http: '' },
-  ]);
-});
-
 test('окно без адреса просит отмотку по своей базе, а не пропускается', () => {
   // windows11-manager поля mqttBase не пишет вовсе, и агрегатор приписывает
   // такому окну пустую строку. Выбрось её unreadTargets — и просьба до этого

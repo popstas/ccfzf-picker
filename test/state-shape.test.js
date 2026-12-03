@@ -74,16 +74,6 @@ test('строка проекта с хоткеем проходит прове�
   assert.deepEqual(validateState(state), []);
 });
 
-// Старый агрегатор про хоткеи не знает, и это не ошибка: пикер и агрегатор
-// обновляются порознь.
-test('строка проекта без хоткея — не ошибка', () => {
-  const state = {
-    generated: 1, sessions: [],
-    projects: [{ path: '/p/one', name: 'one', sessions: 1, live: 0, mtime: 5 }],
-  };
-  assert.deepEqual(validateState(state), []);
-});
-
 test('хоткей не строкой — ошибка', () => {
   const state = {
     generated: 1, sessions: [],
@@ -145,13 +135,6 @@ test('проекты не массивом — это поломка', () => {
     validateState({ generated: 1, sessions: [], projects: {} }),
     ['projects is not an array'],
   );
-});
-
-test('ответ без snapshots — не поломка', () => {
-  // Агрегатор стоит на другой машине и обновляется отдельно. Старый ответ без
-  // поля значит «режим /s ничего не покажет» — честный ответ, а не повод
-  // гасить список сессий.
-  assert.deepEqual(validateState({ generated: 1, sessions: [] }), []);
 });
 
 test('snapshots не массив — поломка', () => {

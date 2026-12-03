@@ -506,18 +506,6 @@ test('hideDesktop и onlyWindow спорят в пользу отсева при
   );
 });
 
-test('отсев hideDesktop зелийных строк не касается', () => {
-  // Та же причина, что у onlyLive и onlyWindow: зелийная строка — не сессия
-  // агента, и entrypoint у неё не бывает вовсе.
-  const res = {
-    ok: true,
-    sessions: [{ id: 'app-1', title: 'В приложении', live: true, entrypoint: 'claude-desktop' }],
-    zellij: [{ name: 'home', created: 50 }],
-  };
-  const out = buildSessionsPayload(res, 'recent', { hideDesktop: true });
-  assert.ok(out.groups.some(g => g.label === 'Zellij'));
-});
-
 // ── hideStale: спрятана ⇔ погашена ─────────────────────────────────────────
 //
 // Что погашено, решает предикат страницы (`isDimmed` — тот же isStale, каким

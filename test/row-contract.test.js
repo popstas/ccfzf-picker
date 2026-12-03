@@ -81,7 +81,6 @@ test('строка с настоящего пути доезжает до име
   // label назначает labelSessions внутри buildSessionsPayload: имя рисуется
   // прямо из него (sessions.html), и по нему же ищут.
   assert.strictEqual(row.label, 'cup-dashboard');
-  assert.notStrictEqual(row.label, undefined);
   assert.strictEqual(Glyph.escapeHtml(row.label), 'cup-dashboard');
 
   const groups = buildSessionsPayload({ ok: true, sessions: [aggregatorSession()] }, 'cost').groups;

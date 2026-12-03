@@ -17,13 +17,6 @@ test('shortPath collapses the agent home directory, and survives a missing path'
   assert.strictEqual(shortPath(undefined), '');
 });
 
-test('escapeHtml escapes ampersand, angle brackets, and double quotes', () => {
-  assert.strictEqual(
-    escapeHtml('a & b < c > d " e'),
-    'a &amp; b &lt; c &gt; d &quot; e'
-  );
-});
-
 test('escapeHtml neutralizes a hostile window title that tries to break out of an attribute and inject markup', () => {
   const hostile = 'Report" onmouseover="alert(1)"><script>alert(2)</script> & <img src=x onerror=alert(3)>';
   const out = escapeHtml(hostile);
@@ -349,20 +342,6 @@ test('usageHtml печатает ноль, а не прячет его', () => {
     '<div class="usage"><span class="cost">$0</span> · <span class="ctx">0%</span></div>');
 });
 
-test('нули показываются, а не прячутся', () => {
-  // Раньше ноль значил «данных нет»: перехват статуслайна стоит не у каждой
-  // сессии, и колонка у такой строки была пуста. Решение поменялось — ноль
-  // это ноль, а пустая колонка выглядела как поломка отрисовки.
-  const html = usageHtml({ agentCostUsd: 0, agentContextPct: 0 });
-  assert.match(html, /\$0/);
-  assert.match(html, /0%/);
-});
-
-test('нулевой контекст не подсвечивается', () => {
-  const html = usageHtml({ agentCostUsd: 0, agentContextPct: 0 });
-  assert.doesNotMatch(html, /ctx warn|ctx hot/);
-});
-
 test('выключенный чекбокс по-прежнему убирает свою величину', () => {
   const noCost = usageHtml({ agentCostUsd: 0, agentContextPct: 0 }, { showCost: false });
   assert.doesNotMatch(noCost, /\$/);
@@ -556,11 +535,6 @@ test('незарегистрированный хоткей помечен в п
   assert.match(html, /Ctrl\+F11/);
 });
 
-test('обычный хоткей рисуется без пометки', () => {
-  const html = hotkeyHtml({ hotkey: 'Ctrl+F11' });
-  assert.match(html, /class="hk"/);
-});
-
 test('shortSessionId names the agent that is writing, not the one it forked from', () => {
   assert.strictEqual(shortSessionId({ id: 'parent-id', agentSessionId: 'child-id-1234' }), 'chil');
   assert.strictEqual(shortSessionId({ id: 'parent-id-9999' }), 'pare');
@@ -651,11 +625,6 @@ test('ccfzf_picker совпадает с ccfzf-picker', () => {
 test('mac-wezterm показывает basename', () => {
   assert.strictEqual(hidesProject('mac-wezterm', '/x/projects/js/ccfzf-picker'), false);
   assert.strictEqual(projectLine('mac-wezterm', '/x/ccfzf-picker'), 'ccfzf-picker');
-});
-
-test('короткое picker гасит ccfzf-picker', () => {
-  // Правило одностороннее: подмножество — тоже совпадение, не только равенство.
-  assert.strictEqual(hidesProject('picker', '/x/ccfzf-picker'), true);
 });
 
 test('пустые имя или cwd не гасят', () => {

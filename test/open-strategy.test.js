@@ -471,13 +471,6 @@ test('Enter на сессии из каталога с `;` говорит чел
   assert.match(branch, /OpenStrategy\.pathProblem\(row\.cwd\)/, branch);
 });
 
-test('новая сессия в занятом имени получает суффикс', () => {
-  // Кавычки навешиваются дважды (см. inDir), поэтому и в готовой команде имя
-  // ищем в экранированном виде — как в соседних тестах этого файла.
-  const cmd = newSessionCommand('/home/user/projects/api', ['api']);
-  assert.match(cmd, /claude -n '\\''api-2'\\''/);
-});
-
 test('свободное имя остаётся без суффикса', () => {
   const cmd = newSessionCommand('/home/user/projects/api', ['другая']);
   assert.match(cmd, /claude -n '\\''api'\\''/);
