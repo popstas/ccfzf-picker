@@ -65,9 +65,10 @@ test('во всём крейте ровно один webview-строитель 
 // показала обратное — клик не делал ничего ни в одной раскладке.
 
 test('нажатие мыши разбирает оконная процедура Windows, а не умолчание', () => {
-  assert.match(SCRIM_RS, /WM_LBUTTONDOWN/,
-    'wnd_proc обязана ловить нажатие: WS_EX_NOACTIVATE не даёт подложке забрать фокус');
+  // В самой wnd_proc: имя стоит и в импорте, и там оно ничего не ловит.
   const branch = SCRIM_RS.split('unsafe extern "system" fn wnd_proc')[1] || '';
+  assert.match(branch.split('DefWindowProcW(hwnd')[0], /WM_LBUTTONDOWN/,
+    'wnd_proc обязана ловить нажатие: WS_EX_NOACTIVATE не даёт подложке забрать фокус');
   assert.match(branch.split('DefWindowProcW(hwnd')[0], /super::dismiss\(\)/,
     'ветка нажатия обязана звать общую dismiss, а не гасить окно по-своему');
 });

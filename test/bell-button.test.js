@@ -166,7 +166,10 @@ test('рисунок: дальняя волна отдельной линией,
 });
 
 test('состояние перечитывается на старте и на каждом показе', () => {
-  assert.match(SESSIONS_HTML, /function beginShow\(\) \{[\s\S]*?refreshBell\(\);[\s\S]*?\n {2}\}\n/,
+  // Тело beginShow до его закрывающей скобки: ленивый поиск без границы
+  // дотягивался до refreshBell() в start().
+  const beginShow = SESSIONS_HTML.match(/\n {2}function beginShow\(\) \{[\s\S]*?\n {2}\}\n/);
+  assert.ok(beginShow && beginShow[0].includes('refreshBell();'),
     'beginShow не перечитывает флаг — кнопка врёт после правки файла руками');
   assert.match(SESSIONS_HTML, /async function start\(\) \{[\s\S]*?paintToggles\(\);\s*refreshBell\(\);/,
     'start не читает флаг');

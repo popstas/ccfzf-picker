@@ -245,7 +245,8 @@ test('свой трекер, не берущийся открывать сесс
 
 test('свой трекер важнее чужого', () => {
   const state = {
-    windowHosts: [{ host: 'windows-box', pid: 42 }, { host: 'other-box', pid: 43 }],
+    // Свой — вторым: первым он выигрывал бы и у «первого попавшегося».
+    windowHosts: [{ host: 'other-box', pid: 43 }, { host: 'windows-box', pid: 42 }],
   };
   assert.equal(SessionWindows.openManager(state, 'windows-box').host, 'windows-box');
 });

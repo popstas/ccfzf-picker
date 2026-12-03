@@ -467,7 +467,7 @@ test('Enter на сессии из каталога с `;` говорит чел
   // отказал бы, а человек увидел бы Enter, не сделавший ничего.
   const html = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
   const body = html.slice(html.indexOf('async function openSession('));
-  const branch = body.slice(body.indexOf('if (!cmd) {'), body.indexOf('if (cmd.destructive)'));
+  const branch = body.slice(body.indexOf('if (!cmd) {'), body.indexOf('if (cmd.destructive &&'));
   assert.match(branch, /OpenStrategy\.pathProblem\(row\.cwd\)/, branch);
 });
 
@@ -568,9 +568,14 @@ test('страница не собирает argv терминала мимо te
   const page = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
   const byHand = page.match(/terminal\.file,\s*\.\.\.[A-Za-z_$][\w$]*\.terminal\.args/g) || [];
   assert.deepStrictEqual(byHand, [], 'argv терминала снова собирается на месте');
-  // И обратное: обе дороги открытия обязаны звать общую сборку.
-  const calls = page.match(/OpenStrategy\.terminalArgv\(/g) || [];
-  assert.ok(calls.length >= 1, 'terminalArgv со страницы не зовётся вовсе');
+  // И обратное: каждая дорога открытия обязана звать общую сборку.
+  // Счёт вызовов по всему файлу не годится: дорога, собравшая argv руками,
+  // осталась бы незамеченной, пока terminalArgv зовёт хоть одна соседняя.
+  for (const name of ['newSession', 'openTerminalHere', 'codexNewLocal']) {
+    const fn = page.match(new RegExp(`\\n {2}async function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`));
+    assert.ok(fn, `${name} не найдена в sessions.html — тест сторожит не то`);
+    assert.ok(fn[0].includes('OpenStrategy.terminalArgv('), `${name} собирает argv терминала мимо terminalArgv`);
+  }
 });
 
 test('страница не собирает ssh-хвост мимо commandParts', () => {
