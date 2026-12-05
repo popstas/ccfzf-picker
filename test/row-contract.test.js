@@ -3161,7 +3161,7 @@ test('метка вопросов не сжимается, а её цвет — 
 // ── метка выкатки: поле `deploy` от ccfzf ────────────────────────────────────
 
 test('метка выкатки — у живого держателя, сразу за «?»; у остальных и у закрытой её нет', () => {
-  const deploy = [{ target: 'nb:ccfzf-picker', branch: 'feat/x', pr: 108, since: 1 }];
+  const deploy = [{ target: 'nb:ccfzf-picker', branch: 'feat/x', pr: 108, since: '2026-12-05T04:00:00.000Z' }];
   const agent = { ...aggregatorSession().agent, asks: true };
   const row = (n, title, extra) => aggregatorSession({
     id: `aaaa0000-0000-4000-8000-00000000003${n}`, title, agent, window: null, windows: [], ...extra });

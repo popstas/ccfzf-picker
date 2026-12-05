@@ -779,8 +779,8 @@ test('без worktree и с мусором вместо него — null', () =
 
 test('цели выкатки доезжают до строки списком', () => {
   const deploy = [
-    { target: 'mac:ccfzf-picker', branch: 'feat/x', pr: 108, since: 1700000000 },
-    { target: 'nb:ccfzf-picker', branch: 'feat/x', pr: null, since: 1700000001 },
+    { target: 'mac:ccfzf-picker', branch: 'feat/x', pr: 108, since: '2026-12-05T04:00:00.000Z' },
+    { target: 'nb:ccfzf-picker', branch: 'feat/x', pr: null, since: '2026-12-05T04:01:00.000Z' },
   ];
   const rows = buildSessionList({ sessions: [state({ deploy })], seen: {} });
   assert.deepStrictEqual(rows[0].deploy, deploy);
@@ -794,9 +794,9 @@ test('без deploy и с мусором вместо него целей нет
     assert.deepStrictEqual(validateState({ generated: 1, sessions: [s] }), [], JSON.stringify(deploy));
   }
   const rows = buildSessionList({ sessions: [state({ deploy: [
-    { target: 'nb:x', branch: 3, pr: '108', since: 'вчера' }, null,
+    { target: 'nb:x', branch: 3, pr: '108', since: 1764907200 }, null,
   ] })] });
-  assert.deepStrictEqual(rows[0].deploy, [{ target: 'nb:x', branch: '', pr: null, since: 0 }]);
+  assert.deepStrictEqual(rows[0].deploy, [{ target: 'nb:x', branch: '', pr: null, since: '' }]);
 });
 
 // ── вопросы в последнем ответе: `agent.asks` от ccfzf ──────────────────────

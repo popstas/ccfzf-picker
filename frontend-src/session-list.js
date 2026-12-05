@@ -213,7 +213,9 @@
    * `nb:ccfzf-picker` и `mac:ccfzf-picker`. Держатель — только живая сессия,
    * но это забота агрегатора; здесь только разбор белым списком. Запись без
    * цели выпадает — печатать в карточке было бы нечего. `pr` — целое больше
-   * нуля или `null`: номер без PR в карточке сказал бы неправду.
+   * нуля или `null`: номер без PR в карточке сказал бы неправду. `since` —
+   * как в записи захвата, ISO-строка (`2026-12-05T04:00:00.000Z`), а не
+   * epoch: не строка — пустая строка, как у ветки.
    */
   function deployOf(deploy) {
     if (!Array.isArray(deploy)) return [];
@@ -226,7 +228,7 @@
         target,
         branch: typeof d.branch === 'string' ? d.branch.trim() : '',
         pr: Number.isInteger(d.pr) && d.pr > 0 ? d.pr : null,
-        since: Number.isFinite(d.since) ? d.since : 0,
+        since: typeof d.since === 'string' ? d.since.trim() : '',
       });
     }
     return out;
