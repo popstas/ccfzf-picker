@@ -79,7 +79,7 @@
         base = own.map(w => (typeof w.mqttBase === 'string' ? w.mqttBase.trim() : '')).find(Boolean) || '';
       }
       const hide = dimmed(row) && !hasSignal(row, signals);
-      verdict.set(row.id, verdict.get(row.id) !== false && hide);
+      verdict.set(row.id, verdict.has(row.id) ? verdict.get(row.id) && hide : hide);
     }
     // Своих окон нет вовсе — база с записи машины: ключ цели не должен
     // прыгать от того, есть ли сейчас что прятать.
