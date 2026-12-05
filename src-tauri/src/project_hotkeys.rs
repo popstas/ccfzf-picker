@@ -24,7 +24,7 @@ pub struct Project {
 /// сравнивает хосты в `canFocus` (`normHost` в
 /// `frontend-src/session-windows.js`) — здесь та же формула на той же паре
 /// строк, только на стороне Rust.
-fn norm_host(value: &str) -> String {
+pub(crate) fn norm_host(value: &str) -> String {
     value.trim().to_lowercase()
 }
 

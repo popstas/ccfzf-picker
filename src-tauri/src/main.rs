@@ -1252,20 +1252,31 @@ async fn unread_session_mqtt(id: String, targets: Vec<Target>) -> Result<(), Str
 /// база MQTT разрешается `resolve_base`, как у отмотки.
 #[tauri::command]
 async fn cache_warn_send(target: Target, body: serde_json::Value) -> Result<(), String> {
+    send_to_target("cache_warn_send", target, body.to_string(), manager_http::cache_warn, mqtt::cache_warn).await
+}
+
+/// Одно тело одному трекеру: http, если он назвал адрес, иначе MQTT с базой
+/// цели (`resolve_base`). Общий ход команд, у которых цель одна на вызов
+/// (`cache_warn_send`, `taskbar_hide_send`, `project_type_set`), — повтора на
+/// другом транспорте нет, как и у остальных (`transport_for`). Конфиг читается
+/// до выбора транспорта: нечитаемый — отказ на обоих.
+async fn send_to_target(
+    command: &'static str,
+    target: Target,
+    body: String,
+    via_http: fn(&str, &str) -> Result<(), String>,
+    via_mqtt: fn(&mqtt::Broker, &str, &str) -> Result<(), String>,
+) -> Result<(), String> {
     let broker = config_parts()?.0;
-    let body = body.to_string();
     tauri::async_runtime::spawn_blocking(move || match transport_for(&target.http) {
-        Transport::Http => manager_http::cache_warn(&target.http, &body),
-        Transport::Mqtt => match &broker {
-            Some(broker) => mqtt::cache_warn(broker, &mqtt::resolve_base(broker, &target.base), &body),
-            None => Err(
-                "mqtt is not configured: base and a host (name, mqtt:// or mqtts:// address) are required in config.yaml"
-                    .to_string(),
-            ),
-        },
+        Transport::Http => via_http(&target.http, &body),
+        Transport::Mqtt => {
+            let broker = require_broker(broker)?;
+            via_mqtt(&broker, &mqtt::resolve_base(&broker, &target.base), &body)
+        }
     })
     .await
-    .map_err(|e| format!("cache_warn_send task failed: {e}"))?
+    .map_err(|e| format!("{command} task failed: {e}"))?
 }
 
 /// Отдать одному трекеру набор погашенных сессий, чьи кнопки прячутся с
@@ -1275,20 +1286,7 @@ async fn cache_warn_send(target: Target, body: serde_json::Value) -> Result<(), 
 /// база MQTT разрешается `resolve_base`, как у отмотки.
 #[tauri::command]
 async fn taskbar_hide_send(target: Target, body: serde_json::Value) -> Result<(), String> {
-    let broker = config_parts()?.0;
-    let body = body.to_string();
-    tauri::async_runtime::spawn_blocking(move || match transport_for(&target.http) {
-        Transport::Http => manager_http::taskbar_hide(&target.http, &body),
-        Transport::Mqtt => match &broker {
-            Some(broker) => mqtt::taskbar_hide(broker, &mqtt::resolve_base(broker, &target.base), &body),
-            None => Err(
-                "mqtt is not configured: base and a host (name, mqtt:// or mqtts:// address) are required in config.yaml"
-                    .to_string(),
-            ),
-        },
-    })
-    .await
-    .map_err(|e| format!("taskbar_hide_send task failed: {e}"))?
+    send_to_target("taskbar_hide_send", target, body.to_string(), manager_http::taskbar_hide, mqtt::taskbar_hide).await
 }
 
 /// Поставить тип проекта `cwd` (пункт `Type` в `^K`) менеджеру своей машины.
@@ -1299,20 +1297,8 @@ async fn taskbar_hide_send(target: Target, body: serde_json::Value) -> Result<()
 /// из своего конфига (`resolve_base`). `project_type: None` — снять тип.
 #[tauri::command]
 async fn project_type_set(target: Target, cwd: String, project_type: Option<String>) -> Result<(), String> {
-    let broker = config_parts()?.0;
     let body = mqtt::project_type_body(&cwd, project_type.as_deref());
-    tauri::async_runtime::spawn_blocking(move || match transport_for(&target.http) {
-        Transport::Http => manager_http::project_type(&target.http, &body),
-        Transport::Mqtt => match &broker {
-            Some(broker) => mqtt::project_type(broker, &mqtt::resolve_base(broker, &target.base), &body),
-            None => Err(
-                "mqtt is not configured: base and a host (name, mqtt:// or mqtts:// address) are required in config.yaml"
-                    .to_string(),
-            ),
-        },
-    })
-    .await
-    .map_err(|e| format!("project_type_set task failed: {e}"))?
+    send_to_target("project_type_set", target, body, manager_http::project_type, mqtt::project_type).await
 }
 
 /// Пометить сессию просмотренной у её трекеров — тем же ходом, что отмотка.

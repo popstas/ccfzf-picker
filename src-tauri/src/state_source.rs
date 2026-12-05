@@ -154,16 +154,19 @@ pub fn refresh_dump(source: &Source) -> Result<(), String> {
     Ok(())
 }
 
+/// Аргументы короткой команды ccfzf: по ssh — с именем программы впереди,
+/// у местного источника программа уже названа заготовкой процесса.
+fn ccfzf_args(source: &Source, tail: &[&str]) -> Vec<String> {
+    let head = match source {
+        Source::Ssh(_) => Some("ccfzf"),
+        Source::Local => None,
+    };
+    head.into_iter().chain(tail.iter().copied()).map(str::to_string).collect()
+}
+
 /// То же для комментария. Текст сюда не входит: он уходит на stdin.
 fn comment_args(source: &Source, id: &str, from: &str) -> Vec<String> {
-    let mut out = match source {
-        Source::Ssh(_) => vec!["ccfzf".to_string()],
-        Source::Local => vec![],
-    };
-    out.push("--comment".to_string());
-    out.push(id.to_string());
-    out.push(from.to_string());
-    out
+    ccfzf_args(source, &["--comment", id, from])
 }
 
 /// Заготовка процесса для источника.
@@ -277,14 +280,7 @@ pub fn set_comment(source: &Source, id: &str, text: &str, from: &str) -> Result<
 
 /// Аргументы флага автокомпакта — та же форма, что у `comment_args`.
 fn auto_compact_args(source: &Source, id: &str, on: bool) -> Vec<String> {
-    let mut out = match source {
-        Source::Ssh(_) => vec!["ccfzf".to_string()],
-        Source::Local => vec![],
-    };
-    out.push("--auto-compact".to_string());
-    out.push(id.to_string());
-    out.push(if on { "on" } else { "off" }.to_string());
-    out
+    ccfzf_args(source, &["--auto-compact", id, if on { "on" } else { "off" }])
 }
 
 /// Включить или выключить автокомпакт сессии на машине её источника.
