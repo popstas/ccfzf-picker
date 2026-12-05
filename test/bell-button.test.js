@@ -199,3 +199,15 @@ test('ответ без смены режима список не перерис
   const { names } = await run('refreshBell', { bellMode: 'noChildren', answer: 'noChildren' });
   assert.ok(!names.includes('render'), 'перерисовка на каждый picker-shown без нужды');
 });
+
+// Тихие режимы знает и глиф (`quietUnseen`): слова у него те же, что страница
+// принимает от Rust, иначе кружок детей молча перестал бы гаснуть.
+test('тихие режимы глифа — слова, которые страница принимает за режим', async () => {
+  const { quietUnseen } = require('../frontend-src/session-glyph');
+  const child = { headId: 'h' };
+  for (const mode of ['all', 'noChildren', 'off']) {
+    const { ctx } = await run('refreshBell', { bellMode: null, answer: mode });
+    assert.strictEqual(ctx.bellMode, mode, `страница не приняла ${mode}`);
+    assert.strictEqual(quietUnseen(child, ctx.bellMode), mode !== 'all', `глиф не понял ${mode}`);
+  }
+});
