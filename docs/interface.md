@@ -54,6 +54,11 @@ last activity. Which columns to draw is a setting.
 
 **PR link** — `↗ #19` on the session it was opened from.
 
+**Executor model** — a head's child session without children of its own shows
+the first letter of its model in the right corner under the session id (`O` —
+Opus, `S` — Sonnet, `H` — Haiku); hover it for the full model id. The `model`
+column checkbox hides it.
+
 **Claude Desktop sessions** are marked with a `c` in the window column, and
 Enter returns them to the app itself rather than opening a terminal. The old
 route remains as the `Resume in terminal` item in the `^K` menu. This works for

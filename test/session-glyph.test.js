@@ -1413,3 +1413,54 @@ test('тихий режим не красит просмотренного ре�
   assert.strictEqual(dot({ ...CHILD, ...ENDED, agentSeen: true }, 'noChildren'), 'idle');
   assert.strictEqual(dot({ ...CHILD, agentState: 'active' }, 'noChildren'), 'active');
 });
+
+// ── буква модели исполнителя ─────────────────────────────────────────────────
+//
+// Решение Стаса 05.12 и head 05.12 (1a): буква первой буквы семьи модели — и
+// только у ребёнка head без своих детей (`headId` непустой, `leaf === true`).
+
+test('буква модели — первая буква семьи в верхнем регистре', () => {
+  const { modelLetter } = require('../frontend-src/session-glyph');
+  const child = family => ({ headId: 'h1', leaf: true, agentModelFamily: family });
+  assert.strictEqual(modelLetter(child('opus')), 'O');
+  assert.strictEqual(modelLetter(child('sonnet')), 'S');
+  assert.strictEqual(modelLetter(child('haiku')), 'H');
+  assert.strictEqual(modelLetter(child('fable')), 'F');
+  // Какие семьи бывают, решает агрегатор: незнакомое слово — его буква.
+  assert.strictEqual(modelLetter(child('mythos')), 'M');
+});
+
+test('буквы модели нет, когда семья неизвестна', () => {
+  const { modelLetter } = require('../frontend-src/session-glyph');
+  assert.strictEqual(modelLetter({ headId: 'h1', leaf: true }), '');
+  assert.strictEqual(modelLetter({ headId: 'h1', leaf: true, agentModelFamily: '' }), '');
+  assert.strictEqual(modelLetter({ headId: 'h1', leaf: true, agentModelFamily: '  ' }), '');
+  // Поле пишет чужой репозиторий: не строка — значит неизвестна.
+  assert.strictEqual(modelLetter({ headId: 'h1', leaf: true, agentModelFamily: 42 }), '');
+});
+
+test('буква модели — только у ребёнка head без своих детей', () => {
+  const { modelLetter } = require('../frontend-src/session-glyph');
+  // Сам head: родителя нет.
+  assert.strictEqual(modelLetter({ headId: '', leaf: false, agentModelFamily: 'opus' }), '');
+  assert.strictEqual(modelLetter({ leaf: true, agentModelFamily: 'opus' }), '');
+  // Coord: ребёнок head, но у него свои дети.
+  assert.strictEqual(modelLetter({ headId: 'h1', leaf: false, agentModelFamily: 'sonnet' }), '');
+  // Старый агрегатор без `leaf`: исполнителя не угадываем — coord тоже ребёнок.
+  assert.strictEqual(modelLetter({ headId: 'h1', agentModelFamily: 'sonnet' }), '');
+  // Только строгое `true`.
+  assert.strictEqual(modelLetter({ headId: 'h1', leaf: 'true', agentModelFamily: 'sonnet' }), '');
+});
+
+test('метка модели: буква, полный id в подсказке, выключатель её снимает', () => {
+  const { modelNameHtml } = require('../frontend-src/session-glyph');
+  const s = { headId: 'h1', leaf: true, agentModelFamily: 'opus', agentModel: 'claude-opus-5-5[1m]' };
+  assert.strictEqual(modelNameHtml(s, true),
+    '<span class="model" title="Model: claude-opus-5-5[1m]">O</span>');
+  assert.strictEqual(modelNameHtml(s, false), '');
+  assert.strictEqual(modelNameHtml({ ...s, leaf: false }, true), '');
+  // Сырой id приезжает от чужого репозитория — экранируется.
+  assert.ok(modelNameHtml({ ...s, agentModel: 'x"><b>' }, true).includes('title="Model: x&quot;&gt;&lt;b&gt;"'));
+  // Без сырого id подсказка говорит семью.
+  assert.ok(modelNameHtml({ ...s, agentModel: '' }, true).includes('title="Model: opus"'));
+});
