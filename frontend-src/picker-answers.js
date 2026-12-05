@@ -288,9 +288,11 @@
         out.push(`<div class="${cls}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : esc(q.text)}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
-          // Агент часто сам пишет «(рекомендую)» в тексте варианта — вторая
-          // пометка рядом была бы повтором.
-          const said = /рекоменд|recommend/i.test(String(o.text || ''));
+          // Агент часто сам пишет «(рекомендую)», «— рекомендую», «(recommended)»
+          // в тексте варианта — вторая пометка рядом была бы повтором. Правило
+          // coord 06.12: подстрока «реком» или «recommend» без учёта регистра;
+          // у textMissing текста нет, и пометка ставится.
+          const said = /реком|recommend/i.test(String(o.text || ''));
           const rec = !said && q.recommended && String(q.recommended).toLowerCase() === String(o.letter).toLowerCase()
             ? ' <span class="ans-rec">(recommended)</span>' : '';
           out.push(`<div class="ans-opt${isPick ? ' picked' : ''}">${esc(o.letter)}) ${o.text == null ? '' : esc(o.text)}${rec}</div>`);

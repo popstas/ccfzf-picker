@@ -307,6 +307,26 @@ test('пометка (recommended) не дублирует ту, что аген
   assert.ok(html.includes('Красный (рекомендую)'));
 });
 
+test('пометка (recommended) есть, если в тексте варианта своей нет', () => {
+  // Правило coord 06.12: своя пометка при recommended === letter, если в тексте
+  // нет подстроки «реком»/«recommend» без учёта регистра.
+  const html = (text) => {
+    const f = choicesFrame();
+    f.questions[0].options[0].text = text;
+    return A.render(A.initialState(f), 0);
+  };
+  assert.ok(html('Да').includes('(recommended)'));
+  assert.ok(!html('Да — рекомендую').includes('(recommended)'));
+  assert.ok(!html('Yes (Recommended)').includes('<span class="ans-rec">'));
+  assert.ok(!html('Да, РЕКОМ.').includes('(recommended)'));
+  // У textMissing текста нет — пометка нужна.
+  const missing = A.initialState(choicesFrame({
+    textMissing: true,
+    questions: [{ n: 1, text: null, options: [{ letter: 'a', text: null }, { letter: 'b', text: null }], recommended: 'a' }],
+  }));
+  assert.ok(A.render(missing, 0).includes('(recommended)'));
+});
+
 test('новые причины менеджера переведены', () => {
   assert.strictEqual(A.reasonText('у сессии есть тёзка, окно не однозначно'), 'the session has a namesake, its window is ambiguous');
 });
