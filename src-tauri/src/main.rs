@@ -23,6 +23,7 @@ mod local_ccfzf;
 #[macro_use]
 mod log;
 mod layout_hotkeys;
+mod manager_answers;
 mod manager_http;
 mod merge_state;
 mod mqtt;
@@ -3537,6 +3538,7 @@ fn main() {
             save_config, open_settings, project_hotkeys_taken, action_icons,
             set_comment, set_auto_compact, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
+            manager_answers::answers_frame, manager_answers::answers_press,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh
         ])
         .setup(move |app| {
