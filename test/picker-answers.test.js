@@ -265,3 +265,48 @@ test('keyOfEvent: буквы и цифры по коду клавиши, Numpad 
   // Зажатая цифра диалога ответила бы тем же пунктом и на следующий вопрос.
   assert.strictEqual(A.keyOfEvent({ code: 'Digit1', key: '1', repeat: true }), null);
 });
+
+// ── находки второго прогона ревью codex и уточнения контракта 06.12 ─────────
+
+test('answersArmed: режим включается префиксом с пробелом, `/api` — обычный поиск', () => {
+  // Без пробела `/a` при наборе `/api` открыл бы режим и съел бы `pi` как ответ.
+  assert.strictEqual(A.answersArmed('/a '), true);
+  assert.strictEqual(A.answersArmed('  /answers  x'), true);
+  assert.strictEqual(A.answersArmed('/a'), false);
+  assert.strictEqual(A.answersArmed('/api'), false);
+  assert.strictEqual(A.answersArmed('/s '), false);
+  assert.strictEqual(A.answersArmed(''), false);
+});
+
+test('загрузка помнит, куда идёт: второй Tab считается от неё', () => {
+  const f = choicesFrame(); // ждут s1, s2, s3
+  const st = A.loadingState(f, 's2');
+  assert.strictEqual(st.frame.id, 's2');
+  assert.strictEqual(st.frame.name, 'other');
+  assert.strictEqual(A.neighbour(st.frame, st.frame.id, 1), 's3');
+});
+
+test('номер вопроса из двух цифр набирается подряд', () => {
+  const qs = Array.from({ length: 12 }, (_, i) => ({ n: i + 1, text: `q${i + 1}`, options: [{ letter: 'a', text: 'x' }], recommended: null }));
+  const st = A.initialState(choicesFrame({ questions: qs }));
+  assert.strictEqual(press(st, '1', '2').state.current, 12);
+  assert.strictEqual(press(st, '1', '0').state.current, 10);
+  assert.strictEqual(press(st, '3').state.current, 3);
+  // Буква после одной цифры отвечает на вопрос этой цифры.
+  const one = press(st, '1', 'a').state;
+  assert.deepStrictEqual(one.picks, [{ n: 1, letter: 'a' }]);
+  // После буквы цифры набираются заново: `1` `a` `2` — вопрос 2, а не 12.
+  assert.strictEqual(press(one, '2').state.current, 2);
+});
+
+test('пометка (recommended) не дублирует ту, что агент написал в тексте', () => {
+  const f = choicesFrame();
+  f.questions[0].options[0].text = 'Красный (рекомендую)';
+  const html = A.render(A.initialState(f), 0);
+  assert.ok(!html.includes('(recommended)'), html);
+  assert.ok(html.includes('Красный (рекомендую)'));
+});
+
+test('новые причины менеджера переведены', () => {
+  assert.strictEqual(A.reasonText('у сессии есть тёзка, окно не однозначно'), 'the session has a namesake, its window is ambiguous');
+});

@@ -2433,6 +2433,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function shownModeAndQuery() {
     const { mode, query } = window.PickerMode.parseQuery(search.value);
+    // Режим ответов — только на Windows и только с пробелом после префикса:
+    // иначе набор `/api` открыл бы его на `/a` и съел бы буквы как ответ, а на
+    // маке открыл бы панель, которой не к кому ходить (ревью codex 06.12).
+    if (mode === 'answers' && !(answersHere() && window.PickerAnswers.answersArmed(search.value))) {
+      return { mode: 'sessions', query: search.value.trim() };
+    }
     if (mode !== 'snapshots' || trackerIsHere()) return { mode, query };
     return { mode: 'sessions', query: search.value.trim() };
   }
@@ -3242,11 +3248,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // `answers_press` в manager_answers.rs, адрес берёт Rust у своего трекера).
   // Страница только рисует и шлёт выбор; клавиши и вид — picker-answers.js.
   // Только Windows: на маке менеджера нет, и ни кнопки, ни пункта `^K` там нет.
-  const ANSWERS_HERE = PICKER_OS === 'windows';
+  //
+  // Функцией, а не константой рядом: её спрашивает и shownModeAndQuery,
+  // который стоит в файле раньше.
+  function answersHere() {
+    return PICKER_OS === 'windows';
+  }
 
   /** Можно ли открыть режим ответов на строке — кнопка «?» и пункт `^K`. */
   function answersInRow(session) {
-    return ANSWERS_HERE && window.SessionActions.canAnswerRow(session);
+    return answersHere() && window.SessionActions.canAnswerRow(session);
   }
 
   /**
@@ -3258,7 +3269,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Заглушка до showMode: тот перерисовывает, и render без состояния
     // спросил бы кадр второй раз — уже без id.
     answersState = window.PickerAnswers.errorState('Loading…');
-    if (window.PickerMode.parseQuery(search.value).mode !== 'answers') showMode('answers');
+    if (shownModeAndQuery().mode !== 'answers') {
+      // Снять чужой или недонабранный префикс (`/a` без пробела withPrefix
+      // счёл бы уже стоящим), чтобы встал `/a ` с пробелом.
+      search.value = window.PickerMode.stripPrefix(search.value).replace(/^\s+/, '');
+      showMode('answers');
+    }
     loadAnswers(id || null);
   }
 
@@ -3266,7 +3282,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const seq = ++answersSeq;
     // До прихода кадра на экране «Loading…» с ждущими прошлого: клавиши
     // ответа по нему ничего не шлют (ревью codex 06.12).
-    if (answersState) answersState = window.PickerAnswers.loadingState(answersState.frame);
+    if (answersState) answersState = window.PickerAnswers.loadingState(answersState.frame, id);
     let next;
     try {
       next = window.PickerAnswers.initialState(await invoke('answers_frame', { id }));
@@ -3317,8 +3333,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
         goToNeighbour(out.state.frame, body.id, 1);
       }
     } catch (e) {
-      if (answersState) answersState = { ...answersState, hint: String(e) };
-      showNotice(String(e));
+      // Отказ транспорта по кадру, с которого уже ушли, — только в статуслайн,
+      // с именем той сессии; подсказку чужого кадра он не трогает.
+      const f = (answersState || {}).frame || {};
+      if (f.id === body.id && f.version === body.version) {
+        answersState = { ...answersState, hint: String(e) };
+        showNotice(String(e));
+      } else {
+        showNotice(`${body.id}: ${String(e)}`);
+      }
     } finally {
       answersBusy = false;
       render();
@@ -3327,7 +3350,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Нажатие в режиме ответов. true — клавиша съедена режимом. */
   function answersKeydown(e) {
-    if (!answersState || window.PickerMode.parseQuery(search.value).mode !== 'answers') return false;
+    if (!answersState || shownModeAndQuery().mode !== 'answers') return false;
     // Автоповтор зажатой клавиши съедается без ответа: цифра диалога иначе
     // ответила бы тем же пунктом и на следующий вопрос (keyOfEvent → null).
     const key = window.PickerAnswers.keyOfEvent(e);
@@ -3351,6 +3374,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * трогает DOM только при смене разметки — возраст в шапке идёт минутами.
    */
   function renderAnswers() {
+    // Выбор строки для Rust (хоткей раскладки группы) снимается: списка на
+    // экране нет, и клавиша не должна действовать по невидимой строке.
+    // Вернувшись к списку, paint пришлёт выбор заново.
+    selectionSync.sync(null);
     list.style.display = 'none';
     answersPanel.style.display = '';
     const html = window.PickerAnswers.render(answersState);

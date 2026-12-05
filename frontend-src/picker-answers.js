@@ -44,11 +44,23 @@
     'в окне не та панель или их несколько': 'the window has another pane or several panes',
     'на экране нет поля ввода': 'no input box on screen',
     'курсор в поле ввода диалога': 'the cursor is in the dialog input',
+    'у сессии есть тёзка, окно не однозначно': 'the session has a namesake, its window is ambiguous',
   };
 
   function reasonText(reason) {
     const r = reason == null ? '' : String(reason).trim();
     return REASONS[r] || r;
+  }
+
+  /**
+   * Включён ли режим строкой поиска: префикс `/a` или `/answers` **с
+   * пробелом после**. У прочих режимов голый префикс сразу работает, но там
+   * следующие буквы идут в запрос, а здесь режим съедает их как ответ: набор
+   * `/api` открыл бы режим на `/a` и ответил бы буквами `p`, `i` (ревью codex
+   * 06.12). Хоткей и кнопка ставят `/a ` с пробелом сами.
+   */
+  function answersArmed(text) {
+    return /^\s*\/(answers|a)\s/i.test(String(text == null ? '' : text));
   }
 
   function questionsOf(frame) {
@@ -57,7 +69,7 @@
 
   function initialState(frame) {
     const qs = questionsOf(frame);
-    return { frame: frame || null, picks: [], current: qs.length ? qs[0].n : null, hint: '' };
+    return { frame: frame || null, picks: [], current: qs.length ? qs[0].n : null, hint: '', digits: '' };
   }
 
   /** Кадр-заглушка с причиной: менеджер недоступен, старый, не ответил. */
@@ -71,9 +83,13 @@
    * которую человек только что покинул (ревью codex 06.12). Ждущие прошлого
    * кадра остаются: Tab во время загрузки идёт дальше по ним.
    */
-  function loadingState(prev) {
+  function loadingState(prev, id) {
     const st = errorState('Loading…');
     st.frame.waiting = Array.isArray(prev?.waiting) ? prev.waiting : [];
+    // Куда идём — id и имя из ждущих: второй Tab во время загрузки считается
+    // от неё, а не с начала списка (ревью codex 06.12).
+    st.frame.id = id || null;
+    st.frame.name = (st.frame.waiting.find(w => w && w.id === id) || {}).name || '';
     return st;
   }
 
@@ -142,10 +158,20 @@
 
     const qs = questionsOf(frame);
     if (/^[0-9]$/.test(key)) {
-      const n = Number(key);
-      if (!qs.some(q => q.n === n)) return { state: { ...state, hint: `no question ${n}` }, handled: true };
-      return { state: { ...state, current: n, hint: '' }, handled: true };
+      // Номер набирается подряд: у менеджера вопросов бывает и больше девяти.
+      // `1` `2` — вопрос 12, если он есть; цифра, не продолжающая номер, —
+      // начало нового. Буква и прочие клавиши буфер сбрасывают.
+      const has = (txt) => qs.some(q => String(q.n) === txt);
+      const longer = (txt) => qs.some(q => String(q.n).startsWith(txt) && String(q.n) !== txt);
+      let txt = (state.digits || '') + key;
+      if (!has(txt) && !longer(txt)) txt = key;
+      if (!has(txt)) {
+        if (longer(txt)) return { state: { ...state, digits: txt, hint: '' }, handled: true };
+        return { state: { ...state, digits: '', hint: `no question ${key}` }, handled: true };
+      }
+      return { state: { ...state, current: Number(txt), digits: longer(txt) ? txt : '', hint: '' }, handled: true };
     }
+    state = { ...state, digits: '' };
     if (/^[a-z]$/i.test(key)) {
       const letter = key.toLowerCase();
       const q = qs.find(x => x.n === state.current);
@@ -262,7 +288,10 @@
         out.push(`<div class="${cls}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : esc(q.text)}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
-          const rec = q.recommended && String(q.recommended).toLowerCase() === String(o.letter).toLowerCase()
+          // Агент часто сам пишет «(рекомендую)» в тексте варианта — вторая
+          // пометка рядом была бы повтором.
+          const said = /рекоменд|recommend/i.test(String(o.text || ''));
+          const rec = !said && q.recommended && String(q.recommended).toLowerCase() === String(o.letter).toLowerCase()
             ? ' <span class="ans-rec">(recommended)</span>' : '';
           out.push(`<div class="ans-opt${isPick ? ' picked' : ''}">${esc(o.letter)}) ${o.text == null ? '' : esc(o.text)}${rec}</div>`);
         }
@@ -284,5 +313,5 @@
     return out.join('');
   }
 
-  return { initialState, errorState, loadingState, keyOfEvent, onKey, onResult, neighbour, render, reasonText };
+  return { answersArmed, initialState, errorState, loadingState, keyOfEvent, onKey, onResult, neighbour, render, reasonText };
 });
