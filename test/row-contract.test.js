@@ -3196,6 +3196,8 @@ test('метка выкатки — залитый круг, не сжимает
   // padding-bottom внутри border-box, иначе он раздул бы круг до 16px.
   assert.match(rule[0], /box-sizing: border-box/);
   assert.match(rule[0], /padding-bottom: 2px/);
+  // Без обводки ножка стрелки в 1× — волосок в 0,7px рядом с жирным «?».
+  assert.match(rule[0], /-webkit-text-stroke: 0\.8px var\(--deploy-fg\)/);
   // Цвет круга — одной строкой в палитре, а не тремя (по блоку на тему).
   const theme = fs.readFileSync(path.join(__dirname, '..', 'frontend-src', 'theme.css'), 'utf8');
   assert.strictEqual((theme.match(/--deploy:/g) || []).length, 1, '--deploy объявлен не один раз');

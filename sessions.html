@@ -516,7 +516,14 @@
            стоял ниже центра круга на 0,9px (Segoe UI Bold, nb) и 1,1px
            (Arial Bold, мак — у неё стрелка уходит под базовую линию);
            `padding-bottom: 2px` поднимает содержимое на 1px, остаток — в
-           пределах ±0,12px у обоих шрифтов. */
+           пределах ±0,12px у обоих шрифтов.
+
+           Обводка `-webkit-text-stroke` цветом знака — потому что в 1×
+           ножка стрелки выходила в 0,65–0,87px и бледнее штриха «?» рядом
+           (~2px); на доске то же лечили белой обводкой. 0,8px дают ножку
+           1,7–1,8px, наконечник ещё не слипается (на 1px — слипается);
+           центровку обводка не сдвигает. WebView2 и WKWebView свойство
+           знают. */
         .name .deploy {
             flex: 0 0 auto; align-self: center; display: inline-flex;
             align-items: center; justify-content: center;
@@ -524,6 +531,7 @@
             margin-left: 5px; border-radius: 50%;
             background: var(--deploy); color: var(--deploy-fg);
             font-size: 11px; font-weight: 700; line-height: 1;
+            -webkit-text-stroke: 0.8px var(--deploy-fg);
         }
         /* Метка `codex` (vendorNameHtml) — подпись того же рода, что head и
            zellij, но не сжимается, как «?»: вендор решает, что сделает Enter,
