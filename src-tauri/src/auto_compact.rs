@@ -12,6 +12,9 @@
 //! Отправку делает `claude-wt session compact` на машине агрегатора: он
 //! проверяет готовность сессии и поле ввода сам, пикер выбирает только кого.
 
+// Имя машины — в сравнимый вид (`norm_host`): одна сторона из файла трекера,
+// другая набрана руками. Формула общая с хоткеями проектов.
+use crate::project_hotkeys::norm_host;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -91,12 +94,6 @@ pub enum Step {
 pub struct Memory {
     done: HashMap<String, i64>,
     noted: HashSet<(String, i64, String)>,
-}
-
-/// Имя машины — в сравнимый вид, той же формулой, что `norm_host` в
-/// `place_order.rs`: одна сторона из файла трекера, другая набрана руками.
-fn norm_host(value: &str) -> String {
-    value.trim().to_lowercase()
 }
 
 fn number(v: Option<&Value>) -> Option<f64> {

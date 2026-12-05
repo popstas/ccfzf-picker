@@ -101,14 +101,10 @@ impl UsageState {
 /// ответ HTTP ≥ 400 — различается по статусу, он в тексте и стабилен: 404 и
 /// 500 — разные поломки. Прочее (разбор json, запуск curl) — по тексту.
 fn error_key(e: &str) -> String {
-    if let Some(rest) = e.strip_prefix("curl: (") {
-        if let Some((code, _)) = rest.split_once(')') {
-            if code != "22" {
-                return format!("curl {code}");
-            }
-        }
+    match e.strip_prefix("curl: (").and_then(|rest| rest.split_once(')')) {
+        Some((code, _)) if code != "22" => format!("curl {code}"),
+        _ => e.to_string(),
     }
-    e.to_string()
 }
 
 /// Тело ответа → данные. Объект с `fiveHour` или `weekly`, иначе ошибка:

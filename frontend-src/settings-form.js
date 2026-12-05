@@ -678,6 +678,13 @@
         problems.push(`${id} ${message}`);
       }
     };
+    // Дробь в поле, которое берёт только целые. Отдельно от `validNumber`, а не
+    // его флагом: порядок жалоб в списке тот же, что был до выноса.
+    const wholeNumber = (id) => {
+      if (fields[id] !== undefined && String(fields[id]).trim() && !Number.isInteger(Number(fields[id]))) {
+        problems.push(`${id} must be a whole number`);
+      }
+    };
     validNumber('stale.sessionHours', Number.MIN_VALUE, Infinity, 'must be greater than 0');
     validNumber('stale.projectHours', Number.MIN_VALUE, Infinity, 'must be greater than 0');
     validNumber('stale.opacity', 0.1, 1, 'must be between 0.1 and 1.0');
@@ -686,18 +693,11 @@
     // Целое: служба windows11-manager принимает только целые минуты 0…59, а
     // дробь, пропущенная формой, молча обернулась бы умолчанием.
     validNumber('cacheWarnMinutes', 0, 59, 'must be from 0 to 59');
-    if (fields.cacheWarnMinutes !== undefined && String(fields.cacheWarnMinutes).trim()
-      && !Number.isInteger(Number(fields.cacheWarnMinutes))) {
-      problems.push('cacheWarnMinutes must be a whole number');
-    }
+    wholeNumber('cacheWarnMinutes');
     // Автокомпакт: целые, иначе Rust молча взял бы умолчание (`settings_from`).
     validNumber('autoCompact.threshold', 1, 100, 'must be from 1 to 100');
     validNumber('autoCompact.after', 1, 59, 'must be from 1 to 59');
-    for (const id of ['autoCompact.threshold', 'autoCompact.after']) {
-      if (fields[id] !== undefined && String(fields[id]).trim() && !Number.isInteger(Number(fields[id]))) {
-        problems.push(`${id} must be a whole number`);
-      }
-    }
+    for (const id of ['autoCompact.threshold', 'autoCompact.after']) wholeNumber(id);
     // Ступени идут вверх. Перепутанные не ломают отрисовку (`contextLevel`
     // берёт самую тревожную из достигнутых), но младшая тогда не показалась
     // бы никогда — а человек, ставивший её, ждёт обратного. Выключенные

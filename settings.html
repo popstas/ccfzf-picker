@@ -567,10 +567,9 @@
   // Список отдельной константой не выносить: тесты вычитывают из страницы
   // кусок исходника и гоняют его в vm — объявление, стоящее выше куска, там
   // просто не существует, и падает всё, что зовёт RECOMMENDED_KEYS.
-  const RECOMMENDED_KEYS = Object.keys(TOGGLE_LABELS).filter(
-    key => key !== 'showEvent' && key !== 'showCost' && key !== 'showTerminalIcon'
-      && key !== 'dimStale' && key !== 'dimProject' && key !== 'hideDimmedWindows',
-  );
+  const RECOMMENDED_KEYS = Object.keys(TOGGLE_LABELS).filter(key => ![
+    'showEvent', 'showCost', 'showTerminalIcon', 'dimStale', 'dimProject', 'hideDimmedWindows',
+  ].includes(key));
 
   /**
    * Тройное состояние заголовка Recommended, по оси list.
@@ -682,10 +681,10 @@
   }
 
   function axesTableHtml() {
+    // Подпись строки с подсказкой из COLUMN_HINTS — одна на колонки и фильтры.
+    const hinted = (label, hint) => (hint ? `<span title="${esc(hint)}">${esc(label)}</span>` : esc(label));
     const row = (key) => {
-      const label = TOGGLE_LABELS[key];
-      const hint = COLUMN_HINTS[key];
-      const labelHtml = hint ? `<span title="${esc(hint)}">${esc(label)}</span>` : esc(label);
+      const labelHtml = hinted(TOGGLE_LABELS[key], COLUMN_HINTS[key]);
       // `showTerminalIcon` рисует пустую ячейку статуслайна вместо чекбокса:
       // это ось про глиф в колонке окна (`side: 'glyph'` в sessions.html), и
       // `renderChecks` там безусловно выкидывает такие ключи из статуслайна
@@ -729,8 +728,7 @@
       + th('enabled', AXIS_HINTS.enabled) + '</tr>'
       // Подсказка — из той же COLUMN_HINTS: у большинства фильтров подпись
       // говорит сама за себя, и своя таблица ради одной строки была бы лишней.
-      + Object.entries(FILTER_LABELS).map(([k, l]) => `<tr><td>${
-        COLUMN_HINTS[k] ? `<span title="${esc(COLUMN_HINTS[k])}">${esc(l)}</span>` : esc(l)}</td>`
+      + Object.entries(FILTER_LABELS).map(([k, l]) => `<tr><td>${hinted(l, COLUMN_HINTS[k])}</td>`
         + `<td><input type="checkbox" data-axis="statusline" data-key="${k}"${
           ui.toggles[k].statusline ? ' checked' : ''} title="${esc(AXIS_HINTS.statusline)}"></td>`
         + `<td><input type="checkbox" data-axis="list" data-key="${k}"${

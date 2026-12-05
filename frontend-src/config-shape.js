@@ -395,10 +395,7 @@
    * весь час. Всё прочее — умолчание.
    */
   function normalizeCacheWarnMinutes(value) {
-    const number = typeof value === 'number' ? value
-      : typeof value === 'string' && value.trim() ? Number(value) : NaN;
-    return Number.isInteger(number) && number >= 0 && number <= 59
-      ? number : DEFAULTS.cacheWarnMinutes;
+    return wholeIn(value, 0, 59, DEFAULTS.cacheWarnMinutes);
   }
 
   /** Целое в границах, иначе умолчание; строка с числом — тоже число. */
