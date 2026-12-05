@@ -138,6 +138,18 @@ test('sent при next без других ждущих — close', () => {
   assert.strictEqual(stay.state.frame.version, 'v9');
 });
 
+test('после sent в stay — кадр none «ответ отправлен», повторно не шлётся', () => {
+  // Контракт (уточнение 06.12): кадр этой сессии после отправки — none с
+  // причиной «ответ отправлен», пока хук не сменит ответ. Это и защита от
+  // второго ответа: у none клавиши ответа ничего не шлют.
+  const st = press(A.initialState(choicesFrame()), 'a').state;
+  const after = { version: 'v5', id: 's1', name: 'budva-head', kind: 'none', reason: 'ответ отправлен', waiting: [] };
+  const out = A.onResult(st, { result: 'sent', frame: after }, 'stay');
+  assert.strictEqual(out.go, 'stay');
+  assert.ok(A.render(out.state, 0).includes('answer sent'));
+  assert.strictEqual(press(out.state, 'a', 'Enter').send, undefined);
+});
+
 test('диалог продолжается — после пункта остаёмся на его следующем вопросе', () => {
   const st = A.initialState(dialogFrame());
   const next = dialogFrame({ version: 'd2', waiting: [{ id: 's1' }, { id: 's2' }] });
@@ -173,6 +185,8 @@ test('neighbour идёт по waiting по кругу и пропускает т
 test('reasonText переводит причины менеджера, незнакомые оставляет', () => {
   assert.strictEqual(A.reasonText('никто не ждёт'), 'nobody is waiting');
   assert.strictEqual(A.reasonText('диалог разрешения не поддерживается'), 'permission dialogs are not supported');
+  assert.strictEqual(A.reasonText('ответ отправлен'), 'answer sent');
+  assert.strictEqual(A.reasonText('курсор в поле ввода диалога'), 'the cursor is in the dialog input');
   assert.strictEqual(A.reasonText('something new'), 'something new');
   assert.strictEqual(A.reasonText(undefined), '');
 });
