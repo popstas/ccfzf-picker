@@ -1,0 +1,241 @@
+// Loaded twice: as a <script> in sessions.html and as a module in the tests.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PickerAnswers = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  /**
+   * Режим ответов: клавиши и вид.
+   *
+   * Кадр (вопросы сессии с текстами, пункты диалога, версия, ждущие) строит
+   * windows11-manager своей машины — маршрут `/claude-wt/session-answers`,
+   * контракт в парном плане менеджера. Здесь только чистые функции: какую пару
+   * «вопрос — буква» выбрал человек, что отправить и куда перейти. Текста в
+   * отправке нет, только номера и буквы из кадра: ответ собирает и печатает
+   * менеджер, сверив экран.
+   *
+   * Всё видимое — по-английски (CLAUDE.md, «Язык»); причины отказа менеджер
+   * присылает по-русски, их переводит `reasonText`.
+   */
+
+  /**
+   * Причины `none` и отказов из контракта менеджера → подпись для человека.
+   * Незнакомая причина показывается как есть: менеджер новее пикера лучше
+   * сказать по-русски, чем промолчать.
+   */
+  const REASONS = {
+    'никто не ждёт': 'nobody is waiting',
+    'нет вопросов': 'no questions',
+    'агент работает': 'the agent is working',
+    'окна нет': 'the session has no window',
+    'не WezTerm': 'not a WezTerm window',
+    'на экране не видно этого ответа': 'this answer is not visible on screen',
+    'поле ввода не пустое': 'the input box is not empty',
+    'диалог с несколькими ответами не поддерживается': 'multi-select dialogs are not supported',
+    'диалог разрешения не поддерживается': 'permission dialogs are not supported',
+    'идёт другая отправка': 'another answer is being sent',
+  };
+
+  function reasonText(reason) {
+    const r = reason == null ? '' : String(reason).trim();
+    return REASONS[r] || r;
+  }
+
+  function questionsOf(frame) {
+    return frame && frame.kind === 'choices' && Array.isArray(frame.questions) ? frame.questions : [];
+  }
+
+  function initialState(frame) {
+    const qs = questionsOf(frame);
+    return { frame: frame || null, picks: [], current: qs.length ? qs[0].n : null, hint: '' };
+  }
+
+  /** Кадр-заглушка с причиной: менеджер недоступен, старый, не ответил. */
+  function errorState(message) {
+    return initialState({ version: '', id: null, kind: 'none', reason: String(message || ''), waiting: [] });
+  }
+
+  /** Клавиша страницы → `{key, shift, ctrl}`; строка — голая клавиша. */
+  function normKey(k) {
+    if (typeof k === 'string') return { key: k, shift: false, ctrl: false };
+    return { key: String(k?.key ?? ''), shift: !!k?.shift, ctrl: !!k?.ctrl };
+  }
+
+  /**
+   * Следующий вопрос без ответа после `n`, по кругу; все отвечены — `n`.
+   * Буквы печатают подряд («ab» — 1a 2b), поэтому текущий уходит вперёд сам.
+   */
+  function nextOpen(qs, picks, n) {
+    const answered = new Set(picks.map(p => p.n));
+    const i = qs.findIndex(q => q.n === n);
+    for (let step = 1; step <= qs.length; step++) {
+      const q = qs[(i + step) % qs.length];
+      if (!answered.has(q.n)) return q.n;
+    }
+    return n;
+  }
+
+  function onKey(state, raw) {
+    const { key, shift, ctrl } = normKey(raw);
+    const same = { state, handled: true };
+    if (key === 'Tab') return { ...same, go: shift ? 'prev' : 'next' };
+    if (key === 'Escape') return { ...same, go: 'back' };
+    // Буква с Ctrl — хоткей пикера (^K, ^S…), а не ответ.
+    if (ctrl) return { state, handled: false };
+
+    const frame = state.frame || {};
+    if (frame.kind === 'dialog') {
+      if (/^[0-9]$/.test(key)) {
+        const n = Number(key);
+        const opts = Array.isArray(frame.dialog?.options) ? frame.dialog.options : [];
+        if (!opts.some(o => o.n === n)) return { state: { ...state, hint: `no option ${n}` }, handled: true };
+        return { ...same, send: { id: frame.id, version: frame.version, picks: [{ option: n }] } };
+      }
+      return { state, handled: key.length === 1 || key === 'Enter' || key === 'Backspace' };
+    }
+
+    if (frame.kind !== 'choices') {
+      return { state, handled: key.length === 1 || key === 'Enter' || key === 'Backspace' };
+    }
+
+    const qs = questionsOf(frame);
+    if (/^[0-9]$/.test(key)) {
+      const n = Number(key);
+      if (!qs.some(q => q.n === n)) return { state: { ...state, hint: `no question ${n}` }, handled: true };
+      return { state: { ...state, current: n, hint: '' }, handled: true };
+    }
+    if (/^[a-z]$/i.test(key)) {
+      const letter = key.toLowerCase();
+      const q = qs.find(x => x.n === state.current);
+      if (!q || !(q.options || []).some(o => String(o.letter).toLowerCase() === letter)) {
+        return { state: { ...state, hint: `no option ${letter} in question ${state.current ?? '-'}` }, handled: true };
+      }
+      const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
+      return { state: { ...state, picks, current: nextOpen(qs, picks, q.n), hint: '' }, handled: true };
+    }
+    if (key === 'Backspace') {
+      if (!state.picks.length) return same;
+      const last = state.picks[state.picks.length - 1];
+      return { state: { ...state, picks: state.picks.slice(0, -1), current: last.n, hint: '' }, handled: true };
+    }
+    if (key === 'Enter') {
+      if (!state.picks.length) return { state: { ...state, hint: 'choose an answer' }, handled: true };
+      const picks = state.picks.slice().sort((a, b) => a.n - b.n).map(p => ({ n: p.n, letter: p.letter }));
+      return { ...same, send: { id: frame.id, version: frame.version, picks } };
+    }
+    return { state, handled: key.length === 1 };
+  }
+
+  /**
+   * Соседняя ждущая по `frame.waiting` менеджера, по кругу, без текущей.
+   *
+   * По кадру менеджера, а не по списку пикера: только что отвеченная сессия
+   * держит «?» в списке ещё около трёх секунд, а из `waiting` менеджер её уже
+   * убрал. Текущей в `waiting` нет (её только что ответили) — вперёд значит
+   * самая давняя, назад — самая свежая.
+   */
+  function neighbour(frame, currentId, dir) {
+    const ids = (Array.isArray(frame?.waiting) ? frame.waiting : []).map(w => w && w.id).filter(Boolean);
+    const i = ids.indexOf(currentId);
+    const others = ids.filter(id => id !== currentId);
+    if (!others.length) return null;
+    if (i < 0) return dir < 0 ? ids[ids.length - 1] : ids[0];
+    return ids[(i + (dir < 0 ? -1 : 1) + ids.length) % ids.length];
+  }
+
+  /**
+   * Ответ менеджера на отправку → новое состояние и куда идти.
+   *
+   * `sent` у диалога, который продолжается (следующий вопрос той же сессии),
+   * всегда остаётся: переход к соседней бросил бы диалог на полпути.
+   */
+  function onResult(state, reply, afterSend) {
+    const r = reply || {};
+    if (r.error === 'stale') {
+      return { state: { ...initialState(r.frame || state.frame), hint: 'questions changed' } };
+    }
+    if (r.result === 'sent') {
+      const frame = r.frame || state.frame;
+      const next = initialState(frame);
+      const sameId = state.frame && frame && frame.id === state.frame.id;
+      if (frame && frame.kind === 'dialog' && sameId) return { state: next, go: 'stay' };
+      if (afterSend === 'close') return { state: next, go: 'close' };
+      if (afterSend === 'stay') return { state: next, go: 'stay' };
+      const other = neighbour(frame, state.frame && state.frame.id, 1);
+      return { state: next, go: other ? 'next' : 'close' };
+    }
+    if (r.result === 'refused' || r.result === 'unclear') {
+      return { state: { ...initialState(r.frame || state.frame), hint: reasonText(r.reason) } };
+    }
+    return { state: { ...state, hint: reasonText(r.error || r.reason) || 'unexpected reply' } };
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function ageText(atSec, nowMs) {
+    const at = Number(atSec);
+    if (!Number.isFinite(at) || at <= 0) return '';
+    const s = Math.max(0, Math.round(nowMs / 1000 - at));
+    if (s < 60) return `${s}s`;
+    if (s < 3600) return `${Math.floor(s / 60)}m`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h`;
+    return `${Math.floor(s / 86400)}d`;
+  }
+
+  function waitingText(frame) {
+    const ids = (Array.isArray(frame?.waiting) ? frame.waiting : []).map(w => w && w.id);
+    if (!ids.length) return '';
+    const i = ids.indexOf(frame.id);
+    return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
+  }
+
+  const KEYS_CHOICES = 'letter answer · digit question · Backspace undo · Enter send · Tab next · Esc back';
+  const KEYS_DIALOG = 'digit choose · Tab next · Esc back';
+  const KEYS_NONE = 'Tab next · Esc back';
+
+  function render(state, nowMs = Date.now()) {
+    const f = state.frame || {};
+    const head = [];
+    if (f.name || f.id) {
+      const bits = [esc(f.name || f.id), esc(f.state || ''), esc(ageText(f.at, nowMs))].filter(Boolean);
+      head.push(`<span class="ans-title">? ${bits.join(' · ')}</span>`);
+    }
+    const w = waitingText(f);
+    if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
+    const out = [`<div class="ans-head">${head.join('')}</div>`];
+
+    if (f.kind === 'choices') {
+      const picked = new Map(state.picks.map(p => [p.n, p.letter]));
+      if (f.textMissing) out.push('<div class="ans-note">text not parsed</div>');
+      for (const q of questionsOf(f)) {
+        const cls = q.n === state.current ? 'ans-q current' : 'ans-q';
+        out.push(`<div class="${cls}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : esc(q.text)}</div>`);
+        for (const o of q.options || []) {
+          const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
+          const rec = q.recommended && String(q.recommended).toLowerCase() === String(o.letter).toLowerCase()
+            ? ' <span class="ans-rec">(recommended)</span>' : '';
+          out.push(`<div class="ans-opt${isPick ? ' picked' : ''}">${esc(o.letter)}) ${o.text == null ? '' : esc(o.text)}${rec}</div>`);
+        }
+        out.push('</div>');
+      }
+      const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || '_'}`).join(' ');
+      out.push(`<div class="ans-line">answer: ${esc(line)}</div>`);
+      out.push(`<div class="ans-keys">${KEYS_CHOICES}</div>`);
+    } else if (f.kind === 'dialog') {
+      out.push(`<div class="ans-q current"><div class="ans-qtext">${esc(f.dialog?.question || '')}</div>`);
+      for (const o of f.dialog?.options || []) out.push(`<div class="ans-opt">${esc(o.n)}. ${esc(o.text)}</div>`);
+      out.push('</div>');
+      out.push(`<div class="ans-keys">${KEYS_DIALOG}</div>`);
+    } else {
+      out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
+      out.push(`<div class="ans-keys">${KEYS_NONE}</div>`);
+    }
+    if (state.hint) out.push(`<div class="ans-hint">${esc(state.hint)}</div>`);
+    return out.join('');
+  }
+
+  return { initialState, errorState, onKey, onResult, neighbour, render, reasonText };
+});
