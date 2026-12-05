@@ -528,6 +528,12 @@
           // записи файла, и значит «видел то, что там сейчас». Ноль здесь
           // оставил бы жёлтый вопрос гореть и после захода в сессию.
           agentSeen: agentApi.seenSinceUpdate(agent, focusedAt, unreadAt),
+          // Явное «непросмотрено» (`unreadAt` новее взгляда) отдельно от
+          // `agentSeen`: кружок дочерней сессии в тихом режиме звонка гасит
+          // только «не смотрели после записи», а эту отметку оставляет гореть
+          // (решение Стаса 05.12, `dotState`). `agentSeen` при этом прежний —
+          // его читают меню Mark seen/unread, `seen:` карточки и taskbar-hide.
+          agentMarkedUnread: agentApi.markedUnread(focusedAt, unreadAt),
           agentBackground: active.background,
           agentSessionId: active.id,
           // Отметка открытия/взгляда, epoch-секунды: максимум своей (из

@@ -1633,16 +1633,29 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return mode === 'all' ? 'noChildren' : mode === 'noChildren' ? 'off' : 'all';
   }
 
+  // Ответ Rust → копия режима, кнопка и, если режим сменился, список: кружки
+  // дочерних строк красятся по режиму (`quietUnseen` в session-glyph.js), и
+  // ждать следующего пакета состояния, чтобы они перекрасились, нельзя —
+  // на скрытом окне пакет приходит через минуты. Без смены — без
+  // перерисовки: ответ на каждый `picker-shown` режим обычно не меняет.
+  function applyBellMode(state) {
+    const next = bellModeOf(state);
+    const changed = next !== bellMode;
+    bellMode = next;
+    paintToggles();
+    if (changed) render();
+  }
+
   function refreshBell() {
     return invoke('wezterm_bell')
-      .then((state) => { bellMode = bellModeOf(state); paintToggles(); })
+      .then(applyBellMode)
       .catch((e) => { error = String(e); render(); });
   }
 
   function toggleBell() {
     if (bellMode === null) return Promise.resolve();
     return invoke('set_wezterm_bell', { mode: nextBellMode(bellMode) })
-      .then((state) => { bellMode = bellModeOf(state); paintToggles(); })
+      .then(applyBellMode)
       .catch((e) => { error = String(e); render(); });
   }
 
@@ -1981,7 +1994,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const indent = depth > 0
       ? ` style="margin-left: ${depth * window.SessionTree.INDENT_PX}px"` : '';
     const html = `<div class="row ${rowKind}${session.live ? '' : ' closed'}${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}${stale}" data-index="${index}"${indent}${titleAttr(session)}>` +
-      statusDotHtml(session) +
+      // Режим звонка гасит «непросмотрено» у дочерних строк (решение Стаса
+      // 05.12, `quietUnseen` в session-glyph.js).
+      statusDotHtml(session, bellMode) +
       // Имя — своим элементом, а не голым текстом: строка имени здесь flex,
       // и обрезка многоточием держится именно на нём. Безымянный flex-элемент
       // (текстовый узел) обрезался бы без многоточия, а прижать id вправо было

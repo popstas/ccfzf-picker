@@ -2088,6 +2088,8 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     // прямой buildSections, на котором стоят остальные тесты.
     tree: Boolean(treeMode),
     fullscreen: false,
+    // Режим звонка WezTerm страницы: им sessionItem красит кружки детей.
+    bellMode: extra.bellMode ?? null,
     projectRows: [],
     snapshotItemsFor: () => [],
     trackerIsHere: () => false,
@@ -3210,4 +3212,16 @@ test('ребёнок head в worktree встаёт под head в секции �
   assert.strictEqual(sectionOf(mid), 'work', JSON.stringify(keys));
   assert.strictEqual(child, lead + 1, JSON.stringify(keys));
   assert.ok(items[child].html.includes(' tree-child'), items[child].html);
+});
+
+// Кружок дочерней строки в тихом режиме звонка гасит настоящий sessionItem, а
+// не только глиф: страница обязана передать ему свой режим (решение Стаса 05.12).
+test('sessionItem передаёт режим звонка в кружок дочерней строки', () => {
+  const child = { ok: true, sessions: [aggregatorSession({ headId: 'head-uuid', head: 'boss' })] };
+  const dotOf = (mode) => renderSessionRows(child, '', undefined, undefined, false, { bellMode: mode })
+    .items.find(i => i.key.startsWith('s:')).html.match(/class="dot (\w+)/)[1];
+  assert.strictEqual(dotOf('all'), 'review');
+  assert.strictEqual(dotOf(null), 'review');
+  assert.strictEqual(dotOf('noChildren'), 'idle');
+  assert.strictEqual(dotOf('off'), 'idle');
 });

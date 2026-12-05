@@ -46,7 +46,32 @@
       || (session.agentState === 'idle' && session.agentEvent === 'attention');
   }
 
-  function dotState(session) {
+  /**
+   * Режимы звонка WezTerm, в которых дочерние сессии молчат (`bellMode` в
+   * sessions.html, слова — `BellMode` в wezterm_bell.rs): `noChildren` и `off`.
+   * `null` — режим неизвестен (не Windows, нет Tauri), и тогда не гасим ничего.
+   */
+  const QUIET_BELL_MODES = ['noChildren', 'off'];
+
+  /**
+   * Гасить ли у строки «не смотрели после записи» (решение Стаса 05.12: «когда
+   * стоит режим уведомлений только для сессий без родителей, дочерние сессии
+   * нигде не должны отображаться в статусе unread»).
+   *
+   * Ребёнок — строка с непустым `headId`, тот же признак, по которому
+   * менеджер глушит звонок и мигание кнопки на панели задач
+   * (windows11-manager#87). Явное «непросмотрено» (`agentMarkedUnread`) этим
+   * не гасится: его поставили руками или агентом именно затем, чтобы горело.
+   * Вопрос не гасится тоже, но решает это `dotState` — до этой проверки он
+   * уже вернул `question`.
+   */
+  function quietUnseen(session, bellMode) {
+    return QUIET_BELL_MODES.includes(bellMode)
+      && Boolean(String((session || {}).headId || '').trim())
+      && !session.agentMarkedUnread;
+  }
+
+  function dotState(session, bellMode) {
     // «Работа встала, посмотри» приходит двумя путями: stop и fail пишут
     // review сразу, а «Claude is waiting for your input» — через минуту после
     // остановки, и хук записывает его как idle, потому что описывает событие,
@@ -72,16 +97,19 @@
     // агрегатор `shell` ему не ставит. Старый ccfzf поля не шлёт вовсе —
     // тогда всё как раньше.
     if (session.shell && session.agentState !== 'active') return 'shell';
-    if (needsAttention(session) && !session.agentSeen) return 'review';
+    // Дочерняя сессия в тихом режиме звонка (`quietUnseen`): конец хода не
+    // зовёт и цветом — серый, как просмотренный. Вопрос выше уже вернул своё.
+    if (needsAttention(session) && !session.agentSeen && !quietUnseen(session, bellMode)) return 'review';
     if (needsAttention(session)) return 'idle';
     return AGENT_DOT[session.agentState] || 'idle';
   }
 
-  function statusDotHtml(session) {
+  /** `bellMode` — режим звонка страницы, см. `quietUnseen`. */
+  function statusDotHtml(session, bellMode = null) {
     if (!session || !session.live) return '<div class="dot closed"></div>';
     // Разорванная — тот же цвет состояния, но контуром (`.dot.disconnected`).
     const cut = session.disconnected ? ' disconnected' : '';
-    return `<div class="dot ${dotState(session)}${cut}"></div>`;
+    return `<div class="dot ${dotState(session, bellMode)}${cut}"></div>`;
   }
 
   /**
@@ -1119,7 +1147,7 @@
   }
 
   return {
-    needsAttention, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
+    needsAttention, quietUnseen, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
     sessionIdHtml, sessionName, hotkeyHtml, CONTEXT_LEVELS, contextLevel, usageHtml,
     cacheRemainingSec, cacheLevel, cacheText, windowHtml, windowHostHtml,
     todoHtml, todoText, projectCountHtml, projectCountText, projectColumnWidths, ageText,
