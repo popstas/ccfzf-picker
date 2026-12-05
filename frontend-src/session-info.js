@@ -79,6 +79,11 @@
       ['cache', cacheCell(s, nowSec)],
       ['branch', s.branch ?? ''],
       ['pr_url', s.pr_url ?? ''],
+      // Цели выкатки, которые держит сессия, — по строке на захват: одна
+      // сессия держит сразу nb и мак. У имени это один кружок (deployNameHtml),
+      // здесь — что именно и с какой ветки. Нет захвата — строки нет.
+      ...(Array.isArray(s.deploy) ? s.deploy : [])
+        .map(d => ['deploy', SessionGlyph.deployText(d)]),
       ['agent', s.agentBackground && s.agentSessionId ? `background · ${s.agentSessionId}` : ''],
       ['started', stamp(s.agentStarted ?? 0, nowSec)],
       // Три отметки времени отвечают на три разных вопроса: когда сессия

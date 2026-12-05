@@ -504,6 +504,35 @@
         .name .asks {
             flex: 0 0 auto; margin-left: 5px; color: var(--warn); font-weight: 600;
         }
+        /* Метка выкатки (deployNameHtml) — `↑` в залитом круге, а не
+           цветной знак, как «?»: два знака подряд («?↑») читались бы одной
+           подписью. Круг — токен `--deploy` (малиновый, решение Стаса 05.12),
+           от оранжевого «?» и красного кольца hot его отличает оттенок. Не
+           сжимается, по той же причине, что «?».
+
+           Размер и сдвиг сняты замером рендера (headless Chromium, шрифты с
+           самих машин, 05.12): на 9px стрелка в 1× читалась точкой, на 11px
+           она 7–9px из 14 круга. Центр стрелки при `align-items: center`
+           стоял ниже центра круга на 0,9px (Segoe UI Bold, nb) и 1,1px
+           (Arial Bold, мак — у неё стрелка уходит под базовую линию);
+           `padding-bottom: 2px` поднимает содержимое на 1px, остаток — в
+           пределах ±0,12px у обоих шрифтов.
+
+           Обводка `-webkit-text-stroke` цветом знака — потому что в 1×
+           ножка стрелки выходила в 0,65–0,87px и бледнее штриха «?» рядом
+           (~2px); на доске то же лечили белой обводкой. 0,8px дают ножку
+           1,7–1,8px, наконечник ещё не слипается (на 1px — слипается);
+           центровку обводка не сдвигает. WebView2 и WKWebView свойство
+           знают. */
+        .name .deploy {
+            flex: 0 0 auto; align-self: center; display: inline-flex;
+            align-items: center; justify-content: center;
+            box-sizing: border-box; width: 14px; height: 14px; padding-bottom: 2px;
+            margin-left: 5px; border-radius: 50%;
+            background: var(--deploy); color: var(--deploy-fg);
+            font-size: 11px; font-weight: 700; line-height: 1;
+            -webkit-text-stroke: 0.8px var(--deploy-fg);
+        }
         /* Метка `codex` (vendorNameHtml) — подпись того же рода, что head и
            zellij, но не сжимается, как «?»: вендор решает, что сделает Enter,
            и в узком списке место уступает имя. Цвет ссылки, а не тусклый:
@@ -1530,7 +1559,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, snapshotNameHtml,
-    worktreeNameHtml, asksNameHtml, vendorNameHtml,
+    worktreeNameHtml, asksNameHtml, vendorNameHtml, deployNameHtml,
   } = window.SessionGlyph;
 
   // Чекбоксы статуслайна и их обработчики — из одной таблицы. Клик по самому
@@ -2015,6 +2044,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Вопросы в последнем ответе — раньше всех подписей: в узком списке
       // видно то, что ближе к имени. См. asksNameHtml.
       asksNameHtml(session) +
+      // Сессия держит цель выкатки — малиновый кружок сразу за «?»: порядок
+      // связки «вопрос > выкатка», и в узком списке метка должна остаться на
+      // виду, место уступает имя. См. deployNameHtml.
+      deployNameHtml(session) +
       // Codex-сессия — слово `codex` у имени: Enter у неё другой (без
       // перехвата, продолжение через ccfzf). См. vendorNameHtml.
       vendorNameHtml(session) +
