@@ -1282,6 +1282,13 @@ test('живой держатель цели помечен знаком вык�
   assert.strictEqual(html, `<span class="deploy" title="Holds deploy target:\nmac:ccfzf-picker feat/x #108\nnb:ccfzf-picker feat/x">${DEPLOY_MARK}</span>`);
 });
 
+test('знак метки выкатки — стрелка вверх U+2191, и рисуется именно он', () => {
+  // Глиф проверен по cmap шрифтов обеих машин; смена знака — новая проверка.
+  const { deployNameHtml, DEPLOY_MARK } = require('../frontend-src/session-glyph');
+  assert.strictEqual(DEPLOY_MARK, '\u2191');
+  assert.ok(deployNameHtml({ live: true, deploy: [{ target: 'nb:x' }] }).endsWith('>\u2191</span>'));
+});
+
 test('без захвата и у закрытой сессии метки выкатки нет', () => {
   const { deployNameHtml } = require('../frontend-src/session-glyph');
   const deploy = [{ target: 'nb:ccfzf-picker', branch: 'feat/x', pr: 1 }];

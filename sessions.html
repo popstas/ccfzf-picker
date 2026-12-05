@@ -504,17 +504,26 @@
         .name .asks {
             flex: 0 0 auto; margin-left: 5px; color: var(--warn); font-weight: 600;
         }
-        /* Метка выкатки (deployNameHtml) — знак в залитом круге, а не
-           цветная буква, как «?»: две буквенные метки подряд читались бы
-           словом. Круг — токен `--deploy` (малиновый, решение Стаса 05.12),
+        /* Метка выкатки (deployNameHtml) — `↑` в залитом круге, а не
+           цветной знак, как «?»: два знака подряд («?↑») читались бы одной
+           подписью. Круг — токен `--deploy` (малиновый, решение Стаса 05.12),
            от оранжевого «?» и красного кольца hot его отличает оттенок. Не
-           сжимается, по той же причине, что «?». */
+           сжимается, по той же причине, что «?».
+
+           Размер и сдвиг сняты замером рендера (headless Chromium, шрифты с
+           самих машин, 05.12): на 9px стрелка в 1× читалась точкой, на 11px
+           она 7–9px из 14 круга. Центр стрелки при `align-items: center`
+           стоял ниже центра круга на 0,9px (Segoe UI Bold, nb) и 1,1px
+           (Arial Bold, мак — у неё стрелка уходит под базовую линию);
+           `padding-bottom: 2px` поднимает содержимое на 1px, остаток — в
+           пределах ±0,12px у обоих шрифтов. */
         .name .deploy {
             flex: 0 0 auto; align-self: center; display: inline-flex;
             align-items: center; justify-content: center;
-            width: 14px; height: 14px; margin-left: 5px; border-radius: 50%;
+            box-sizing: border-box; width: 14px; height: 14px; padding-bottom: 2px;
+            margin-left: 5px; border-radius: 50%;
             background: var(--deploy); color: var(--deploy-fg);
-            font-size: 9px; font-weight: 700; line-height: 1;
+            font-size: 11px; font-weight: 700; line-height: 1;
         }
         /* Метка `codex` (vendorNameHtml) — подпись того же рода, что head и
            zellij, но не сжимается, как «?»: вендор решает, что сделает Enter,
