@@ -1191,6 +1191,47 @@
     return num ? `<span class="pr">↗ #${num}</span>` : '';
   }
 
+  /**
+   * Буква модели исполнителя: `O` у opus, `S` у sonnet, `H`, `F` — первая
+   * буква семьи (`agentModelFamily`) в верхнем регистре. Решение Стаса 05.12:
+   * в карточках исполнителей видеть, на какой модели они идут.
+   *
+   * Кому — решение head 05.12: только ребёнку head без своих детей,
+   * `headId` непустой и `leaf === true`. У head и у coord (у того свои дети)
+   * модель выбирают иначе, и метка там была бы шумом. Старый агрегатор
+   * `leaf` не везёт — тогда ничего: угадывать исполнителя по одному `headId`
+   * нельзя, coord тоже ребёнок. Семья неизвестна (поля нет, оно пустое) —
+   * тоже ничего. Незнакомое слово семьи — его первая буква: какие семьи
+   * бывают, решает агрегатор, а не пикер.
+   *
+   * Живость не спрашивается: на какой модели шла закрытая сессия, остаётся
+   * правдой.
+   */
+  function modelLetter(session) {
+    const s = session || {};
+    if (typeof s.headId !== 'string' || !s.headId.trim()) return '';
+    if (s.leaf !== true) return '';
+    const family = typeof s.agentModelFamily === 'string' ? s.agentModelFamily.trim() : '';
+    return family ? family[0].toUpperCase() : '';
+  }
+
+  /**
+   * Метка модели — буква в правом углу строки, под id. Полный id модели — в
+   * подсказке: буква говорит семью, а размер окна (`[1m]`) и версию видно
+   * только там. `show === false` — галка `showModel` выключена.
+   *
+   * Где именно стоит элемент, решает sessionItem (sessions.html): плавающим
+   * справа перед первой строкой тела, а у строки без тела — в строке имени
+   * после id. Здесь только разметка, общая для обоих мест.
+   */
+  function modelNameHtml(session, show = true) {
+    if (!show) return '';
+    const letter = modelLetter(session);
+    if (!letter) return '';
+    const model = (session || {}).agentModel || (session || {}).agentModelFamily;
+    return `<span class="model" title="Model: ${escapeHtml(model)}">${escapeHtml(letter)}</span>`;
+  }
+
   return {
     needsAttention, quietUnseen, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
     sessionIdHtml, sessionName, hotkeyHtml, CONTEXT_LEVELS, contextLevel, usageHtml,
@@ -1200,7 +1241,7 @@
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml,
     worktreeNameHtml, asksNameHtml, vendorNameHtml, snapshotNameHtml,
-    DEPLOY_MARK, deployNameHtml, deployText,
+    DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
   };
 });

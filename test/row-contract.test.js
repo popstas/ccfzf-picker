@@ -2127,6 +2127,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     worktreeNameHtml: Glyph.worktreeNameHtml,
     asksNameHtml: Glyph.asksNameHtml,
     deployNameHtml: Glyph.deployNameHtml,
+    modelNameHtml: Glyph.modelNameHtml,
     vendorNameHtml: Glyph.vendorNameHtml,
     windowHtml: Glyph.windowHtml,
     windowHostHtml: Glyph.windowHostHtml,
@@ -3307,4 +3308,64 @@ test('местная отметка доезжает до строки чере�
   const row = buildSessionsPayload(src, 'cost').groups[0].sessions[0];
   assert.strictEqual(row.unreadAt, 1785870400);
   assert.strictEqual(row.agentMarkedUnread, true);
+});
+
+// ── буква модели исполнителя ─────────────────────────────────────────────────
+
+test('модель исполнителя доезжает от ответа агрегатора до буквы под id', () => {
+  const base = aggregatorSession().agent;
+  const withModel = (model, family) => ({ ...base, model, modelFamily: family });
+  const { items, rows } = renderSessionRows({
+    ok: true,
+    sessions: [
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000031', title: 'lead',
+        leaf: false, agent: withModel('claude-opus-5-5', 'opus') }),
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000032', title: 'coordinator',
+        leaf: false, headId: 'aaaa0000-0000-4000-8000-000000000031', head: 'lead',
+        agent: withModel('claude-sonnet-5-5', 'sonnet') }),
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000033', title: 'executor',
+        leaf: true, headId: 'aaaa0000-0000-4000-8000-000000000032', head: 'coordinator',
+        agent: withModel('claude-opus-5-5[1m]', 'opus') }),
+      // Старый агрегатор: `leaf` нет — исполнителя не угадываем.
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000034', title: 'legacy',
+        headId: 'aaaa0000-0000-4000-8000-000000000032', head: 'coordinator',
+        agent: withModel('claude-sonnet-5-5', 'sonnet') }),
+    ],
+  }, '', { showPaths: true, showPrompt: true, showId: true, showModel: true });
+  const html = title => items.find(i => i.html.includes(`<span class="label">${title}<`)).html;
+  const row = rows.find(r => r.title === 'executor');
+  assert.strictEqual(row.leaf, true);
+  assert.strictEqual(row.agentModel, 'claude-opus-5-5[1m]');
+  assert.strictEqual(row.agentModelFamily, 'opus');
+  // Под id: строка имени кончается id, а буква плавает перед первой строкой
+  // тела — каталогом.
+  assert.match(html('executor'),
+    /<span class="sid">[^<]*<\/span><\/div><span class="model" title="Model: claude-opus-5-5\[1m\]">O<\/span><div class="cwd">/);
+  for (const title of ['lead', 'coordinator', 'legacy']) {
+    assert.ok(!html(title).includes('class="model"'), title);
+  }
+});
+
+test('буква модели снимается галкой, а без тела строки встаёт в строку имени после id', () => {
+  const agent = { ...aggregatorSession().agent, model: 'claude-sonnet-5-5', modelFamily: 'sonnet' };
+  const state = {
+    ok: true,
+    sessions: [aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000041', title: 'executor',
+      leaf: true, headId: 'aaaa0000-0000-4000-8000-000000000040', head: 'lead', agent })],
+  };
+  const off = renderSessionRows(state, '', { showPaths: true, showPrompt: true, showModel: false }).items;
+  assert.ok(!off[off.length - 1].html.includes('class="model"'));
+  // Тела нет (каталог, запрос и ответ выключены): плавающая буква выросла
+  // бы новой строкой, поэтому она в строке имени — вплотную за id.
+  const bare = renderSessionRows(state, '', { showId: true, showModel: true }).items;
+  const html = bare.find(i => i.html.includes('>executor<')).html;
+  assert.match(html, /<span class="sid">[^<]*<\/span><span class="model" title="Model: claude-sonnet-5-5">S<\/span><\/div><\/div>/);
+});
+
+test('галка модели включена по умолчанию в обоих окнах', () => {
+  // Умолчания живут в двух окнах; для старого ui.json без ключа normalizeUiState
+  // берёт именно их, то есть на машинах буква появится сама.
+  for (const [name, html] of [['sessions.html', SESSIONS_HTML], ['settings.html', SETTINGS_HTML]]) {
+    assert.match(html, /\n\s+showModel: \{ list: true, statusline: false \},/, name);
+  }
 });

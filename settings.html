@@ -124,6 +124,8 @@
     // Задача вольта — подпись после имени сессии.
     showTask: 'task',
     showHotkey: 'hotkeys', showEvent: 'events', showId: 'id',
+    // Буква модели исполнителя head — под id.
+    showModel: 'model',
     showCost: 'cost', showContext: 'context', showCache: 'cache', showWindow: 'window',
     showWindowHost: 'window host', showTerminalIcon: 'terminal icon',
     // Размер сессии: сколько раз человек в ней писал.
@@ -172,6 +174,7 @@
       showHotkey: { list: true, statusline: false },
       showEvent: { list: false, statusline: false },
       showId: { list: false, statusline: true },
+      showModel: { list: true, statusline: false },
       showCost: { list: false, statusline: false },
       showContext: { list: true, statusline: true },
       showCache: { list: true, statusline: false },
@@ -476,6 +479,9 @@
     showHotkey: '⌘',
     showEvent: '↯',
     showId: '#',
+    // Латинская буква, как `#` и `$` у соседей: есть в любом шрифте, а
+    // буквой рисуется и сама метка в строке.
+    showModel: 'M',
     showComment: '✎',
     // Флажок — «отмеченная задача»; ✓ занят самой подписью закрытой задачи, а
     // ☑ — колонкой todo.
@@ -514,6 +520,8 @@
     showWindowHost: 'The name of the machine that owns the open window',
     showComment: 'Your own note about the session, three or four words. Shared '
       + 'across machines and searchable; Ctrl+M edits it',
+    showModel: 'The model letter of a head\u2019s executor (O \u2014 Opus, S \u2014 Sonnet), '
+      + 'under the session id. Hover the letter for the full model id',
     showTask: 'The vault task this session was recorded under (sess2task). '
       + '✓ — the task is done',
     // «cache» само по себе не говорит ни что считается, ни почему у части
