@@ -203,6 +203,35 @@
     return { path, branch: typeof worktree.branch === 'string' ? worktree.branch.trim() : '' };
   }
 
+  /**
+   * Цели выкатки, которые держит сессия, — список `{target, branch, pr,
+   * since}`, либо пустой список.
+   *
+   * Захват ставит `claude-wt deploy` (ADR 0002 в ccfzf), а читает его только
+   * агрегатор: поле приезжает готовым, `~/.ccfzf/deploy/` пикер не открывает,
+   * как и с `headId`. Список, а не одно значение: одна сессия держит сразу
+   * `nb:ccfzf-picker` и `mac:ccfzf-picker`. Держатель — только живая сессия,
+   * но это забота агрегатора; здесь только разбор белым списком. Запись без
+   * цели выпадает — печатать в карточке было бы нечего. `pr` — целое больше
+   * нуля или `null`: номер без PR в карточке сказал бы неправду.
+   */
+  function deployOf(deploy) {
+    if (!Array.isArray(deploy)) return [];
+    const out = [];
+    for (const d of deploy) {
+      if (!d || typeof d !== 'object' || Array.isArray(d)) continue;
+      const target = typeof d.target === 'string' ? d.target.trim() : '';
+      if (!target) continue;
+      out.push({
+        target,
+        branch: typeof d.branch === 'string' ? d.branch.trim() : '',
+        pr: Number.isInteger(d.pr) && d.pr > 0 ? d.pr : null,
+        since: Number.isFinite(d.since) ? d.since : 0,
+      });
+    }
+    return out;
+  }
+
   function buildSessionList({ sessions, seen, unread, state, configHost, icons: givenIcons } = {}) {
     const list = Array.isArray(sessions) ? sessions : [];
     const byId = {};
@@ -436,6 +465,10 @@
           task: taskOf(s.task),
           // Сессия из git worktree — см. worktreeOf.
           worktree: worktreeOf(s.worktree),
+          // Цели выкатки, которые сессия держит захватом, — см. deployOf.
+          // Поле самой сессии, а не записи агента: захват ставит человек или
+          // скрипт выкатки, а не хук.
+          deploy: deployOf(s.deploy),
           // Тип проекта-владельца — группировка живых по типу и отметка в ^K.
           // Считает его агрегатор (project_owner): сессия из worktree лежит в
           // подкаталоге проекта, а здесь есть только точное совпадение cwd.

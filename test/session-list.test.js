@@ -775,6 +775,30 @@ test('без worktree и с мусором вместо него — null', () =
   assert.deepStrictEqual(rows[0].worktree, { path: '/p', branch: '' });
 });
 
+// ── цели выкатки: поле `deploy` от ccfzf ───────────────────────────────────
+
+test('цели выкатки доезжают до строки списком', () => {
+  const deploy = [
+    { target: 'mac:ccfzf-picker', branch: 'feat/x', pr: 108, since: 1700000000 },
+    { target: 'nb:ccfzf-picker', branch: 'feat/x', pr: null, since: 1700000001 },
+  ];
+  const rows = buildSessionList({ sessions: [state({ deploy })], seen: {} });
+  assert.deepStrictEqual(rows[0].deploy, deploy);
+});
+
+test('без deploy и с мусором вместо него целей нет, кривая запись выпадает одна', () => {
+  const { validateState } = require('../frontend-src/state-shape');
+  for (const deploy of [undefined, null, 'nb', {}, [null, 1, 'x', [], { branch: 'x' }, { target: '  ' }]]) {
+    const s = state({ deploy });
+    assert.deepStrictEqual(buildSessionList({ sessions: [s] })[0].deploy, [], JSON.stringify(deploy));
+    assert.deepStrictEqual(validateState({ generated: 1, sessions: [s] }), [], JSON.stringify(deploy));
+  }
+  const rows = buildSessionList({ sessions: [state({ deploy: [
+    { target: 'nb:x', branch: 3, pr: '108', since: 'вчера' }, null,
+  ] })] });
+  assert.deepStrictEqual(rows[0].deploy, [{ target: 'nb:x', branch: '', pr: null, since: 0 }]);
+});
+
 // ── вопросы в последнем ответе: `agent.asks` от ccfzf ──────────────────────
 
 test('признак вопросов доезжает до строки, и просмотр его не снимает', () => {

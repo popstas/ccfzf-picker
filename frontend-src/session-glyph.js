@@ -992,6 +992,48 @@
   }
 
   /**
+   * Знак метки выкатки. Символ — вопрос вкуса (решение Стаса 05.12:
+   * «символ в круге контекста, отдельный цвет, можно малиновый»; круга
+   * контекста в пикере нет, круг здесь свой), и меняется он здесь
+   * одной строкой. Цвет круга — токен `--deploy` в theme.css, тоже одной
+   * строкой: правило проекта держит цвета страниц в палитре, а не литералом.
+   */
+  const DEPLOY_MARK = 'D';
+
+  /**
+   * Метка выкатки у имени: сессия держит цель выкатки (`claude-wt deploy`) —
+   * её ветка стоит на живой машине, и другая выкатка туда сейчас откажет.
+   *
+   * Держателя считает агрегатор (поле `deploy`, только у живой сессии), здесь
+   * живость проверяется ещё раз — та же оговорка, что у «?»: закрытая
+   * сессия в истории ничего не держит, а старый ответ мог остаться в кеше.
+   * Цели — в подсказке, по строке на захват: сессия держит сразу и
+   * `nb:ccfzf-picker`, и `mac:ccfzf-picker`, а в кружке место на один знак.
+   *
+   * Отдельной функцией затем, чтобы метку можно было переставить в колонку
+   * usage, не трогая разбор: место ещё решается (вопрос head 05.12).
+   */
+  function deployNameHtml(session) {
+    if (!session?.live || !Array.isArray(session.deploy) || !session.deploy.length) return '';
+    const lines = session.deploy.map(deployText).filter(Boolean);
+    if (!lines.length) return '';
+    const title = `Holds deploy target:\n${lines.join('\n')}`;
+    return `<span class="deploy" title="${escapeHtml(title)}">${DEPLOY_MARK}</span>`;
+  }
+
+  /**
+   * Захват цели одной строкой: «nb:ccfzf-picker feat/x #108». Без PR — без
+   * `#`, без ветки — одна цель. Общая для подсказки метки и карточки сессии.
+   */
+  function deployText(d) {
+    const target = typeof d?.target === 'string' ? d.target.trim() : '';
+    if (!target) return '';
+    const branch = typeof d.branch === 'string' ? d.branch.trim() : '';
+    const pr = Number.isInteger(d.pr) && d.pr > 0 ? `#${d.pr}` : '';
+    return [target, branch, pr].filter(Boolean).join(' ');
+  }
+
+  /**
    * Метка вендора `codex` у имени — или ничего.
    *
    * Подпись в строке имени, а не глиф в колонке окна, хотя образец — `c` у
@@ -1155,6 +1197,7 @@
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml,
     worktreeNameHtml, asksNameHtml, vendorNameHtml, snapshotNameHtml,
+    DEPLOY_MARK, deployNameHtml, deployText,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
   };
 });

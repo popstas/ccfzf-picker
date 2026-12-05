@@ -181,3 +181,18 @@ test('buildSessionInfoRows shows the tracker unread mark, hides it when absent',
   const labels = buildSessionInfoRows({ ...session, unreadAt: 0 }, 3460).map(r => r.label);
   assert.ok(!labels.includes('marked unread'));
 });
+
+test('карточка пишет строку deploy на каждый захват, без PR — без #', () => {
+  const rows = buildSessionInfoRows({ ...session, deploy: [
+    { target: 'mac:ccfzf-picker', branch: 'feat/x', pr: 108, since: 1 },
+    { target: 'nb:ccfzf-picker', branch: 'feat/x', pr: null, since: 1 },
+  ] }, 3460);
+  assert.deepStrictEqual(rows.filter(r => r.label === 'deploy').map(r => r.value),
+    ['mac:ccfzf-picker feat/x #108', 'nb:ccfzf-picker feat/x']);
+});
+
+test('без захвата строки deploy в карточке нет', () => {
+  for (const deploy of [undefined, []]) {
+    assert.ok(!buildSessionInfoRows({ ...session, deploy }, 3460).some(r => r.label === 'deploy'));
+  }
+});

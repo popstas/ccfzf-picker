@@ -1271,6 +1271,33 @@ test('у закрытой сессии метки вопросов нет, да�
   }
 });
 
+// ── Метка выкатки у имени (поле `deploy` от ccfzf) ─────────────────────────
+
+test('живой держатель цели помечен знаком выкатки, цели — в подсказке', () => {
+  const { deployNameHtml, DEPLOY_MARK } = require('../frontend-src/session-glyph');
+  const html = deployNameHtml({ live: true, deploy: [
+    { target: 'mac:ccfzf-picker', branch: 'feat/x', pr: 108 },
+    { target: 'nb:ccfzf-picker', branch: 'feat/x', pr: null },
+  ] });
+  assert.strictEqual(html, `<span class="deploy" title="Holds deploy target:\nmac:ccfzf-picker feat/x #108\nnb:ccfzf-picker feat/x">${DEPLOY_MARK}</span>`);
+});
+
+test('без захвата и у закрытой сессии метки выкатки нет', () => {
+  const { deployNameHtml } = require('../frontend-src/session-glyph');
+  const deploy = [{ target: 'nb:ccfzf-picker', branch: 'feat/x', pr: 1 }];
+  for (const row of [null, undefined, {}, { live: true }, { live: true, deploy: [] },
+    { live: true, deploy: 'nb' }, { live: true, deploy: [{ branch: 'x' }] },
+    { live: false, deploy }, { deploy }]) {
+    assert.strictEqual(deployNameHtml(row), '', JSON.stringify(row));
+  }
+});
+
+test('ветка с разметкой в подсказке экранируется', () => {
+  const { deployNameHtml } = require('../frontend-src/session-glyph');
+  const html = deployNameHtml({ live: true, deploy: [{ target: 'nb:x', branch: '"><b>', pr: null }] });
+  assert.ok(!html.includes('<b>'), html);
+});
+
 // ── Значок git worktree у имени (поле `worktree` от ccfzf) ──────────────────
 
 const WT = { path: '/home/user/projects/ccfzf-picker.bell-children', branch: 'feat/bell-children' };

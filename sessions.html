@@ -504,6 +504,18 @@
         .name .asks {
             flex: 0 0 auto; margin-left: 5px; color: var(--warn); font-weight: 600;
         }
+        /* Метка выкатки (deployNameHtml) — знак в залитом круге, а не
+           цветная буква, как «?»: две буквенные метки подряд читались бы
+           словом. Круг — токен `--deploy` (малиновый, решение Стаса 05.12),
+           от оранжевого «?» и красного кольца hot его отличает оттенок. Не
+           сжимается, по той же причине, что «?». */
+        .name .deploy {
+            flex: 0 0 auto; align-self: center; display: inline-flex;
+            align-items: center; justify-content: center;
+            width: 14px; height: 14px; margin-left: 5px; border-radius: 50%;
+            background: var(--deploy); color: var(--deploy-fg);
+            font-size: 9px; font-weight: 700; line-height: 1;
+        }
         /* Метка `codex` (vendorNameHtml) — подпись того же рода, что head и
            zellij, но не сжимается, как «?»: вендор решает, что сделает Enter,
            и в узком списке место уступает имя. Цвет ссылки, а не тусклый:
@@ -1530,7 +1542,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, snapshotNameHtml,
-    worktreeNameHtml, asksNameHtml, vendorNameHtml,
+    worktreeNameHtml, asksNameHtml, vendorNameHtml, deployNameHtml,
   } = window.SessionGlyph;
 
   // Чекбоксы статуслайна и их обработчики — из одной таблицы. Клик по самому
@@ -2015,6 +2027,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Вопросы в последнем ответе — раньше всех подписей: в узком списке
       // видно то, что ближе к имени. См. asksNameHtml.
       asksNameHtml(session) +
+      // Сессия держит цель выкатки — малиновый кружок сразу за «?»: порядок
+      // связки «вопрос > выкатка», и в узком списке метка должна остаться на
+      // виду, место уступает имя. См. deployNameHtml.
+      deployNameHtml(session) +
       // Codex-сессия — слово `codex` у имени: Enter у неё другой (без
       // перехвата, продолжение через ccfzf). См. vendorNameHtml.
       vendorNameHtml(session) +

@@ -2126,6 +2126,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     taskNameHtml: Glyph.taskNameHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
     asksNameHtml: Glyph.asksNameHtml,
+    deployNameHtml: Glyph.deployNameHtml,
     vendorNameHtml: Glyph.vendorNameHtml,
     windowHtml: Glyph.windowHtml,
     windowHostHtml: Glyph.windowHostHtml,
@@ -3155,6 +3156,46 @@ test('метка вопросов не сжимается, а её цвет — 
   assert.ok(rule, 'нет правила .name .asks');
   assert.match(rule[0], /flex: 0 0 auto/);
   assert.match(rule[0], /color: var\(--[a-z-]+\)/);
+});
+
+// ── метка выкатки: поле `deploy` от ccfzf ────────────────────────────────────
+
+test('метка выкатки — у живого держателя, сразу за «?»; у остальных и у закрытой её нет', () => {
+  const deploy = [{ target: 'nb:ccfzf-picker', branch: 'feat/x', pr: 108, since: 1 }];
+  const agent = { ...aggregatorSession().agent, asks: true };
+  const row = (n, title, extra) => aggregatorSession({
+    id: `aaaa0000-0000-4000-8000-00000000003${n}`, title, agent, window: null, windows: [], ...extra });
+  const { items, rows } = renderSessionRows({
+    ok: true,
+    sessions: [
+      row(1, 'holder', { deploy }),
+      row(2, 'bystander'),
+      row(3, 'finished', { deploy, live: false, pid: 0 }),
+    ],
+  });
+  const html = title => items.find(i => i.html.includes(`<span class="label">${title}<`)).html;
+  // Поле доехало и до закрытой строки: метку у неё снимает `live`.
+  assert.deepStrictEqual(rows.find(r => r.title === 'finished').deploy, deploy);
+  const holder = html('holder');
+  assert.ok(holder.includes('class="deploy"'), holder);
+  assert.ok(holder.indexOf('class="asks"') < holder.indexOf('class="deploy"'), 'метка выкатки стоит после «?»');
+  assert.ok(!html('bystander').includes('class="deploy"'), html('bystander'));
+  assert.ok(html('finished').includes(' closed'), html('finished'));
+  assert.ok(!html('finished').includes('class="deploy"'), html('finished'));
+});
+
+test('метка выкатки — залитый круг, не сжимается, цвета — токены', () => {
+  const style = SESSIONS_HTML.match(/<style>[\s\S]*?<\/style>/)[0];
+  const rule = style.match(/\.name \.deploy \{[^}]*\}/);
+  assert.ok(rule, 'нет правила .name .deploy');
+  assert.match(rule[0], /flex: 0 0 auto/);
+  assert.match(rule[0], /border-radius: 50%/);
+  assert.match(rule[0], /background: var\(--deploy\)/);
+  assert.match(rule[0], /color: var\(--deploy-fg\)/);
+  // Цвет круга — одной строкой в палитре, а не тремя (по блоку на тему).
+  const theme = fs.readFileSync(path.join(__dirname, '..', 'frontend-src', 'theme.css'), 'utf8');
+  assert.strictEqual((theme.match(/--deploy:/g) || []).length, 1, '--deploy объявлен не один раз');
+  assert.strictEqual((theme.match(/--deploy-fg:/g) || []).length, 1, '--deploy-fg объявлен не один раз');
 });
 
 // ── сессия из git worktree ──────────────────────────────────────────────────
