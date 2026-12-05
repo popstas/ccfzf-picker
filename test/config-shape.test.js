@@ -239,6 +239,15 @@ test('хоткей истории: пусто по умолчанию, зада�
   assert.strictEqual(normalizeConfig({ historyHotkey: 42 }).historyHotkey, '');
 });
 
+// ── хоткей режима ответов ──────────────────────────────────────────────────
+test('хоткей ответов: умолчание живёт только в Rust, здесь пустая строка', () => {
+  // `Alt+Super+F10` и развилка «только Windows» — в `answers_hotkey` (main.rs).
+  assert.strictEqual(normalizeConfig(null).answersHotkey, '');
+  assert.strictEqual(normalizeConfig({ answersHotkey: 'Ctrl+Alt+F9' }).answersHotkey, 'Ctrl+Alt+F9');
+  assert.strictEqual(normalizeConfig({ answersHotkey: 'none' }).answersHotkey, 'none');
+  assert.strictEqual(normalizeConfig({ answersHotkey: 42 }).answersHotkey, '');
+});
+
 // ── Размер окна долями экрана ──────────────────────────────────────────────
 
 test('без ключа размер окна встроенный, а не нулевой процент', () => {
