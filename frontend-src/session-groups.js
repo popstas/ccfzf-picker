@@ -560,13 +560,15 @@
    * `ok: true` ставится здесь: опрос кладёт в lastState только удачный ответ,
    * а до первого ответа там `{}` — и список должен быть пустым, а не ошибкой.
    */
-  function payloadSource(state, seen) {
+  function payloadSource(state, seen, unread) {
     const s = state || {};
     return {
       ...s,
       ok: true,
       sessions: Array.isArray(s.sessions) ? s.sessions : [],
       seen: seen || {},
+      // Местное «непросмотрено» страницы (см. unread в buildSessionList).
+      unread: unread || {},
     };
   }
 
@@ -576,7 +578,7 @@
     // `state: res` — ради машины окна: на старом агрегаторе она названа только
     // верхними полями ответа, и по одной записи окна её не узнать.
     let rows = listApi.buildSessionList({
-      sessions: res.sessions, seen: res.seen, state: res, configHost: opts.configHost,
+      sessions: res.sessions, seen: res.seen, unread: res.unread, state: res, configHost: opts.configHost,
       // Иконки строк без окна — готовой картой, если её дали (см. icons в
       // buildSessionList).
       icons: opts.icons,

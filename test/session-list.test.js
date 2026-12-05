@@ -843,3 +843,30 @@ test('agentMarkedUnread — это unreadAt новее взгляда, отде�
   assert.match(Glyph.statusDotHtml(live(marked), 'noChildren'), /dot review/);
   assert.match(Glyph.statusDotHtml(live(unseen), 'all'), /dot review/);
 });
+
+// Mark unread ставит и местную отметку страницы (`unread`, только в памяти):
+// трекер мака `unreadAt` не пишет, и у ребёнка в тихом режиме звонка, где
+// отмотка взгляда не красит, кружок оставался бы серым навсегда.
+test('местное «непросмотрено» красит ребёнка в тихом режиме, гаснет взглядом и Mark seen', () => {
+  const Glyph = require('../frontend-src/session-glyph');
+  // Трекер окна без unreadAt (как на маке), взгляд на окно — 400.
+  const sessions = (focusedAt) => [state({ id: 'a', headId: 'h', live: true, agent: { state: 'review', updated: 500 },
+    window: { title: 'wt', desktop: 1, lastSeen: 900, focusedAt } })];
+  const dotOf = (focusedAt, seen, unread) => Glyph.statusDotHtml(
+    { ...buildSessionList({ sessions: sessions(focusedAt), seen, unread })[0], live: true }, 'noChildren')
+    .match(/dot (\w+)/)[1];
+  // До отметки: просмотрено (своя отметка 600 новее записи).
+  assert.strictEqual(dotOf(400, { a: 600 }, {}), 'idle');
+  // Mark unread: отмотка (499) и местная отметка (1000) — оранжевый.
+  assert.strictEqual(dotOf(400, { a: 499 }, { a: 1000 }), 'review');
+  const marked = buildSessionList({ sessions: sessions(400), seen: { a: 499 }, unread: { a: 1000 } })[0];
+  assert.deepStrictEqual([marked.unreadAt, marked.agentMarkedUnread, marked.agentSeen], [1000, true, false]);
+  // Взгляд на окно новее отметки — гаснет.
+  assert.strictEqual(dotOf(1001, { a: 499 }, { a: 1000 }), 'idle');
+  // Mark seen: местная снята, своя отметка «сейчас» — гаснет.
+  assert.strictEqual(dotOf(400, { a: 1100 }, {}), 'idle');
+  // Трекерная отметка новее местной побеждает (берётся поздняя).
+  const both = [state({ id: 'a', agent: { state: 'review', updated: 500 },
+    window: { title: 'wt', desktop: 1, lastSeen: 900, focusedAt: 400, unreadAt: 1200 } })];
+  assert.strictEqual(buildSessionList({ sessions: both, seen: {}, unread: { a: 1000 } })[0].unreadAt, 1200);
+});
