@@ -1271,6 +1271,23 @@ test('у закрытой сессии метки вопросов нет, да�
   }
 });
 
+// ── Кнопка режима ответов в строке ──────────────────────────────────────────
+// Та же «?», но кнопкой: клик открывает режим ответов на этой сессии. Решает,
+// можно ли ответить, зовущий (`canAnswerRow` и Windows) — здесь только вид.
+test('у отвечаемой сессии «?» — кнопка режима ответов, у прочих прежняя метка', () => {
+  const { answerNameHtml, asksNameHtml } = require('../frontend-src/session-glyph');
+  const btn = answerNameHtml({ live: true, agentAsks: true }, true);
+  assert.ok(btn.includes('class="asks answer-btn"'));
+  assert.ok(btn.includes('data-answer'));
+  assert.ok(btn.includes('>?</span>'));
+  assert.match(btn, /title="Answer [^"]*"/);
+  // Диалог AskUserQuestion без «?» в ответе — кнопка тоже есть.
+  assert.ok(answerNameHtml({ live: true, agentDialog: true }, true).includes('answer-btn'));
+  for (const row of [{ live: true, agentAsks: true }, { live: true }, null]) {
+    assert.strictEqual(answerNameHtml(row, false), asksNameHtml(row), JSON.stringify(row));
+  }
+});
+
 // ── Метка выкатки у имени (поле `deploy` от ccfzf) ─────────────────────────
 
 test('живой держатель цели помечен знаком выкатки, цели — в подсказке', () => {

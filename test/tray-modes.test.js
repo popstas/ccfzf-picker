@@ -55,8 +55,11 @@ test('меню трея покрывает все режимы, у которы�
   // поимённо, чтобы шестой заведённый режим свалил этот тест, а не тихо
   // остался без пункта меню.
   const inMenu = modeMenu().map(m => m.mode);
+  // И кроме `answers`: режим только для Windows (кадр строит менеджер своей
+  // машины), вход в него — хоткей, кнопка «?» и `^K`. Пункт трея на маке
+  // открывал бы режим, который всегда пишет «менеджер недоступен».
   const missing = PREFIXES.map(p => p.mode).filter(
-    mode => mode !== 'local' && !inMenu.includes(mode),
+    mode => mode !== 'local' && mode !== 'answers' && !inMenu.includes(mode),
   );
   assert.deepStrictEqual(missing, [], 'режимы без пункта в меню трея');
 });

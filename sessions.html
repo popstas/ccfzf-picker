@@ -32,6 +32,22 @@
             flex: 0 0 auto;
         }
         #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 0; }
+        /* Панель режима ответов (`/a`, picker-answers.js) — на месте списка:
+           вопросы показываются целиком, окна сессии за пикером не видно. */
+        #answers { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px; }
+        #answers .ans-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--fg-strong); font-weight: 600; }
+        #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
+        #answers .ans-q { margin: 6px 0 8px; padding-left: 8px; border-left: 2px solid transparent; }
+        #answers .ans-q.current { border-left-color: var(--warn); }
+        #answers .ans-qtext { color: var(--fg); white-space: pre-wrap; }
+        #answers .ans-opt { margin-left: 14px; color: var(--fg-soft); white-space: pre-wrap; }
+        #answers .ans-opt.picked { color: var(--fg-strong); background: var(--row-active); }
+        #answers .ans-rec { color: var(--ok); }
+        #answers .ans-note { color: var(--fg-dim); font-style: italic; }
+        #answers .ans-line { margin-top: 8px; font-family: monospace; color: var(--fg-strong); }
+        #answers .ans-keys { margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
+        #answers .ans-reason { color: var(--fg-muted); margin: 10px 0; }
+        #answers .ans-hint { margin-top: 6px; color: var(--warn); }
         /* Широкий режим: блоки колонками, у каждого свой скролл. Свой
            overflow у самого списка гасится — иначе скроллов два вложенных, и
            колесо работает по тому, над которым курсор, то есть непредсказуемо.
@@ -504,6 +520,10 @@
         .name .asks {
             flex: 0 0 auto; margin-left: 5px; color: var(--warn); font-weight: 600;
         }
+        /* Та же «?» кнопкой режима ответов (answerNameHtml) — только на
+           Windows и только у сессии, на которую можно ответить. */
+        .name .asks.answer-btn { cursor: pointer; padding: 0 3px; border-radius: 3px; }
+        .name .asks.answer-btn:hover { background: var(--row-hover); }
         /* Метка выкатки (deployNameHtml) — `↑` в залитом круге, а не
            цветной знак, как «?»: два знака подряд («?↑») читались бы одной
            подписью. Круг — токен `--deploy` (малиновый, решение Стаса 05.12),
@@ -909,6 +929,7 @@
 <body>
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
+<div id="answers" style="display:none"></div>
 <div id="message">Loading…</div>
 <div id="statusline">
   <span id="sort-control" title="Click to change sort"><span class="icon">⇅</span><span id="sort-label">cost</span></span>
@@ -1028,6 +1049,7 @@
 <script src="picker-filter.js"></script>
 <script src="picker-snapshots.js"></script>
 <script src="picker-mode.js"></script>
+<script src="picker-answers.js"></script>
 <script src="project-list.js"></script>
 <script src="picker-list-sync.js"></script>
 <script src="picker-sections.js"></script>
@@ -1116,6 +1138,15 @@
   // мелькнула бы и исчезла раньше, чем её успели прочитать.
   let notice = '';
   let noticeTimer = null;
+  // Режим ответов (`/a`): состояние picker-answers.js — кадр менеджера, пары,
+  // подсказка. null — режим не показан или кадр ещё не спрошен. Номер запроса
+  // отбрасывает опоздавший ответ: Tab успевает спросить соседнюю раньше, чем
+  // вернётся прошлый кадр. Флаг отправки держит одну за раз — второй Enter
+  // напечатал бы ответ дважды.
+  let answersState = null;
+  let answersSeq = 0;
+  let answersBusy = false;
+  let answersHtml = '';
   // Клавиши, которые не встали: записи `{cwd, hotkey, reason}`. Приезжает от
   // Rust — событием project-hotkeys и разовым опросом project_hotkeys_taken на
   // старте — и только оттуда: со страницы не видно, что регистрирует система,
@@ -1449,6 +1480,7 @@ let commentRow = null;
 
   const search = document.getElementById('search');
   const list = document.getElementById('list');
+  const answersPanel = document.getElementById('answers');
 
   /** Передать одно нормализованное значение всем stale-строкам через CSS. */
   function applyStaleOpacity() {
@@ -1584,7 +1616,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, snapshotNameHtml,
-    worktreeNameHtml, asksNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
+    worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
   } = window.SessionGlyph;
 
   // Чекбоксы статуслайна и их обработчики — из одной таблицы. Клик по самому
@@ -2093,8 +2125,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       windowIconHtml(session, windowIcons) +
       `<span class="label">${escapeHtml(session.label)}</span>` +
       // Вопросы в последнем ответе — раньше всех подписей: в узком списке
-      // видно то, что ближе к имени. См. asksNameHtml.
-      asksNameHtml(session) +
+      // видно то, что ближе к имени. См. asksNameHtml. На Windows у сессии,
+      // на которую можно ответить, «?» — кнопка режима ответов.
+      answerNameHtml(session, answersInRow(session)) +
       // Сессия держит цель выкатки — малиновый кружок сразу за «?»: порядок
       // связки «вопрос > выкатка», и в узком списке метка должна остаться на
       // виду, место уступает имя. См. deployNameHtml.
@@ -2435,6 +2468,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // отдельным событием — не в такт опросу, который перестраивает projectRows.
     window.ProjectList.markHotkeysTaken(projectRows, hotkeysTaken);
     const { mode, query } = shownModeAndQuery();
+    if (mode === 'answers') {
+      // Набранный руками `/a` спрашивает самую давнюю ждущую; остальные входы
+      // ставят состояние до перерисовки (openAnswers).
+      if (!answersState) openAnswers(null);
+      renderAnswers();
+      return;
+    }
+    if (answersState) {
+      answersState = null;
+      answersSeq++;
+      answersHtml = '';
+      answersPanel.innerHTML = '';
+    }
+    answersPanel.style.display = 'none';
+    list.style.display = '';
     list.classList.toggle('blocks', fullscreen);
     const sections = sectionsFor(mode, query);
     paintProjectColumns(sections, nowSec);
@@ -3186,6 +3234,128 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   function showProjects() {
     showMode('projects');
+  }
+
+  // ── Режим ответов ─────────────────────────────────────────────────────────
+  //
+  // Кадр и печать — у windows11-manager своей машины (`answers_frame`,
+  // `answers_press` в manager_answers.rs, адрес берёт Rust у своего трекера).
+  // Страница только рисует и шлёт выбор; клавиши и вид — picker-answers.js.
+  // Только Windows: на маке менеджера нет, и ни кнопки, ни пункта `^K` там нет.
+  const ANSWERS_HERE = PICKER_OS === 'windows';
+
+  /** Можно ли открыть режим ответов на строке — кнопка «?» и пункт `^K`. */
+  function answersInRow(session) {
+    return ANSWERS_HERE && window.SessionActions.canAnswerRow(session);
+  }
+
+  /**
+   * Показать режим ответов на сессии `id` или, без него, на самой давней
+   * ждущей (её выбирает менеджер). Входы: хоткей (`picker-mode: answers`),
+   * кнопка «?» в строке, пункт `Answer` в `^K`, набранный `/a`.
+   */
+  function openAnswers(id) {
+    // Заглушка до showMode: тот перерисовывает, и render без состояния
+    // спросил бы кадр второй раз — уже без id.
+    answersState = window.PickerAnswers.errorState('Loading…');
+    if (window.PickerMode.parseQuery(search.value).mode !== 'answers') showMode('answers');
+    loadAnswers(id || null);
+  }
+
+  async function loadAnswers(id) {
+    const seq = ++answersSeq;
+    let next;
+    try {
+      next = window.PickerAnswers.initialState(await invoke('answers_frame', { id }));
+    } catch (e) {
+      next = window.PickerAnswers.errorState(String(e));
+    }
+    if (seq !== answersSeq || !answersState) return;
+    answersState = next;
+    render();
+  }
+
+  /** Выйти из режима в обычный список (Esc) — префикс снимается. */
+  function leaveAnswers() {
+    search.value = '';
+    onSearchInput();
+  }
+
+  /** Сосед по `waiting` из кадра менеджера: Tab, Shift+Tab и `next`. */
+  function goToNeighbour(frame, fromId, dir) {
+    const id = window.PickerAnswers.neighbour(frame, fromId, dir);
+    if (id) loadAnswers(id);
+    else answersState = { ...answersState, hint: 'nobody else is waiting' };
+  }
+
+  async function sendAnswers(body) {
+    if (answersBusy) return;
+    answersBusy = true;
+    answersState = { ...answersState, hint: 'sending…' };
+    render();
+    try {
+      const reply = await invoke('answers_press', { body });
+      const out = window.PickerAnswers.onResult(answersState, reply, CONFIG.answersAfterSend);
+      answersState = out.state;
+      if (reply && (reply.result === 'refused' || reply.result === 'unclear')) showNotice(out.state.hint);
+      if (out.go === 'close') {
+        leaveAnswers();
+        invoke('hide_picker');
+      } else if (out.go === 'next') {
+        goToNeighbour(out.state.frame, body.id, 1);
+      }
+    } catch (e) {
+      answersState = { ...answersState, hint: String(e) };
+      showNotice(String(e));
+    } finally {
+      answersBusy = false;
+      render();
+    }
+  }
+
+  /**
+   * Клавиша в режиме ответов → имя для picker-answers.js. Буквы и цифры — по
+   * `e.code`: в русской раскладке `e.key` пришёл бы кириллицей.
+   */
+  function answerKeyOf(e) {
+    const letter = e.code.match(/^Key([A-Z])$/);
+    if (letter) return letter[1].toLowerCase();
+    const digit = e.code.match(/^(?:Digit|Numpad)([0-9])$/);
+    if (digit) return digit[1];
+    return e.key;
+  }
+
+  /** Нажатие в режиме ответов. true — клавиша съедена режимом. */
+  function answersKeydown(e) {
+    if (!answersState || window.PickerMode.parseQuery(search.value).mode !== 'answers') return false;
+    const out = window.PickerAnswers.onKey(answersState, {
+      key: answerKeyOf(e), shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey || e.altKey,
+    });
+    if (!out.handled) return false;
+    e.preventDefault();
+    answersState = out.state;
+    const id = (answersState.frame || {}).id;
+    if (out.send) sendAnswers(out.send);
+    else if (out.go === 'next' || out.go === 'prev') goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1);
+    else if (out.go === 'back') { leaveAnswers(); return true; }
+    render();
+    return true;
+  }
+
+  /**
+   * Нарисовать панель режима вместо списка. Перерисовка на каждом тике опроса
+   * трогает DOM только при смене разметки — возраст в шапке идёт минутами.
+   */
+  function renderAnswers() {
+    list.style.display = 'none';
+    answersPanel.style.display = '';
+    const html = window.PickerAnswers.render(answersState);
+    if (html !== answersHtml) {
+      answersPanel.innerHTML = html;
+      answersHtml = html;
+    }
+    message.style.display = notice ? 'block' : 'none';
+    message.textContent = notice;
   }
 
   /**
@@ -4718,6 +4888,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
         .catch((e) => { error = String(e); render(); });
       return;
     }
+    if (id === 'answer') {
+      openAnswers(row.id);
+      return;
+    }
     if (id === 'new') {
       newSessionHere(row);
       return;
@@ -4952,6 +5126,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Символ при этом в строку не попадает (`preventDefault`): `/` здесь —
     // команда «вернись в поиск», а не ввод. Иначе нажатие поверх набранного
     // «foo» дало бы «foo/» — мусор, которого человек не просил.
+    // Режим ответов перехватывает свои клавиши раньше поиска: буквы и цифры —
+    // ответ, а не запрос, Esc — назад к списку, Tab — соседняя ждущая. Ctrl-
+    // сочетания (`^K` и соседи) режим не трогает.
+    if (answersKeydown(e)) return;
     if (e.key === '/' && !(e.ctrlKey || e.metaKey || e.altKey)
       && document.activeElement !== search) {
       e.preventDefault();
@@ -5099,6 +5277,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const row = e.target.closest('.row');
     if (!row) return;
     active = Number(row.dataset.index);
+    // Кнопка «?» — режим ответов на этой сессии, а не открытие её окна.
+    if (e.target.closest('.answer-btn') && rows[active]) {
+      openAnswers(rows[active].id);
+      return;
+    }
     // Shift+клик переключает отметку вместо открытия: прочитанную строку
     // возвращает в непрочитанное, непрочитанную помечает просмотренной. Какое
     // из двух действий подходит строке, решает не клик, а availableActions —
@@ -5363,7 +5546,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // ищется в `PREFIXES` — незнакомое `withPrefix` оставит строку как есть,
     // то есть окно просто откроется обычным списком.
     await listen('picker-mode', (event) => {
-      showMode(event.payload);
+      // Хоткей ответов: режим на самой давней ждущей — кадр спрашивается
+      // заново на каждый показ, прошлый мог устареть, пока окно было скрыто.
+      if (event.payload === 'answers') openAnswers(null);
+      else showMode(event.payload);
     });
 
     // Какие клавиши не встали. Приезжает от Rust на каждое применение списка:
