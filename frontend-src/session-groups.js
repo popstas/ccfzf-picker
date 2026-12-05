@@ -380,13 +380,13 @@
       byType.get(type).push(s);
     }
     const rank = t => (t === UNTYPED ? 2 : TYPE_FIRST.includes(t) ? -1 : 0);
-    const saved = (Array.isArray(typeOrder) ? typeOrder : []).filter(t => byType.has(t));
+    const named = Array.isArray(typeOrder) ? typeOrder : [];
+    const saved = named.filter(t => byType.has(t));
     const rest = [...byType.keys()].filter(t => !saved.includes(t)).sort((a, b) => (rank(a) - rank(b))
       || (rank(a) === -1 ? TYPE_FIRST.indexOf(a) - TYPE_FIRST.indexOf(b) : a.localeCompare(b)));
     const types = [...saved, ...rest];
     // Хвост решает исходный порядок, а не отфильтрованный: `['untyped',
     // 'home']` без живых `home` — это всё ещё «untyped поставили первой».
-    const named = Array.isArray(typeOrder) ? typeOrder : [];
     if (saved.includes(UNTYPED) && named[named.length - 1] === UNTYPED) {
       types.splice(types.indexOf(UNTYPED), 1);
       types.push(UNTYPED);

@@ -235,14 +235,13 @@
     const wide = [];
     const saved = Array.isArray(src.wide) ? src.wide : [];
     const at = Number(column);
-    const stays = Number.isInteger(at) && at >= 1 && at <= WIDE_COLUMNS
-      && Array.isArray(saved[at - 1]) && saved[at - 1].includes(key);
+    const valid = Number.isInteger(at) && at >= 1 && at <= WIDE_COLUMNS;
+    const stays = valid && Array.isArray(saved[at - 1]) && saved[at - 1].includes(key);
     for (let i = 0; i < WIDE_COLUMNS; i++) {
       const column_i = Array.isArray(saved[i]) ? saved[i] : [];
       wide.push(stays && i === at - 1 ? column_i.slice() : column_i.filter(k => k !== key));
     }
-    if (stays) return { ...src, wide };
-    if (Number.isInteger(at) && at >= 1 && at <= WIDE_COLUMNS) wide[at - 1].push(key);
+    if (valid && !stays) wide[at - 1].push(key);
     return { ...src, wide };
   }
 

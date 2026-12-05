@@ -571,7 +571,9 @@ test('страница не собирает argv терминала мимо te
   // И обратное: каждая дорога открытия обязана звать общую сборку.
   // Счёт вызовов по всему файлу не годится: дорога, собравшая argv руками,
   // осталась бы незамеченной, пока terminalArgv зовёт хоть одна соседняя.
-  for (const name of ['newSession', 'openTerminalHere', 'codexNewLocal']) {
+  // «Open in Codex» без менеджера идёт через openTerminalHere (своей сборки
+  // argv у него нет), поэтому отдельно не перечислен.
+  for (const name of ['newSession', 'openTerminalHere']) {
     const fn = page.match(new RegExp(`\\n {2}async function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`));
     assert.ok(fn, `${name} не найдена в sessions.html — тест сторожит не то`);
     assert.ok(fn[0].includes('OpenStrategy.terminalArgv('), `${name} собирает argv терминала мимо terminalArgv`);

@@ -2874,11 +2874,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
     };
   }
 
-  /** Строки ответа, которые поднял бы пункт трея: та же мерка, что у `^K`. */
-  function reopenTargets(state) {
-    const all = window.SessionList.buildSessionList({
+  /**
+   * Строки ответа для тех, кто читает список мимо отрисовки (пункт трея,
+   * наборы трекеров): те же входы, что у `regroup`, — иначе строка, новая
+   * для одного, разошлась бы с тем, что человек видит в списке.
+   */
+  function rowsOf(state) {
+    return window.SessionList.buildSessionList({
       sessions: state.sessions, seen, unread: localUnread, state, configHost: CONFIG.windowHost,
     });
+  }
+
+  /** Строки ответа, которые поднял бы пункт трея: та же мерка, что у `^K`. */
+  function reopenTargets(state) {
+    const all = rowsOf(state);
     return window.SessionActions.reopenableRows(all, CONFIG, { os: PICKER_OS });
   }
 
@@ -2937,11 +2946,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const hideOn = taskbarHideEnabled();
     // Строки одни на оба набора. Не нужны ни одному — не строятся вовсе:
     // пустые карты и так гасят у трекеров всё, что им слали раньше.
-    const rows = CONFIG.cacheWarnMinutes > 0 || hideOn
-      ? window.SessionList.buildSessionList({
-        sessions: state.sessions, seen, unread: localUnread, state, configHost: CONFIG.windowHost,
-      })
-      : [];
+    const rows = CONFIG.cacheWarnMinutes > 0 || hideOn ? rowsOf(state) : [];
     const nowSec = Math.floor(Date.now() / 1000);
     const warnSets = window.CacheWarn.cacheWarnSets(rows, state, CONFIG.cacheWarnMinutes);
     // Мигающие держат кнопку: сигнал, спрятанный с панели, может быть не
@@ -3999,10 +4004,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // со старым так же, как ключи секций: тип, которого сейчас нет, остаётся
     // за своим соседом. Решает его groupSessions, поэтому после отпускания
     // список перегруппировывается (`drag.regroup`, endDrag).
-    const wideTarget = fullscreen ? wideDropTarget(x, y) : null;
-    const typeKeys = fullscreen ? (wideTarget || {}).keys : narrowHeaders().map(sectionKeyOf).filter(Boolean);
-    const typeAt = fullscreen ? (wideTarget || {}).at : dropIndexOf(narrowHeaders(), y);
-    const types = typeKeys ? window.PickerSections.typeDrop(typeKeys, drag.key, typeAt) : null;
+    // Цель броска одна на обе ветки: в широкой — колонка под курсором, в
+    // узкой — видимый порядок заголовков, а не сохранённый: в файле может не
+    // быть ничего, а человек переносит то, что видит.
+    let target;
+    if (fullscreen) {
+      target = wideDropTarget(x, y);
+      if (!target) return;
+    } else {
+      const headers = narrowHeaders();
+      target = { keys: headers.map(sectionKeyOf).filter(Boolean), at: dropIndexOf(headers, y) };
+    }
+    const types = window.PickerSections.typeDrop(target.keys, drag.key, target.at);
     if (types) {
       const movingType = String(drag.key).slice('type:'.length);
       order = { ...order, types: window.PickerSections.mergeOrder(order.types || [], types, movingType) };
@@ -4010,31 +4023,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
       saveUi();
       return;
     }
+    // Типовая секция (`type:*`) в порядке — это `live`: блок типов
+    // переносится целиком (orderKeyOf). moveBlockKey, а не прежний moveKey —
+    // по той же причине: в порядок уходит ключ `live`, а не `type:*`.
+    const moving = window.PickerSections.orderKeyOf(drag.key);
+    const visible = window.PickerSections.moveBlockKey(target.keys, drag.key, target.at);
     if (fullscreen) {
-      const target = wideTarget;
-      if (!target) return;
       // Ключ вынимается из всех колонок и кладётся в названную: секция одна,
-      // и остаться в прежней колонке она не может. Типовая секция (`type:*`)
-      // в порядке — это `live`: блок типов переносится целиком (orderKeyOf).
-      const moving = window.PickerSections.orderKeyOf(drag.key);
+      // и остаться в прежней колонке она не может. Видимый порядок колонки
+      // главный: сохранённого может не быть вовсе, а поставить секцию надо
+      // туда, куда смотрит человек. Но сливается он со старым, а не заменяет
+      // его — иначе из колонки выпали бы секции, которых сейчас нет на экране.
       const columns = order.wide.map(keys => keys.filter(k => k !== moving));
-      // Видимый порядок колонки главный: сохранённого может не быть вовсе, а
-      // поставить секцию надо туда, куда смотрит человек. Но сливается он со
-      // старым, а не заменяет его — иначе из колонки выпали бы секции,
-      // которых сейчас нет на экране.
-      const visible = window.PickerSections.moveBlockKey(target.keys, drag.key, target.at);
       columns[target.column - 1] = window.PickerSections.mergeOrder(columns[target.column - 1], visible, moving);
       order = { ...order, wide: columns };
     } else {
-      // Видимый порядок, а не сохранённый: в файле может не быть ничего, а
-      // человек переносит то, что видит.
-      const headers = narrowHeaders();
-      const visible = headers.map(sectionKeyOf).filter(Boolean);
-      // moveBlockKey, а не прежний moveKey: типовые секции стоят одним блоком
-      // на месте `live`, и в порядок уходит ключ `live`, а не `type:*`.
-      const moved = window.PickerSections.moveBlockKey(visible, drag.key, dropIndexOf(headers, y));
-      const moving = window.PickerSections.orderKeyOf(drag.key);
-      order = { ...order, narrow: window.PickerSections.mergeOrder(order.narrow, moved, moving) };
+      order = { ...order, narrow: window.PickerSections.mergeOrder(order.narrow, visible, moving) };
     }
     // Новый видимый порядок сливается со старым сохранённым, а не заменяет
     // его (mergeOrder): секция, которой сейчас нет на экране (лёг трекер чужой
@@ -4408,13 +4412,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Гашение — после удачного запуска, как у `newSession`, а не до: окно
    * поднимает сам пикер, и права на передний план у него никто не отбирает.
    */
-  async function openTerminalHere(row) {
+  async function openTerminalHere(row, build = window.OpenStrategy.terminalCommand) {
     const cwd = (row || {}).cwd;
     if (!cwd || noSources()) return;
     // Пустая команда — отказ OpenStrategy, а не поломка: путь с `;` Windows
     // Terminal порежет на панели ещё до шелла. Сказать об этом обязательно —
     // иначе пункт меню молча ничего не делает.
-    const remote = window.OpenStrategy.terminalCommand(cwd);
+    const remote = build(cwd);
     if (!remote) {
       error = window.OpenStrategy.pathProblem(cwd);
       render();
@@ -4460,7 +4464,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const action = window.OpenTransport.chooseProjectOpenAction(
       row, openManagerHere(), CONFIG.windowHost, managerReachable(),
     );
-    if (action !== 'manager') return codexNewLocal(row);
+    // Менеджера нет — терминал пикера, ssh на машину строки, `ccfzf
+    // --codex-new`. Ход тот же, что у `openTerminalHere`, и это он сам: другая
+    // только команда (`codexNewCommand`), argv — единственной `terminalArgv`.
+    if (action !== 'manager') return openTerminalHere(row, window.OpenStrategy.codexNewCommand);
     await invoke('hide_picker');
     try {
       await invoke('codex_new_mqtt', {
@@ -4477,41 +4484,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     error = '';
-  }
-
-  /**
-   * «Open in Codex» там, где менеджера нет: терминал пикера, ssh на машину
-   * строки, `ccfzf --codex-new`. Ход тот же, что у `openTerminalHere`, —
-   * команда собирается `codexNewCommand`, argv — единственной `terminalArgv`.
-   */
-  async function codexNewLocal(row) {
-    const cwd = (row || {}).cwd;
-    if (!cwd || noSources()) return;
-    const remote = window.OpenStrategy.codexNewCommand(cwd);
-    if (!remote) {
-      error = window.OpenStrategy.pathProblem(cwd);
-      render();
-      return;
-    }
-    const terminal = await currentTerminal();
-    const argv = window.OpenStrategy.terminalArgv(
-      terminal,
-      window.OpenStrategy.commandParts(remote, row.source || CONFIG.sshHost),
-      { helperPath: await helperPath(terminal) },
-    );
-    if (!argv) {
-      error = helperError || 'terminal helper is not available';
-      render();
-      return;
-    }
-    try {
-      await invoke('spawn_detached', { argv });
-    } catch (e) {
-      error = String(e);
-      render();
-      return;
-    }
-    invoke('hide_picker');
   }
 
   /**

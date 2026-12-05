@@ -99,8 +99,7 @@
     if (session.shell && session.agentState !== 'active') return 'shell';
     // Дочерняя сессия в тихом режиме звонка (`quietUnseen`): конец хода не
     // зовёт и цветом — серый, как просмотренный. Вопрос выше уже вернул своё.
-    if (needsAttention(session) && !session.agentSeen && !quietUnseen(session, bellMode)) return 'review';
-    if (needsAttention(session)) return 'idle';
+    if (needsAttention(session)) return !session.agentSeen && !quietUnseen(session, bellMode) ? 'review' : 'idle';
     return AGENT_DOT[session.agentState] || 'idle';
   }
 

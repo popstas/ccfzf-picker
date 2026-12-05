@@ -425,9 +425,9 @@
    * или строку ключа: перетаскивание знает только ключ заголовка.
    */
   function orderKeyOf(section) {
-    const key = typeof section === 'string' ? section : (section || {}).key;
-    const typeBlock = typeof section === 'string' ? String(key).startsWith('type:') : (section || {}).typeBlock === true;
-    return typeBlock ? LIVE_KEY : key;
+    if (typeof section === 'string') return section.startsWith('type:') ? LIVE_KEY : section;
+    const s = section || {};
+    return s.typeBlock === true ? LIVE_KEY : s.key;
   }
 
   /**
