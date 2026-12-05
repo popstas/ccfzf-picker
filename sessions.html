@@ -1021,6 +1021,12 @@
   // само открытие сессии. Читается из ~/.config/ccfzf-picker/seen.json один
   // раз за загрузку окна — см. start().
   let seen = {};
+  // Местное «непросмотрено» (Mark unread), id → epoch-секунды. Только в
+  // памяти: seen.json не меняется. Строка берёт максимум с трекерным
+  // `unreadAt` (buildSessionList), гасит его взгляд новее отметки или Mark
+  // seen. Нужно там, где трекер `unreadAt` не пишет (мак), — иначе ребёнок в
+  // тихом режиме звонка после Mark unread оставался бы серым.
+  let localUnread = {};
   // Умолчания до того, как прочитан ~/.config/ccfzf-picker/config.yaml: без
   // файла пикер должен работать целиком, поэтому здесь не пусто, а
   // нормализованный конфиг по умолчанию. См. start().
@@ -1633,16 +1639,29 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return mode === 'all' ? 'noChildren' : mode === 'noChildren' ? 'off' : 'all';
   }
 
+  // Ответ Rust → копия режима, кнопка и, если режим сменился, список: кружки
+  // дочерних строк красятся по режиму (`quietUnseen` в session-glyph.js), и
+  // ждать следующего пакета состояния, чтобы они перекрасились, нельзя —
+  // на скрытом окне пакет приходит через минуты. Без смены — без
+  // перерисовки: ответ на каждый `picker-shown` режим обычно не меняет.
+  function applyBellMode(state) {
+    const next = bellModeOf(state);
+    const changed = next !== bellMode;
+    bellMode = next;
+    paintToggles();
+    if (changed) render();
+  }
+
   function refreshBell() {
     return invoke('wezterm_bell')
-      .then((state) => { bellMode = bellModeOf(state); paintToggles(); })
+      .then(applyBellMode)
       .catch((e) => { error = String(e); render(); });
   }
 
   function toggleBell() {
     if (bellMode === null) return Promise.resolve();
     return invoke('set_wezterm_bell', { mode: nextBellMode(bellMode) })
-      .then((state) => { bellMode = bellModeOf(state); paintToggles(); })
+      .then(applyBellMode)
       .catch((e) => { error = String(e); render(); });
   }
 
@@ -1981,7 +2000,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const indent = depth > 0
       ? ` style="margin-left: ${depth * window.SessionTree.INDENT_PX}px"` : '';
     const html = `<div class="row ${rowKind}${session.live ? '' : ' closed'}${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}${stale}" data-index="${index}"${indent}${titleAttr(session)}>` +
-      statusDotHtml(session) +
+      // Режим звонка гасит «непросмотрено» у дочерних строк (решение Стаса
+      // 05.12, `quietUnseen` в session-glyph.js).
+      statusDotHtml(session, bellMode) +
       // Имя — своим элементом, а не голым текстом: строка имени здесь flex,
       // и обрезка многоточием держится именно на нём. Безымянный flex-элемент
       // (текстовый узел) обрезался бы без многоточия, а прижать id вправо было
@@ -2500,7 +2521,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const payload = window.SessionGroups.buildSessionsPayload(
       // Ответ целиком, а не пересобранный поимённо: пересборка теряла всё,
       // что в ней не названо, — так пропадала группа Zellij (payloadSource).
-      window.SessionGroups.payloadSource(lastState, seen),
+      window.SessionGroups.payloadSource(lastState, seen, localUnread),
       sortMode,
       // Иконки истории (проект по каталогу, корона head) — готовой картой
       // трекера этой машины, тем же trackerIcons, что у списка проектов.
@@ -2786,7 +2807,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Строки ответа, которые поднял бы пункт трея: та же мерка, что у `^K`. */
   function reopenTargets(state) {
     const all = window.SessionList.buildSessionList({
-      sessions: state.sessions, seen, state, configHost: CONFIG.windowHost,
+      sessions: state.sessions, seen, unread: localUnread, state, configHost: CONFIG.windowHost,
     });
     return window.SessionActions.reopenableRows(all, CONFIG, { os: PICKER_OS });
   }
@@ -2848,7 +2869,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // пустые карты и так гасят у трекеров всё, что им слали раньше.
     const rows = CONFIG.cacheWarnMinutes > 0 || hideOn
       ? window.SessionList.buildSessionList({
-        sessions: state.sessions, seen, state, configHost: CONFIG.windowHost,
+        sessions: state.sessions, seen, unread: localUnread, state, configHost: CONFIG.windowHost,
       })
       : [];
     const nowSec = Math.floor(Date.now() / 1000);
@@ -3004,6 +3025,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function markUnread(row) {
     // Перерисовка — из последнего ответа, без похода на удалённый хост:
     // изменились отметки, а не сессии.
+    localUnread[row.id] = Math.floor(Date.now() / 1000);
     markSeen(row.id, row.lastActivity - 1).then(regroup);
     if (!managerReachable()) return;
     const targets = window.SessionWindows.unreadTargets(row, lastState);
@@ -3047,6 +3069,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * транспорта — остаётся одна местная отметка, как было.
    */
   function markSeenNow(row) {
+    delete localUnread[row.id];
     markSeen(row.id, Math.floor(Date.now() / 1000)).then(regroup);
     if (!managerReachable()) return;
     const targets = window.SessionWindows.unreadTargets(row, lastState);

@@ -47,6 +47,19 @@
    * отметка, считается взглядом после неё (так же, как с записью состояния).
    */
   function seenSinceUpdate(agent, focusedAt, unreadAt) {
+    return seenAfterWrite(agent, focusedAt) && !markedUnread(focusedAt, unreadAt);
+  }
+
+  /**
+   * Первая половина `seenSinceUpdate`: смотрели ли после последней записи
+   * агента, без оглядки на явное «непросмотрено».
+   *
+   * Половины разведены ради тихого режима звонка (решение Стаса 05.12): у
+   * дочерней сессии гасится «не смотрели после записи», а явное «непросмотрено»
+   * (`markedUnread`) горит как раньше. Склеенные в один ответ, они были бы
+   * неразличимы, и выбор пришлось бы делать за человека.
+   */
+  function seenAfterWrite(agent, focusedAt) {
     const a = agent || {};
     const updated = a.updated || 0;
     if (!updated) return false;
@@ -56,8 +69,18 @@
     // Без `loudAt` (старый хук) — как раньше, по `updated`.
     const ref = a.quiet === true && a.loudAt > 0 ? Math.min(a.loudAt, updated) : updated;
     const seen = Number.isFinite(focusedAt) ? focusedAt : 0;
+    return seen >= ref;
+  }
+
+  /**
+   * Вторая половина: стоит ли явное «непросмотрено» (`unreadAt`, Mark unread,
+   * `claude-wt session unread`), новее отметки взгляда. Строгое сравнение —
+   * взгляд в ту же секунду считается взглядом после отметки.
+   */
+  function markedUnread(focusedAt, unreadAt) {
+    const seen = Number.isFinite(focusedAt) ? focusedAt : 0;
     const unread = Number.isFinite(unreadAt) ? unreadAt : 0;
-    return seen >= ref && !(unread > seen);
+    return unread > seen;
   }
 
   /**
@@ -79,5 +102,5 @@
     return best;
   }
 
-  return { sessionDescription, lastActivityAt, seenSinceUpdate, activeAgent };
+  return { sessionDescription, lastActivityAt, seenSinceUpdate, seenAfterWrite, markedUnread, activeAgent };
 });

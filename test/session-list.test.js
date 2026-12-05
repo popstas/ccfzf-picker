@@ -818,3 +818,55 @@ test('флаг автокомпакта: выключает только явн�
   assert.strictEqual(row({}).autoCompact, true);
   assert.strictEqual(row({ autoCompact: 'off' }).autoCompact, true);
 });
+
+// Тихий режим звонка гасит у ребёнка только «не смотрели после записи», а
+// явное «непросмотрено» оставляет (решение Стаса 05.12) — строка несёт его
+// отдельным признаком, а `agentSeen` остаётся склейкой обоих для меню,
+// карточки и taskbar-hide.
+test('agentMarkedUnread — это unreadAt новее взгляда, отдельно от agentSeen', () => {
+  const win = (focusedAt, unreadAt) => ({ title: 'wt', desktop: 1, lastSeen: 900, focusedAt, unreadAt });
+  const row = (w, seen) => buildSessionList({
+    sessions: [state({ id: 'a', headId: 'h', agent: { state: 'review', updated: 500 }, window: w })], seen,
+  })[0];
+  // Помечено после взгляда: оба говорят «не видел».
+  const marked = row(win(600, 800), {});
+  assert.deepStrictEqual([marked.agentMarkedUnread, marked.agentSeen], [true, false]);
+  // Не смотрели после записи, отметки нет: признак молчит, agentSeen — нет.
+  const unseen = row(win(400, 0), {});
+  assert.deepStrictEqual([unseen.agentMarkedUnread, unseen.agentSeen], [false, false]);
+  // Взгляд после отметки снимает признак.
+  assert.strictEqual(row(win(850, 800), {}).agentMarkedUnread, false);
+  // И дальше, до кружка: в тихом режиме ребёнок без отметки серый, с ней — оранжевый.
+  const Glyph = require('../frontend-src/session-glyph');
+  const live = r => ({ ...r, live: true });
+  assert.match(Glyph.statusDotHtml(live(unseen), 'noChildren'), /dot idle/);
+  assert.match(Glyph.statusDotHtml(live(marked), 'noChildren'), /dot review/);
+  assert.match(Glyph.statusDotHtml(live(unseen), 'all'), /dot review/);
+});
+
+// Mark unread ставит и местную отметку страницы (`unread`, только в памяти):
+// трекер мака `unreadAt` не пишет, и у ребёнка в тихом режиме звонка, где
+// отмотка взгляда не красит, кружок оставался бы серым навсегда.
+test('местное «непросмотрено» красит ребёнка в тихом режиме, гаснет взглядом и Mark seen', () => {
+  const Glyph = require('../frontend-src/session-glyph');
+  // Трекер окна без unreadAt (как на маке), взгляд на окно — 400.
+  const sessions = (focusedAt) => [state({ id: 'a', headId: 'h', live: true, agent: { state: 'review', updated: 500 },
+    window: { title: 'wt', desktop: 1, lastSeen: 900, focusedAt } })];
+  const dotOf = (focusedAt, seen, unread) => Glyph.statusDotHtml(
+    { ...buildSessionList({ sessions: sessions(focusedAt), seen, unread })[0], live: true }, 'noChildren')
+    .match(/dot (\w+)/)[1];
+  // До отметки: просмотрено (своя отметка 600 новее записи).
+  assert.strictEqual(dotOf(400, { a: 600 }, {}), 'idle');
+  // Mark unread: отмотка (499) и местная отметка (1000) — оранжевый.
+  assert.strictEqual(dotOf(400, { a: 499 }, { a: 1000 }), 'review');
+  const marked = buildSessionList({ sessions: sessions(400), seen: { a: 499 }, unread: { a: 1000 } })[0];
+  assert.deepStrictEqual([marked.unreadAt, marked.agentMarkedUnread, marked.agentSeen], [1000, true, false]);
+  // Взгляд на окно новее отметки — гаснет.
+  assert.strictEqual(dotOf(1001, { a: 499 }, { a: 1000 }), 'idle');
+  // Mark seen: местная снята, своя отметка «сейчас» — гаснет.
+  assert.strictEqual(dotOf(400, { a: 1100 }, {}), 'idle');
+  // Трекерная отметка новее местной побеждает (берётся поздняя).
+  const both = [state({ id: 'a', agent: { state: 'review', updated: 500 },
+    window: { title: 'wt', desktop: 1, lastSeen: 900, focusedAt: 400, unreadAt: 1200 } })];
+  assert.strictEqual(buildSessionList({ sessions: both, seen: {}, unread: { a: 1000 } })[0].unreadAt, 1200);
+});

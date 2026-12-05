@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const {
-  sessionDescription, lastActivityAt, seenSinceUpdate, activeAgent,
+  sessionDescription, lastActivityAt, seenSinceUpdate, seenAfterWrite, markedUnread, activeAgent,
 } = require('../frontend-src/session-agent');
 
 test('сводка берётся из summary, а у работающей сессии — из lastSummary', () => {
@@ -96,4 +96,26 @@ test('родитель со свежей записью забирает гол�
 test('сессия без фоновых агентов говорит сама за себя', () => {
   const s = { id: 'p', kind: 'interactive', parent: '', agent: null };
   assert.deepStrictEqual(activeAgent(s, { p: s }), { id: 'p', agent: null, background: false });
+});
+
+// Две половины `seenSinceUpdate` разведены ради тихого режима звонка: у
+// ребёнка гасится первая, вторая горит (решение Стаса 05.12).
+test('seenAfterWrite не смотрит на unreadAt, markedUnread — только на него', () => {
+  assert.strictEqual(seenAfterWrite({ updated: 100 }, 500), true);
+  assert.strictEqual(seenAfterWrite({ updated: 100 }, 99), false);
+  assert.strictEqual(seenAfterWrite({ updated: 0 }, 500), false);
+  assert.strictEqual(markedUnread(500, 600), true);
+  assert.strictEqual(markedUnread(600, 600), false);
+  assert.strictEqual(markedUnread(500, 0), false);
+  assert.strictEqual(markedUnread(500, undefined), false);
+});
+
+test('seenSinceUpdate — это обе половины вместе', () => {
+  for (const [agent, focused, unread] of [
+    [{ updated: 100 }, 500, 600], [{ updated: 100 }, 600, 600], [{ updated: 100 }, 99, 0],
+    [{ updated: 100, quiet: true, loudAt: 50 }, 60, 0], [null, 500, 0],
+  ]) {
+    assert.strictEqual(seenSinceUpdate(agent, focused, unread),
+      seenAfterWrite(agent, focused) && !markedUnread(focused, unread));
+  }
 });

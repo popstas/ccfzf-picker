@@ -35,7 +35,7 @@ function fakeButton() {
   };
 }
 
-const PAGE_FUNCTIONS = ['bellModeOf', 'nextBellMode', 'refreshBell', 'toggleBell', 'paintToggles'];
+const PAGE_FUNCTIONS = ['bellModeOf', 'nextBellMode', 'applyBellMode', 'refreshBell', 'toggleBell', 'paintToggles'];
 
 /**
  * Прогнать названную функцию страницы.
@@ -151,7 +151,7 @@ test('отказ Rust уходит в строку ошибки', async () => {
     paintToggles: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['nextBellMode', 'bellModeOf', 'toggleBell'].map(sourceOf).join('\n'), ctx);
+  vm.runInContext(['nextBellMode', 'bellModeOf', 'applyBellMode', 'toggleBell'].map(sourceOf).join('\n'), ctx);
   await vm.runInContext('toggleBell()', ctx);
   assert.match(ctx.error, /cannot write/);
   assert.strictEqual(ctx.bellMode, 'all', 'состояние сменилось при отказе');
@@ -184,4 +184,30 @@ test('кнопка стоит между ? и широким режимом и �
   assert.ok(keys > 0 && keys < bell && bell < wide, 'кнопка звука не между ? и ⛶');
   assert.match(SESSIONS_HTML, /<span id="bell-button" class="icon-button" hidden>/,
     'до ответа Rust кнопка видна — на маке мигнула бы и пропала');
+});
+
+// Кружки дочерних строк красятся по режиму (`quietUnseen`), поэтому смена
+// режима обязана перерисовать список сразу, а не ждать пакета состояния.
+test('смена режима перерисовывает список', async () => {
+  for (const [from, to] of [['all', 'noChildren'], ['noChildren', 'off'], ['off', 'all'], [null, 'off']]) {
+    const { names } = await run(from === null ? 'refreshBell' : 'toggleBell', { bellMode: from, answer: to });
+    assert.ok(names.includes('render'), `${from} → ${to} без перерисовки`);
+  }
+});
+
+test('ответ без смены режима список не перерисовывает', async () => {
+  const { names } = await run('refreshBell', { bellMode: 'noChildren', answer: 'noChildren' });
+  assert.ok(!names.includes('render'), 'перерисовка на каждый picker-shown без нужды');
+});
+
+// Тихие режимы знает и глиф (`quietUnseen`): слова у него те же, что страница
+// принимает от Rust, иначе кружок детей молча перестал бы гаснуть.
+test('тихие режимы глифа — слова, которые страница принимает за режим', async () => {
+  const { quietUnseen } = require('../frontend-src/session-glyph');
+  const child = { headId: 'h' };
+  for (const mode of ['all', 'noChildren', 'off']) {
+    const { ctx } = await run('refreshBell', { bellMode: null, answer: mode });
+    assert.strictEqual(ctx.bellMode, mode, `страница не приняла ${mode}`);
+    assert.strictEqual(quietUnseen(child, ctx.bellMode), mode !== 'all', `глиф не понял ${mode}`);
+  }
 });

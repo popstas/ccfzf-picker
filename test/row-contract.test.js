@@ -1519,6 +1519,7 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
     lastSessions: [],
     lastState,
     seen: {},
+    localUnread: {},
     sortMode: 'recent',
     groups: [],
     order: { narrow: [], wide: [], types: config.typeOrder || [] },
@@ -2088,6 +2089,8 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     // прямой buildSections, на котором стоят остальные тесты.
     tree: Boolean(treeMode),
     fullscreen: false,
+    // Режим звонка WezTerm страницы: им sessionItem красит кружки детей.
+    bellMode: extra.bellMode ?? null,
     projectRows: [],
     snapshotItemsFor: () => [],
     trackerIsHere: () => false,
@@ -3210,4 +3213,51 @@ test('ребёнок head в worktree встаёт под head в секции �
   assert.strictEqual(sectionOf(mid), 'work', JSON.stringify(keys));
   assert.strictEqual(child, lead + 1, JSON.stringify(keys));
   assert.ok(items[child].html.includes(' tree-child'), items[child].html);
+});
+
+// Кружок дочерней строки в тихом режиме звонка гасит настоящий sessionItem, а
+// не только глиф: страница обязана передать ему свой режим (решение Стаса 05.12).
+test('sessionItem передаёт режим звонка в кружок дочерней строки', () => {
+  const child = { ok: true, sessions: [aggregatorSession({ headId: 'head-uuid', head: 'boss' })] };
+  const dotOf = (mode) => renderSessionRows(child, '', undefined, undefined, false, { bellMode: mode })
+    .items.find(i => i.key.startsWith('s:')).html.match(/class="dot (\w+)/)[1];
+  assert.strictEqual(dotOf('all'), 'review');
+  assert.strictEqual(dotOf(null), 'review');
+  assert.strictEqual(dotOf('noChildren'), 'idle');
+  assert.strictEqual(dotOf('off'), 'idle');
+});
+
+// Mark unread и Mark seen страницы ведут местную отметку «непросмотрено»:
+// первая ставит «сейчас», вторая снимает; seen.json при этом пишется как
+// раньше, а местная туда не попадает.
+test('markUnread ставит местную отметку, markSeenNow снимает', async () => {
+  const src = ['markUnread', 'markSeenNow'].map((name) => {
+    const m = SESSIONS_HTML.match(new RegExp(`\\n {2}function ${name}\\(row\\) \\{[\\s\\S]*?\\n {2}\\}\\n`));
+    assert.ok(m, `${name} не найдена в sessions.html — тест сторожит не то`);
+    return m[0];
+  }).join('\n');
+  const saved = [];
+  const ctx = {
+    localUnread: {},
+    Date,
+    Math,
+    markSeen: (id, at) => { saved.push([id, at]); return Promise.resolve(); },
+    regroup: () => {},
+    managerReachable: () => false,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  const before = Math.floor(Date.now() / 1000);
+  vm.runInContext("markUnread({ id: 'a', lastActivity: 500 })", ctx);
+  assert.ok(ctx.localUnread.a >= before, 'местная отметка не поставлена');
+  assert.deepStrictEqual(saved[0], ['a', 499], 'отмотка взгляда пропала');
+  vm.runInContext("markSeenNow({ id: 'a', lastActivity: 500 })", ctx);
+  assert.ok(!('a' in ctx.localUnread), 'Mark seen не снял местную отметку');
+});
+
+test('местная отметка доезжает до строки через payloadSource', () => {
+  const src = Groups.payloadSource({ sessions: [aggregatorSession()] }, {}, { 'f8ef5e26-24b7-47f7-822c-812a5c25002a': 1785870400 });
+  const row = buildSessionsPayload(src, 'cost').groups[0].sessions[0];
+  assert.strictEqual(row.unreadAt, 1785870400);
+  assert.strictEqual(row.agentMarkedUnread, true);
 });

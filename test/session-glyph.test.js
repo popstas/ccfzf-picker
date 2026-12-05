@@ -1327,3 +1327,55 @@ test('projectLine без worktree берёт cwd, даже если владел
   // строка всё равно не должна опустеть) — откат на cwd.
   assert.strictEqual(projectLine('other', WT.path, { worktree: WT, projectCwd: '' }), 'ccfzf-picker.bell-children');
 });
+
+// Тихий режим звонка гасит «непросмотрено» у дочерних строк (решение Стаса
+// 05.12; правило — решения 02.12 «1a», «2a»). Ветки: режим × ребёнок ×
+// причина «непросмотрено».
+const CHILD = { live: true, headId: 'head-1' };
+const ORPHAN = { live: true, headId: '' };
+const ENDED = { agentState: 'review', agentEvent: 'stop', agentSeen: false };
+const WAITING = { agentState: 'idle', agentEvent: 'attention', agentSeen: false };
+const ASKING = { agentState: 'question', agentEvent: 'attention', agentSeen: false };
+const MARKED = { agentState: 'review', agentEvent: 'stop', agentSeen: false, agentMarkedUnread: true };
+const dot = (row, mode) => statusDotHtml(row, mode).match(/dot (\w+)/)[1];
+
+test('тихий режим: конец хода ребёнка не оранжевый — ни review, ни attention', () => {
+  for (const mode of ['noChildren', 'off']) {
+    assert.strictEqual(dot({ ...CHILD, ...ENDED }, mode), 'idle', `review ребёнка горит в ${mode}`);
+    assert.strictEqual(dot({ ...CHILD, ...WAITING }, mode), 'idle', `attention ребёнка горит в ${mode}`);
+  }
+});
+
+test('тихий режим: строка без родителя горит как раньше', () => {
+  for (const mode of ['noChildren', 'off']) {
+    assert.strictEqual(dot({ ...ORPHAN, ...ENDED }, mode), 'review');
+    assert.strictEqual(dot({ ...ORPHAN, ...WAITING }, mode), 'review');
+    // Пробельный headId — не родство.
+    assert.strictEqual(dot({ ...ORPHAN, headId: '  ', ...ENDED }, mode), 'review');
+  }
+});
+
+test('тихий режим: вопрос ребёнка жёлтый', () => {
+  for (const mode of ['noChildren', 'off']) {
+    assert.strictEqual(dot({ ...CHILD, ...ASKING }, mode), 'question');
+  }
+});
+
+test('тихий режим: явное «непросмотрено» ребёнка горит оранжевым', () => {
+  for (const mode of ['noChildren', 'off']) {
+    assert.strictEqual(dot({ ...CHILD, ...MARKED }, mode), 'review');
+  }
+});
+
+test('режим all и неизвестный режим ребёнка не гасят', () => {
+  for (const mode of ['all', null, undefined]) {
+    assert.strictEqual(dot({ ...CHILD, ...ENDED }, mode), 'review', `погашено при ${mode}`);
+    assert.strictEqual(dot({ ...CHILD, ...WAITING }, mode), 'review', `погашено при ${mode}`);
+    assert.strictEqual(dot({ ...CHILD, ...ASKING }, mode), 'question');
+  }
+});
+
+test('тихий режим не красит просмотренного ребёнка и не трогает работающего', () => {
+  assert.strictEqual(dot({ ...CHILD, ...ENDED, agentSeen: true }, 'noChildren'), 'idle');
+  assert.strictEqual(dot({ ...CHILD, agentState: 'active' }, 'noChildren'), 'active');
+});

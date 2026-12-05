@@ -203,11 +203,14 @@
     return { path, branch: typeof worktree.branch === 'string' ? worktree.branch.trim() : '' };
   }
 
-  function buildSessionList({ sessions, seen, state, configHost, icons: givenIcons } = {}) {
+  function buildSessionList({ sessions, seen, unread, state, configHost, icons: givenIcons } = {}) {
     const list = Array.isArray(sessions) ? sessions : [];
     const byId = {};
     for (const s of list) if (s && s.id) byId[s.id] = s;
     const marks = seen || {};
+    // Местное «непросмотрено» страницы (Mark unread), id → epoch-секунды: в
+    // памяти, на диск не пишется. См. unreadAt ниже.
+    const localUnread = unread || {};
 
     // Различать машины по источнику имеет смысл только тогда, когда в
     // ответе их несколько: с одним источником отличать нечего, все строки
@@ -297,7 +300,16 @@
         // если пикер сам отметил её просмотренной. Своё у каждой карточки, как
         // и focusedAt: «Mark unread» и `claude-wt session unread` ставят его у
         // всех трекеров сессии, а снимает его взгляд на конкретное окно.
-        const unreadAt = Number.isFinite((w || {}).unreadAt) ? w.unreadAt : 0;
+        //
+        // Рядом — местная отметка пикера, побеждает поздняя. Без неё явное
+        // «непросмотрено» держалось бы только на трекере, а трекер мака
+        // `unreadAt` не пишет: у ребёнка в тихом режиме звонка, где отмотка
+        // взгляда ничего не красит (`quietUnseen`), Mark unread не делал бы
+        // ничего видимого (решение head 05.12). Снимается так же — взглядом
+        // новее её или Mark seen.
+        const trackerUnread = Number.isFinite((w || {}).unreadAt) ? w.unreadAt : 0;
+        const ownUnread = Number(localUnread[s.id]);
+        const unreadAt = Math.max(trackerUnread, Number.isFinite(ownUnread) ? ownUnread : 0);
         rows.push({
           id: s.id,
           title: s.title || '',
@@ -528,6 +540,12 @@
           // записи файла, и значит «видел то, что там сейчас». Ноль здесь
           // оставил бы жёлтый вопрос гореть и после захода в сессию.
           agentSeen: agentApi.seenSinceUpdate(agent, focusedAt, unreadAt),
+          // Явное «непросмотрено» (`unreadAt` новее взгляда) отдельно от
+          // `agentSeen`: кружок дочерней сессии в тихом режиме звонка гасит
+          // только «не смотрели после записи», а эту отметку оставляет гореть
+          // (решение Стаса 05.12, `dotState`). `agentSeen` при этом прежний —
+          // его читают меню Mark seen/unread, `seen:` карточки и taskbar-hide.
+          agentMarkedUnread: agentApi.markedUnread(focusedAt, unreadAt),
           agentBackground: active.background,
           agentSessionId: active.id,
           // Отметка открытия/взгляда, epoch-секунды: максимум своей (из
