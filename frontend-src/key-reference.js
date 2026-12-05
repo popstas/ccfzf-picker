@@ -121,6 +121,8 @@
             ? [row(formatHotkey(o.groupTileHotkey), 'Lay out the head session group')] : []),
           ...(typeof o.historyHotkey === 'string' && o.historyHotkey.trim()
             ? [row(formatHotkey(o.historyHotkey), 'Show the picker on history')] : []),
+          ...(bound(o.answersHotkey)
+            ? [row(formatHotkey(o.answersHotkey), 'Show the picker on answers')] : []),
           // Проектные хоткеи приезжают ответом агрегатора, а не из конфига:
           // список живёт у windows11-manager. Не вставшая клавиша остаётся в
           // списке зачёркнутой — убери её, и человек не отличит «не

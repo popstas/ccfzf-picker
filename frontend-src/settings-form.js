@@ -78,6 +78,13 @@
    * проекта выбирают глазами и просят ею начать работу (`new`), хоткей жмут
    * вслепую, чтобы вернуться туда, где работа идёт (`focus`).
    */
+  /** Что делать после отправленного ответа (`answersAfterSend`). */
+  const ANSWERS_AFTER_SEND = [
+    { value: 'next', label: 'Go to the next waiting session' },
+    { value: 'close', label: 'Close the picker' },
+    { value: 'stay', label: 'Stay on this session' },
+  ];
+
   const PROJECT_OPEN_ACTIONS = [
     { value: 'new', label: 'Always start a new session' },
     { value: 'focus', label: 'Raise the last session of the project if it is open' },
@@ -308,6 +315,15 @@
         { id: 'historyHotkey', label: 'Show the picker on history', type: 'hotkey',
           hint: 'Leave empty for the built-in one: Ctrl+Win+Shift+F10 on Windows, '
             + 'Ctrl+Option+Cmd+Shift+C on a Mac.' },
+        // Режим ответов живёт на windows11-manager своей машины, поэтому клавиша
+        // только на Windows; `Off` — выключить встроенную там.
+        { id: 'answersHotkey', label: 'Show the picker on answers', type: 'hotkey', allowOff: true,
+          hint: 'Answer a session\'s questions without raising its window. '
+            + 'Leave empty for the built-in one: Alt+Win+F10 on Windows. Not supported on a Mac.' },
+        // Рядом с клавишей по тому же правилу, что действие проектных клавиш:
+        // действие принадлежит тому, чем его вызывают.
+        { id: 'answersAfterSend', label: 'After an answer is sent', type: 'choice',
+          default: 'next', options: ANSWERS_AFTER_SEND },
         // Действие проектных клавиш стоит здесь, а не рядом с «Enter on a
         // project» на General, по тому же правилу, по какому здесь же живут
         // жесты мыши: действие принадлежит тому, чем его вызывают. Сами

@@ -11,7 +11,7 @@ and a session opens in the terminal of your choice.
 ## Features
 
 - **One search line for every panel** — with five mode prefixes (`/l`, `/r`,
-  `/h`, `/p`, `/s`) to narrow to one. A forgotten keyboard layout still finds
+  `/h`, `/p`, `/s`) to narrow to one, and `/a` for answers mode. A forgotten keyboard layout still finds
   it: `зшслук` matches `picker`.
 - **Sessions from every machine** — yours on the left, other machines' in the
   middle, grouped by host and ordered by freshness.
@@ -57,6 +57,11 @@ and a session opens in the terminal of your choice.
   sessions, or one window out of it. When there is nothing to show, the
   Snapshots block stays and says why — `no data` while this machine's tracker
   is silent, `0` when it simply hasn't taken any yet.
+- **Answer questions without raising the window** (Windows) — `Alt+Win+F10`,
+  the `?` button on a row or `^K` → **Answer** shows a session's questions in
+  full; `1a 2b` and Enter types the answer into its WezTerm window, a digit
+  answers an AskUserQuestion dialog, Tab walks the waiting sessions. Needs
+  windows11-manager on the same machine.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
 - **Configurable without editing files** — a settings window for hotkeys,

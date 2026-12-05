@@ -167,7 +167,7 @@ test('все глобальные хоткеи правятся на одной 
   // выпадашки действий мыши, и список, по которому validate ходит проверкой
   // на занятую комбинацию, обязан их не видеть.
   const ids = page.fields.filter(f => f.type === 'hotkey').map(f => f.id);
-  assert.deepStrictEqual(ids, ['hotkey', 'projectsHotkey', 'tileHotkey', 'groupTileHotkey', 'historyHotkey']);
+  assert.deepStrictEqual(ids, ['hotkey', 'projectsHotkey', 'tileHotkey', 'groupTileHotkey', 'historyHotkey', 'answersHotkey']);
 });
 
 test('действие мыши не проверяется как хоткей', () => {
@@ -224,11 +224,12 @@ test('клавиша группы попала в ту же проверку н�
   assert.match(clash[0], /two hotkeys/);
 });
 
-test('кнопка Off есть только у двух клавиш раскладки', () => {
-  // У остальных выключать нечего: без клавиши пикера пикер не открыть.
+test('кнопка Off есть только у клавиш раскладки и ответов', () => {
+  // У остальных выключать нечего: без клавиши пикера пикер не открыть. У
+  // ответов встроенная есть только на Windows, и выключить её там иначе нечем.
   const page = PAGES.find(p => p.id === 'hotkeys');
   const off = page.fields.filter(f => f.allowOff).map(f => f.id);
-  assert.deepStrictEqual(off, ['tileHotkey', 'groupTileHotkey']);
+  assert.deepStrictEqual(off, ['tileHotkey', 'groupTileHotkey', 'answersHotkey']);
 });
 
 test('хоткей истории попал в ту же проверку на дубли', () => {
@@ -818,4 +819,13 @@ test('выключатели статуслайна без ключа показ
   assert.deepStrictEqual(fieldsToPatch(fields, original), {});
   assert.deepStrictEqual(fieldsToPatch({ ...fields, 'statusline.menuHint': false }, original),
     { statusline: { menuHint: false } });
+});
+
+test('поведение после ответа выбирается из трёх, умолчание next', () => {
+  const page = PAGES.find(p => p.id === 'hotkeys');
+  const field = page.fields.find(f => f.id === 'answersAfterSend');
+  assert.ok(field, 'поля answersAfterSend нет на вкладке Hotkeys');
+  assert.strictEqual(field.type, 'choice');
+  assert.strictEqual(field.default, 'next');
+  assert.deepStrictEqual(field.options.map(o => o.value), ['next', 'close', 'stay']);
 });
