@@ -65,6 +65,38 @@
     return initialState({ version: '', id: null, kind: 'none', reason: String(message || ''), waiting: [] });
   }
 
+  /**
+   * Кадр «Loading…» на время запроса соседней сессии: `none`, то есть клавиши
+   * ответа ничего не шлют, — иначе Enter до прихода кадра ушёл бы в сессию,
+   * которую человек только что покинул (ревью codex 06.12). Ждущие прошлого
+   * кадра остаются: Tab во время загрузки идёт дальше по ним.
+   */
+  function loadingState(prev) {
+    const st = errorState('Loading…');
+    st.frame.waiting = Array.isArray(prev?.waiting) ? prev.waiting : [];
+    return st;
+  }
+
+  /**
+   * Событие клавиатуры → имя клавиши для `onKey`, или null — пропустить.
+   *
+   * Буквы и цифры — по `code`: в русской раскладке `key` пришёл бы
+   * кириллицей. Numpad — по `key`, а не по коду: при выключенном NumLock та
+   * же клавиша — End/стрелка, и она не должна выбрать пункт.
+   * Автоповтор — null: зажатая цифра диалога ответила бы тем же пунктом и на
+   * следующий вопрос.
+   */
+  function keyOfEvent(e) {
+    if (e?.repeat) return null;
+    const code = String(e?.code || '');
+    const key = String(e?.key || '');
+    const letter = code.match(/^Key([A-Z])$/);
+    if (letter) return letter[1].toLowerCase();
+    const digit = code.match(/^Digit([0-9])$/);
+    if (digit) return digit[1];
+    return key;
+  }
+
   /** Клавиша страницы → `{key, shift, ctrl}`; строка — голая клавиша. */
   function normKey(k) {
     if (typeof k === 'string') return { key: k, shift: false, ctrl: false };
@@ -159,8 +191,12 @@
    * `sent` у диалога, который продолжается (следующий вопрос той же сессии),
    * всегда остаётся: переход к соседней бросил бы диалог на полпути.
    */
-  function onResult(state, reply, afterSend) {
+  function onResult(state, reply, afterSend, sent) {
     const r = reply || {};
+    // Ответ на отправку по кадру, которого на экране уже нет (Tab, Esc,
+    // новый показ): не трогать текущий кадр и никуда не переходить.
+    const f = state.frame || {};
+    if (sent && (f.id !== sent.id || f.version !== sent.version)) return { state, late: true };
     if (r.error === 'stale') {
       return { state: { ...initialState(r.frame || state.frame), hint: 'questions changed' } };
     }
@@ -248,5 +284,5 @@
     return out.join('');
   }
 
-  return { initialState, errorState, onKey, onResult, neighbour, render, reasonText };
+  return { initialState, errorState, loadingState, keyOfEvent, onKey, onResult, neighbour, render, reasonText };
 });

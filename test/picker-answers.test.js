@@ -229,3 +229,39 @@ test('render показывает подсказку и ошибку состо�
   assert.strictEqual(err.frame.kind, 'none');
   assert.ok(A.render(err, 0).includes('update windows11-manager'));
 });
+
+// ── находки ревью codex 06.12 ──────────────────────────────────────────────
+
+test('пока грузится соседняя, клавиши ответа ничего не шлют', () => {
+  // Tab спрашивает кадр соседней; до ответа на экране «Loading…», и Enter не
+  // должен уйти в сессию, которую человек только что покинул.
+  const st = A.loadingState(choicesFrame());
+  assert.strictEqual(st.frame.kind, 'none');
+  assert.deepStrictEqual(st.frame.waiting, choicesFrame().waiting, 'ждущие прошлого кадра остаются для Tab');
+  for (const k of ['a', '1', 'Enter']) assert.strictEqual(A.onKey(st, k).send, undefined, k);
+  assert.ok(A.render(st, 0).includes('Loading…'));
+});
+
+test('ответ на отправку по прошлому кадру не трогает текущий', () => {
+  // Отправили по v1, потом Tab увёл на другую сессию: опоздавший ответ не
+  // должен ни подменить кадр, ни закрыть пикер.
+  const sent = { id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }] };
+  const now = A.initialState(choicesFrame({ id: 's2', version: 'w1' }));
+  const out = A.onResult(now, { result: 'sent', frame: { id: 's1', kind: 'none', waiting: [] } }, 'close', sent);
+  assert.strictEqual(out.late, true);
+  assert.strictEqual(out.go, undefined);
+  assert.strictEqual(out.state, now);
+  // Тот же кадр — ответ применяется как обычно.
+  const same = A.initialState(choicesFrame());
+  assert.strictEqual(A.onResult(same, { result: 'sent', frame: { id: 's1', kind: 'none', waiting: [] } }, 'close', sent).go, 'close');
+});
+
+test('keyOfEvent: буквы и цифры по коду клавиши, Numpad без NumLock — не цифра, автоповтор — ничего', () => {
+  assert.strictEqual(A.keyOfEvent({ code: 'KeyA', key: 'ф' }), 'a');
+  assert.strictEqual(A.keyOfEvent({ code: 'Digit2', key: '"' }), '2');
+  assert.strictEqual(A.keyOfEvent({ code: 'Numpad3', key: '3' }), '3');
+  assert.strictEqual(A.keyOfEvent({ code: 'Numpad1', key: 'End' }), 'End');
+  assert.strictEqual(A.keyOfEvent({ code: 'Enter', key: 'Enter' }), 'Enter');
+  // Зажатая цифра диалога ответила бы тем же пунктом и на следующий вопрос.
+  assert.strictEqual(A.keyOfEvent({ code: 'Digit1', key: '1', repeat: true }), null);
+});

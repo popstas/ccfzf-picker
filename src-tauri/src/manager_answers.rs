@@ -93,6 +93,13 @@ fn endpoint_or_refusal(http: &str, route: &str) -> Result<u16, String> {
         })
 }
 
+/// Клиент обоих маршрутов: таймаут как у прочих просьб и **без редиректов** —
+/// маршрут печатает в терминал, и ответ 3xx на порту трекера не должен увести
+/// запрос с loopback; 3xx становится отказом с кодом (ревью codex 06.12).
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build()
+}
+
 fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serde_json::Value, String> {
     match sent {
         Ok(resp) => {
@@ -113,7 +120,7 @@ fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serd
 /// Кадр вопросов сессии (или самой давней ждущей).
 pub fn frame(http: &str, id: Option<&str>) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, FRAME_ROUTE)?;
-    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).build();
+    let agent = agent();
     finish(FRAME_ROUTE, agent.get(&frame_url(port, id)).call())
 }
 
@@ -121,7 +128,7 @@ pub fn frame(http: &str, id: Option<&str>) -> Result<serde_json::Value, String> 
 /// менеджер (400 с причиной на кривое).
 pub fn press(http: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, PRESS_ROUTE)?;
-    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).build();
+    let agent = agent();
     let url = format!("http://127.0.0.1:{port}{PRESS_ROUTE}");
     finish(
         PRESS_ROUTE,
@@ -253,6 +260,27 @@ mod tests {
         assert_eq!(own_endpoint(&serde_json::json!({"windowHost": "winbox"}), &state), "winbox:9722");
         assert_eq!(own_endpoint(&serde_json::json!({"windowHost": "other"}), &state), "");
         assert_eq!(own_endpoint(&serde_json::json!({}), &state), "");
+    }
+
+    /// Редиректы не исполняются: маршрут печатает в терминал, и слушатель на
+    /// порту трекера не должен уводить запрос с loopback (ревью codex 06.12).
+    /// 302 — отказ с кодом, а не поход по `Location`.
+    #[test]
+    fn redirect_is_refused_not_followed() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = sock.read(&mut buf);
+            let _ = sock.write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+        });
+        let got = frame(&format!("box:{port}"), None);
+        server.join().unwrap();
+        assert_eq!(got, Err("manager refused /claude-wt/session-answers: status 302".to_string()));
     }
 
     /// Без адреса и с кривым адресом — отказ до сети, текстом для статуслайна.

@@ -3264,6 +3264,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   async function loadAnswers(id) {
     const seq = ++answersSeq;
+    // До прихода кадра на экране «Loading…» с ждущими прошлого: клавиши
+    // ответа по нему ничего не шлют (ревью codex 06.12).
+    if (answersState) answersState = window.PickerAnswers.loadingState(answersState.frame);
     let next;
     try {
       next = window.PickerAnswers.initialState(await invoke('answers_frame', { id }));
@@ -3295,7 +3298,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
     try {
       const reply = await invoke('answers_press', { body });
-      const out = window.PickerAnswers.onResult(answersState, reply, CONFIG.answersAfterSend);
+      // Пока шла отправка, человек мог уйти Tab'ом, Esc или закрыть пикер:
+      // ответ по прошлому кадру не трогает текущий (onResult → late).
+      if (!answersState) return;
+      const out = window.PickerAnswers.onResult(answersState, reply, CONFIG.answersAfterSend, body);
+      if (out.late) {
+        if (reply && (reply.result === 'refused' || reply.result === 'unclear')) {
+          showNotice(window.PickerAnswers.reasonText(reply.reason));
+        }
+        return;
+      }
       answersState = out.state;
       if (reply && (reply.result === 'refused' || reply.result === 'unclear')) showNotice(out.state.hint);
       if (out.go === 'close') {
@@ -3305,7 +3317,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         goToNeighbour(out.state.frame, body.id, 1);
       }
     } catch (e) {
-      answersState = { ...answersState, hint: String(e) };
+      if (answersState) answersState = { ...answersState, hint: String(e) };
       showNotice(String(e));
     } finally {
       answersBusy = false;
@@ -3313,23 +3325,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
-  /**
-   * Клавиша в режиме ответов → имя для picker-answers.js. Буквы и цифры — по
-   * `e.code`: в русской раскладке `e.key` пришёл бы кириллицей.
-   */
-  function answerKeyOf(e) {
-    const letter = e.code.match(/^Key([A-Z])$/);
-    if (letter) return letter[1].toLowerCase();
-    const digit = e.code.match(/^(?:Digit|Numpad)([0-9])$/);
-    if (digit) return digit[1];
-    return e.key;
-  }
-
   /** Нажатие в режиме ответов. true — клавиша съедена режимом. */
   function answersKeydown(e) {
     if (!answersState || window.PickerMode.parseQuery(search.value).mode !== 'answers') return false;
+    // Автоповтор зажатой клавиши съедается без ответа: цифра диалога иначе
+    // ответила бы тем же пунктом и на следующий вопрос (keyOfEvent → null).
+    const key = window.PickerAnswers.keyOfEvent(e);
+    if (key === null) { e.preventDefault(); return true; }
     const out = window.PickerAnswers.onKey(answersState, {
-      key: answerKeyOf(e), shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey || e.altKey,
+      key, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey || e.altKey,
     });
     if (!out.handled) return false;
     e.preventDefault();
