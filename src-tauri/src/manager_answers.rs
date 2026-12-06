@@ -15,8 +15,13 @@
 use std::time::Duration;
 
 /// Путь кадра: без `id` — самая давняя ждущая, с `id` — эта сессия.
+///
+/// Оба пути не в `ROUTES` (`manager_http.rs`): топика MQTT у режима ответов
+/// нет. Слушает их не `ROUTES` в `windows11-manager/src/http-server.js`, а
+/// константы `SESSION_ANSWERS` и `SESSION_ANSWERS_PRESS` там же; сверяет —
+/// `test/manager-routes.test.js`.
 pub const FRAME_ROUTE: &str = "/claude-wt/session-answers";
-/// Путь отправки выбора.
+/// Путь отправки выбора: путь кадра и `/press` (сверяет тот же сторож).
 pub const PRESS_ROUTE: &str = "/claude-wt/session-answers/press";
 
 /// Тот же потолок, что у прочих просьб к менеджеру (`manager_http.rs`).

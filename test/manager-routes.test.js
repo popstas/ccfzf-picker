@@ -89,3 +89,46 @@ test('вопрос о терминале приёмник слушает', (t) =
   }
   assert.ok(receiverRoutes().has(route), `путь ${route} приёмник не слушает`);
 });
+
+const MANAGER_ANSWERS_RS = path.join(__dirname, '..', 'src-tauri', 'src', 'manager_answers.rs');
+
+/** Пути режима ответов — константы `FRAME_ROUTE` и `PRESS_ROUTE`. */
+function ourAnswersRoutes() {
+  const src = fs.readFileSync(MANAGER_ANSWERS_RS, 'utf8');
+  const routes = {};
+  for (const m of src.matchAll(/pub const (FRAME|PRESS)_ROUTE: &str = "([^"]+)";/g)) {
+    routes[m[1]] = m[2];
+  }
+  assert.ok(routes.FRAME, 'FRAME_ROUTE не найден в manager_answers.rs');
+  assert.ok(routes.PRESS, 'PRESS_ROUTE не найден в manager_answers.rs');
+  return { frame: routes.FRAME, press: routes.PRESS };
+}
+
+test('пути режима ответов приёмник слушает', (t) => {
+  // Разойдись путь — менеджер ответил бы 404, и пикер написал бы «менеджер
+  // не знает режим ответов — обновите windows11-manager» менеджеру, который
+  // его знает. В `ROUTES` менеджера этих путей нет: их держат константы
+  // `SESSION_ANSWERS` и `SESSION_ANSWERS_PRESS`, и сверяются здесь литералы.
+  // Второй задан шаблонной строкой от первого — её не вычисляем, иначе
+  // регэксп стал бы маленьким интерпретатором JS: проверяем, что шаблон
+  // именно `${SESSION_ANSWERS}/press`, а наш путь — путь кадра и `/press`.
+  const { frame, press } = ourAnswersRoutes();
+  assert.strictEqual(frame, '/claude-wt/session-answers');
+  assert.strictEqual(press, `${frame}/press`);
+  for (const route of [frame, press]) {
+    assert.ok(!ourRoutes().some(r => r.route === route), `${route} — не просьба из ROUTES`);
+  }
+  if (!fs.existsSync(RECEIVER)) {
+    t.skip('windows11-manager рядом нет — сверять не с чем');
+    return;
+  }
+  const src = fs.readFileSync(RECEIVER, 'utf8');
+  assert.ok(
+    src.includes(`const SESSION_ANSWERS = '${frame}';`),
+    `путь кадра ${frame} приёмник не слушает: нет const SESSION_ANSWERS = '${frame}'`,
+  );
+  assert.ok(
+    src.includes('const SESSION_ANSWERS_PRESS = `${SESSION_ANSWERS}/press`;'),
+    `путь выбора ${press} приёмник не слушает: SESSION_ANSWERS_PRESS не равен \`\${SESSION_ANSWERS}/press\``,
+  );
+});
