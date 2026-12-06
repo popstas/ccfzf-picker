@@ -3387,7 +3387,7 @@ test('стоимость head с деревом стоит в углу под id
     costState({ treeCostUsd: 28.4 }), '', { showPaths: true, showId: true, showCost: true, showContext: true });
   const html = items.find(i => i.html.includes('>lead<')).html;
   // Плавает перед телом; head — не исполнитель, буквы модели у неё нет.
-  assert.match(html, /<span class="sid">[^<]*<\/span><\/div><span class="cost">\$3 · Σ\$28<\/span><div class="cwd">/);
+  assert.match(html, /<span class="sid">[^<]*<\/span><\/div><span class="cost">\$3 · <span class="sigma">Σ<\/span>\$28<\/span><div class="cwd">/);
   // Колонка держит контекст, и стоимость там не задвоилась.
   const usage = html.match(/<div class="usage">.*?<\/div>/)[0];
   assert.doesNotMatch(usage, /\$|Σ|class="cost"/);
@@ -3398,7 +3398,7 @@ test('стоимость head с деревом стоит в углу под id
 test('нижняя граница суммы доезжает до угла как Σ≥', () => {
   const { items } = renderSessionRows(
     costState({ treeCostUsd: 28, treeCostLowerBound: true }), '', { showPaths: true, showCost: true });
-  assert.match(items.find(i => i.html.includes('>lead<')).html, /<span class="cost">\$3 · Σ≥\$28<\/span>/);
+  assert.match(items.find(i => i.html.includes('>lead<')).html, /<span class="cost">\$3 · <span class="sigma">Σ≥<\/span>\$28<\/span>/);
 });
 
 test('у исполнителя стоимость стоит рядом с буквой модели: $N, потом буква', () => {
@@ -3422,7 +3422,7 @@ test('строка без тела: стоимость встаёт в стро�
   const { items } = renderSessionRows(
     costState({ treeCostUsd: 28.4 }), '', { showId: true, showCost: true });
   assert.match(items.find(i => i.html.includes('>lead<')).html,
-    /<span class="sid">[^<]*<\/span><span class="cost">\$3 · Σ\$28<\/span><\/div><\/div>/);
+    /<span class="sid">[^<]*<\/span><span class="cost">\$3 · <span class="sigma">Σ<\/span>\$28<\/span><\/div><\/div>/);
 });
 
 test('галка showCost снимает стоимость из угла целиком, и Σ тоже', () => {

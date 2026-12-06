@@ -524,6 +524,10 @@
    * посчитал (head с потомками). Нижняя граница — `Σ≥$28` (treeCostOf).
    * Отдельной настройки у суммы нет: оба числа под галкой `showCost`.
    *
+   * Знак `Σ` (с `≥`) — своим элементом `.sigma`, бледнее цифр (Стас 06.12:
+   * «знак суммы надо бледнее»): читают число, знак лишь говорит, что оно про
+   * дерево.
+   *
    * Ноль печатается нулём, по той же причине, что у `usageHtml`.
    *
    * Где стоит элемент, решает sessionItem (sessions.html) — там же, где
@@ -535,7 +539,7 @@
     const cost = Number.isFinite(session?.agentCostUsd) ? session.agentCostUsd : 0;
     const tree = session?.treeCost;
     const sum = tree && Number.isFinite(tree.usd)
-      ? ` · Σ${tree.lowerBound ? '≥' : ''}$${treeCostText(tree.usd)}` : '';
+      ? ` · <span class="sigma">Σ${tree.lowerBound ? '≥' : ''}</span>$${treeCostText(tree.usd)}` : '';
     return `<span class="cost">$${cost}${sum}</span>`;
   }
 
