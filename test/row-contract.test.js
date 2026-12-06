@@ -95,8 +95,9 @@ test('строка доезжает до правых колонок глифа'
   assert.strictEqual(Glyph.stateText(row), 'review · stop');
   assert.strictEqual(
     Glyph.usageHtml(row, { showCost: true, showContext: true }),
-    '<div class="usage"><span class="cost">$3</span> · <span class="ctx hot">41%</span></div>',
+    '<div class="usage"><span class="ctx hot">41%</span></div>',
   );
+  assert.strictEqual(Glyph.costHtml(row), '<span class="cost">$3</span>');
   assert.strictEqual(Glyph.ageHtml(row, NOW), '<div class="age">1m</div>');
   assert.strictEqual(Glyph.prBadgeHtml(row), '<span class="pr">↗ #3</span>');
   assert.strictEqual(Glyph.shortSessionId(row), 'f8ef');
@@ -190,7 +191,8 @@ test('сессия без записи агента рисуется пусто,
   assert.strictEqual(Glyph.stateText(row), '');
   assert.strictEqual(Glyph.stateHtml(row, true), '<div class="state"></div>');
   assert.strictEqual(Glyph.usageHtml(row, { showCost: true, showContext: true }),
-    '<div class="usage"><span class="cost">$0</span> · <span class="ctx">0%</span></div>');
+    '<div class="usage"><span class="ctx">0%</span></div>');
+  assert.strictEqual(Glyph.costHtml(row), '<span class="cost">$0</span>');
   // А вот возраст пустым быть не обязан, и это единственное отличие от
   // остальных колонок: деньги и состояние знает только хук, а время последней
   // записи стоит в самом транскрипте — им строка и датируется. Пустая колонка
@@ -2139,6 +2141,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     sessionIdHtml: Glyph.sessionIdHtml,
     hotkeyHtml: Glyph.hotkeyHtml,
     usageHtml: Glyph.usageHtml,
+    costHtml: Glyph.costHtml,
     todoHtml: Glyph.todoHtml,
     promptsHtml: Glyph.promptsHtml,
     ageHtml: Glyph.ageHtml,
@@ -3342,9 +3345,10 @@ test('модель исполнителя доезжает от ответа а�
   assert.strictEqual(row.agentModel, 'claude-opus-5-5[1m]');
   assert.strictEqual(row.agentModelFamily, 'opus');
   // Под id: строка имени кончается id, а буква плавает перед первой строкой
-  // тела — каталогом.
+  // тела — каталогом. Стоимость плавает следом и встаёт левее буквы: второй
+  // float уезжает влево от первого (`$3 O`), потому в разметке она после.
   assert.match(html('executor'),
-    /<span class="sid">[^<]*<\/span><\/div><span class="model" title="Model: claude-opus-5-5\[1m\]">O<\/span><div class="cwd">/);
+    /<span class="sid">[^<]*<\/span><\/div><span class="model" title="Model: claude-opus-5-5\[1m\]">O<\/span><span class="cost">\$3<\/span><div class="cwd">/);
   for (const title of ['lead', 'coordinator', 'legacy']) {
     assert.ok(!html(title).includes('class="model"'), title);
   }
@@ -3361,9 +3365,72 @@ test('буква модели снимается галкой, а без тел�
   assert.ok(!off[off.length - 1].html.includes('class="model"'));
   // Тела нет (каталог, запрос и ответ выключены): плавающая буква выросла
   // бы новой строкой, поэтому она в строке имени — вплотную за id.
-  const bare = renderSessionRows(state, '', { showId: true, showModel: true }).items;
+  const bare = renderSessionRows(state, '', { showId: true, showModel: true, showCost: false }).items;
   const html = bare.find(i => i.html.includes('>executor<')).html;
   assert.match(html, /<span class="sid">[^<]*<\/span><span class="model" title="Model: claude-sonnet-5-5">S<\/span><\/div><\/div>/);
+});
+
+// ── стоимость в правом углу ──────────────────────────────────────────────────
+
+function costState(extra) {
+  return {
+    ok: true,
+    sessions: [aggregatorSession(Object.assign({
+      id: 'aaaa0000-0000-4000-8000-000000000051', title: 'lead',
+      agent: { ...aggregatorSession().agent, model: 'claude-opus-5-5', modelFamily: 'opus' },
+    }, extra))],
+  };
+}
+
+test('стоимость head с деревом стоит в углу под id, а в колонке usage её нет', () => {
+  const { items } = renderSessionRows(
+    costState({ treeCostUsd: 28.4 }), '', { showPaths: true, showId: true, showCost: true, showContext: true });
+  const html = items.find(i => i.html.includes('>lead<')).html;
+  // Плавает перед телом; head — не исполнитель, буквы модели у неё нет.
+  assert.match(html, /<span class="sid">[^<]*<\/span><\/div><span class="cost">\$3 · Σ\$28<\/span><div class="cwd">/);
+  // Колонка держит контекст, и стоимость там не задвоилась.
+  const usage = html.match(/<div class="usage">.*?<\/div>/)[0];
+  assert.doesNotMatch(usage, /\$|Σ|class="cost"/);
+  assert.match(usage, /41%/);
+  assert.strictEqual((html.match(/class="cost"/g) || []).length, 1);
+});
+
+test('нижняя граница суммы доезжает до угла как Σ≥', () => {
+  const { items } = renderSessionRows(
+    costState({ treeCostUsd: 28, treeCostLowerBound: true }), '', { showPaths: true, showCost: true });
+  assert.match(items.find(i => i.html.includes('>lead<')).html, /<span class="cost">\$3 · Σ≥\$28<\/span>/);
+});
+
+test('у исполнителя стоимость стоит рядом с буквой модели: $N, потом буква', () => {
+  const agent = { ...aggregatorSession().agent, model: 'claude-sonnet-5-5', modelFamily: 'sonnet' };
+  const state = {
+    ok: true,
+    sessions: [aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000061', title: 'executor',
+      leaf: true, headId: 'aaaa0000-0000-4000-8000-000000000060', head: 'lead', agent })],
+  };
+  // Тела нет: оба в строке имени после id, и порядок там прямой.
+  const bare = renderSessionRows(state, '', { showId: true, showModel: true, showCost: true }).items;
+  assert.match(bare.find(i => i.html.includes('>executor<')).html,
+    /<span class="sid">[^<]*<\/span><span class="cost">\$3<\/span><span class="model" title="Model: claude-sonnet-5-5">S<\/span><\/div><\/div>/);
+  // Тело есть: плавающие, буква раньше — глазом стоимость левее.
+  const body = renderSessionRows(state, '', { showPaths: true, showId: true, showModel: true, showCost: true }).items;
+  assert.match(body.find(i => i.html.includes('>executor<')).html,
+    /<\/div><span class="model"[^>]*>S<\/span><span class="cost">\$3<\/span><div class="cwd">/);
+});
+
+test('строка без тела: стоимость встаёт в строку имени после id', () => {
+  const { items } = renderSessionRows(
+    costState({ treeCostUsd: 28.4 }), '', { showId: true, showCost: true });
+  assert.match(items.find(i => i.html.includes('>lead<')).html,
+    /<span class="sid">[^<]*<\/span><span class="cost">\$3 · Σ\$28<\/span><\/div><\/div>/);
+});
+
+test('галка showCost снимает стоимость из угла целиком, и Σ тоже', () => {
+  const { items } = renderSessionRows(
+    costState({ treeCostUsd: 28.4 }), '', { showPaths: true, showId: true, showCost: false, showContext: true });
+  const html = items.find(i => i.html.includes('>lead<')).html;
+  assert.doesNotMatch(html, /class="cost"|Σ|\$\d/);
+  assert.match(html, /<div class="usage">/);
 });
 
 test('галка модели включена по умолчанию в обоих окнах', () => {

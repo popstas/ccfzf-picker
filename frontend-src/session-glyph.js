@@ -466,47 +466,39 @@
   }
 
   /**
-   * Деньги, контекст и кеш: «$2 · 13% · 42m».
+   * Контекст и кеш: «13% · 42m».
    *
-   * Сначала стоимость, потом контекст — тот же порядок, что и в карточке
-   * сессии (session-info.js): две колонки об одном и том же, и разный порядок
-   * заставлял бы перечитывать. Подсвечены только проценты: по ним решают, не
-   * пора ли начинать заново, а стоимость — справка.
+   * Деньги отсюда ушли в правый угол строки, под id (`costHtml`, решение
+   * Стаса 06.12): справка, нужная нечасто, не должна стоять в поле зрения
+   * рядом с цифрами, по которым решают. Здесь остались как раз эти две:
+   * подсвечены проценты — по ним решают, не пора ли начинать заново.
    *
    * Ноль показывается как ноль. Раньше он значил «данных нет» — перехват
    * статуслайна стоит не у каждой сессии (см. claude-wt-statusline.sh), — и
    * такая часть просто не рисовалась. На глаз это читалось не как «неизвестно»,
    * а как поломка отрисовки: у соседних строк цифры есть, у этой пусто.
    * Различать два случая всё равно нечем, и «0%» честнее пустоты.
+   *
+   * `showCost` сюда по-прежнему приходит в опциях — те же `toggles`, что у
+   * всей строки, — но колонки не касается: его читает `costHtml`.
    */
   function usageHtml(session, {
-    showCost = true, showContext = true, showCache = true, contextLevels = CONTEXT_LEVELS,
+    showContext = true, showCache = true, contextLevels = CONTEXT_LEVELS,
   } = {}, nowSec = Date.now() / 1000) {
-    // Все величины выключены — колонки нет вовсе; см. stateHtml о том, почему
-    // выключенный чекбокс не оставляет за собой пустой элемент.
-    if (!showCost && !showContext && !showCache) return '';
+    // Обе величины выключены — колонки нет вовсе; см. stateHtml о том, почему
+    // выключенный чекбокс не оставляет за собой пустой элемент. Стоимость
+    // колонку не держит: её место теперь в углу, и колонка из одних
+    // `$N` осталась бы пустым div у каждой строки.
+    if (!showContext && !showCache) return '';
     const pct = Number.isFinite(session?.agentContextPct) ? session.agentContextPct : 0;
-    const cost = Number.isFinite(session?.agentCostUsd) ? session.agentCostUsd : 0;
     const parts = [];
     const level = contextLevel(pct, contextLevels);
     // Доли контекста бывает и не вовсе — у сессии приложения и у строки с
     // машины без хуков. Правило про это одно на строку и карточку и живёт в
     // session-list.js: два места об одном факте разошлись бы молча.
     const knowsContext = showContext && listApi.knowsContext(session);
-    if (showCost) {
-      parts.push(`<span class="cost">$${cost}</span>`);
-      // Сумма дерева — сразу за своей стоимостью тем же разделителем
-      // (`$6 · Σ$28`, решение Стаса 06.12): своя цифра не меняется, сумма
-      // читается её продолжением. Только у строки, где агрегатор её посчитал
-      // (head с потомками), и под тем же чекбоксом `cost`: отдельной
-      // настройки у неё нет. Нижняя граница — `Σ≥$28` (treeCostOf).
-      const tree = session?.treeCost;
-      if (tree && Number.isFinite(tree.usd)) {
-        parts.push(`<span class="tree-cost">Σ${tree.lowerBound ? '≥' : ''}$${treeCostText(tree.usd)}</span>`);
-      }
-    }
     if (knowsContext) parts.push(`<span class="ctx${level ? ` ${level}` : ''}">${pct}%</span>`);
-    // Таймер кеша — третьим: по контексту решают «не пора ли заново», по
+    // Таймер кеша — вторым: по контексту решают «не пора ли заново», по
     // кешу — «не пора ли вернуться», и читаются они рядом.
     const left = showCache ? cacheRemainingSec(session, nowSec) : null;
     if (left !== null) {
@@ -519,6 +511,32 @@
     // Пустой элемент вместо пропуска — по той же причине, что и у возраста:
     // колонки справа стоят друг за другом и не должны разъезжаться.
     return `<div class="usage">${parts.join(' · ')}</div>`;
+  }
+
+  /**
+   * Стоимость сессии — в правом углу строки, под id: «$6», у head с
+   * потомками — «$6 · Σ$28» (решение Стаса 06.12: «эта инфа нужна нечасто,
+   * должна быть вне поля зрения основного»; переезжает вся, и своя цифра, и
+   * сумма дерева).
+   *
+   * Сумма дерева — продолжением своей цифры тем же разделителем: своя не
+   * меняется, сумма читается за ней. Только у строки, где агрегатор её
+   * посчитал (head с потомками). Нижняя граница — `Σ≥$28` (treeCostOf).
+   * Отдельной настройки у суммы нет: оба числа под галкой `showCost`.
+   *
+   * Ноль печатается нулём, по той же причине, что у `usageHtml`.
+   *
+   * Где стоит элемент, решает sessionItem (sessions.html) — там же, где
+   * буква модели (`modelNameHtml`), и по тем же правилам; здесь разметка,
+   * общая для обоих мест. Стоимость стоит левее буквы: `$3 S`.
+   */
+  function costHtml(session, show = true) {
+    if (!show) return '';
+    const cost = Number.isFinite(session?.agentCostUsd) ? session.agentCostUsd : 0;
+    const tree = session?.treeCost;
+    const sum = tree && Number.isFinite(tree.usd)
+      ? ` · Σ${tree.lowerBound ? '≥' : ''}$${treeCostText(tree.usd)}` : '';
+    return `<span class="cost">$${cost}${sum}</span>`;
   }
 
   /**
@@ -1269,7 +1287,7 @@
 
   return {
     needsAttention, quietUnseen, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
-    sessionIdHtml, sessionName, hotkeyHtml, CONTEXT_LEVELS, contextLevel, usageHtml,
+    sessionIdHtml, sessionName, hotkeyHtml, CONTEXT_LEVELS, contextLevel, usageHtml, costHtml,
     cacheRemainingSec, cacheLevel, cacheText, windowHtml, windowHostHtml,
     todoHtml, todoText, projectCountHtml, projectCountText, projectColumnWidths, ageText,
     TERMINAL_GLYPHS, terminalOf,
