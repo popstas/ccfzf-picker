@@ -907,3 +907,22 @@ test('местное «непросмотрено» красит ребёнка 
     window: { title: 'wt', desktop: 1, lastSeen: 900, focusedAt: 400, unreadAt: 1200 } })];
   assert.strictEqual(buildSessionList({ sessions: both, seen: {}, unread: { a: 1000 } })[0].unreadAt, 1200);
 });
+
+// ── Сумма по дереву head ───────────────────────────────────────────────────
+
+test('сумма дерева читается с самой строки --state, признак — по одной константе', () => {
+  const { treeCostOf, TREE_COST_LOWER_BOUND } = require('../frontend-src/session-list');
+  assert.strictEqual(TREE_COST_LOWER_BOUND, 'treeCostLowerBound');
+  const [row] = buildSessionList({
+    sessions: [state({ treeCostUsd: 28.4, [TREE_COST_LOWER_BOUND]: true,
+      agent: { costUsd: 6, updated: 1 } })],
+    seen: {},
+  });
+  assert.deepStrictEqual(row.treeCost, { usd: 28.4, lowerBound: true });
+  assert.strictEqual(row.agentCostUsd, 6);
+  assert.deepStrictEqual(treeCostOf({ treeCostUsd: 3 }), { usd: 3, lowerBound: false });
+  // Нет поля, null, не число — суммы нет, а не ноль.
+  for (const s of [{}, { treeCostUsd: null }, { treeCostUsd: '3' }, { treeCostUsd: -1 }, null]) {
+    assert.strictEqual(treeCostOf(s), null);
+  }
+});

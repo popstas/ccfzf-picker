@@ -1481,3 +1481,56 @@ test('метка модели: буква, полный id в подсказке
   // Без сырого id подсказка говорит семью.
   assert.ok(modelNameHtml({ ...s, agentModel: '' }, true).includes('title="Model: opus"'));
 });
+
+// ── Сумма стоимости по дереву head ─────────────────────────────────────────
+//
+// Агрегатор ещё не выкачен: поле подставлено в данные `--state` руками и
+// проходит весь путь — buildSessionList, потом usageHtml, — как настоящее.
+
+const { buildSessionList: buildRows } = require('../frontend-src/session-list');
+
+function headRow(extra) {
+  const [row] = buildRows({
+    sessions: [Object.assign({
+      id: 'h', cwd: '/home/user/x', title: 'head', mtime: 100, live: true,
+      kind: 'interactive', agent: { state: 'idle', costUsd: 6, contextPct: 13, updated: 100 },
+    }, extra)],
+    seen: {},
+  });
+  return row;
+}
+
+test('строка head с суммой дерева: своя стоимость, потом Σ', () => {
+  assert.strictEqual(usageHtml(headRow({ treeCostUsd: 28.4 })),
+    '<div class="usage"><span class="cost">$6</span> · <span class="tree-cost">Σ$28</span>'
+    + ' · <span class="ctx">13%</span></div>');
+});
+
+test('нижняя граница суммы рисуется Σ≥', () => {
+  assert.match(usageHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: true })),
+    /<span class="cost">\$6<\/span> · <span class="tree-cost">Σ≥\$28<\/span>/);
+  // Признак — только строгое true: поле пишет чужой репозиторий.
+  assert.match(usageHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: 'yes' })),
+    /<span class="tree-cost">Σ\$28<\/span>/);
+});
+
+test('строка без поля суммы рисуется как прежде', () => {
+  const plain = usageHtml(headRow({}));
+  assert.strictEqual(plain, '<div class="usage"><span class="cost">$6</span> · <span class="ctx">13%</span></div>');
+  for (const junk of [null, '28', NaN, -1]) {
+    assert.strictEqual(usageHtml(headRow({ treeCostUsd: junk })), plain, `treeCostUsd=${junk}`);
+  }
+});
+
+test('выключенный чекбокс cost убирает и Σ', () => {
+  const html = usageHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: true }), { showCost: false });
+  assert.doesNotMatch(html, /Σ|\$/);
+  assert.match(html, /13%/);
+});
+
+test('округление суммы не прячет потраченное', () => {
+  // Целые доллары, как у `$N` рядом; но центы дерева — не бесплатно.
+  assert.match(usageHtml(headRow({ treeCostUsd: 0.4 })), /Σ\$1</);
+  assert.match(usageHtml(headRow({ treeCostUsd: 0 })), /Σ\$0</);
+  assert.match(usageHtml(headRow({ treeCostUsd: 27.5 })), /Σ\$28</);
+});
