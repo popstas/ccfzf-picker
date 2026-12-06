@@ -1512,7 +1512,7 @@ function headRow(extra) {
 
 test('строка head с суммой дерева: своя стоимость, потом Σ, в углу', () => {
   const row = headRow({ treeCostUsd: 28.4 });
-  assert.strictEqual(costHtml(row), '<span class="cost">$6 · Σ$28</span>');
+  assert.strictEqual(costHtml(row), '<span class="cost">$6 · <span class="sigma">Σ</span>$28</span>');
   // В колонке остались контекст и кеш: стоимости там нет вовсе, ни своей,
   // ни суммы — иначе она задвоилась бы с углом.
   assert.strictEqual(usageHtml(row), '<div class="usage"><span class="ctx">13%</span></div>');
@@ -1520,10 +1520,10 @@ test('строка head с суммой дерева: своя стоимост�
 
 test('нижняя граница суммы рисуется Σ≥', () => {
   assert.strictEqual(costHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: true })),
-    '<span class="cost">$6 · Σ≥$28</span>');
+    '<span class="cost">$6 · <span class="sigma">Σ≥</span>$28</span>');
   // Признак — только строгое true: поле пишет чужой репозиторий.
   assert.strictEqual(costHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: 'yes' })),
-    '<span class="cost">$6 · Σ$28</span>');
+    '<span class="cost">$6 · <span class="sigma">Σ</span>$28</span>');
 });
 
 test('строка без поля суммы рисуется одной своей стоимостью', () => {
@@ -1544,7 +1544,7 @@ test('выключенный чекбокс cost убирает и Σ из уг�
 
 test('округление суммы не прячет потраченное', () => {
   // Целые доллары, как у `$N` рядом; но центы дерева — не бесплатно.
-  assert.match(costHtml(headRow({ treeCostUsd: 0.4 })), /Σ\$1</);
-  assert.match(costHtml(headRow({ treeCostUsd: 0 })), /Σ\$0</);
-  assert.match(costHtml(headRow({ treeCostUsd: 27.5 })), /Σ\$28</);
+  assert.match(costHtml(headRow({ treeCostUsd: 0.4 })), /Σ<\/span>\$1</);
+  assert.match(costHtml(headRow({ treeCostUsd: 0 })), /Σ<\/span>\$0</);
+  assert.match(costHtml(headRow({ treeCostUsd: 27.5 })), /Σ<\/span>\$28</);
 });

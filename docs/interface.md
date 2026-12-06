@@ -63,7 +63,8 @@ column checkbox hides it.
 model letter (`$3 S`), in the same dim small type: it is needed rarely and
 stays out of the main field of view. On a head row the sum for its whole tree
 follows — `$6 · Σ$28`, closed executors included; `Σ≥$28` when some
-descendant's cost is unknown, so the sum is a lower bound. The `cost` column
+descendant's cost is unknown, so the sum is a lower bound. The `Σ` sign is half-transparent, paler than the
+numbers. The `cost` column
 checkbox hides both numbers.
 
 **Claude Desktop sessions** are marked with a `c` in the window column, and
