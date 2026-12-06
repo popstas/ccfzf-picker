@@ -55,8 +55,10 @@ a Mac). Tabs on the left, the page on the right.
   screen, the first takes two thirds of the width.
 - **Hotkeys** — the picker's global hotkey, the projects-mode hotkey, the tile
   hotkey (which asks the window tracker to lay this machine's windows out in the
-  order of the list — see [window-layouts.md](window-layouts.md)) and the
-  per-project hotkeys. A combination is not typed as text: click the field and
+  order of the list — see [window-layouts.md](window-layouts.md)), the history
+  hotkey, the answers-mode hotkey (`Alt+Win+F10`, Windows only; `Off` turns it
+  off) with **After an answer is sent** — go to the next waiting session, close
+  the picker, or stay — and the per-project hotkeys. A combination is not typed as text: click the field and
   press the keys; `Clear` restores the built-in default. Also here: what a click
   and a middle click on the tray icon do — show the list, show projects, or tile
   the windows. The right button opens the tray menu and cannot be rebound.

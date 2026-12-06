@@ -834,6 +834,19 @@ test('признак вопросов — свой у сессии, а не у �
   assert.strictEqual(pair({}, { asks: true })[0].agentAsks, false);
 });
 
+test('открытый диалог AskUserQuestion — непустой question при active или question', () => {
+  // Хук ставит текст на PreToolUse, и состояние при этом бывает active. У
+  // диалога разрешения текста нет — так их и различают (решение 05.12).
+  const dialog = (agent) => buildSessionList({ sessions: [state({ agent: { updated: 500, ...agent } })] })[0].agentDialog;
+  assert.strictEqual(dialog({ state: 'active', question: 'Какой вариант?' }), true);
+  assert.strictEqual(dialog({ state: 'question', question: 'Какой вариант?' }), true);
+  assert.strictEqual(dialog({ state: 'question', question: '' }), false);
+  assert.strictEqual(dialog({ state: 'question', question: '   ' }), false);
+  assert.strictEqual(dialog({ state: 'review', question: 'старый' }), false);
+  assert.strictEqual(dialog({ state: 'active', question: 42 }), false);
+  assert.strictEqual(buildSessionList({ sessions: [state()] })[0].agentDialog, false);
+});
+
 test('флаг автокомпакта: выключает только явное false', () => {
   // Агрегатор пишет поле, только когда автокомпакт сессии выключен; нет поля —
   // включён, как у комментария нет поля — пусто.

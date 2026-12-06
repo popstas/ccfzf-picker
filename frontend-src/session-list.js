@@ -513,6 +513,14 @@
           // отвечают на её вопросы. Строго `true`: поле пишет чужой
           // репозиторий, а старый ccfzf его не знает.
           agentAsks: (s.agent || {}).asks === true,
+          // Открыт диалог AskUserQuestion: хук держит текст в `question` между
+          // PreToolUse и концом вызова, и `state` при этом бывает `active`. У
+          // диалога разрешения текста нет — так их и различают (правило
+          // `awaitsDialog` доски). Запись — самой сессии, как у `agentAsks`:
+          // отвечают в её окно.
+          agentDialog: typeof (s.agent || {}).question === 'string'
+            && s.agent.question.trim() !== ''
+            && (s.agent.state === 'active' || s.agent.state === 'question'),
           // Модель, на которой идёт сессия: сырой id (`claude-opus-5-5[1m]`)
           // и семья (`opus`, `sonnet`, …) — оба кладёт ccfzf из статуслайна.
           // Запись — самой сессии, как у `agentAsks`: запись фонового форка

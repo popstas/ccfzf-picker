@@ -256,6 +256,10 @@
     for (const [id, label] of [['plan', 'Open plan'], ['spec', 'Open spec']]) {
       if (pathApi.editorDocTarget(row, (row || {})[id], cfg, editorId) !== null) actions.push({ id, label });
     }
+    // Ответить на вопросы, не поднимая окна (режим ответов). Только Windows:
+    // кадр и печать делает windows11-manager своей машины, а он есть только
+    // там. Правило — `canAnswerRow`, то же у кнопки «?» в строке.
+    if ((opts || {}).os === 'windows' && canAnswerRow(row)) actions.push({ id: 'answer', label: 'Answer' });
     if (row && row.agentUpdated && row.agentSeen) actions.push({ id: 'unread', label: 'Mark unread' });
     // Зеркало предыдущего, и условие у него зеркальное же: отмечать
     // просмотренным нечего у строки без записи агента и незачем у той, что уже
@@ -385,5 +389,15 @@
       .filter(r => availableActions(r, config, opts).some(a => a.id === 'reopen'));
   }
 
-  return { prNumber, availableActions, reopenableRows, projectTypeChoices, projectTypeTarget };
+  /**
+   * Есть ли у строки на что ответить в режиме ответов: вопросы в последнем
+   * ответе (`agentAsks`) или открытый диалог AskUserQuestion (`agentDialog`).
+   * Живость — как у метки «?»: закрытая сессия ответа не ждёт. Ждёт ли она
+   * именно сейчас (окно, экран, поле ввода), решает менеджер, строя кадр.
+   */
+  function canAnswerRow(row) {
+    return Boolean(row && row.live && (row.agentAsks === true || row.agentDialog === true));
+  }
+
+  return { prNumber, availableActions, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow };
 });

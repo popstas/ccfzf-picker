@@ -40,6 +40,14 @@ test('пробел перед префиксом ничего не меняет'
   assert.deepStrictEqual(parseQuery('  /projects'), { mode: 'projects', query: '' });
 });
 
+test('/a и /answers уводят в режим ответов', () => {
+  assert.deepEqual(parseQuery('/a '), { mode: 'answers', query: '' });
+  assert.deepEqual(parseQuery('/answers'), { mode: 'answers', query: '' });
+  // Хвост обязателен: `/api` — не режим.
+  assert.deepEqual(parseQuery('/api'), { mode: 'sessions', query: '/api' });
+  assert.equal(withPrefix('', 'answers'), '/a ');
+});
+
 test('/s и /snapshots уводят в режим снимков', () => {
   assert.deepEqual(parseQuery('/s'), { mode: 'snapshots', query: '' });
   assert.deepEqual(parseQuery('/snapshots picker'), { mode: 'snapshots', query: 'picker' });

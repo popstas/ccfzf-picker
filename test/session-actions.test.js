@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  availableActions, prNumber, reopenableRows, projectTypeChoices, projectTypeTarget,
+  availableActions, prNumber, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
 } = require('../frontend-src/session-actions');
 const { prBadgeHtml } = require('../frontend-src/session-glyph');
 const { normalizeConfig } = require('../frontend-src/config-shape');
@@ -714,4 +714,31 @@ test('у местного источника пункта автокомпакт
       undefined, os);
   }
   assert.ok(compactItem({ id: 'a', live: true, autoCompact: true, source: 'remote-host' }, COMPACT_ON, { os: 'macos' }));
+});
+
+// ── режим ответов ──────────────────────────────────────────────────────────
+// Пункт `Answer` — у сессии с вопросами в последнем ответе (`agentAsks`) или с
+// открытым диалогом AskUserQuestion (`agentDialog`), и только на Windows:
+// кадр строит windows11-manager своей машины.
+test('Answer есть у вопросов и у диалога AskUserQuestion, только на Windows', () => {
+  const ids = (row, os) => availableActions(row, {}, { os }).map(a => a.id);
+  const base = { id: 's1', live: true, cwd: '/w' };
+  assert.ok(ids({ ...base, agentAsks: true }, 'windows').includes('answer'));
+  assert.ok(ids({ ...base, agentDialog: true }, 'windows').includes('answer'));
+  // Диалог разрешения: state question без текста — agentDialog ложен.
+  assert.ok(!ids({ ...base, agentState: 'question', agentDialog: false }, 'windows').includes('answer'));
+  assert.ok(!ids({ ...base, agentAsks: true }, 'macos').includes('answer'));
+  assert.ok(!ids({ ...base, agentAsks: true }, 'linux').includes('answer'));
+  // Закрытая сессия ответа не ждёт — как и метка «?».
+  assert.ok(!ids({ ...base, live: false, agentAsks: true }, 'windows').includes('answer'));
+  const item = availableActions({ ...base, agentAsks: true }, {}, { os: 'windows' }).find(a => a.id === 'answer');
+  assert.strictEqual(item.label, 'Answer');
+});
+
+test('canAnswerRow — живость и вопрос, мусор не считается', () => {
+  assert.strictEqual(canAnswerRow({ live: true, agentAsks: true }), true);
+  assert.strictEqual(canAnswerRow({ live: true, agentDialog: true }), true);
+  assert.strictEqual(canAnswerRow({ live: true, agentAsks: 'true' }), false);
+  assert.strictEqual(canAnswerRow({ live: false, agentAsks: true }), false);
+  assert.strictEqual(canAnswerRow(null), false);
 });

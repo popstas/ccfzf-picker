@@ -991,6 +991,17 @@
   }
 
   /**
+   * «?» кнопкой: клик открывает режим ответов на этой сессии, не поднимая её
+   * окна. `clickable` решает зовущий — `canAnswerRow` (session-actions.js) и
+   * Windows: кадр строит windows11-manager своей машины. Без неё — прежняя
+   * метка `asksNameHtml`, вид у обеих один, класс `asks` общий.
+   */
+  function answerNameHtml(session, clickable) {
+    if (!clickable) return asksNameHtml(session);
+    return '<span class="asks answer-btn" data-answer title="Answer here, without raising the window">?</span>';
+  }
+
+  /**
    * Знак метки выкатки — `↑` (U+2191): «ветка уехала на машину». Решение
    * Стаса 05.12: сначала «символ в круге контекста, отдельный цвет, можно
    * малиновый» (круга контекста в пикере нет, круг здесь свой), затем `↑`
@@ -1239,7 +1250,7 @@
     TERMINAL_GLYPHS, terminalOf,
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml,
-    worktreeNameHtml, asksNameHtml, vendorNameHtml, snapshotNameHtml,
+    worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, snapshotNameHtml,
     DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
   };

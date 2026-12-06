@@ -88,6 +88,18 @@ survives a restart.
 **`^S`** or `/s` opens snapshot mode, when MQTT is configured — see
 [Configuration](configuration.md#layout-snapshots).
 
+**Answers mode** (Windows only) answers a session's questions without raising
+its window. Enter it with **`Alt+Win+F10`** (the oldest waiting session),
+the **`?`** button after a session's name, `^K` → **Answer**, or `/a` in the
+search line. The panel shows the questions and options in full: a letter
+answers the current question and moves on, a digit picks a question,
+`Backspace` undoes the last pick, `Enter` sends (`1a 2b`). In an
+AskUserQuestion dialog a digit picks the option at once. `Tab` / `Shift+Tab`
+go to the next / previous waiting session, `Esc` goes back to the list. What
+happens after sending is a setting (`answersAfterSend`). The frame and the
+typing are done by windows11-manager on this machine; without its http address
+the panel says so.
+
 ## Status line
 
 Sorting, the `^K` menu hint, filter checkboxes (`project`, `only windowed`,

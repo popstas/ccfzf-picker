@@ -23,6 +23,7 @@ mod local_ccfzf;
 #[macro_use]
 mod log;
 mod layout_hotkeys;
+mod manager_answers;
 mod manager_http;
 mod merge_state;
 mod mqtt;
@@ -178,6 +179,17 @@ fn toggle_projects(app: &tauri::AppHandle) {
 /// ловит обе сторож `history_hotkey_toggles_into_history`.
 fn toggle_history(app: &tauri::AppHandle) {
     toggle_window(app, mode_for_menu_id(HISTORY_MENU_ID));
+}
+
+/// Режим, который открывает хоткей ответов. Имя то же, что у префикса `/a`
+/// в `frontend-src/picker-mode.js` (`PREFIXES`).
+const ANSWERS_MODE: &str = "answers";
+
+/// Пятый хоткей: переключение в режим ответов. Какую сессию показать (самую
+/// давнюю ждущую), решает страница, спросив менеджер, — Rust только называет
+/// режим.
+fn toggle_answers(app: &tauri::AppHandle) {
+    toggle_window(app, Some(ANSWERS_MODE));
 }
 
 /// Показать пикер в названном режиме — без переключения.
@@ -1810,6 +1822,8 @@ fn save_config(app: tauri::AppHandle, patch: serde_json::Value) -> Result<serde_
         "groupTileHotkeyAccelerator": out.group_accelerator,
         "historyHotkeyRegistered": out.history_registered,
         "historyHotkeyAccelerator": out.history_accelerator,
+        "answersHotkeyRegistered": out.answers_registered,
+        "answersHotkeyAccelerator": out.answers_accelerator,
     }))
 }
 
@@ -1944,6 +1958,26 @@ fn register_history_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -
     (registered, accelerator)
 }
 
+/// Поставить хоткей режима ответов. `None` в отчёте — комбинации нет (не
+/// Windows или `none`): окно настроек считает отказом только `false`.
+fn register_answers_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (Option<bool>, String) {
+    let Some((shortcut, accelerator)) = answers_hotkey(config) else {
+        return (None, String::new());
+    };
+    let registered = match app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
+        if event.state() == ShortcutState::Pressed {
+            toggle_answers(app);
+        }
+    }) {
+        Ok(()) => true,
+        Err(e) => {
+            ccfzf_log!("cannot register answers hotkey: {e}");
+            false
+        }
+    };
+    (Some(registered), accelerator)
+}
+
 /// Комбинация так, как её показывают человеку: `Super` — это `Win`.
 ///
 /// Клавиша на клавиатуре подписана `Win`, а muda пишет её словом `Windows`, и
@@ -2074,6 +2108,8 @@ struct HotkeyOutcome {
     group_accelerator: String,
     history_registered: bool,
     history_accelerator: String,
+    answers_registered: Option<bool>,
+    answers_accelerator: String,
 }
 
 fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
@@ -2139,6 +2175,7 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
     let ((tile_registered, tile_accelerator), (group_registered, group_accelerator), tile_lost) =
         register_layout_hotkeys(app, &config);
     let (history_registered, history_accelerator) = register_history_hotkey(app, &config);
+    let (answers_registered, answers_accelerator) = register_answers_hotkey(app, &config);
     project_hotkeys::reapply(app);
 
     if let Some(item) = app.try_state::<ShowMenuItem>() {
@@ -2177,6 +2214,8 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
         group_accelerator,
         history_registered,
         history_accelerator,
+        answers_registered,
+        answers_accelerator,
     }
 }
 
@@ -2962,6 +3001,48 @@ pub(crate) fn history_hotkey(config: &serde_json::Value) -> (Shortcut, String) {
     )
 }
 
+/// Встроенный хоткей режима ответов — `Alt+Win+F10` (решение Стаса 05.12).
+/// Только Windows: на других системах `answers_hotkey` его не отдаёт вовсе.
+fn default_answers_shortcut() -> Shortcut {
+    Shortcut::new(Some(Modifiers::ALT | Modifiers::SUPER), Code::F10)
+}
+
+/// То же умолчание записью, в порядке модификаторов `comboFromEvent`.
+const DEFAULT_ANSWERS_ACCELERATOR: &str = "Alt+Super+F10";
+
+/// Хоткей режима ответов, или `None` — не ставить.
+///
+/// Режим держится на менеджере своей машины, а windows11-manager есть только
+/// на Windows: на маке клавиша открывала бы режим, который всегда пишет
+/// «менеджер недоступен». Пустая строка — «взять встроенное», `none` —
+/// выключить (`layout_hotkeys::is_off`), кривая строка — встроенное с записью
+/// в журнал, как у соседей.
+fn answers_hotkey(config: &serde_json::Value) -> Option<(Shortcut, String)> {
+    answers_hotkey_on(config, cfg!(windows))
+}
+
+/// Развилка по системе вынесена параметром ради теста: на Linux, где гоняют
+/// `cargo test`, иначе не проверить ни одной Windows-ветки.
+fn answers_hotkey_on(config: &serde_json::Value, windows: bool) -> Option<(Shortcut, String)> {
+    if !windows {
+        return None;
+    }
+    if let Some(s) = config
+        .get("answersHotkey")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+    {
+        if layout_hotkeys::is_off(s) {
+            return None;
+        }
+        match s.parse::<Shortcut>() {
+            Ok(sc) => return Some((sc, s.to_string())),
+            Err(_) => ccfzf_log!("cannot parse answersHotkey {s}, using default"),
+        }
+    }
+    Some((default_answers_shortcut(), DEFAULT_ANSWERS_ACCELERATOR.to_string()))
+}
+
 /// Нажали хоткей плитки.
 ///
 /// Живёт в Rust, а не на странице, по той же причине, по какой там же живут
@@ -3537,6 +3618,7 @@ fn main() {
             save_config, open_settings, project_hotkeys_taken, action_icons,
             set_comment, set_auto_compact, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
+            manager_answers::answers_frame, manager_answers::answers_press,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh
         ])
         .setup(move |app| {
@@ -3634,6 +3716,7 @@ fn main() {
                 register_layout_hotkeys(app.handle(), &config);
             let (history_registered, history_accelerator) =
                 register_history_hotkey(app.handle(), &config);
+            let _answers = register_answers_hotkey(app.handle(), &config);
 
             // Меню трея строится здесь, а не в начале setup: ему нужны и
             // хоткей, и то, чем кончилась его регистрация.
@@ -4381,6 +4464,66 @@ mod tests {
             assert_eq!(sc, default_history_shortcut(), "конфиг {config}");
             assert_eq!(accel, DEFAULT_HISTORY_ACCELERATOR, "конфиг {config}");
         }
+    }
+
+    /// Хоткей режима ответов — только на Windows (режим живёт на менеджере
+    /// своей машины, а он есть только там). Умолчание `Alt+Super+F10` живёт
+    /// здесь, в `config-shape.js` пустая строка; `none` — выключить.
+    #[test]
+    fn answers_hotkey_shows_what_is_listened_to() {
+        let (sc, accel) = answers_hotkey_on(&serde_json::json!({}), true).expect("на Windows хоткей есть");
+        assert_eq!(accel, "Alt+Super+F10");
+        assert_eq!(sc, "Alt+Super+F10".parse::<Shortcut>().unwrap());
+        assert_eq!(DEFAULT_ANSWERS_ACCELERATOR.parse::<Shortcut>().unwrap(), default_answers_shortcut());
+
+        let (sc, accel) = answers_hotkey_on(&serde_json::json!({ "answersHotkey": "Ctrl+Alt+F9" }), true).unwrap();
+        assert_eq!(sc, "Ctrl+Alt+F9".parse::<Shortcut>().unwrap());
+        assert_eq!(accel, "Ctrl+Alt+F9");
+
+        for config in [
+            serde_json::json!({ "answersHotkey": "не хоткей" }),
+            serde_json::json!({ "answersHotkey": "" }),
+            serde_json::json!({ "answersHotkey": 42 }),
+            serde_json::Value::Null,
+            serde_json::json!({ "historyHotkey": "Ctrl+Alt+F9" }),
+        ] {
+            let (sc, accel) = answers_hotkey_on(&config, true).unwrap();
+            assert_eq!(sc, default_answers_shortcut(), "конфиг {config}");
+            assert_eq!(accel, DEFAULT_ANSWERS_ACCELERATOR, "конфиг {config}");
+        }
+
+        assert_eq!(answers_hotkey_on(&serde_json::json!({ "answersHotkey": "none" }), true), None);
+        // Не Windows — хоткея нет, что бы ни стояло в конфиге.
+        assert_eq!(answers_hotkey_on(&serde_json::json!({}), false), None);
+        assert_eq!(answers_hotkey_on(&serde_json::json!({ "answersHotkey": "Ctrl+Alt+F9" }), false), None);
+        assert_eq!(answers_hotkey(&serde_json::json!({})).is_some(), cfg!(windows));
+    }
+
+    /// Умолчание ответов не совпадает ни с одним соседним: плагин отверг бы
+    /// вторую регистрацию, и не встала бы одна из клавиш.
+    #[test]
+    fn answers_hotkey_does_not_collide() {
+        let answers = default_answers_shortcut();
+        assert_ne!(answers, default_picker_shortcut());
+        assert_ne!(answers, default_projects_shortcut());
+        assert_ne!(answers, default_history_shortcut());
+        for (sc, _) in [layout_hotkeys::default_tile(), layout_hotkeys::default_group()].into_iter().flatten() {
+            assert_ne!(sc, answers);
+        }
+    }
+
+    /// Нажатие открывает режим ответов: страница получает `answers` событием
+    /// `picker-mode` — через общее переключение, как у истории.
+    #[test]
+    fn answers_hotkey_toggles_into_answers() {
+        let src = include_str!("main.rs");
+        let body = src
+            .split_once("fn toggle_answers(app: &tauri::AppHandle) {")
+            .expect("toggle_answers пропал — тест сторожит не то")
+            .1;
+        let (body, _) = body.split_once("\n}").expect("тело toggle_answers не закрыто");
+        assert!(body.contains("toggle_window(app, Some(ANSWERS_MODE))"));
+        assert_eq!(ANSWERS_MODE, "answers");
     }
 
     /// Хоткей истории переключает окно, как и проектный, — и открывает

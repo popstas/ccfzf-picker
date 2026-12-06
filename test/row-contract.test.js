@@ -2126,6 +2126,10 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     taskNameHtml: Glyph.taskNameHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
     asksNameHtml: Glyph.asksNameHtml,
+    answerNameHtml: Glyph.answerNameHtml,
+    // Кнопка режима ответов — только на Windows; здесь строка рисуется как
+    // на маке, кнопку сторожит session-glyph.test.js.
+    answersInRow: () => false,
     deployNameHtml: Glyph.deployNameHtml,
     modelNameHtml: Glyph.modelNameHtml,
     vendorNameHtml: Glyph.vendorNameHtml,

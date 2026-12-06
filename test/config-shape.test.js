@@ -239,6 +239,26 @@ test('хоткей истории: пусто по умолчанию, зада�
   assert.strictEqual(normalizeConfig({ historyHotkey: 42 }).historyHotkey, '');
 });
 
+// ── хоткей режима ответов ──────────────────────────────────────────────────
+test('хоткей ответов: умолчание живёт только в Rust, здесь пустая строка', () => {
+  // `Alt+Super+F10` и развилка «только Windows» — в `answers_hotkey` (main.rs).
+  assert.strictEqual(normalizeConfig(null).answersHotkey, '');
+  assert.strictEqual(normalizeConfig({ answersHotkey: 'Ctrl+Alt+F9' }).answersHotkey, 'Ctrl+Alt+F9');
+  assert.strictEqual(normalizeConfig({ answersHotkey: 'none' }).answersHotkey, 'none');
+  assert.strictEqual(normalizeConfig({ answersHotkey: 42 }).answersHotkey, '');
+});
+
+test('answersAfterSend: одно из трёх, незнакомое — next', () => {
+  // Что делать после отправленного ответа (решение Стаса 05.12 — выбор в окне
+  // настроек): следующая ждущая, закрыть пикер, остаться на сессии.
+  assert.strictEqual(normalizeConfig(null).answersAfterSend, 'next');
+  assert.strictEqual(normalizeConfig({ answersAfterSend: 'bogus' }).answersAfterSend, 'next');
+  assert.strictEqual(normalizeConfig({ answersAfterSend: 42 }).answersAfterSend, 'next');
+  for (const v of ['next', 'close', 'stay']) {
+    assert.strictEqual(normalizeConfig({ answersAfterSend: v }).answersAfterSend, v);
+  }
+});
+
 // ── Размер окна долями экрана ──────────────────────────────────────────────
 
 test('без ключа размер окна встроенный, а не нулевой процент', () => {

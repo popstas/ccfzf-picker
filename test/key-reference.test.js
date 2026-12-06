@@ -78,6 +78,14 @@ test('хоткеи плитки и истории тоже названы сре
   assert.ok(labels.includes('Show the picker on history'), labels.join(' | '));
 });
 
+test('хоткей ответов назван среди глобальных, выключенный — нет', () => {
+  const labels = (o) => buildKeyReference({ trackerHere: false, ...o })
+    .flatMap(s => (/hidden/i.test(s.title) ? s.rows : [])).map(r => r.label);
+  assert.ok(labels({ answersHotkey: 'Alt+Win+F10' }).includes('Show the picker on answers'));
+  assert.ok(!labels({ answersHotkey: 'none' }).includes('Show the picker on answers'));
+  assert.ok(!labels({ answersHotkey: '' }).includes('Show the picker on answers'));
+});
+
 test('клавиша группы названа среди глобальных, а выключенная плитка — нет', () => {
   const sections = buildKeyReference({
     trackerHere: false,

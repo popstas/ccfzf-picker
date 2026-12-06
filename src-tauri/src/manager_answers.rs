@@ -1,0 +1,295 @@
+//! Режим ответов: кадр вопросов сессии и отправка выбора — у менеджера своей
+//! машины.
+//!
+//! В отличие от просьб `manager_http.rs` ответ здесь **разбирается**: кадр и
+//! есть то, что рисует пикер. Маршруты не наши — их слушает windows11-manager
+//! (`/claude-wt/session-answers`, контракт — в парном плане менеджера), и
+//! принимает он их только с loopback и с `Host: 127.0.0.1`: маршрут печатает в
+//! терминал, а авторизации у http нет. Поэтому из адреса трекера
+//! (`windowHosts[].http`, `"host:port"`) берётся только порт, а хост всегда
+//! `127.0.0.1` — режим работает лишь на той же машине, что и менеджер.
+//!
+//! MQTT здесь не годится: у публикации нет ответа, а без кадра нечего
+//! рисовать.
+
+use std::time::Duration;
+
+/// Путь кадра: без `id` — самая давняя ждущая, с `id` — эта сессия.
+pub const FRAME_ROUTE: &str = "/claude-wt/session-answers";
+/// Путь отправки выбора.
+pub const PRESS_ROUTE: &str = "/claude-wt/session-answers/press";
+
+/// Тот же потолок, что у прочих просьб к менеджеру (`manager_http.rs`).
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Отказ менеджера прежней версии: маршрута у него нет, и 404 — не «сессии
+/// нет», а «обновите менеджер». Видит человек — по-английски.
+pub const NOT_SUPPORTED: &str = "the manager does not know answers mode - update windows11-manager";
+
+/// Порт из `"host:port"`, хост — всегда `127.0.0.1`.
+///
+/// Кривой адрес отвергается **до** запроса, как в `manager_http.rs`: попытка
+/// по мусору выглядела бы как «менеджер не отвечает».
+pub fn loopback_endpoint(http: &str) -> Option<(String, u16)> {
+    let (host, port) = http.trim().rsplit_once(':')?;
+    let port: u16 = port.trim().parse().ok()?;
+    if host.trim().is_empty() || port == 0 {
+        return None;
+    }
+    Some(("127.0.0.1".to_string(), port))
+}
+
+/// Процентное кодирование значения запроса: id — uuid, но в URL он попадает
+/// со страницы, и `&`/`#` в нём не должны менять смысл запроса.
+fn encode_query(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for b in value.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn frame_url(port: u16, id: Option<&str>) -> String {
+    match id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id) => format!("http://127.0.0.1:{port}{FRAME_ROUTE}?id={}", encode_query(id)),
+        None => format!("http://127.0.0.1:{port}{FRAME_ROUTE}"),
+    }
+}
+
+/// Ответ менеджера → значение для страницы или текст отказа.
+///
+/// 200 и 409 — оба `Ok`: у 409 в теле `error: "stale"` и свежий кадр, и
+/// страница рисует его, а не показывает ошибку. 404 — менеджер прежней
+/// версии. Прочие коды — причина из `{"error": ...}`, как `refusal` в
+/// `manager_http.rs`.
+fn reply_of(route: &str, code: u16, body: &str) -> Result<serde_json::Value, String> {
+    match code {
+        200 | 409 => serde_json::from_str(body)
+            .map_err(|e| format!("manager sent an unreadable {route} reply: {e}")),
+        404 => Err(NOT_SUPPORTED.to_string()),
+        _ => {
+            let reason = serde_json::from_str::<serde_json::Value>(body)
+                .ok()
+                .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(|s| s.trim().to_string()))
+                .filter(|s| !s.is_empty());
+            Err(match reason {
+                Some(r) => format!("manager refused {route}: status {code}: {r}"),
+                None => format!("manager refused {route}: status {code}"),
+            })
+        }
+    }
+}
+
+fn endpoint_or_refusal(http: &str, route: &str) -> Result<u16, String> {
+    loopback_endpoint(http)
+        .map(|(_, port)| port)
+        .ok_or_else(|| match http.trim() {
+            "" => "this machine's manager has no http address".to_string(),
+            raw => format!("manager address is malformed: {raw} (route {route})"),
+        })
+}
+
+/// Клиент обоих маршрутов: таймаут как у прочих просьб и **без редиректов** —
+/// маршрут печатает в терминал, и ответ 3xx на порту трекера не должен увести
+/// запрос с loopback; 3xx становится отказом с кодом (ревью codex 06.12).
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build()
+}
+
+fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serde_json::Value, String> {
+    match sent {
+        Ok(resp) => {
+            let code = resp.status();
+            let body = resp
+                .into_string()
+                .map_err(|e| format!("manager sent an unreadable {route} reply: {e}"))?;
+            reply_of(route, code, &body)
+        }
+        Err(ureq::Error::Status(code, resp)) => {
+            let body = resp.into_string().unwrap_or_default();
+            reply_of(route, code, &body)
+        }
+        Err(other) => Err(format!("manager refused {route}: {other}")),
+    }
+}
+
+/// Кадр вопросов сессии (или самой давней ждущей).
+pub fn frame(http: &str, id: Option<&str>) -> Result<serde_json::Value, String> {
+    let port = endpoint_or_refusal(http, FRAME_ROUTE)?;
+    let agent = agent();
+    finish(FRAME_ROUTE, agent.get(&frame_url(port, id)).call())
+}
+
+/// Отправить выбор `{id, version, picks}`. Тело уходит как есть: проверяет его
+/// менеджер (400 с причиной на кривое).
+pub fn press(http: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let port = endpoint_or_refusal(http, PRESS_ROUTE)?;
+    let agent = agent();
+    let url = format!("http://127.0.0.1:{port}{PRESS_ROUTE}");
+    finish(
+        PRESS_ROUTE,
+        agent.post(&url).set("Content-Type", "application/json").send_string(&body.to_string()),
+    )
+}
+
+/// Адрес менеджера **своей** машины — или пусто.
+///
+/// Берётся тем же `tracker_http`, что у `manager_terminal`, а не страничным
+/// `managerHttpHere()`: тот через `openManager` на машине без своего трекера
+/// отдаёт адрес чужой машины (на этом уже ловили `placeWindows`), а режим
+/// ответов работает только с менеджером на той же машине.
+fn own_endpoint(raw: &serde_json::Value, state: &serde_json::Value) -> String {
+    let own = raw.get("windowHost").and_then(|v| v.as_str()).unwrap_or_default();
+    crate::place_order::tracker_http(state, own)
+}
+
+fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, String> {
+    let raw = crate::load_config()?;
+    let state = poller.snapshot().get("state").cloned().unwrap_or(serde_json::Value::Null);
+    Ok(own_endpoint(&raw, &state))
+}
+
+/// Кадр для страницы. Запрос блокирующий, поэтому уходит в пул: синхронная
+/// команда Tauri держала бы главный поток до пяти секунд таймаута.
+#[tauri::command]
+pub async fn answers_frame(
+    poller: tauri::State<'_, crate::poller::Poller>,
+    id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let http = endpoint_now(&poller)?;
+    tauri::async_runtime::spawn_blocking(move || frame(&http, id.as_deref()))
+        .await
+        .map_err(|e| format!("answers_frame task failed: {e}"))?
+}
+
+/// Отправка выбора со страницы. Повтора нет: неясная отправка не
+/// повторяется — второй раз напечатал бы ответ дважды.
+#[tauri::command]
+pub async fn answers_press(
+    poller: tauri::State<'_, crate::poller::Poller>,
+    body: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let http = endpoint_now(&poller)?;
+    tauri::async_runtime::spawn_blocking(move || press(&http, &body))
+        .await
+        .map_err(|e| format!("answers_press task failed: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Хост из адреса трекера не берётся никогда: маршрут слушает только
+    /// loopback, и чужой хост дал бы 403 вместо кадра.
+    #[test]
+    fn loopback_endpoint_keeps_only_the_port() {
+        assert_eq!(loopback_endpoint("192.168.18.24:9722"), Some(("127.0.0.1".into(), 9722)));
+        assert_eq!(loopback_endpoint(" windows-box:9722 "), Some(("127.0.0.1".into(), 9722)));
+        assert_eq!(loopback_endpoint("bad"), None);
+        assert_eq!(loopback_endpoint(""), None);
+        assert_eq!(loopback_endpoint(":9722"), None);
+        assert_eq!(loopback_endpoint("host:0"), None);
+        assert_eq!(loopback_endpoint("host:abc"), None);
+    }
+
+    /// Менеджер прежней версии маршрута не знает — человеку говорится, что
+    /// обновить, а не «status 404».
+    #[test]
+    fn not_found_means_an_old_manager() {
+        assert_eq!(reply_of(FRAME_ROUTE, 404, "Not found"), Err(NOT_SUPPORTED.to_string()));
+        assert_eq!(
+            NOT_SUPPORTED,
+            "the manager does not know answers mode - update windows11-manager"
+        );
+    }
+
+    /// 409 — не ошибка: в теле новый кадр, и его надо нарисовать.
+    #[test]
+    fn stale_reply_comes_back_as_a_value_with_the_new_frame() {
+        let v = reply_of(PRESS_ROUTE, 409, r#"{"error":"stale","frame":{"version":"v2","kind":"none"}}"#).unwrap();
+        assert_eq!(v["error"], "stale");
+        assert_eq!(v["frame"]["version"], "v2");
+    }
+
+    #[test]
+    fn ok_reply_is_parsed_and_garbage_is_refused() {
+        let v = reply_of(PRESS_ROUTE, 200, r#"{"result":"sent","frame":{"kind":"none"}}"#).unwrap();
+        assert_eq!(v["result"], "sent");
+        assert!(reply_of(FRAME_ROUTE, 200, "<html>").unwrap_err().contains("unreadable"));
+    }
+
+    /// Прочие отказы называют причину из тела, как `manager_http.rs`.
+    #[test]
+    fn other_refusals_carry_the_manager_reason() {
+        assert_eq!(
+            reply_of(PRESS_ROUTE, 400, r#"{"error":"picks must be an array"}"#),
+            Err("manager refused /claude-wt/session-answers/press: status 400: picks must be an array".into()),
+        );
+        assert_eq!(
+            reply_of(FRAME_ROUTE, 403, "{}"),
+            Err("manager refused /claude-wt/session-answers: status 403".into()),
+        );
+    }
+
+    #[test]
+    fn frame_url_encodes_the_id_and_drops_an_empty_one() {
+        assert_eq!(frame_url(9722, None), "http://127.0.0.1:9722/claude-wt/session-answers");
+        assert_eq!(frame_url(9722, Some("  ")), "http://127.0.0.1:9722/claude-wt/session-answers");
+        assert_eq!(
+            frame_url(9722, Some("ab-1")),
+            "http://127.0.0.1:9722/claude-wt/session-answers?id=ab-1"
+        );
+        assert_eq!(
+            frame_url(9722, Some("a&b#c")),
+            "http://127.0.0.1:9722/claude-wt/session-answers?id=a%26b%23c"
+        );
+    }
+
+    /// Адрес — только своего трекера: чужой машины режим не спрашивает даже
+    /// тогда, когда свой трекер не найден.
+    #[test]
+    fn endpoint_is_only_this_machines_tracker() {
+        let state = serde_json::json!({"windowHosts": [
+            {"host": "winbox", "pid": 10, "canFocus": true, "http": {"port": 9722}},
+            {"host": "macbox", "pid": 11, "canFocus": true, "http": {"port": 9800}}
+        ]});
+        assert_eq!(own_endpoint(&serde_json::json!({"windowHost": "winbox"}), &state), "winbox:9722");
+        assert_eq!(own_endpoint(&serde_json::json!({"windowHost": "other"}), &state), "");
+        assert_eq!(own_endpoint(&serde_json::json!({}), &state), "");
+    }
+
+    /// Редиректы не исполняются: маршрут печатает в терминал, и слушатель на
+    /// порту трекера не должен уводить запрос с loopback (ревью codex 06.12).
+    /// 302 — отказ с кодом, а не поход по `Location`.
+    #[test]
+    fn redirect_is_refused_not_followed() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = sock.read(&mut buf);
+            let _ = sock.write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+        });
+        let got = frame(&format!("box:{port}"), None);
+        server.join().unwrap();
+        assert_eq!(got, Err("manager refused /claude-wt/session-answers: status 302".to_string()));
+    }
+
+    /// Без адреса и с кривым адресом — отказ до сети, текстом для статуслайна.
+    #[test]
+    fn no_or_malformed_address_is_refused_before_any_network() {
+        assert_eq!(frame("", None), Err("this machine's manager has no http address".into()));
+        assert_eq!(
+            press("bad", &serde_json::json!({})),
+            Err("manager address is malformed: bad (route /claude-wt/session-answers/press)".into()),
+        );
+    }
+}

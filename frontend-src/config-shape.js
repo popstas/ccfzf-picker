@@ -41,6 +41,13 @@
     // Пусто по той же причине: у хоткея истории умолчание своё на каждой
     // системе (`Ctrl+Win+Shift+F10` против `Ctrl+Option+Cmd+Shift+C`) и живёт в Rust.
     historyHotkey: '',
+    // Пусто по той же причине: умолчание хоткея ответов (`Alt+Win+F10`) и
+    // то, что он есть только на Windows, живут в Rust (`answers_hotkey`).
+    answersHotkey: '',
+    // Что делать после отправленного ответа в режиме ответов: `next` —
+    // следующая ждущая (нет других — закрыть пикер), `close` — закрыть,
+    // `stay` — остаться на сессии (решение Стаса 05.12, выбор в окне настроек).
+    answersAfterSend: 'next',
     // Прямой запуск бинаря, а не `open -na kitty --args`. Обе формы доводят
     // команду до kitty (проверено), но `open -n` каждый раз поднимает новый
     // экземпляр приложения, а --single-instance отдаёт окно уже запущенному
@@ -457,6 +464,10 @@
         ? src.groupTileHotkey : DEFAULTS.groupTileHotkey,
       historyHotkey: typeof src.historyHotkey === 'string'
         ? src.historyHotkey : DEFAULTS.historyHotkey,
+      answersHotkey: typeof src.answersHotkey === 'string'
+        ? src.answersHotkey : DEFAULTS.answersHotkey,
+      answersAfterSend: ['next', 'close', 'stay'].includes(src.answersAfterSend)
+        ? src.answersAfterSend : DEFAULTS.answersAfterSend,
       terminal: src.terminal && typeof src.terminal === 'object' && src.terminal.file
         ? { file: src.terminal.file, args: Array.isArray(src.terminal.args) ? src.terminal.args : [] }
         : DEFAULTS.terminal,

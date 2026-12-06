@@ -302,6 +302,7 @@ Developer ID нет, universal удвоил бы вес ровно в той з�
 | Фильтры и режимы | [`docs/rules/filtering.md`](docs/rules/filtering.md) | 9 | `onlyLive`, `onlyWindow`, `showAll`, `showDesktop`, `hideStale`, `hideDimmedWindows`, префиксы и что их перебивает, `/p <проект> <промпт>` |
 | Секции и раскладки | [`docs/rules/layouts.md`](docs/rules/layouts.md) | 5 | `buildSections`, узкий и широкий список, перетаскивание, блок типов проекта, размер окна, плитка, раскладка группы head |
 | Снимки раскладки | [`docs/rules/snapshots.md`](docs/rules/snapshots.md) | 3 | откуда приезжают, как сгруппированы, кто их восстанавливает, почему пустая секция не пропадает |
+| Режим ответов | [`docs/rules/answers-mode.md`](docs/rules/answers-mode.md) | 9 | кто строит кадр и печатает, почему loopback и порт своего трекера, разбор ответа (409, 404, unclear), правило кнопки «?» и `Answer`, хоткей `Alt+Win+F10`, ждущие по `waiting` менеджера, перевод причин |
 
 Указатель — не пересказ: правило живёт в своём файле целиком, и решать по
 строке таблицы нельзя. Заводя новое правило, клади его в тот же файл, что и
