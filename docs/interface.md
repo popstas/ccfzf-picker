@@ -47,8 +47,10 @@ orange: it finished and the result has not been looked at; grey: idle;
 transparent: the session is closed.
 
 **Row columns** — the letter of the terminal the window is open in (`k` — kitty,
-`i` — iTerm2, `z` — WezTerm), the machine, the short session id, the share of
-context used, the minutes left on the one-hour prompt cache (yellow under 30, red
+`i` — iTerm2, `z` — WezTerm), the machine, the short session id, the cost (`$6`;
+on a head row the sum for its whole tree follows — `$6 · Σ$28`, closed executors
+included; `Σ≥$28` when some descendant's cost is unknown, so the sum is a lower
+bound), the share of context used, the minutes left on the one-hour prompt cache (yellow under 30, red
 under 15; empty while the agent works and once the cache is cold), the age of the
 last activity. Which columns to draw is a setting.
 

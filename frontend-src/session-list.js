@@ -204,6 +204,31 @@
   }
 
   /**
+   * Сумма стоимости по дереву head — `{usd, lowerBound}` либо `null`.
+   *
+   * Считает агрегатор (`treeCostUsd` у строки head в `--state`): он обходит
+   * `~/.ccfzf/children/` и `status.json` напрямую, поэтому в сумму входят и
+   * закрытые исполнители, и те, кого нет среди 500 строк `--state`. Пикер сам
+   * не складывает: видимое дерево теряет закрытых, а ради них сумма и заведена.
+   *
+   * Нижняя граница — у кого-то из потомков стоимость неизвестна (файл снесла
+   * чистка, codex, сессия с другой машины). Тихо заниженная цифра — главная
+   * анти-цель задачи, поэтому признак едет до строки, а рисуется `Σ≥`. Имя
+   * признака держит одна константа — `TREE_COST_LOWER_BOUND`, — чтобы смена
+   * имени в ccfzf правилась одной строкой. Только строгое `true`: поле пишет
+   * чужой репозиторий.
+   *
+   * Не число или отрицательное — `null`, и строка рисуется как прежде:
+   * агрегатор старый, или у сессии нет потомков.
+   */
+  const TREE_COST_LOWER_BOUND = 'treeCostLowerBound';
+  function treeCostOf(s) {
+    const usd = s ? s.treeCostUsd : undefined;
+    if (typeof usd !== 'number' || !Number.isFinite(usd) || usd < 0) return null;
+    return { usd, lowerBound: s[TREE_COST_LOWER_BOUND] === true };
+  }
+
+  /**
    * Цели выкатки, которые держит сессия, — список `{target, branch, pr,
    * since}`, либо пустой список.
    *
@@ -534,6 +559,10 @@
           agentDescription: agentApi.sessionDescription(agent),
           agentPrompt: (agent || {}).prompt || '',
           agentCostUsd: (agent || {}).costUsd || 0,
+          // Сумма по дереву head (treeCostOf) — поле самой строки `--state`,
+          // а не записи агента: считает её агрегатор, а не хук. `null` — суммы
+          // нет, и колонка usage рисуется как прежде.
+          treeCost: treeCostOf(s),
           agentContextPct: (agent || {}).contextPct || 0,
           // Время последнего ответа ассистента — от него идёт таймер кеша
           // промпта. Находит его агрегатор в хвосте транскрипта (`cacheAt` в
@@ -620,5 +649,8 @@
     return rows;
   }
 
-  return { buildSessionList, inDesktopApp, isCodexRow, knowsContext, windowIconOf };
+  return {
+    buildSessionList, inDesktopApp, isCodexRow, knowsContext, treeCostOf, windowIconOf,
+    TREE_COST_LOWER_BOUND,
+  };
 });
