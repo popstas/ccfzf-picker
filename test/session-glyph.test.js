@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const {
   escapeHtml, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
-  sessionIdHtml, sessionName, hotkeyHtml, contextLevel, usageHtml,
+  sessionIdHtml, sessionName, hotkeyHtml, contextLevel, usageHtml, costHtml,
   shortPath, rowTitle, titleAttr, windowHostHtml, windowHtml,
   prNumber, prBadgeHtml, wordSet, hidesProject, projectLine, todoHtml, docsBadgeHtml, promptsHtml, commentHtml,
   todoText, projectCountHtml, projectCountText, projectColumnWidths,
@@ -321,11 +321,10 @@ test('usageHtml красит контекст по порогам из опци�
     { contextLevels: { bright: 25, warn: 30, hot: 40 } }).includes('<span class="ctx">20%</span>'));
 });
 
-test('usageHtml puts the cost before the highlighted context', () => {
-  // Тот же порядок, что и на панели: список и плата показывают одно и то же.
+test('usageHtml держит в колонке только контекст: стоимость ушла в угол', () => {
   assert.strictEqual(
     usageHtml({ agentContextPct: 13, agentCostUsd: 2 }),
-    '<div class="usage"><span class="cost">$2</span> · <span class="ctx">13%</span></div>'
+    '<div class="usage"><span class="ctx">13%</span></div>'
   );
   assert.ok(usageHtml({ agentContextPct: 47, agentCostUsd: 2 }).includes('class="ctx hot"'));
 });
@@ -335,18 +334,26 @@ test('usageHtml печатает ноль, а не прячет его', () => {
   // глаз это читалось как поломка отрисовки: у соседей цифры есть, тут пусто.
   // Различить «ноль» и «неизвестно» всё равно нечем, и «0%» честнее пустоты.
   assert.strictEqual(usageHtml({ agentContextPct: 0, agentCostUsd: 2 }),
-    '<div class="usage"><span class="cost">$2</span> · <span class="ctx">0%</span></div>');
-  assert.strictEqual(usageHtml({}),
-    '<div class="usage"><span class="cost">$0</span> · <span class="ctx">0%</span></div>');
-  assert.strictEqual(usageHtml(undefined),
-    '<div class="usage"><span class="cost">$0</span> · <span class="ctx">0%</span></div>');
+    '<div class="usage"><span class="ctx">0%</span></div>');
+  assert.strictEqual(usageHtml({}), '<div class="usage"><span class="ctx">0%</span></div>');
+  assert.strictEqual(usageHtml(undefined), '<div class="usage"><span class="ctx">0%</span></div>');
+  // Тот же ноль — у стоимости в углу.
+  assert.strictEqual(costHtml({}), '<span class="cost">$0</span>');
+  assert.strictEqual(costHtml(undefined), '<span class="cost">$0</span>');
 });
 
 test('выключенный чекбокс по-прежнему убирает свою величину', () => {
   const noCost = usageHtml({ agentCostUsd: 0, agentContextPct: 0 }, { showCost: false });
   assert.doesNotMatch(noCost, /\$/);
   assert.match(noCost, /0%/);
-  assert.strictEqual(usageHtml({}, { showCost: false, showContext: false, showCache: false }), '');
+  assert.strictEqual(costHtml({ agentCostUsd: 2 }, false), '');
+  assert.strictEqual(usageHtml({}, { showContext: false, showCache: false }), '');
+});
+
+test('costHtml: своя стоимость целиком, как её отдал статуслайн', () => {
+  assert.strictEqual(costHtml({ agentCostUsd: 3 }), '<span class="cost">$3</span>');
+  // Нечисло — ноль, а не «$undefined»: поле пишет чужой репозиторий.
+  assert.strictEqual(costHtml({ agentCostUsd: 'x' }), '<span class="cost">$0</span>');
 });
 
 // ── Таймер кеша промпта ────────────────────────────────────────────────────
@@ -396,27 +403,27 @@ test('cacheText: целые минуты вверх, последняя мину
   assert.strictEqual(cacheText(30), '1m');
 });
 
-test('usageHtml ставит таймер кеша третьим, после контекста', () => {
+test('usageHtml ставит таймер кеша вторым, после контекста', () => {
   assert.strictEqual(
     usageHtml({ agentContextPct: 13, agentCostUsd: 2, agentCacheAt: 1000 }, {}, 3000),
-    '<div class="usage"><span class="cost">$2</span> · <span class="ctx">13%</span>'
+    '<div class="usage"><span class="ctx">13%</span>'
       + ' · <span class="cache warn">27m</span></div>'
   );
 });
 
 test('usageHtml без метки кеша рисует то же, что и раньше', () => {
   assert.strictEqual(usageHtml({ agentContextPct: 13, agentCostUsd: 2 }, {}, 3000),
-    '<div class="usage"><span class="cost">$2</span> · <span class="ctx">13%</span></div>');
+    '<div class="usage"><span class="ctx">13%</span></div>');
 });
 
 test('выключенный таймер кеша убирает свою величину, все три — колонку', () => {
   const html = usageHtml({ agentCacheAt: 1000 }, { showCache: false }, 1600);
   assert.doesNotMatch(html, /class="cache/);
   assert.strictEqual(
-    usageHtml({ agentCacheAt: 1000 }, { showCost: false, showContext: false, showCache: false }, 1600), '');
+    usageHtml({ agentCacheAt: 1000 }, { showContext: false, showCache: false }, 1600), '');
   // Одна галка таймера держит колонку сама.
   assert.strictEqual(
-    usageHtml({ agentCacheAt: 1000 }, { showCost: false, showContext: false }, 1600),
+    usageHtml({ agentCacheAt: 1000 }, { showContext: false }, 1600),
     '<div class="usage"><span class="cache">50m</span></div>');
 });
 
@@ -490,15 +497,16 @@ test('sessionIdHtml is its own toggle, independent of the event one', () => {
 test('a toggled-off column leaves no element behind', () => {
   const session = { live: true, agentState: 'active', agentContextPct: 13, agentCostUsd: 2 };
   assert.strictEqual(stateHtml(session, false), '');
-  assert.strictEqual(usageHtml(session, { showCost: false, showContext: false, showCache: false }), '');
+  assert.strictEqual(usageHtml(session, { showContext: false, showCache: false }), '');
   assert.strictEqual(
     usageHtml(session, { showCost: false, showContext: true }),
     '<div class="usage"><span class="ctx">13%</span></div>'
   );
-  assert.strictEqual(
-    usageHtml(session, { showCost: true, showContext: false }),
-    '<div class="usage"><span class="cost">$2</span></div>'
-  );
+  // Одна галка стоимости колонку не держит: её место в углу, а колонка из
+  // одного пустого div'а стояла бы у каждой строки зря.
+  assert.strictEqual(usageHtml(session, { showCost: true, showContext: false, showCache: false }), '');
+  assert.strictEqual(costHtml(session, true), '<span class="cost">$2</span>');
+  assert.strictEqual(costHtml(session, false), '');
 });
 
 // Заголовок диалога рисуется и из строки списка (есть и title, и label), и из
@@ -1095,8 +1103,10 @@ test('у сессии Claude Desktop доля контекста не показ
   const desktop = { entrypoint: 'claude-desktop', agentCostUsd: 0, agentContextPct: 0 };
   assert.strictEqual(
     usageHtml(desktop, { showCost: true, showContext: true }),
-    '<div class="usage"><span class="cost">$0</span></div>',
+    '<div class="usage"></div>',
   );
+  // Стоимость у такой строки остаётся: она не зависит от статуслайна.
+  assert.strictEqual(costHtml(desktop, true), '<span class="cost">$0</span>');
 });
 
 test('у терминальной строки доля контекста остаётся нулём, а не пустотой', () => {
@@ -1105,7 +1115,7 @@ test('у терминальной строки доля контекста ос�
   const cli = { entrypoint: 'cli', agentCostUsd: 0, agentContextPct: 0 };
   assert.strictEqual(
     usageHtml(cli, { showCost: true, showContext: true }),
-    '<div class="usage"><span class="cost">$0</span> · <span class="ctx">0%</span></div>',
+    '<div class="usage"><span class="ctx">0%</span></div>',
   );
 });
 
@@ -1116,7 +1126,7 @@ test('у строки с машины без хуков доля контекс�
   const tail = { entrypoint: 'cli', agentSource: 'transcript', agentCostUsd: 0, agentContextPct: 0 };
   assert.strictEqual(
     usageHtml(tail, { showCost: true, showContext: true }),
-    '<div class="usage"><span class="cost">$0</span></div>',
+    '<div class="usage"></div>',
   );
 });
 
@@ -1500,37 +1510,41 @@ function headRow(extra) {
   return row;
 }
 
-test('строка head с суммой дерева: своя стоимость, потом Σ', () => {
-  assert.strictEqual(usageHtml(headRow({ treeCostUsd: 28.4 })),
-    '<div class="usage"><span class="cost">$6</span> · <span class="tree-cost">Σ$28</span>'
-    + ' · <span class="ctx">13%</span></div>');
+test('строка head с суммой дерева: своя стоимость, потом Σ, в углу', () => {
+  const row = headRow({ treeCostUsd: 28.4 });
+  assert.strictEqual(costHtml(row), '<span class="cost">$6 · Σ$28</span>');
+  // В колонке остались контекст и кеш: стоимости там нет вовсе, ни своей,
+  // ни суммы — иначе она задвоилась бы с углом.
+  assert.strictEqual(usageHtml(row), '<div class="usage"><span class="ctx">13%</span></div>');
 });
 
 test('нижняя граница суммы рисуется Σ≥', () => {
-  assert.match(usageHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: true })),
-    /<span class="cost">\$6<\/span> · <span class="tree-cost">Σ≥\$28<\/span>/);
+  assert.strictEqual(costHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: true })),
+    '<span class="cost">$6 · Σ≥$28</span>');
   // Признак — только строгое true: поле пишет чужой репозиторий.
-  assert.match(usageHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: 'yes' })),
-    /<span class="tree-cost">Σ\$28<\/span>/);
+  assert.strictEqual(costHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: 'yes' })),
+    '<span class="cost">$6 · Σ$28</span>');
 });
 
-test('строка без поля суммы рисуется как прежде', () => {
-  const plain = usageHtml(headRow({}));
-  assert.strictEqual(plain, '<div class="usage"><span class="cost">$6</span> · <span class="ctx">13%</span></div>');
+test('строка без поля суммы рисуется одной своей стоимостью', () => {
+  const plain = costHtml(headRow({}));
+  assert.strictEqual(plain, '<span class="cost">$6</span>');
   for (const junk of [null, '28', NaN, -1]) {
-    assert.strictEqual(usageHtml(headRow({ treeCostUsd: junk })), plain, `treeCostUsd=${junk}`);
+    assert.strictEqual(costHtml(headRow({ treeCostUsd: junk })), plain, `treeCostUsd=${junk}`);
   }
 });
 
-test('выключенный чекбокс cost убирает и Σ', () => {
-  const html = usageHtml(headRow({ treeCostUsd: 28, treeCostLowerBound: true }), { showCost: false });
+test('выключенный чекбокс cost убирает и Σ из угла, колонку не трогает', () => {
+  const row = headRow({ treeCostUsd: 28, treeCostLowerBound: true });
+  assert.strictEqual(costHtml(row, false), '');
+  const html = usageHtml(row, { showCost: false });
   assert.doesNotMatch(html, /Σ|\$/);
   assert.match(html, /13%/);
 });
 
 test('округление суммы не прячет потраченное', () => {
   // Целые доллары, как у `$N` рядом; но центы дерева — не бесплатно.
-  assert.match(usageHtml(headRow({ treeCostUsd: 0.4 })), /Σ\$1</);
-  assert.match(usageHtml(headRow({ treeCostUsd: 0 })), /Σ\$0</);
-  assert.match(usageHtml(headRow({ treeCostUsd: 27.5 })), /Σ\$28</);
+  assert.match(costHtml(headRow({ treeCostUsd: 0.4 })), /Σ\$1</);
+  assert.match(costHtml(headRow({ treeCostUsd: 0 })), /Σ\$0</);
+  assert.match(costHtml(headRow({ treeCostUsd: 27.5 })), /Σ\$28</);
 });

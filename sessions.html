@@ -632,6 +632,26 @@
             font-size: 11px; font-weight: 600; color: var(--fg-dim); white-space: nowrap;
         }
         .name .sid + .model { margin-left: 0; padding-left: 6px; }
+        /* Стоимость (costHtml: `$6`, у head — `$6 · Σ$28`) — рядом с буквой
+           модели, левее неё, теми же размером и тусклостью: справка, нужная
+           нечасто, и в поле зрения ей не место (решение Стаса 06.12). Цифры
+           обычного начертания, а не полужирные, как у буквы: это число, а не
+           одинокий знак, и ему не надо теряться иначе. Правила те же:
+           плавает справа перед телом, а без тела встаёт в строку имени — после
+           id, а если есть и буква, то вплотную к ней слева. Сначала в разметке
+           идёт буква, потом стоимость — см. sessionItem. */
+        .text > .cost {
+            float: right; padding-left: 8px;
+            font-size: 11px; color: var(--fg-dim); white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+        .name .cost {
+            flex: 0 0 auto; margin-left: auto; padding-left: 8px;
+            font-size: 11px; color: var(--fg-dim); white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+        .name .sid + .cost { margin-left: 0; padding-left: 6px; }
+        .name .cost + .model { margin-left: 0; padding-left: 6px; }
         /* Хоткей проекта (`^F12`) — подпись в строке имени, той же тусклостью
            и того же рода, что `.pr` и `.wname`: не колонка справа, а подсказка
            рядом с именем. Колонкой он побывал и колонкой быть перестал —
@@ -704,7 +724,6 @@
            контекста, чтобы две цифры одной колонки не сливались в одну. */
         .usage .cache.warn { color: var(--warn); }
         .usage .cache.hot { color: var(--danger); }
-        .usage .cost { color: var(--fg-dimmer); }
         /* Возраст последней активности, крайняя правая колонка. */
         .age {
             flex: 0 0 auto; padding-left: 10px; min-width: 34px; text-align: right;
@@ -1611,7 +1630,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   const {
-    statusDotHtml, ageHtml, stateHtml, sessionIdHtml, sessionName, hotkeyHtml, usageHtml, todoHtml,
+    statusDotHtml, ageHtml, stateHtml, sessionIdHtml, sessionName, hotkeyHtml, usageHtml, costHtml, todoHtml,
     projectCountHtml, projectColumnWidths,
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
@@ -2104,13 +2123,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // целиком, а не про текущий ход, и над ответом перебивал бы то, ради
       // чего в строку и смотрят.
       commentHtml(session, toggles.showComment);
-    // Буква модели исполнителя — в правом углу под id (решение Стаса 05.12,
-    // modelNameHtml). Плавает справа перед первой строкой тела: строки тела
-    // режутся `overflow: hidden`, то есть обтекают её и укорачивают
-    // многоточие, а высоты строке она не добавляет. Тела нет — плавающая
-    // буква выросла бы новой строкой, поэтому тогда она встаёт в строку имени
-    // после id.
+    // Буква модели исполнителя и стоимость — в правом углу под id (решения
+    // Стаса 05.12 и 06.12, modelNameHtml и costHtml). Плавают справа перед
+    // первой строкой тела: строки тела режутся `overflow: hidden`, то есть
+    // обтекают их и укорачивают многоточие, а высоты строке они не добавляют.
+    // Тела нет — плавающие элементы выросли бы новой строкой, поэтому тогда
+    // они встают в строку имени после id.
+    //
+    // Порядок в разметке разный, а на глаз один — `$3 S`. В строке имени (flex)
+    // он прямой: стоимость, потом буква. У плавающих второй float встаёт левее
+    // первого, и чтобы стоимость оказалась левее буквы, буква идёт в разметке
+    // раньше. Перепутать их местами — значит развернуть пару.
     const model = modelNameHtml(session, toggles.showModel);
+    const cost = costHtml(session, toggles.showCost);
     const html = `<div class="row ${rowKind}${session.live ? '' : ' closed'}${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}${stale}" data-index="${index}"${indent}${titleAttr(session)}>` +
       // Режим звонка гасит «непросмотрено» у дочерних строк (решение Стаса
       // 05.12, `quietUnseen` в session-glyph.js).
@@ -2159,9 +2184,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // id — последним и прижатым вправо: он не спорит с именем, а даёт глазу
       // зацепку для поиска (по началу id пикер искать умеет).
       sessionIdHtml(session, toggles.showId) +
-      (body ? '' : model) +
+      (body ? '' : cost + model) +
       `</div>` +
-      (body ? model + body : '') +
+      (body ? model + cost + body : '') +
       `</div>` +
       // Правые колонки — одной группой: она и прижимает их вправо. Порознь
       // это делала `.state` своим margin-left: auto, и стоило снять с неё
