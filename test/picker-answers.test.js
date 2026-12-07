@@ -174,7 +174,7 @@ test('neighbour идёт по waiting по кругу и пропускает т
   assert.strictEqual(A.neighbour(f, 's1', 1), 's2');
   assert.strictEqual(A.neighbour(f, 's3', 1), 's1');
   assert.strictEqual(A.neighbour(f, 's1', -1), 's3');
-  // Отвеченной сессии в waiting уже нет — вперёд значит самая давняя.
+  // Отвеченной сессии в waiting уже нет — вперёд значит первая в списке.
   assert.strictEqual(A.neighbour(f, 'gone', 1), 's1');
   assert.strictEqual(A.neighbour(f, 'gone', -1), 's3');
   assert.strictEqual(A.neighbour({ waiting: [{ id: 's1' }] }, 's1', 1), null);

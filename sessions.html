@@ -2504,7 +2504,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     window.ProjectList.markHotkeysTaken(projectRows, hotkeysTaken);
     const { mode, query } = shownModeAndQuery();
     if (mode === 'answers') {
-      // Набранный руками `/a` спрашивает самую давнюю ждущую; остальные входы
+      // Набранный руками `/a` спрашивает первую ждущую; остальные входы
       // ставят состояние до перерисовки (openAnswers).
       if (!answersState) openAnswers(null);
       renderAnswers();
@@ -3290,8 +3290,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Показать режим ответов на сессии `id` или, без него, на самой давней
-   * ждущей (её выбирает менеджер). Входы: хоткей (`picker-mode: answers`),
+   * Показать режим ответов на сессии `id` или, без него, на первой
+   * ждущей (порядок задаёт менеджер). Входы: хоткей (`picker-mode: answers`),
    * кнопка «?» в строке, пункт `Answer` в `^K`, набранный `/a`.
    */
   function openAnswers(id) {
@@ -5610,7 +5610,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // ищется в `PREFIXES` — незнакомое `withPrefix` оставит строку как есть,
     // то есть окно просто откроется обычным списком.
     await listen('picker-mode', (event) => {
-      // Хоткей ответов: режим на самой давней ждущей — кадр спрашивается
+      // Хоткей ответов: режим на первой ждущей — кадр спрашивается
       // заново на каждый показ, прошлый мог устареть, пока окно было скрыто.
       if (event.payload === 'answers') openAnswers(null);
       else showMode(event.payload);

@@ -14,7 +14,7 @@
 
 use std::time::Duration;
 
-/// Путь кадра: без `id` — самая давняя ждущая, с `id` — эта сессия.
+/// Путь кадра: без `id` — первая в `waiting` менеджера, с `id` — эта сессия.
 ///
 /// Оба пути не в `ROUTES` (`manager_http.rs`): топика MQTT у режима ответов
 /// нет. Слушает их не `ROUTES` в `windows11-manager/src/http-server.js`, а
@@ -131,8 +131,9 @@ fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serd
     }
 }
 
-/// Кадр вопросов сессии (или самой давней ждущей). `include_seen` — настройка
-/// `answersIncludeSeen`: ждущими менеджер назовёт и уже просмотренные.
+/// Кадр вопросов сессии (без `id` — первой в `waiting`). `include_seen` —
+/// настройка `answersIncludeSeen`: ждущими менеджер назовёт и уже
+/// просмотренные, поставив их после непросмотренных.
 pub fn frame(http: &str, id: Option<&str>, include_seen: bool) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, FRAME_ROUTE)?;
     let agent = agent();
