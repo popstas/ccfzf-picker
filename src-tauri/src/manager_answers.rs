@@ -133,7 +133,7 @@ fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serd
 
 /// Кадр вопросов сессии (без `id` — первой в `waiting`). `include_seen` —
 /// настройка `answersIncludeSeen`: ждущими менеджер назовёт и уже
-/// просмотренные, поставив их после непросмотренных.
+/// просмотренные, порядок при этом тот же — по давности.
 pub fn frame(http: &str, id: Option<&str>, include_seen: bool) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, FRAME_ROUTE)?;
     let agent = agent();

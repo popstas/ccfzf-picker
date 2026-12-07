@@ -106,8 +106,7 @@ AskUserQuestion dialog a digit picks the option at once. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` goes back to the list. What
 happens after sending is a setting (`answersAfterSend`). Waiting sessions go
 oldest first; those whose questions you have already looked at are included
-unless `answersIncludeSeen` is off, and come after the ones you have not seen.
-The frame and the typing are done by windows11-manager on this machine; without its http address
+unless `answersIncludeSeen` is off. The frame and the typing are done by windows11-manager on this machine; without its http address
 the panel says so.
 
 ## Status line
