@@ -3314,7 +3314,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersState) answersState = window.PickerAnswers.loadingState(answersState.frame, id);
     let next;
     try {
-      next = window.PickerAnswers.initialState(await invoke('answers_frame', { id }));
+      const args = window.PickerAnswers.frameArgs(id, CONFIG.answersIncludeSeen);
+      next = window.PickerAnswers.initialState(await invoke('answers_frame', args));
     } catch (e) {
       next = window.PickerAnswers.errorState(String(e));
     }
@@ -3342,7 +3343,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersState = { ...answersState, hint: 'sending…' };
     render();
     try {
-      const reply = await invoke('answers_press', { body });
+      const reply = await invoke('answers_press', {
+        body: window.PickerAnswers.pressBody(body, CONFIG.answersIncludeSeen),
+      });
       // Пока шла отправка, человек мог уйти Tab'ом, Esc или закрыть пикер:
       // ответ по прошлому кадру не трогает текущий (onResult → late).
       if (!answersState) return;

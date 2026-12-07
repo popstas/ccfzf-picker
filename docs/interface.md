@@ -104,7 +104,9 @@ answers the current question and moves on, a digit picks a question,
 `Backspace` undoes the last pick, `Enter` sends (`1a 2b`). In an
 AskUserQuestion dialog a digit picks the option at once. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` goes back to the list. What
-happens after sending is a setting (`answersAfterSend`). The frame and the
+happens after sending is a setting (`answersAfterSend`); sessions whose
+questions you have already looked at are included unless `answersIncludeSeen`
+is off. The frame and the
 typing are done by windows11-manager on this machine; without its http address
 the panel says so.
 

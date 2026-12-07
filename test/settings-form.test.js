@@ -829,3 +829,21 @@ test('поведение после ответа выбирается из тр�
   assert.strictEqual(field.default, 'next');
   assert.deepStrictEqual(field.options.map(o => o.value), ['next', 'close', 'stay']);
 });
+
+test('просмотренные с вопросом: галка рядом с «After an answer is sent», умолчание включено', () => {
+  const page = PAGES.find(p => p.id === 'hotkeys');
+  const ids = page.fields.map(f => f.id);
+  assert.strictEqual(ids.indexOf('answersIncludeSeen'), ids.indexOf('answersAfterSend') + 1);
+  const field = page.fields.find(f => f.id === 'answersIncludeSeen');
+  assert.strictEqual(field.type, 'bool');
+  assert.strictEqual(field.default, true);
+});
+
+test('answersIncludeSeen без ключа показан включённым, а выключенный сохраняется', () => {
+  const original = { sshHost: 'host', ...NO_PICKER_SIZE };
+  const fields = configToFields(original);
+  assert.strictEqual(fields.answersIncludeSeen, true);
+  assert.deepStrictEqual(fieldsToPatch(fields, original), {});
+  assert.deepStrictEqual(fieldsToPatch({ ...fields, answersIncludeSeen: false }, original),
+    { answersIncludeSeen: false });
+});

@@ -63,6 +63,23 @@
     return /^\s*\/(answers|a)\s/i.test(String(text == null ? '' : text));
   }
 
+  /**
+   * Что уходит в менеджер при настройке `answersIncludeSeen`: ждущими он
+   * назовёт и те сессии с вопросом, на которые уже смотрели.
+   *
+   * Просить надо обоими запросами: ответ на отправку несёт кадр с `waiting`, и
+   * по нему считается `next`. Кадру настройка идёт аргументом команды (в URL
+   * её ставит Rust), отправке — ключом в теле, и выключенная настройка ключа
+   * не заводит: тело ровно прежнее. Менеджер прежней версии флаг не читает.
+   */
+  function frameArgs(id, includeSeen) {
+    return { id, includeSeen: !!includeSeen };
+  }
+
+  function pressBody(send, includeSeen) {
+    return includeSeen ? { ...send, includeSeen: true } : send;
+  }
+
   function questionsOf(frame) {
     return frame && frame.kind === 'choices' && Array.isArray(frame.questions) ? frame.questions : [];
   }
@@ -315,5 +332,5 @@
     return out.join('');
   }
 
-  return { answersArmed, initialState, errorState, loadingState, keyOfEvent, onKey, onResult, neighbour, render, reasonText };
+  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, onKey, onResult, neighbour, render, reasonText };
 });
