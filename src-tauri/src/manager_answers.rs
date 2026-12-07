@@ -14,7 +14,7 @@
 
 use std::time::Duration;
 
-/// Путь кадра: без `id` — самая давняя ждущая, с `id` — эта сессия.
+/// Путь кадра: без `id` — первая в `waiting` менеджера, с `id` — эта сессия.
 ///
 /// Оба пути не в `ROUTES` (`manager_http.rs`): топика MQTT у режима ответов
 /// нет. Слушает их не `ROUTES` в `windows11-manager/src/http-server.js`, а
@@ -58,10 +58,19 @@ fn encode_query(value: &str) -> String {
     out
 }
 
-fn frame_url(port: u16, id: Option<&str>) -> String {
-    match id.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(id) => format!("http://127.0.0.1:{port}{FRAME_ROUTE}?id={}", encode_query(id)),
-        None => format!("http://127.0.0.1:{port}{FRAME_ROUTE}"),
+fn frame_url(port: u16, id: Option<&str>, include_seen: bool) -> String {
+    let mut query = Vec::new();
+    if let Some(id) = id.map(str::trim).filter(|s| !s.is_empty()) {
+        query.push(format!("id={}", encode_query(id)));
+    }
+    if include_seen {
+        query.push("includeSeen=1".to_string());
+    }
+    let url = format!("http://127.0.0.1:{port}{FRAME_ROUTE}");
+    if query.is_empty() {
+        url
+    } else {
+        format!("{url}?{}", query.join("&"))
     }
 }
 
@@ -122,15 +131,18 @@ fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serd
     }
 }
 
-/// Кадр вопросов сессии (или самой давней ждущей).
-pub fn frame(http: &str, id: Option<&str>) -> Result<serde_json::Value, String> {
+/// Кадр вопросов сессии (без `id` — первой в `waiting`). `include_seen` —
+/// настройка `answersIncludeSeen`: ждущими менеджер назовёт и уже
+/// просмотренные, порядок при этом тот же — по давности.
+pub fn frame(http: &str, id: Option<&str>, include_seen: bool) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, FRAME_ROUTE)?;
     let agent = agent();
-    finish(FRAME_ROUTE, agent.get(&frame_url(port, id)).call())
+    finish(FRAME_ROUTE, agent.get(&frame_url(port, id, include_seen)).call())
 }
 
-/// Отправить выбор `{id, version, picks}`. Тело уходит как есть: проверяет его
-/// менеджер (400 с причиной на кривое).
+/// Отправить выбор `{id, version, picks}` (и `includeSeen`, когда страница его
+/// положила). Тело уходит как есть: проверяет его менеджер (400 с причиной на
+/// кривое).
 pub fn press(http: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, PRESS_ROUTE)?;
     let agent = agent();
@@ -164,9 +176,10 @@ fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, String> {
 pub async fn answers_frame(
     poller: tauri::State<'_, crate::poller::Poller>,
     id: Option<String>,
+    include_seen: bool,
 ) -> Result<serde_json::Value, String> {
     let http = endpoint_now(&poller)?;
-    tauri::async_runtime::spawn_blocking(move || frame(&http, id.as_deref()))
+    tauri::async_runtime::spawn_blocking(move || frame(&http, id.as_deref(), include_seen))
         .await
         .map_err(|e| format!("answers_frame task failed: {e}"))?
 }
@@ -242,15 +255,33 @@ mod tests {
 
     #[test]
     fn frame_url_encodes_the_id_and_drops_an_empty_one() {
-        assert_eq!(frame_url(9722, None), "http://127.0.0.1:9722/claude-wt/session-answers");
-        assert_eq!(frame_url(9722, Some("  ")), "http://127.0.0.1:9722/claude-wt/session-answers");
+        assert_eq!(frame_url(9722, None, false), "http://127.0.0.1:9722/claude-wt/session-answers");
+        assert_eq!(frame_url(9722, Some("  "), false), "http://127.0.0.1:9722/claude-wt/session-answers");
         assert_eq!(
-            frame_url(9722, Some("ab-1")),
+            frame_url(9722, Some("ab-1"), false),
             "http://127.0.0.1:9722/claude-wt/session-answers?id=ab-1"
         );
         assert_eq!(
-            frame_url(9722, Some("a&b#c")),
+            frame_url(9722, Some("a&b#c"), false),
             "http://127.0.0.1:9722/claude-wt/session-answers?id=a%26b%23c"
+        );
+    }
+
+    /// `answersIncludeSeen`: включён — `includeSeen=1`, с id и без него;
+    /// выключен — запрос прежний (случаи выше).
+    #[test]
+    fn frame_url_asks_for_seen_sessions_only_when_told() {
+        assert_eq!(
+            frame_url(9722, None, true),
+            "http://127.0.0.1:9722/claude-wt/session-answers?includeSeen=1"
+        );
+        assert_eq!(
+            frame_url(9722, Some("  "), true),
+            "http://127.0.0.1:9722/claude-wt/session-answers?includeSeen=1"
+        );
+        assert_eq!(
+            frame_url(9722, Some("ab-1"), true),
+            "http://127.0.0.1:9722/claude-wt/session-answers?id=ab-1&includeSeen=1"
         );
     }
 
@@ -283,7 +314,7 @@ mod tests {
                 b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
             );
         });
-        let got = frame(&format!("box:{port}"), None);
+        let got = frame(&format!("box:{port}"), None, false);
         server.join().unwrap();
         assert_eq!(got, Err("manager refused /claude-wt/session-answers: status 302".to_string()));
     }
@@ -291,7 +322,7 @@ mod tests {
     /// Без адреса и с кривым адресом — отказ до сети, текстом для статуслайна.
     #[test]
     fn no_or_malformed_address_is_refused_before_any_network() {
-        assert_eq!(frame("", None), Err("this machine's manager has no http address".into()));
+        assert_eq!(frame("", None, false), Err("this machine's manager has no http address".into()));
         assert_eq!(
             press("bad", &serde_json::json!({})),
             Err("manager address is malformed: bad (route /claude-wt/session-answers/press)".into()),

@@ -174,7 +174,7 @@ test('neighbour идёт по waiting по кругу и пропускает т
   assert.strictEqual(A.neighbour(f, 's1', 1), 's2');
   assert.strictEqual(A.neighbour(f, 's3', 1), 's1');
   assert.strictEqual(A.neighbour(f, 's1', -1), 's3');
-  // Отвеченной сессии в waiting уже нет — вперёд значит самая давняя.
+  // Отвеченной сессии в waiting уже нет — вперёд значит первая в списке.
   assert.strictEqual(A.neighbour(f, 'gone', 1), 's1');
   assert.strictEqual(A.neighbour(f, 'gone', -1), 's3');
   assert.strictEqual(A.neighbour({ waiting: [{ id: 's1' }] }, 's1', 1), null);
@@ -329,4 +329,18 @@ test('пометка (recommended) есть, если в тексте вариа
 
 test('новые причины менеджера переведены', () => {
   assert.strictEqual(A.reasonText('у сессии есть тёзка, окно не однозначно'), 'the session has a namesake, its window is ambiguous');
+});
+
+test('просмотренные: аргументы кадра несут настройку булевым', () => {
+  assert.deepStrictEqual(A.frameArgs('s1', true), { id: 's1', includeSeen: true });
+  assert.deepStrictEqual(A.frameArgs(null, false), { id: null, includeSeen: false });
+});
+
+test('просмотренные: тело отправки несёт флаг только при включённой настройке', () => {
+  const send = { id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }] };
+  assert.deepStrictEqual(A.pressBody(send, true), { ...send, includeSeen: true });
+  // Выключено — ключа нет вовсе, а не `false`: тело ровно прежнее.
+  assert.deepStrictEqual(A.pressBody(send, false), send);
+  assert.ok(!('includeSeen' in A.pressBody(send, false)));
+  assert.ok(!('includeSeen' in send), 'исходный выбор не меняется');
 });

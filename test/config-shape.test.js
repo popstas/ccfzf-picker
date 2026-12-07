@@ -259,6 +259,15 @@ test('answersAfterSend: одно из трёх, незнакомое — next', 
   }
 });
 
+test('answersIncludeSeen: по умолчанию true, выключается только булевым false', () => {
+  assert.strictEqual(normalizeConfig(null).answersIncludeSeen, true);
+  assert.strictEqual(normalizeConfig({ answersIncludeSeen: false }).answersIncludeSeen, false);
+  assert.strictEqual(normalizeConfig({ answersIncludeSeen: true }).answersIncludeSeen, true);
+  for (const junk of ['false', 0, null]) {
+    assert.strictEqual(normalizeConfig({ answersIncludeSeen: junk }).answersIncludeSeen, true);
+  }
+});
+
 // ── Размер окна долями экрана ──────────────────────────────────────────────
 
 test('без ключа размер окна встроенный, а не нулевой процент', () => {

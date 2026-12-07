@@ -48,6 +48,10 @@
     // следующая ждущая (нет других — закрыть пикер), `close` — закрыть,
     // `stay` — остаться на сессии (решение Стаса 05.12, выбор в окне настроек).
     answersAfterSend: 'next',
+    // Ходит ли режим ответов и по тем сессиям с вопросом, на которые уже
+    // смотрели (решение Стаса 07.12 — по умолчанию да). Ждущих отбирает
+    // менеджер, пикер только просит его флагом `includeSeen`.
+    answersIncludeSeen: true,
     // Прямой запуск бинаря, а не `open -na kitty --args`. Обе формы доводят
     // команду до kitty (проверено), но `open -n` каждый раз поднимает новый
     // экземпляр приложения, а --single-instance отдаёт окно уже запущенному
@@ -468,6 +472,8 @@
         ? src.answersHotkey : DEFAULTS.answersHotkey,
       answersAfterSend: ['next', 'close', 'stay'].includes(src.answersAfterSend)
         ? src.answersAfterSend : DEFAULTS.answersAfterSend,
+      answersIncludeSeen: typeof src.answersIncludeSeen === 'boolean'
+        ? src.answersIncludeSeen : DEFAULTS.answersIncludeSeen,
       terminal: src.terminal && typeof src.terminal === 'object' && src.terminal.file
         ? { file: src.terminal.file, args: Array.isArray(src.terminal.args) ? src.terminal.args : [] }
         : DEFAULTS.terminal,

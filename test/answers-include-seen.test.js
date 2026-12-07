@@ -1,0 +1,64 @@
+// Настройка `answersIncludeSeen` на самой странице: флаг обязан уехать в оба
+// запроса режима ответов — и за кадром, и с отправкой. Ответ на отправку несёт
+// `waiting`, по которому считается `next`, и забытый там флаг молча вернул бы
+// пропуск просмотренных после первого же ответа.
+//
+// Проверяется настоящий код страницы: функции вычитываются из sessions.html и
+// исполняются в vm — тем же приёмом, что и в bell-button.test.js.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const PickerAnswers = require('../frontend-src/picker-answers.js');
+
+const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+
+function sourceOf(name) {
+  const re = new RegExp(`\\n {2}(?:async )?function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`);
+  const found = SESSIONS_HTML.match(re);
+  assert.ok(found, `${name} не найдена в sessions.html — тест сторожит не то`);
+  return found[0];
+}
+
+const FRAME = { kind: 'none', id: 's1', version: 'v1', waiting: [] };
+const SEND = { id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }] };
+
+/** Прогнать `call` на странице; вернуть то, что ушло в Rust. */
+async function run(call, answersIncludeSeen) {
+  const calls = [];
+  const ctx = {
+    window: { PickerAnswers },
+    CONFIG: { answersIncludeSeen, answersAfterSend: 'stay' },
+    answersState: PickerAnswers.initialState(FRAME),
+    answersSeq: 0,
+    answersBusy: false,
+    // Объект из vm чужой по прототипу — deepStrictEqual нужен свой.
+    invoke: async (cmd, args) => {
+      calls.push([cmd, JSON.parse(JSON.stringify(args))]);
+      return cmd === 'answers_press' ? { result: 'sent', frame: FRAME } : FRAME;
+    },
+    render: () => {},
+    showNotice: () => {},
+    SEND,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['loadAnswers', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  await vm.runInContext(call, ctx);
+  return calls;
+}
+
+test('включено: флаг уходит и за кадром, и с отправкой', async () => {
+  assert.deepStrictEqual(await run("loadAnswers('s1')", true),
+    [['answers_frame', { id: 's1', includeSeen: true }]]);
+  assert.deepStrictEqual(await run('sendAnswers(SEND)', true),
+    [['answers_press', { body: { ...SEND, includeSeen: true } }]]);
+});
+
+test('выключено: кадр просят без флага, а тело отправки прежнее', async () => {
+  assert.deepStrictEqual(await run("loadAnswers('s1')", false),
+    [['answers_frame', { id: 's1', includeSeen: false }]]);
+  assert.deepStrictEqual(await run('sendAnswers(SEND)', false),
+    [['answers_press', { body: SEND }]]);
+});

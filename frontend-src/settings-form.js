@@ -324,6 +324,9 @@
         // действие принадлежит тому, чем его вызывают.
         { id: 'answersAfterSend', label: 'After an answer is sent', type: 'choice',
           default: 'next', options: ANSWERS_AFTER_SEND },
+        { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
+          default: true,
+          hint: 'Answers mode also offers sessions whose questions you have already looked at.' },
         // Действие проектных клавиш стоит здесь, а не рядом с «Enter on a
         // project» на General, по тому же правилу, по какому здесь же живут
         // жесты мыши: действие принадлежит тому, чем его вызывают. Сами

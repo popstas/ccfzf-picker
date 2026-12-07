@@ -185,8 +185,8 @@ fn toggle_history(app: &tauri::AppHandle) {
 /// в `frontend-src/picker-mode.js` (`PREFIXES`).
 const ANSWERS_MODE: &str = "answers";
 
-/// Пятый хоткей: переключение в режим ответов. Какую сессию показать (самую
-/// давнюю ждущую), решает страница, спросив менеджер, — Rust только называет
+/// Пятый хоткей: переключение в режим ответов. Какую сессию показать (первую
+/// ждущую у менеджера), решает страница, спросив его, — Rust только называет
 /// режим.
 fn toggle_answers(app: &tauri::AppHandle) {
     toggle_window(app, Some(ANSWERS_MODE));
