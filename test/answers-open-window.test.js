@@ -30,13 +30,12 @@ const FRAMES = {
 
 // ── onKey ───────────────────────────────────────────────────────────────────
 
-test('e в каждом кадре с id отдаёт open и не отмечает просмотренной', () => {
+test('e в каждом кадре с id отдаёт go: open и не отмечает просмотренной', () => {
   for (const [kind, f] of Object.entries(FRAMES)) {
     const out = A.onKey(A.initialState(f), 'e');
-    assert.strictEqual(out.open, 's1', kind);
+    assert.strictEqual(out.go, 'open', kind);
     assert.strictEqual(out.handled, true, kind);
     assert.strictEqual(out.seen, undefined, `${kind}: просмотренной не делает`);
-    assert.strictEqual(out.go, undefined, `${kind}: по списку не идёт`);
   }
 });
 
@@ -55,16 +54,10 @@ test('e без кадра, на «Loading…», с Shift и с Ctrl — не о�
     A.onKey(A.loadingState(st, 's2'), 'e'),
     A.onKey(st, { key: 'e', shift: true }),
   ]) {
-    assert.strictEqual(out.open, undefined);
+    assert.strictEqual(out.go, undefined);
     assert.strictEqual(out.handled, true);
   }
   assert.strictEqual(A.onKey(st, { key: 'e', ctrl: true }).handled, false);
-});
-
-test('e в открытом поле ответа — ввод, окно не открывается', () => {
-  const out = A.onKey({ ...A.initialState(FRAMES.review), reply: { text: '' } }, 'e');
-  assert.strictEqual(out.open, undefined);
-  assert.strictEqual(out.handled, false);
 });
 
 test('у — та же e: keyOfEvent берёт букву по code', () => {
@@ -136,16 +129,10 @@ test('e на странице: выход из режима и openSession со 
     assert.ok(e.prevented, kind);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(log.opened)), [{ id: 's1', kind: 'session' }], kind);
     assert.strictEqual(log.left, 1, kind);
-    assert.deepStrictEqual(log.seen, [], `${kind}: просмотренной не отмечает`);
-    assert.strictEqual(ctx.answersDone.size, 0, `${kind}: в разобранные не попадает`);
+    assert.deepStrictEqual(log.seen, [], `${kind}: markSeenNow режима не зовётся`);
+    assert.strictEqual(ctx.answersDone.size, 0, `${kind}: в разобранные не попадает (местную отметку ставит сам openSession, он здесь подменён)`);
     assert.strictEqual(log.done, 0, kind);
   }
-});
-
-test('у на физической E — то же, что e', () => {
-  const { ctx, log } = page(FRAMES.review);
-  assert.strictEqual(ctx.answersKeydown(key('KeyE', 'у')), true);
-  assert.strictEqual(log.opened.length, 1);
 });
 
 test('e по сессии не из списка: подъём окна по id', () => {

@@ -303,7 +303,7 @@
       // `q` — «просмотрено» везде.
       if (key === 'q') return { ...same, seen: frame.id, go: 'next' };
       // `e` — окно сессии; просмотренной её не делает.
-      if (key === 'e') return { ...same, open: frame.id };
+      if (key === 'e') return { ...same, go: 'open' };
       // `w` — закрыть сессию. Работающую не закрываем: команда отказала бы
       // `busy`, а подсказка быстрее ssh.
       if (frame.state === 'active') return { state: { ...state, hint: 'busy - the session is working' }, handled: true };
@@ -609,11 +609,13 @@
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
-  const KEYS_CHOICES = '1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · q seen · w close · e window · Tab next · Esc back';
-  const KEYS_DIALOG = 'digit or click choose · q seen · w close · e window · Tab next · Esc back';
+  // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
+  const KEYS_ACT = 'q seen · w close · e window';
+  const KEYS_CHOICES = `1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · ${KEYS_ACT} · Tab next · Esc back`;
+  const KEYS_DIALOG = `digit or click choose · ${KEYS_ACT} · Tab next · Esc back`;
   const KEYS_NONE = 'Tab next · Esc back';
-  const KEYS_NONE_SEEN = 'q seen · w close · e window · Tab next · Esc back';
-  const KEYS_REVIEW = 'q seen · w close · e window · Tab next · Enter reply · Esc back';
+  const KEYS_NONE_SEEN = `${KEYS_ACT} · Tab next · Esc back`;
+  const KEYS_REVIEW = `${KEYS_ACT} · Tab next · Enter reply · Esc back`;
   const KEYS_REPLY = 'Enter send · Shift+Enter new line · Esc cancel';
 
   /** Список комментариев под текстом хода: цитата коротко, комментарий, крестик. */
@@ -683,8 +685,9 @@
         : '<div class="ans-note">no text</div>');
       const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
-      const keys = f.notesOk === true && noteKey && !state.reply ? ` · select text, ${esc(noteKey)} comment` : '';
-      out.push(`<div class="ans-keys">${state.reply ? KEYS_REPLY : KEYS_REVIEW}${keys}${state.reply ? count : ''}</div>`);
+      const replying = !!state.reply;
+      const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${esc(noteKey)} comment` : '';
+      out.push(`<div class="ans-keys">${replying ? KEYS_REPLY : KEYS_REVIEW}${keys}${replying ? count : ''}</div>`);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
       out.push(`<div class="ans-keys">${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}</div>`);

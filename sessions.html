@@ -3768,7 +3768,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function applyAnswers(out) {
     // Пока ответ уходит, выбор того же кадра не меняется: на экране оказался бы
     // не тот ответ, что печатается. Tab и Esc (`go`) работают.
-    if (!out.go && !out.open && sendingThis()) return;
+    if (!out.go && sendingThis()) return;
     const changed = out.state !== answersState;
     answersState = out.state;
     const id = (answersState.frame || {}).id;
@@ -3778,16 +3778,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersDone.add(out.seen);
       seenFromAnswers(out.seen);
     }
-    if (out.open) {
-      openFromAnswers(out.open);
-      return;
-    }
     if (out.send) sendAnswers(out.send);
     else if (out.end) endFromAnswers(out.end);
     else if (out.go === 'next' || out.go === 'prev') {
       goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1, { closeOnLast: !!out.seen });
     }
     else if (out.go === 'back') { leaveAnswers(); return; }
+    else if (out.go === 'open') { openFromAnswers(id); return; }
     render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
     // должен быть на виду. Клавиша, ничего не изменившая, чтение не сбивает.
