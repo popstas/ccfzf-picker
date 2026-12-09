@@ -1117,6 +1117,8 @@ function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit) {
     // Восьмой — доли ширины широкой раскладки; ставят его настройки, а пишет
     // и пикер — при каждой смене сортировки.
     wideSplit: wideSplit || 'equal',
+    // Девятый — размер текста панели ответов.
+    answersZoom: 130,
   };
   vm.createContext(ctx);
   vm.runInContext(`${source[0]}\nsaveUi();`, ctx, { filename: 'sessions.html' });
@@ -1146,6 +1148,7 @@ test('saveUi пишет двухосный uiToggles, ось statusline не т�
     tree: false,
     // Переключатель ширины не трогали — поровну.
     wideSplit: 'equal',
+    answersZoom: 130,
   });
 });
 

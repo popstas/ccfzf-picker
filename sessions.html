@@ -55,6 +55,9 @@
         #answers .ans-send:hover { background: var(--row-active); }
         /* Последний комментарий агента под вопросами: markdown из picker-answers.js. */
         #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+        /* Ctrl+= / Ctrl+-: растут вопросы, варианты и текст хода, но не окно. */
+        #answers .ans-q { font-size: calc(var(--ans-zoom, 1) * 1em); }
+        #answers .ans-msg { font-size: calc(var(--ans-zoom, 1) * 13px); }
         #answers .ans-msg p { margin: 8px 0; }
         #answers .ans-msg .md-h { margin: 12px 0 4px; color: var(--fg-strong); font-weight: 600; }
         #answers .ans-msg strong { color: var(--fg); }
@@ -1464,6 +1467,8 @@
   // колонкой 3. Восьмое поле ui.json; ставит его вкладка Layout panels, а
   // пикер только читает — и возвращает в файл при каждом своём saveUi().
   let wideSplit = 'equal';
+  // Размер текста панели ответов, проценты (Ctrl+= / Ctrl+-).
+  let answersZoom = 100;
 
   /** Имя текущей раскладки: им же именуются половинки `collapsed`. */
   function layoutName() {
@@ -1882,7 +1887,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit) })
+    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom) })
       .catch((e) => { error = String(e); render(); });
   }
 
@@ -3400,9 +3405,23 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /** Поставить размер текста панели; незнакомое и крайнее правит normalizeZoom. */
+  function applyAnswersZoom(percent) {
+    answersZoom = window.UiState.normalizeZoom(percent);
+    answersPanel.style.setProperty('--ans-zoom', String(answersZoom / 100));
+  }
+
   /** Нажатие в режиме ответов. true — клавиша съедена режимом. */
   function answersKeydown(e) {
     if (!answersState || shownModeAndQuery().mode !== 'answers') return false;
+    // Раньше разбора ответа: Ctrl-сочетания режим иначе пропускает мимо.
+    const zoom = window.PickerAnswers.zoomOfEvent(e);
+    if (zoom !== null) {
+      e.preventDefault();
+      applyAnswersZoom(zoom ? answersZoom + zoom * 10 : 100);
+      saveUi();
+      return true;
+    }
     // Автоповтор зажатой клавиши съедается без ответа: цифра диалога иначе
     // ответила бы тем же пунктом и на следующий вопрос (keyOfEvent → null).
     const key = window.PickerAnswers.keyOfEvent(e);
@@ -5631,6 +5650,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       hidden = ui.hidden;
       tree = ui.tree;
       wideSplit = ui.wideSplit;
+      applyAnswersZoom(ui.answersZoom);
       // Размер просим у Rust сразу: окно открывается с размером из
       // tauri.conf.json, и без этого широкий режим помнился бы, а окно
       // осталось бы узким. Просим безусловно, в обе стороны: узкий режим —
@@ -5732,6 +5752,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         hidden = ui.hidden;
         tree = ui.tree;
         wideSplit = ui.wideSplit;
+        applyAnswersZoom(ui.answersZoom);
         // Тот же размер, что и при первой загрузке, и так же безусловно:
         // дорога сюда гоночная (настройки перечитывают ui.json между ^F и
         // записью saveUi), и `if (fullscreen)` приводил бы ровно в то

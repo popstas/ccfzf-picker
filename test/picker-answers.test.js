@@ -508,3 +508,11 @@ test('markdown: блок с малым отступом строка с четы
 test('markdown: кавычка внутри кода из двух кавычек', () => {
   assert.strictEqual(A.markdown('см. `` a`b `` тут'), '<p>см. <code>a`b</code> тут</p>');
 });
+
+test('Ctrl+=, Ctrl+- и Ctrl+0 меняют размер, остальное — не их', () => {
+  const zoom = (code, mods = {}) => require('../frontend-src/picker-answers.js').zoomOfEvent({ code, ctrlKey: true, ...mods });
+  assert.deepStrictEqual([zoom('Equal'), zoom('Equal', { shiftKey: true }), zoom('Minus'), zoom('Digit0')], [1, 1, -1, 0]);
+  // AltGr — это Ctrl+Alt, без Ctrl это ответ, а Ctrl+Shift+0 свободен для действий.
+  assert.deepStrictEqual([zoom('Equal', { altKey: true }), zoom('Minus', { ctrlKey: false }), zoom('Digit0', { shiftKey: true }), zoom('KeyK')],
+    [null, null, null, null]);
+});

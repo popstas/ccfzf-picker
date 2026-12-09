@@ -130,6 +130,19 @@
     return key;
   }
 
+  /**
+   * Ctrl+= / Ctrl+- / Ctrl+0 — крупнее, мельче, сброс: 1, -1, 0; чужое — null.
+   * Alt исключён: AltGr приходит как Ctrl+Alt. Shift пускается только с `=` —
+   * это «Ctrl и плюс».
+   */
+  function zoomOfEvent(e) {
+    if (!(e?.ctrlKey || e?.metaKey) || e.altKey) return null;
+    if (e.code === 'Equal') return 1;
+    if (e.shiftKey) return null;
+    if (e.code === 'Minus') return -1;
+    return e.code === 'Digit0' ? 0 : null;
+  }
+
   /** Клавиша страницы → `{key, shift, ctrl}`; строка — голая клавиша. */
   function normKey(k) {
     if (typeof k === 'string') return { key: k, shift: false, ctrl: false };
@@ -423,5 +436,5 @@
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, onKey, onClick, onResult, neighbour, render, markdown, reasonText };
+  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, neighbour, render, markdown, reasonText };
 });
