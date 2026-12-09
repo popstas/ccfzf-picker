@@ -48,6 +48,23 @@
         #answers .ans-keys { margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
         #answers .ans-reason { color: var(--fg-muted); margin: 10px 0; }
         #answers .ans-hint { margin-top: 6px; color: var(--warn); }
+        #answers .ans-q[data-q], #answers .ans-opt[data-option] { cursor: pointer; }
+        #answers .ans-opt[data-letter]:hover, #answers .ans-opt[data-option]:hover { background: var(--row-hover); }
+        #answers .ans-opt.picked:hover { background: var(--row-active); }
+        #answers .ans-send { margin-left: 10px; padding: 2px 12px; font: inherit; cursor: pointer; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+        #answers .ans-send:hover { background: var(--row-active); }
+        /* Последний комментарий агента под вопросами: markdown из picker-answers.js. */
+        #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+        #answers .ans-msg p { margin: 8px 0; }
+        #answers .ans-msg .md-h { margin: 12px 0 4px; color: var(--fg-strong); font-weight: 600; }
+        #answers .ans-msg strong { color: var(--fg); }
+        #answers .ans-msg .md-li { display: flex; gap: 6px; margin: 2px 0; }
+        #answers .ans-msg .md-d1 { margin-left: 16px; }
+        #answers .ans-msg .md-d2 { margin-left: 32px; }
+        #answers .ans-msg .md-d3 { margin-left: 48px; }
+        #answers .ans-msg code { font-family: monospace; color: var(--fg-strong); background: var(--surface); }
+        #answers .ans-msg pre { margin: 8px 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; }
+        #answers .ans-msg .md-link { text-decoration: underline; }
         /* Широкий режим: блоки колонками, у каждого свой скролл. Свой
            overflow у самого списка гасится — иначе скроллов два вложенных, и
            колесо работает по тому, над которым курсор, то есть непредсказуемо.
@@ -3328,6 +3345,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function leaveAnswers() {
     search.value = '';
     onSearchInput();
+    // Клик по панели уводит фокус из поиска, и набор после выхода пропадал бы.
+    focusSearch();
   }
 
   /** Сосед по `waiting` из кадра менеджера: Tab, Shift+Tab и `next`. */
@@ -3392,13 +3411,38 @@ const infoBackdrop = document.getElementById('info-backdrop');
     });
     if (!out.handled) return false;
     e.preventDefault();
+    applyAnswers(out);
+    return true;
+  }
+
+  /** Итог клавиши или клика: состояние, отправка, переход. */
+  function applyAnswers(out) {
     answersState = out.state;
     const id = (answersState.frame || {}).id;
     if (out.send) sendAnswers(out.send);
     else if (out.go === 'next' || out.go === 'prev') goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1);
-    else if (out.go === 'back') { leaveAnswers(); return true; }
+    else if (out.go === 'back') { leaveAnswers(); return; }
     render();
-    return true;
+    // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
+    // должен быть на виду.
+    answersPanel.querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Клик по варианту, вопросу или кнопке Send (`PickerAnswers.onClick`). */
+  function answersClick(e) {
+    // Второй клик двойного не отвечает: после отправки под курсором уже
+    // следующий вопрос диалога. Протяжка по тексту — выделение, а не выбор.
+    if (!answersState || e.detail > 1 || String(window.getSelection())) return;
+    const el = e.target.closest('.ans-send, .ans-opt, .ans-q');
+    if (!el) return;
+    const num = v => (v === undefined ? undefined : Number(v));
+    const out = window.PickerAnswers.onClick(answersState, {
+      send: el.classList.contains('ans-send'),
+      q: num(el.dataset.q),
+      letter: el.dataset.letter,
+      option: num(el.dataset.option),
+    });
+    if (out.handled) applyAnswers(out);
   }
 
   /**
@@ -3413,9 +3457,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     list.style.display = 'none';
     answersPanel.style.display = '';
     const html = window.PickerAnswers.render(answersState);
-    if (html !== answersHtml) {
+    // Возраст в шапке тикает раз в секунду: переписанная ради него панель
+    // теряла бы клик, начатый на прежнем узле, и выделение в комментарии.
+    const AGE = /<span class="ans-age">([^<]*)<\/span>/;
+    const shape = html.replace(AGE, '');
+    if (shape !== answersHtml) {
       answersPanel.innerHTML = html;
-      answersHtml = html;
+      answersHtml = shape;
+    } else {
+      const age = answersPanel.querySelector('.ans-age');
+      if (age) age.textContent = (html.match(AGE) || [])[1] || '';
     }
     message.style.display = notice ? 'block' : 'none';
     message.textContent = notice;
@@ -5332,6 +5383,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     hoverProjectCwd = '';
     paintProjectDim();
   });
+
+  answersPanel.addEventListener('click', answersClick);
 
   list.addEventListener('click', (e) => {
     if (menuOpen) return;

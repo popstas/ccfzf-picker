@@ -59,8 +59,10 @@ and a session opens in the terminal of your choice.
   is silent, `0` when it simply hasn't taken any yet.
 - **Answer questions without raising the window** (Windows) — `Alt+Win+F10`,
   the `?` button on a row or `^K` → **Answer** shows a session's questions in
-  full; `1a 2b` and Enter types the answer into its WezTerm window, a digit
-  answers an AskUserQuestion dialog, Tab walks the waiting sessions. Needs
+  full, with the agent's last message below them. Pick options with digits,
+  letters or the mouse (`↑↓` moves between questions); Enter or **Send** types
+  the answer into its WezTerm window. A digit or a click answers an
+  AskUserQuestion dialog, Tab walks the waiting sessions. Needs
   windows11-manager on the same machine.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
