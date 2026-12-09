@@ -711,6 +711,67 @@ test('у каждого типа поля есть своя ветка отри�
 // из пяти, но принцип тот же). Значение вне этого списка — пиксели, вписанные
 // руками или подобранные раньше, — не теряется молча, а видно в соседнем
 // числовом поле, а не как «совпавшая» радиокнопка, которой для него нет.
+/** Разметка поля хоткея через настоящий fieldHtml со встроенными, как на Windows. */
+function hotkeyFieldHtml(id, value, defaults = { groupTileHotkey: 'Control+Super+F10', tileHotkey: null }) {
+  const form = require('../frontend-src/settings-form');
+  const src = sourceOf(/\n {2}function fieldHtml\(field\) \{[\s\S]*?\n {2}\}\n/, 'fieldHtml');
+  const field = form.PAGES.flatMap(p => p.fields).find(f => f.id === id);
+  const ctx = {
+    fields: { [id]: value }, esc: (s) => String(s), hotkeyDefaults: defaults,
+    effectiveHotkey: form.effectiveHotkey, window: {},
+  };
+  vm.createContext(ctx);
+  return vm.runInContext(`${src}\nfieldHtml(${JSON.stringify(field)});`, ctx, { filename: 'settings.html' });
+}
+
+test('поле хоткея показывает действующую клавишу, а не Built-in', () => {
+  assert.match(hotkeyFieldHtml('groupTileHotkey', ''), />Control\+Super\+F10</);
+  assert.doesNotMatch(hotkeyFieldHtml('groupTileHotkey', ''), /Built-in/);
+  assert.match(hotkeyFieldHtml('groupTileHotkey', 'none'), />None</);
+  assert.match(hotkeyFieldHtml('tileHotkey', ''), />None</);
+});
+
+test('у всех полей хоткея есть Clear и Reset, Off нет', () => {
+  const { HOTKEY_FIELDS } = require('../frontend-src/settings-form');
+  for (const id of HOTKEY_FIELDS) {
+    const html = hotkeyFieldHtml(id, 'Ctrl+K');
+    assert.match(html, new RegExp(`data-hotkey-clear="${id}"`), id);
+    assert.match(html, new RegExp(`data-hotkey-reset="${id}"`), id);
+    assert.doesNotMatch(html, /data-hotkey-off|>Off</, id);
+  }
+});
+
+test('подсказка поля хоткея кончается Default', () => {
+  assert.match(hotkeyFieldHtml('groupTileHotkey', ''), /Default: Control\+Super\+F10<\/div>/);
+  assert.match(hotkeyFieldHtml('tileHotkey', ''), /Default: none<\/div>/);
+});
+
+test('Clear пишет none, Reset — пустую строку', () => {
+  const src = sourceOf(/\n {4}for \(const button of page\.querySelectorAll\('\[data-hotkey-clear\]'\)\)[\s\S]*?data-hotkey-reset[\s\S]*?\n {4}\}\n/, 'кнопки Clear/Reset');
+  assert.match(src, /setHotkey\(button\.dataset\.hotkeyClear, 'none'\)/);
+  assert.match(src, /setHotkey\(button\.dataset\.hotkeyReset, ''\)/);
+});
+
+test('запись снимает глобальные хоткеи и возвращает их на любом конце', () => {
+  // Без снятия RegisterHotKey забирает нажатие: хоткей срабатывает, а форма
+  // комбинацию не видит. Возврат — в stop(), через который идут Esc, blur,
+  // повторный клик и записанная клавиша.
+  const src = sourceOf(/\n {2}function wireHotkeyCapture\(button\) \{[\s\S]*?\n {2}\}\n/, 'wireHotkeyCapture');
+  assert.match(src, /invoke\('suspend_hotkeys'\)/);
+  const stop = src.match(/const stop = \(\) => \{[\s\S]*?\n {4}\};/);
+  assert.ok(stop, 'stop не найден');
+  assert.match(stop[0], /invoke\('resume_hotkeys'\)/);
+});
+
+test('занятая клавиша спрашивает Replace или Cancel, Replace выключает другое поле', () => {
+  const src = sourceOf(/\n {2}function wireHotkeyCapture\(button\) \{[\s\S]*?\n {2}\}\n/, 'wireHotkeyCapture');
+  assert.match(src, /findHotkeyConflict\(/);
+  assert.match(src, /is used by/);
+  assert.match(src, />Replace</);
+  assert.match(src, />Cancel</);
+  assert.match(src, /setHotkey\(other, 'none'\)/);
+});
+
 test('пиксельный размер виден в числовом поле, а не как радиокнопка', () => {
   const { PAGES } = require('../frontend-src/settings-form');
   const src = sourceOf(/\n {2}function fieldHtml\(field\) \{[\s\S]*?\n {2}\}\n/, 'fieldHtml');
@@ -971,6 +1032,7 @@ test('flushPendingSave сохраняет правку старой вкладк
     },
     current: 'general',
     validate,
+    hotkeyDefaults: {},
     fieldsToPatch,
     configToFields,
     config,
@@ -1008,6 +1070,7 @@ test('flushPendingSave ничего не шлёт, если autosave не был
     invoke: (cmd, args) => { calls.push({ cmd, args }); return Promise.resolve(undefined); },
     current: 'general',
     validate,
+    hotkeyDefaults: {},
     fieldsToPatch,
     configToFields,
     config: {},
@@ -1038,6 +1101,7 @@ async function persistGeneralTab({ fields, config }) {
     },
     current: 'general',
     validate,
+    hotkeyDefaults: {},
     fieldsToPatch,
     configToFields,
     config,
@@ -1296,6 +1360,7 @@ test('persist(): правка, залетевшая во время записи
     },
     current: 'general',
     validate,
+    hotkeyDefaults: {},
     fieldsToPatch,
     configToFields,
     config: diskConfig,
@@ -1542,6 +1607,7 @@ test('клавиша плитки, отданная группе, названа
     config: { sshHost: 'host' },
     dirtyFields: new Set(),
     validate: () => [],
+    hotkeyDefaults: {},
     fieldsToPatch: () => ({}),
     configToFields: () => ({ sshHost: 'host' }),
     setTimeout, clearTimeout, console,
@@ -1571,6 +1637,7 @@ test('не вставший хоткей плитки виден человек�
     config: { sshHost: 'host' },
     dirtyFields: new Set(),
     validate: () => [],
+    hotkeyDefaults: {},
     fieldsToPatch: () => ({}),
     configToFields: () => ({ sshHost: 'host' }),
     setTimeout, clearTimeout, console,
