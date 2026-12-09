@@ -62,7 +62,9 @@ and a session opens in the terminal of your choice.
   full, with the agent's last message below them. Pick options with digits,
   letters or the mouse (`↑↓` moves between questions); Enter or **Send** types
   the answer into its WezTerm window. A digit or a click answers an
-  AskUserQuestion dialog, Tab walks the waiting sessions. Needs
+  AskUserQuestion dialog, Tab walks the waiting sessions. Select any text and
+  press `Alt+Q` to comment on it: the comments are sent along with the answer,
+  or on their own. `Ctrl+=` / `Ctrl+-` change the text size of this panel. Needs
   windows11-manager on the same machine.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
