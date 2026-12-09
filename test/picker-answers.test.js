@@ -529,7 +529,27 @@ test('render кладёт message под вопросами, без поля н�
   for (const message of [undefined, '', '  \n ', null, 42]) {
     assert.ok(!A.render(A.initialState(choicesFrame({ message })), 0).includes('ans-msg'), String(message));
   }
-  assert.ok(!A.render(A.initialState(dialogFrame({ message: 'x' })), 0).includes('ans-msg'));
+});
+
+test('render: в кадре dialog message рисуется под вопросом и пунктами, с markdown и таблицей', () => {
+  const html = A.render(A.initialState(dialogFrame({ message: 'Итог **готов**\n\n| A | B |\n|---|---|\n| 1 | 2 |' })), 0);
+  assert.ok(html.includes('<div class="ans-msg"><p>Итог <strong>готов</strong></p><div class="md-table"><table>'), html);
+  // Последним: после вопроса, пунктов и подсказки клавиш.
+  assert.ok(html.indexOf('ans-msg') > html.indexOf('ans-keys'));
+  assert.ok(html.indexOf('ans-keys') > html.indexOf('data-option="2"'));
+  // Список комментариев у dialog не рисуется даже при переданных notes.
+  const noted = A.render(A.initialState(dialogFrame({ message: 'x' })), 0, { notes: [{ quote: 'q', comment: 'c' }], noteKey: 'Alt+Q' });
+  assert.ok(!noted.includes('ans-anns') && !noted.includes('comment'), noted);
+});
+
+test('render: dialog без message или с пустым — без .ans-msg, HTML в message экранирован', () => {
+  for (const message of [undefined, '', '  \n ', null, 42]) {
+    assert.ok(!A.render(A.initialState(dialogFrame({ message })), 0).includes('ans-msg'), String(message));
+  }
+  const html = A.render(A.initialState(dialogFrame({ message: '<img src=x onerror=alert(1)>' })), 0);
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;') && !html.includes('<img'), html);
+  // none message не рисует, как и раньше.
+  assert.ok(!A.render(A.initialState({ kind: 'none', reason: 'x', waiting: [], message: 'x' }), 0).includes('ans-msg'));
 });
 
 // ── находки ревью codex 09.12 ──────────────────────────────────────────────
