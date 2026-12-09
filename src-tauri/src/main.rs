@@ -2191,13 +2191,71 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
         *state.0.lock().unwrap() = show_on_active_display(&config);
     }
 
+    let out = register_hotkeys(app, &config);
+    // Автосохранение может прийти посреди записи клавиши: отчёт о клавишах
+    // нужен форме, но висеть им до `resume_hotkeys` нельзя.
+    if project_hotkeys::SUSPENDED.load(std::sync::atomic::Ordering::SeqCst) {
+        let _ = app.global_shortcut().unregister_all();
+    }
+    // Новый или стёртый адрес usage — сейчас, а не через минуту (см. `claude_usage.rs`).
+    claude_usage::claude_usage_refresh();
+    let _ = app.emit("config-changed", ());
+    out
+}
+
+/// Снять все глобальные клавиши, пока окно настроек записывает новую.
+///
+/// Снятие, а не флаг «не выполнять»: `RegisterHotKey` забирает нажатие у
+/// окна в фокусе, и при одном лишь флаге форма комбинацию так и не увидела бы.
+#[tauri::command]
+fn suspend_hotkeys(app: tauri::AppHandle) {
+    project_hotkeys::SUSPENDED.store(true, std::sync::atomic::Ordering::SeqCst);
     let _ = app.global_shortcut().unregister_all();
-    let (registered, accelerator) = register_picker_hotkey(app, &config);
-    let (projects_registered, projects_accelerator) = register_projects_hotkey(app, &config);
+}
+
+/// Вернуть клавиши после записи. Без паузы — ничего: форма зовёт его на
+/// каждом конце записи, а Rust ещё и на закрытии окна настроек.
+#[tauri::command]
+fn resume_hotkeys(app: tauri::AppHandle) {
+    if !project_hotkeys::SUSPENDED.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    register_hotkeys(&app, &load_config().unwrap_or(serde_json::Value::Null));
+}
+
+/// Встроенные клавиши этой системы — для окна настроек: текст в поле при
+/// пустом значении, «Default:» в подсказке и поиск повтора. `null` — встроенной
+/// на этой системе нет. Берётся разбором пустого конфига, то есть тем же
+/// кодом, что клавиши вешает.
+#[tauri::command]
+fn hotkey_defaults() -> serde_json::Value {
+    let empty = serde_json::json!({});
+    let layout = layout_hotkeys::layout_hotkeys(&empty);
+    let accel = |h: Option<(Shortcut, String)>| h.map(|h| h.1);
+    serde_json::json!({
+        "hotkey": accel(picker_hotkey(&empty)),
+        "projectsHotkey": accel(projects_hotkey(&empty)),
+        "tileHotkey": accel(layout.tile),
+        "groupTileHotkey": accel(layout.group),
+        "historyHotkey": accel(history_hotkey(&empty)),
+        "answersHotkey": accel(answers_hotkey(&empty)),
+    })
+}
+
+/// Повесить все глобальные клавиши по конфигу и переписать пункты трея.
+///
+/// Общая для `apply_config` и `resume_hotkeys`: возврат после записи клавиши
+/// в окне настроек обязан повесить ровно то же, что сохранение конфига, —
+/// вторая копия списка разошлась бы с первой на следующей же новой клавише.
+/// Начинает со снятия всех, поэтому повторный вызов безвреден.
+fn register_hotkeys(app: &tauri::AppHandle, config: &serde_json::Value) -> HotkeyOutcome {
+    let _ = app.global_shortcut().unregister_all();
+    let (registered, accelerator) = register_picker_hotkey(app, config);
+    let (projects_registered, projects_accelerator) = register_projects_hotkey(app, config);
     let ((tile_registered, tile_accelerator), (group_registered, group_accelerator), tile_lost) =
-        register_layout_hotkeys(app, &config);
-    let (history_registered, history_accelerator) = register_history_hotkey(app, &config);
-    let (answers_registered, answers_accelerator) = register_answers_hotkey(app, &config);
+        register_layout_hotkeys(app, config);
+    let (history_registered, history_accelerator) = register_history_hotkey(app, config);
+    let (answers_registered, answers_accelerator) = register_answers_hotkey(app, config);
     project_hotkeys::reapply(app);
 
     if let Some(item) = app.try_state::<ShowMenuItem>() {
@@ -2221,9 +2279,6 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
         );
     }
 
-    // Новый или стёртый адрес usage — сейчас, а не через минуту (см. `claude_usage.rs`).
-    claude_usage::claude_usage_refresh();
-    let _ = app.emit("config-changed", ());
     HotkeyOutcome {
         picker_registered: registered,
         picker_accelerator: accelerator,
@@ -2321,9 +2376,17 @@ async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
         if let Some(script) = load_config().ok().as_ref().and_then(theme_script) {
             builder = builder.initialization_script(script);
         }
-        builder
+        let window = builder
             .build()
             .map_err(|e| format!("cannot open settings window: {e}"))?;
+        // Окно закрыли посреди записи клавиши — `blur` страницы до Rust уже
+        // не дошёл бы, и пикер остался бы без клавиш до перезапуска.
+        let handle = app.clone();
+        window.on_window_event(move |event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                resume_hotkeys(handle.clone());
+            }
+        });
     }
     // Обе ветки проходят через активацию, и ветки объединены ради неё: с
     // прежним ранним `return` одна из двух дорог рано или поздно её потеряла
@@ -3616,7 +3679,7 @@ fn main() {
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
             new_session_mqtt, codex_new_mqtt,
-            save_config, open_settings, project_hotkeys_taken, action_icons,
+            save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
             set_comment, set_auto_compact, answers_end, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press,
@@ -4773,6 +4836,25 @@ mod tests {
         assert!(history_hotkey(&serde_json::json!({ "historyHotkey": " None" })).is_none());
         assert!(projects_hotkey(&serde_json::json!({ "projectsHotkey": "" })).is_some());
         assert!(history_hotkey(&serde_json::json!({ "historyHotkey": "" })).is_some());
+    }
+
+    /// Встроенные клавиши окну настроек отдаёт тот же код, что их вешает:
+    /// разойдись `hotkey_defaults` с разбором пустого конфига — поле и
+    /// «Default:» обещали бы клавишу, которой никто не слушает.
+    #[test]
+    fn hotkey_defaults_match_what_is_registered() {
+        let empty = serde_json::json!({});
+        let layout = layout_hotkeys::layout_hotkeys(&empty);
+        let accel = |h: Option<(Shortcut, String)>| h.map(|h| h.1);
+        let want = serde_json::json!({
+            "hotkey": accel(picker_hotkey(&empty)),
+            "projectsHotkey": accel(projects_hotkey(&empty)),
+            "tileHotkey": accel(layout.tile),
+            "groupTileHotkey": accel(layout.group),
+            "historyHotkey": accel(history_hotkey(&empty)),
+            "answersHotkey": accel(answers_hotkey(&empty)),
+        });
+        assert_eq!(hotkey_defaults(), want);
     }
 
     /// Пункт трея выключенной клавиши — рабочая подпись, а не «занята».
