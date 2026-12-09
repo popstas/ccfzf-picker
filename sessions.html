@@ -3437,9 +3437,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * трогая транспорт. Ответ — JSON команды: `{ ok }` или `{ ok: false, error, why }`.
    */
   function endSession(id) {
-    // Источник — у строки списка, если она есть (как у комментария); сессия
-    // только из `waiting` менеджера — на машине агрегатора из конфига.
-    const row = (lastState && lastState.sessions ? rowsOf(lastState) : []).find(r => r.id === id);
+    // Источник — у строки списка, если она есть; сессия только из `waiting`
+    // менеджера — на машине агрегатора из конфига.
+    const row = answersRow(id);
     return invoke('answers_end', { source: (row && row.source) || CONFIG.sshHost, id });
   }
 
@@ -3731,14 +3731,37 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return true;
   }
 
+  /**
+   * Строка списка по id сессии кадра, или undefined. Не `rows`: в режиме
+   * ответов список не строится и он пуст; сессия из `waiting` менеджера может
+   * строки и не иметь.
+   */
+  function answersRow(id) {
+    return (lastState && lastState.sessions ? rowsOf(lastState) : []).find(r => r.id === id);
+  }
+
   /** `q` режима ответов: тот же «Mark seen», что в `^K`, по id из кадра. */
   function seenFromAnswers(id) {
-    // Не `rows`: в режиме ответов список не строится и он пуст. Строки нет в
-    // списке (сессия из `waiting` менеджера) — просьба уходит по адресу менеджера.
-    const row = (lastState && lastState.sessions ? rowsOf(lastState) : []).find(r => r.id === id) || { id };
+    // Строки нет в списке (сессия из `waiting` менеджера) — просьба уходит по
+    // адресу менеджера.
+    const row = answersRow(id) || { id };
     markSeenNow(row).then((err) => {
       if (err) showNotice(`Mark seen failed: ${err}`);
     });
+  }
+
+  /**
+   * `e`: перейти в окно сессии — той же дорогой, что Enter в списке (подъём
+   * окна, менеджер или местный терминал; пикер гасится там же). Из режима
+   * выходим до открытия: иначе при следующем показе пикер застрял бы в кадре, а
+   * ошибка открытия показалась бы в списке. Просмотренной сессию не делаем.
+   */
+  function openFromAnswers(id) {
+    // Сессия только из `waiting` менеджера строки не имеет — окно ищется по id.
+    const row = answersRow(id);
+    leaveAnswers();
+    if (row) openSession(row);
+    else focusSession({ id });
   }
 
   /** Итог клавиши или клика: состояние, отправка, переход. */
@@ -3761,6 +3784,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1, { closeOnLast: !!out.seen });
     }
     else if (out.go === 'back') { leaveAnswers(); return; }
+    else if (out.go === 'open') { openFromAnswers(id); return; }
     render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
     // должен быть на виду. Клавиша, ничего не изменившая, чтение не сбивает.

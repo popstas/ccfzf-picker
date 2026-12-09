@@ -71,7 +71,7 @@ and a session opens in the terminal of your choice.
   reply. `q` marks the session seen (everywhere in this mode) and moves to the next
   one — on the last one it hides the picker; Tab only browses and leaves it unseen.
   `w` ends a session that is not working (`claude-wt session end` on the aggregator
-  machine) and moves on the same way. The panel header is the session's list row.
+  machine) and moves on the same way; `e` jumps to the session's window. The panel header is the session's list row.
   Enter opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels).
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.

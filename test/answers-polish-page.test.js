@@ -66,7 +66,7 @@ function page({ frame = review('s1', ['s1', 's2']), endReply = { ok: true } } = 
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
-    'seenFromAnswers', 'goToNeighbour', 'endFromAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
+    'answersRow', 'seenFromAnswers', 'goToNeighbour', 'endFromAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
   /** Показать кадр сессии `id` так, как это делает loadAnswers после перехода. */
   ctx.show = f => { ctx.answersState = PickerAnswers.initialState(f); };
