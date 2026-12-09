@@ -1208,6 +1208,13 @@
   let answersState = null;
   let answersSeq = 0;
   let answersBusy = false;
+  // Идёт закрытие сессии по `w` (до ~15 с): второе `w` команды не шлёт.
+  let answersEnding = false;
+  // id, разобранные в этом заходе в режим: отмечены `q` или закрыты `w`.
+  // Отметка `q` уходит без ожидания, и следующий кадр может ещё нести
+  // отмеченную сессию — Tab и переход их пропускают, а «последняя» считается
+  // без них. Сбрасывается при показе режима и при выходе из него.
+  const answersDone = new Set();
   let answersHtml = '';
   // Комментарии по сессиям — в памяти страницы до отправки: Tab и выход из
   // режима их не теряют. Черновик `{id, quote, at}` — открытое поле.
@@ -2569,6 +2576,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersState) {
       closeDraft(true);
       answersState = null;
+      answersDone.clear();
       answersSeq++;
       answersHtml = '';
       answersBody.innerHTML = '';
@@ -3360,6 +3368,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Заглушка до showMode: тот перерисовывает, и render без состояния
     // спросил бы кадр второй раз — уже без id.
     answersState = window.PickerAnswers.errorState('Loading…');
+    answersDone.clear();
     if (shownModeAndQuery().mode !== 'answers') {
       // Снять чужой или недонабранный префикс (`/a` без пробела withPrefix
       // счёл бы уже стоящим), чтобы встал `/a ` с пробелом.
@@ -3395,11 +3404,61 @@ const infoBackdrop = document.getElementById('info-backdrop');
     focusSearch();
   }
 
-  /** Сосед по `waiting` из кадра менеджера: Tab, Shift+Tab и `next`. */
-  function goToNeighbour(frame, fromId, dir) {
-    const id = window.PickerAnswers.neighbour(frame, fromId, dir);
+  /**
+   * Сосед по `waiting` из кадра менеджера: Tab, Shift+Tab и `next`, без
+   * разобранных в этом заходе. Соседа нет: у `q` и `w` (`closeOnLast`) пикер
+   * закрывается — как после отправки ответа, у Tab — подсказка.
+   */
+  function goToNeighbour(frame, fromId, dir, { closeOnLast = false } = {}) {
+    const id = window.PickerAnswers.neighbour(frame, fromId, dir, answersDone);
     if (id) loadAnswers(id);
-    else answersState = { ...answersState, hint: 'nobody else is waiting' };
+    else if (closeOnLast) {
+      leaveAnswers();
+      invoke('hide_picker');
+    } else answersState = { ...answersState, hint: 'nobody else is waiting' };
+  }
+
+  /**
+   * Закрыть сессию командой `claude-wt session end` на машине агрегатора
+   * (Rust, `answers_end`). Отдельной функцией, чтобы тест подменял её, не
+   * трогая транспорт. Ответ — JSON команды: `{ ok }` или `{ ok: false, error, why }`.
+   */
+  function endSession(id) {
+    return invoke('answers_end', { id });
+  }
+
+  /**
+   * `w`: закрыть сессию `id`, пометить разобранной и перейти к следующей ждущей
+   * (на последней пикер закрывается). `not-running` — уже закрыта, это успех.
+   * Не вышло — подсказка с причиной, дальше не идём и в набор не добавляем:
+   * сессия осталась ждущей, и человек должен её увидеть.
+   */
+  async function endFromAnswers(id) {
+    if (answersEnding) return;
+    answersEnding = true;
+    answersState = { ...answersState, hint: 'closing…' };
+    render();
+    let reply;
+    try {
+      reply = await endSession(id);
+    } catch (e) {
+      reply = { ok: false, why: String(e) };
+    } finally {
+      answersEnding = false;
+    }
+    if (!answersState) return;
+    const frame = answersState.frame || {};
+    const here = frame.id === id;
+    if (reply && (reply.ok === true || reply.error === 'not-running')) {
+      answersDone.add(id);
+      // Человек ушёл с кадра, пока шла команда, — его кадр не трогаем.
+      if (here) goToNeighbour(frame, id, 1, { closeOnLast: true });
+    } else {
+      const why = `could not close: ${window.PickerAnswers.endReasonText(reply)}`;
+      if (here) answersState = { ...answersState, hint: why };
+      showNotice(here ? why : `${id}: ${why}`);
+    }
+    render();
   }
 
   async function sendAnswers(body) {
@@ -3421,7 +3480,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Пока шла отправка, человек мог уйти Tab'ом, Esc или закрыть пикер:
       // ответ по прошлому кадру не трогает текущий (onResult → late).
       if (!answersState) return;
-      const out = window.PickerAnswers.onResult(answersState, reply, CONFIG.answersAfterSend, body);
+      const out = window.PickerAnswers.onResult(answersState, reply, CONFIG.answersAfterSend, body, answersDone);
       if (out.late) {
         if (reply && (reply.result === 'refused' || reply.result === 'unclear')) {
           showNotice(window.PickerAnswers.reasonText(reply.reason));
@@ -3658,9 +3717,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const id = (answersState.frame || {}).id;
     // `q`: отметить просмотренной, затем переход по `go`. Ошибка отметки — в
     // статусную строку, переход делается всё равно.
-    if (out.seen) seenFromAnswers(out.seen);
+    if (out.seen) {
+      answersDone.add(out.seen);
+      seenFromAnswers(out.seen);
+    }
     if (out.send) sendAnswers(out.send);
-    else if (out.go === 'next' || out.go === 'prev') goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1);
+    else if (out.end) endFromAnswers(out.end);
+    else if (out.go === 'next' || out.go === 'prev') {
+      goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1, { closeOnLast: !!out.seen });
+    }
     else if (out.go === 'back') { leaveAnswers(); return; }
     render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор

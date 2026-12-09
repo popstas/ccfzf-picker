@@ -408,7 +408,7 @@
    * `sent` у диалога, который продолжается (следующий вопрос той же сессии),
    * всегда остаётся: переход к соседней бросил бы диалог на полпути.
    */
-  function onResult(state, reply, afterSend, sent) {
+  function onResult(state, reply, afterSend, sent, skip = []) {
     const r = reply || {};
     // Ответ на отправку по кадру, которого на экране уже нет (Tab, Esc,
     // новый показ): не трогать текущий кадр и никуда не переходить.
@@ -425,7 +425,7 @@
       if (frame && frame.kind === 'dialog' && sameId) return { state: next, go: 'stay' };
       if (afterSend === 'close') return { state: next, go: 'close' };
       if (afterSend === 'stay') return { state: next, go: 'stay' };
-      const other = neighbour(frame, state.frame && state.frame.id, 1);
+      const other = neighbour(frame, state.frame && state.frame.id, 1, skip);
       return { state: next, go: other ? 'next' : 'close' };
     }
     if (r.result === 'refused' || r.result === 'unclear') {
@@ -441,7 +441,7 @@
   /** Отказ `session end` → причина для подсказки; незнакомая — как есть. */
   const END_REASONS = {
     busy: 'busy', 'not-running': 'not running', 'pid-mismatch': 'pid mismatch',
-    'unknown-session': 'unknown session', timeout: 'timed out',
+    'unknown-session': 'unknown session', timeout: 'timed out', unavailable: 'claude is not answering',
   };
 
   function endReasonText(reply) {
