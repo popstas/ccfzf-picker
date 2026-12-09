@@ -135,6 +135,7 @@ test('тик с новым возрастом правит один узел, а
     message: { style: {} },
     notice: '',
     selectionSync: { sync: () => {} },
+    syncReplyBox: () => {},
   };
   vm.createContext(ctx);
   vm.runInContext(sourceOf('renderAnswers'), ctx, { filename: 'sessions.html' });
@@ -175,7 +176,7 @@ function notePage(reply) {
     annotated: 0,
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'draftKeydown', 'dropNote',
+  vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'dropNote',
     'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() { annotated++; }', ctx, { filename: 'sessions.html' });
   return { ctx, sent };
