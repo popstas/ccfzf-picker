@@ -3443,3 +3443,25 @@ test('галка модели включена по умолчанию в обо
     assert.match(html, /\n\s+showModel: \{ list: true, statusline: false \},/, name);
   }
 });
+
+test('compact children: у ребёнка head нет ответа, проект в конце строки имени', () => {
+  const state = {
+    ok: true,
+    sessions: [
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000071', title: 'lead' }),
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000072', title: 'executor',
+        headId: 'aaaa0000-0000-4000-8000-000000000071', head: 'lead' }),
+    ],
+  };
+  const flags = { showPaths: true, showPrompt: true, showAnswer: true };
+  const html = (items, title) => items.find(i => i.html.includes(`>${title}<`)).html;
+  const on = renderSessionRows(state, '', { ...flags, compactChildren: true }).items;
+  const child = html(on, 'executor');
+  assert.match(child, /class="row session[^"]* compact/);
+  assert.doesNotMatch(child, /class="summary"|<div class="cwd">/);
+  assert.match(child, /<span class="cwd">[^<]+<\/span><\/div>/);
+  // Родитель и строки при снятой галке — как были.
+  assert.doesNotMatch(html(on, 'lead'), / compact|<span class="cwd">/);
+  const off = renderSessionRows(state, '', { ...flags, compactChildren: false }).items;
+  assert.doesNotMatch(html(off, 'executor'), / compact|<span class="cwd">/);
+});
