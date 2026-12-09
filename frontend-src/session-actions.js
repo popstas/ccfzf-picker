@@ -394,9 +394,17 @@
    * ответе (`agentAsks`) или открытый диалог AskUserQuestion (`agentDialog`).
    * Живость — как у метки «?»: закрытая сессия ответа не ждёт. Ждёт ли она
    * именно сейчас (окно, экран, поле ввода), решает менеджер, строя кадр.
+   *
+   * Третья ветвь — готовая сессия без вопросов (кадр `review`): `review` или
+   * `idle` после `attention` (как `needsAttention` в session-glyph.js), которую
+   * пикер считает непросмотренной. Детей, погашенных и тихие ходы пикер может
+   * не знать: тогда менеджер вернёт `none`, и причина покажется как сейчас.
    */
   function canAnswerRow(row) {
-    return Boolean(row && row.live && (row.agentAsks === true || row.agentDialog === true));
+    if (!row || !row.live) return false;
+    if (row.agentAsks === true || row.agentDialog === true) return true;
+    const ready = row.agentState === 'review' || (row.agentState === 'idle' && row.agentEvent === 'attention');
+    return ready && !row.agentSeen;
   }
 
   return { prNumber, availableActions, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow };

@@ -54,6 +54,9 @@
     'в поле ввода не тот текст': 'the input box holds a different text',
     'на экране не тот диалог': 'a different dialog is on screen',
     'в окне другая сессия': 'the window shows another session',
+    // Кадр review (windows11-manager, PR #128).
+    'окно сессии сменилось': 'the session window changed',
+    'окна не сверены, окно не однозначно': 'the window was not checked and may be ambiguous',
     'WezTerm не запустился, ничего не отправлено': 'WezTerm did not start, nothing was sent',
   };
 
@@ -96,7 +99,19 @@
 
   function initialState(frame) {
     const qs = questionsOf(frame);
-    return { frame: frame || null, picks: [], current: qs.length ? qs[0].n : null, hint: '' };
+    // `reply` — поле ответа кадра `review`: null закрыто, `{ text }` открыто.
+    return { frame: frame || null, picks: [], current: qs.length ? qs[0].n : null, hint: '', reply: null };
+  }
+
+  /** Текст поля ответа в состояние: поле — узел страницы, набор там. */
+  function setReply(state, text) {
+    return { ...state, reply: { text: String(text ?? '') } };
+  }
+
+  /** Поле ответа не теряет набранное на кадре `review` (stale, refused). */
+  function keepReply(next, state) {
+    const keep = state.reply && next.frame && next.frame.kind === 'review';
+    return keep ? { ...next, reply: state.reply } : next;
   }
 
   /** Кадр-заглушка с причиной: менеджер недоступен, старый, не ответил. */
@@ -112,6 +127,8 @@
    */
   function loadingState(prev, id) {
     const st = errorState('Loading…');
+    // Кадра человек ещё не видел: `q` на нём ничего не отмечает.
+    st.frame.loading = true;
     st.frame.waiting = Array.isArray(prev?.waiting) ? prev.waiting : [];
     // Куда идём — id и имя из ждущих: второй Tab во время загрузки считается
     // от неё, а не с начала списка (ревью codex 06.12).
@@ -181,10 +198,13 @@
    * добавления, между ними пустая строка (формат Alt+Q в AutoHotkey).
    * Управляющие символы кроме `\n` и `\t` менеджер отвергает 400.
    */
-  function notesText(notes) {
-    const clean = s => String(s ?? '').replace(/\r\n?/g, '\n')
+  function cleanText(s) {
+    return String(s ?? '').replace(/\r\n?/g, '\n')
       .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, '').trim();
-    return (notes || []).map(n => `${clean(n.quote)} - ${clean(n.comment)}`).join('\n\n');
+  }
+
+  function notesText(notes) {
+    return (notes || []).map(n => `${cleanText(n.quote)} - ${cleanText(n.comment)}`).join('\n\n');
   }
 
   /**
@@ -245,19 +265,42 @@
    * поле `notes` молча отбросил бы и напечатал ответ без комментариев.
    */
   function annotateRefusal(frame) {
-    if (frame?.kind !== 'choices') return null;
+    if (frame?.kind !== 'choices' && frame?.kind !== 'review') return null;
     return frame.notesOk === true ? '' : 'update windows11-manager';
+  }
+
+  /**
+   * Клавиши при открытом поле ответа `review`: набор — самому полю
+   * (`handled: false`), своё только Esc (закрыть без отправки) и Enter без
+   * Shift (отправить). Shift+Enter — перенос строки, `q`, Tab и цифры — ввод.
+   */
+  function replyKey(state, { key, shift, ctrl }, notes) {
+    const frame = state.frame || {};
+    if (!ctrl && key === 'Escape') return { state: { ...state, reply: null, hint: '' }, handled: true };
+    if (ctrl || key !== 'Enter' || shift) return { state, handled: false };
+    const text = [cleanText(state.reply.text), notesText(notes)].filter(Boolean).join('\n\n');
+    const no = hint => ({ state: { ...state, hint }, handled: true });
+    if (!text) return no('type a reply');
+    if (text.length > NOTES_LIMIT) return no(`reply is too long (${text.length} of ${NOTES_LIMIT}) - shorten it`);
+    return { state, handled: true, send: { id: frame.id, version: frame.version, picks: [], notes: text } };
   }
 
   function onKey(state, raw, notes = []) {
     const { key, shift, ctrl } = normKey(raw);
     const same = { state, handled: true };
+    if (state.reply) return replyKey(state, { key, shift, ctrl }, notes);
     if (key === 'Tab') return { ...same, go: shift ? 'prev' : 'next' };
     if (key === 'Escape') return { ...same, go: 'back' };
     // Буква с Ctrl — хоткей пикера (^K, ^S…), а не ответ.
     if (ctrl) return { state, handled: false };
 
     const frame = state.frame || {};
+    // `q` — «просмотрено» везде (Стас 09.12), буквой-вариантом больше не
+    // выбирается. Без кадра (Loading…, ошибка) отмечать нечего.
+    if (key === 'q') {
+      if (shift || frame.loading || !frame.id) return same;
+      return { ...same, seen: frame.id, go: 'next' };
+    }
     // Стрелки съедаются и там, где отвечать нечем: иначе они листали бы
     // список, которого под панелью не видно.
     const arrow = key === 'ArrowUp' || key === 'ArrowDown';
@@ -272,6 +315,11 @@
       return { state, handled: eaten };
     }
 
+    if (frame.kind === 'review' && key === 'Enter') {
+      const refusal = annotateRefusal(frame);
+      if (refusal) return { state: { ...state, hint: refusal }, handled: true };
+      return { state: { ...state, reply: { text: '' }, hint: '' }, handled: true };
+    }
     if (frame.kind !== 'choices') return { state, handled: eaten };
 
     const qs = questionsOf(frame);
@@ -353,7 +401,8 @@
     const f = state.frame || {};
     if (sent && (f.id !== sent.id || f.version !== sent.version)) return { state, late: true };
     if (r.error === 'stale') {
-      return { state: { ...initialState(r.frame || state.frame), hint: 'questions changed' } };
+      const next = keepReply(initialState(r.frame || state.frame), state);
+      return { state: { ...next, hint: next.frame?.kind === 'review' ? 'the answer changed' : 'questions changed' } };
     }
     if (r.result === 'sent') {
       const frame = r.frame || state.frame;
@@ -366,7 +415,11 @@
       return { state: next, go: other ? 'next' : 'close' };
     }
     if (r.result === 'refused' || r.result === 'unclear') {
-      return { state: { ...initialState(r.frame || state.frame), hint: reasonText(r.reason) } };
+      // Набранное остаётся и при отказе, и при неясном исходе (B, PR #128):
+      // второго ответа это не печатает — менеджер перед печатью сверяет, что
+      // поле ввода сессии пусто, и повтор получит отказ «поле ввода не пустое».
+      const next = keepReply(initialState(r.frame || state.frame), state);
+      return { state: { ...next, hint: reasonText(r.reason) } };
     }
     return { state: { ...state, hint: reasonText(r.error || r.reason) || 'unexpected reply' } };
   }
@@ -540,9 +593,12 @@
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
-  const KEYS_CHOICES = '1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · Tab next · Esc back';
-  const KEYS_DIALOG = 'digit or click choose · Tab next · Esc back';
+  const KEYS_CHOICES = '1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · q seen · Tab next · Esc back';
+  const KEYS_DIALOG = 'digit or click choose · q seen · Tab next · Esc back';
   const KEYS_NONE = 'Tab next · Esc back';
+  const KEYS_NONE_SEEN = 'q seen · Tab next · Esc back';
+  const KEYS_REVIEW = 'q seen · Tab next · Enter reply';
+  const KEYS_REPLY = 'Enter send · Shift+Enter new line · Esc cancel';
 
   /** Список комментариев под текстом хода: цитата коротко, комментарий, крестик. */
   function notesHtml(notes) {
@@ -599,9 +655,18 @@
       for (const o of f.dialog?.options || []) out.push(`<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`);
       out.push('</div>');
       out.push(`<div class="ans-keys">${KEYS_DIALOG}</div>`);
+    } else if (f.kind === 'review') {
+      // Текст — содержимое кадра, а не хвост под вопросами: сверху, до подсказки.
+      if (f.textFrom === 'summary') out.push('<div class="ans-note">summary only - the full answer was not saved</div>');
+      out.push(typeof f.text === 'string' && f.text.trim()
+        ? `<div class="ans-msg ans-review">${markdown(f.text)}</div>`
+        : '<div class="ans-note">no text</div>');
+      const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
+      const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
+      out.push(`<div class="ans-keys">${state.reply ? KEYS_REPLY : KEYS_REVIEW}${keys}${state.reply ? count : ''}</div>`);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
-      out.push(`<div class="ans-keys">${KEYS_NONE}</div>`);
+      out.push(`<div class="ans-keys">${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}</div>`);
     }
     if (state.hint) out.push(`<div class="ans-hint">${esc(state.hint)}</div>`);
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
@@ -609,10 +674,10 @@
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
       out.push(`<div class="ans-msg">${markdown(f.message)}</div>`);
     }
-    if (f.kind === 'choices') out.push(notesHtml(notes));
+    if (f.kind === 'choices' || f.kind === 'review') out.push(notesHtml(notes));
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, neighbour, render, markdown, reasonText,
+  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, render, markdown, reasonText,
     NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal };
 });

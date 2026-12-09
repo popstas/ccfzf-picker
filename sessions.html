@@ -81,6 +81,11 @@
         #answers .ans-quote { background: var(--note-mark); }
         #answers .ans-del { padding: 0 4px; font: inherit; line-height: 1; cursor: pointer; color: var(--fg-dim); background: none; border: 0; }
         #answers .ans-del:hover { color: var(--danger); }
+        /* Текст кадра `review` — его содержимое, а не хвост под вопросами. */
+        #answers .ans-msg.ans-review { margin-top: 4px; padding-top: 0; border-top: 0; color: var(--fg); }
+        /* Поле ответа `review` — в потоке под текстом, вне #answers-body: перерисовка панели не должна сносить набираемое. */
+        #ans-reply { display: block; width: calc(100% - 28px); margin: 10px 14px 4px; box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; outline: none; }
+        #ans-reply[hidden] { display: none; }
         #ans-box { position: absolute; left: 14px; width: calc(100% - 28px); box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; box-shadow: 0 4px 14px var(--shadow); outline: none; }
         /* Широкий режим: блоки колонками, у каждого свой скролл. Свой
            overflow у самого списка гасится — иначе скроллов два вложенных, и
@@ -986,7 +991,7 @@
 <body>
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
-<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea></div>
+<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea></div>
 <div id="message">Loading…</div>
 <div id="statusline">
   <span id="sort-control" title="Click to change sort"><span class="icon">⇅</span><span id="sort-label">cost</span></span>
@@ -1208,6 +1213,8 @@
   // режима их не теряют. Черновик `{id, quote, at}` — открытое поле.
   const answersNotes = new Map();
   let answersDraft = null;
+  // Показано ли поле ответа `review`: перенос текста в узел и фокус — только на открытии.
+  let replyShown = false;
   // Клавиши, которые не встали: записи `{cwd, hotkey, reason}`. Приезжает от
   // Rust — событием project-hotkeys и разовым опросом project_hotkeys_taken на
   // старте — и только оттуда: со страницы не видно, что регистрирует система,
@@ -1547,6 +1554,7 @@ let commentRow = null;
   // Переписывается только тело: поле комментария переживает перерисовку.
   const answersBody = document.getElementById('answers-body');
   const answersBox = document.getElementById('ans-box');
+  const answersReply = document.getElementById('ans-reply');
 
   /** Передать одно нормализованное значение всем stale-строкам через CSS. */
   function applyStaleOpacity() {
@@ -2565,6 +2573,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersHtml = '';
       answersBody.innerHTML = '';
       paintNotes();
+      syncReplyBox();
     }
     answersPanel.style.display = 'none';
     list.style.display = '';
@@ -3279,13 +3288,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function markSeenNow(row) {
     delete localUnread[row.id];
     markSeen(row.id, Math.floor(Date.now() / 1000)).then(regroup);
-    if (!managerReachable()) return;
+    if (!managerReachable()) return Promise.resolve('');
     const targets = window.SessionWindows.unreadTargets(row, lastState);
-    invoke('seen_session_mqtt', {
+    // Промис с текстом ошибки (или ''): `q` режима ответов показывает её
+    // подсказкой, остальным вызовам он не нужен.
+    return invoke('seen_session_mqtt', {
       id: row.id,
       targets: targets.length ? targets : [{ base: '', http: managerHttpHere() }],
     })
-      .catch((e) => { error = String(e); render(); });
+      .then(() => '')
+      .catch((e) => { error = String(e); render(); return String(e); });
   }
 
   /**
@@ -3474,7 +3486,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function paintNotes() {
     if (!window.CSS?.highlights) return;
     const marks = answersDraft ? [...notesNow(), answersDraft] : notesNow();
-    if (answersState?.frame?.kind !== 'choices' || !marks.length) {
+    if (!['choices', 'review'].includes(answersState?.frame?.kind) || !marks.length) {
       window.CSS.highlights.delete('ans-note');
       return;
     }
@@ -3546,14 +3558,40 @@ const infoBackdrop = document.getElementById('info-backdrop');
         closeDraft(e.key === 'Enter');
         render();
       }
-    } else if (e.code === 'Tab') {
+    } else {
+      guardFieldKeys(e, answersBox);
+    }
+    return true;
+  }
+
+  /** Остальные клавиши открытого поля — ему: Tab не уводит фокус, `^P` и `^R` не доходят до печати. */
+  function guardFieldKeys(e, box) {
+    if (e.code === 'Tab') {
       e.preventDefault();
     } else if ((e.ctrlKey || e.metaKey) && !e.altKey
       && !/^(Key[ACVXYZ]|Arrow\w+|Backspace|Delete|Insert|Home|End)$/.test(e.code)) {
       // Правка текста — полю; `^P` и `^R` иначе ушли бы в печать и перезагрузку.
       e.preventDefault();
-    } else if (document.activeElement !== answersBox) {
-      answersBox.focus();
+    } else if (document.activeElement !== box) {
+      box.focus();
+    }
+  }
+
+  /**
+   * Клавиши при открытом поле ответа `review`: `q`, Tab, цифры и Shift+Enter —
+   * ввод (onKey говорит `handled: false`), Enter отправляет, Esc закрывает.
+   */
+  function replyKeydown(e) {
+    if (e.isComposing) return true;
+    const out = window.PickerAnswers.onKey(answersState, {
+      key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey || e.altKey,
+    }, notesNow());
+    if (out.handled) {
+      e.preventDefault();
+      // Зажатый Enter второй раз не отправляет.
+      if (!e.repeat) applyAnswers(out);
+    } else {
+      guardFieldKeys(e, answersReply);
     }
     return true;
   }
@@ -3577,6 +3615,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // Пока открыто поле, буквы и цифры — его, а не ответ.
     if (answersDraft) return draftKeydown(e);
+    if (answersState.reply) return replyKeydown(e);
     // Раньше разбора ответа: Alt+Q не должен пройти ни буквой, ни мимо.
     // В `dialog` и `none` клавиша не наша: назначенный ею `^C` обязан копировать.
     const { matchesHotkey: isKey, parseAnnotateKey } = window.ActionHotkey;
@@ -3599,6 +3638,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return true;
   }
 
+  /** `q` режима ответов: тот же «Mark seen», что в `^K`, по id из кадра. */
+  function seenFromAnswers(id) {
+    // Не `rows`: в режиме ответов список не строится и он пуст. Строки нет в
+    // списке (сессия из `waiting` менеджера) — просьба уходит по адресу менеджера.
+    const row = (lastState && lastState.sessions ? rowsOf(lastState) : []).find(r => r.id === id) || { id };
+    markSeenNow(row).then((err) => {
+      if (err) showNotice(`Mark seen failed: ${err}`);
+    });
+  }
+
   /** Итог клавиши или клика: состояние, отправка, переход. */
   function applyAnswers(out) {
     // Пока ответ уходит, выбор того же кадра не меняется: на экране оказался бы
@@ -3607,6 +3656,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const changed = out.state !== answersState;
     answersState = out.state;
     const id = (answersState.frame || {}).id;
+    // `q`: отметить просмотренной, затем переход по `go`. Ошибка отметки — в
+    // статусную строку, переход делается всё равно.
+    if (out.seen) seenFromAnswers(out.seen);
     if (out.send) sendAnswers(out.send);
     else if (out.go === 'next' || out.go === 'prev') goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1);
     else if (out.go === 'back') { leaveAnswers(); return; }
@@ -3647,6 +3699,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * Поле ответа `review` по `answersState.reply`: открытие кладёт в узел текст
+   * и берёт фокус, закрытие прячет и возвращает фокус поиску. Тик опроса
+   * перерисовывает панель раз в секунду — набираемое трогать нельзя.
+   */
+  function syncReplyBox() {
+    const open = !!answersState?.reply;
+    if (open === replyShown) return;
+    replyShown = open;
+    answersReply.hidden = !open;
+    if (open) {
+      answersReply.value = answersState.reply.text;
+      answersReply.focus();
+      answersReply.scrollIntoView({ block: 'nearest' });
+    } else {
+      answersReply.value = '';
+      focusSearch();
+    }
+  }
+
+  /**
    * Нарисовать панель режима вместо списка. Перерисовка на каждом тике опроса
    * трогает DOM только при смене разметки — возраст в шапке идёт минутами.
    */
@@ -3673,6 +3745,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // После перерисовки прежние диапазоны указывают в снятые узлы.
     paintNotes();
+    syncReplyBox();
     message.style.display = notice ? 'block' : 'none';
     message.textContent = notice;
   }
@@ -5592,6 +5665,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
   });
 
   answersPanel.addEventListener('click', answersClick);
+  answersReply.addEventListener('input', () => {
+    if (answersState?.reply) answersState = window.PickerAnswers.setReply(answersState, answersReply.value);
+  });
 
   list.addEventListener('click', (e) => {
     if (menuOpen) return;

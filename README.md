@@ -66,6 +66,11 @@ and a session opens in the terminal of your choice.
   press `Alt+Q` to comment on it: the comments are sent along with the answer,
   or on their own. `Ctrl+=` / `Ctrl+-` change the text size of this panel. Needs
   windows11-manager on the same machine.
+- **Review finished sessions in one place** (Windows) — a session that finished
+  a turn without questions shows up in answers mode with the full text of its last
+  reply. `q` marks the session seen (everywhere in this mode) and moves to the next
+  one; Tab only browses and leaves it unseen. Enter opens a reply box (Enter sends,
+  Shift+Enter breaks the line, Esc cancels).
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
 - **Configurable without editing files** — a settings window for hotkeys,
