@@ -3684,8 +3684,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * из `waiting` менеджера) — пусто, и `render` рисует запасную шапку.
    */
   function answersHeadHtml(frame) {
-    const row = (frame && frame.id && lastState && lastState.sessions ? rowsOf(lastState) : [])
-      .find(r => r.id === frame.id);
+    // `label` строке приписывает labelSessions уже над готовым списком, а у
+    // сырых строк `rowsOf` его нет — без этого имя рисовалось бы undefined.
+    // Тот же вызов, что в buildSessionsPayload, и пометки двойников совпадают
+    // со строкой списка; сам список в режиме ответов не строится.
+    const rows = frame && frame.id && lastState && lastState.sessions
+      ? window.SessionGroups.labelSessions(rowsOf(lastState)) : [];
+    const row = rows.find(r => r.id === frame.id);
     if (!row) return '';
     return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${sessionNameHtml(row, 0)}</div></div>`;
   }

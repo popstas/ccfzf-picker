@@ -243,6 +243,7 @@ test('отправка ответа передаёт набор в onResult: п�
 
 function headPage(rows) {
   const ctx = {
+    window: { SessionGroups: { labelSessions: list => list.map(r => ({ ...r, label: r.label ?? r.title })) } },
     lastState: { sessions: [] },
     bellMode: null,
     rowsOf: () => rows,
@@ -271,4 +272,38 @@ test('имя строки списка и шапки собирает одна �
   assert.ok(sourceOf('sessionItem').includes('sessionNameHtml(session, depth)'), 'sessionItem должна звать общую функцию');
   assert.ok(sourceOf('answersHeadHtml').includes('sessionNameHtml('), 'шапка должна звать её же');
   assert.ok(!/#answers[^{]*ans-age|ans-age/.test(SESSIONS_HTML), 'возраста в шапке больше нет');
+});
+
+// Настоящий путь: сырой ответ агрегатора → rowsOf (buildSessionList) → labelSessions.
+// Фикстура с готовым `label` скрыла бы дыру, из-за которой имя рисовалось undefined.
+test('шапка: имя берётся из сырого ответа через настоящий rowsOf и labelSessions, а не из готового label', () => {
+  const SessionList = require('../frontend-src/session-list.js');
+  const SessionGroups = require('../frontend-src/session-groups.js');
+  const state = {
+    ok: true,
+    sessions: [
+      { id: 'f381b515-0000-0000-0000-000000000000', title: 'settings', cwd: '/home/user/p', live: true },
+      { id: 'b4ed3029-0000-0000-0000-000000000000', title: 'settings', cwd: '/home/user/p', live: true },
+      { id: 'c0ffee00-0000-0000-0000-000000000000', title: 'sign-pdf', cwd: '/home/user/q', live: true },
+    ],
+  };
+  const ctx = {
+    window: { SessionGroups },
+    lastState: state,
+    bellMode: null,
+    seen: {},
+    localUnread: {},
+    CONFIG: { windowHost: '' },
+    statusDotHtml: () => '',
+    sessionNameHtml: row => `<span class="label">${row.label}</span>`,
+  };
+  ctx.window.SessionList = SessionList;
+  vm.createContext(ctx);
+  vm.runInContext(['rowsOf', 'answersHeadHtml'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  const head = id => ctx.answersHeadHtml({ id });
+  assert.ok(head('c0ffee00-0000-0000-0000-000000000000').includes('>sign-pdf<'), head('c0ffee00-0000-0000-0000-000000000000'));
+  assert.ok(!head('c0ffee00-0000-0000-0000-000000000000').includes('undefined'));
+  // Тёзки — с теми же пометками, что в списке (хвост id).
+  assert.ok(head('f381b515-0000-0000-0000-000000000000').includes('settings · f381'));
+  assert.ok(head('b4ed3029-0000-0000-0000-000000000000').includes('settings · b4ed'));
 });
