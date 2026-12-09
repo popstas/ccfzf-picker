@@ -3573,8 +3573,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Пока открыто поле, буквы и цифры — его, а не ответ.
     if (answersDraft) return draftKeydown(e);
     // Раньше разбора ответа: Alt+Q не должен пройти ни буквой, ни мимо.
+    // В `dialog` и `none` клавиша не наша: назначенный ею `^C` обязан копировать.
     const { matchesHotkey: isKey, parseAnnotateKey } = window.ActionHotkey;
-    if (isKey(e, parseAnnotateKey(CONFIG.annotateKey))) {
+    if (window.PickerAnswers.annotateRefusal(answersState.frame) !== null
+      && isKey(e, parseAnnotateKey(CONFIG.annotateKey))) {
       e.preventDefault();
       if (!e.repeat) annotateSelection();
       return true;

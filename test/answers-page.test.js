@@ -262,3 +262,12 @@ test('Esc отменяет черновик, уход с кадра — сохр
   ctx.closeDraft(true);
   assert.strictEqual(ctx.answersNotes.get('s1')[1].comment, 'keep me');
 });
+
+test('в диалоге клавиша комментария не перехватывается', () => {
+  const { ctx } = notePage({});
+  ctx.answersState = PickerAnswers.initialState(DIALOG);
+  const e = key('KeyQ', 'q', { altKey: true });
+  assert.strictEqual(ctx.answersKeydown(e), false);
+  assert.strictEqual(e.prevented, false);
+  assert.strictEqual(ctx.annotated, 0);
+});
