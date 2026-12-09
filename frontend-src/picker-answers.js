@@ -45,6 +45,16 @@
     'на экране нет поля ввода': 'no input box on screen',
     'курсор в поле ввода диалога': 'the cursor is in the dialog input',
     'у сессии есть тёзка, окно не однозначно': 'the session has a namesake, its window is ambiguous',
+    // Отказы и неясные исходы самой отправки.
+    'Enter нажат, а поле ввода не опустело: посмотрите на окно сессии': 'Enter pressed but the input box did not empty: check the session window',
+    'ответ в поле ввода, Enter не нажат': 'the answer is in the input box, Enter was not pressed',
+    'ответ в поле ввода, Enter мог не дойти': 'the answer is in the input box, Enter may not have arrived',
+    'неясно, отправлено ли: посмотрите на поле ввода': 'unclear whether it was sent: check the input box',
+    'неясно, выбран ли пункт: посмотрите на окно сессии': 'unclear whether the option was chosen: check the session window',
+    'в поле ввода не тот текст': 'the input box holds a different text',
+    'на экране не тот диалог': 'a different dialog is on screen',
+    'в окне другая сессия': 'the window shows another session',
+    'WezTerm не запустился, ничего не отправлено': 'WezTerm did not start, nothing was sent',
   };
 
   function reasonText(reason) {
