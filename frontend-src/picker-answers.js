@@ -295,16 +295,17 @@
     if (ctrl) return { state, handled: false };
 
     const frame = state.frame || {};
-    // `q` — «просмотрено» везде (Стас 09.12), буквой-вариантом больше не
-    // выбирается. Без кадра (Loading…, ошибка) отмечать нечего.
-    if (key === 'q') {
+    // `q`, `w` и `e` — действия над сессией (Стас 09.12), буквами-вариантами
+    // больше не выбираются: вариант e — цифрой 5, а q и w цифрами недоступны.
+    // Без кадра (Loading…, ошибка) действовать не над чем.
+    if (key === 'q' || key === 'w' || key === 'e') {
       if (shift || frame.loading || !frame.id) return same;
-      return { ...same, seen: frame.id, go: 'next' };
-    }
-    // `w` — закрыть сессию, и тоже не буква-вариант. Работающую не закрываем:
-    // команда отказала бы `busy`, а подсказка быстрее ssh.
-    if (key === 'w') {
-      if (shift || frame.loading || !frame.id) return same;
+      // `q` — «просмотрено» везде.
+      if (key === 'q') return { ...same, seen: frame.id, go: 'next' };
+      // `e` — окно сессии; просмотренной её не делает.
+      if (key === 'e') return { ...same, open: frame.id };
+      // `w` — закрыть сессию. Работающую не закрываем: команда отказала бы
+      // `busy`, а подсказка быстрее ssh.
       if (frame.state === 'active') return { state: { ...state, hint: 'busy - the session is working' }, handled: true };
       return { ...same, end: frame.id };
     }
@@ -608,11 +609,11 @@
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
-  const KEYS_CHOICES = '1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · q seen · w close · Tab next · Esc back';
-  const KEYS_DIALOG = 'digit or click choose · q seen · w close · Tab next · Esc back';
+  const KEYS_CHOICES = '1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · q seen · w close · e window · Tab next · Esc back';
+  const KEYS_DIALOG = 'digit or click choose · q seen · w close · e window · Tab next · Esc back';
   const KEYS_NONE = 'Tab next · Esc back';
-  const KEYS_NONE_SEEN = 'q seen · w close · Tab next · Esc back';
-  const KEYS_REVIEW = 'q seen · w close · Tab next · Enter reply';
+  const KEYS_NONE_SEEN = 'q seen · w close · e window · Tab next · Esc back';
+  const KEYS_REVIEW = 'q seen · w close · e window · Tab next · Enter reply · Esc back';
   const KEYS_REPLY = 'Enter send · Shift+Enter new line · Esc cancel';
 
   /** Список комментариев под текстом хода: цитата коротко, комментарий, крестик. */
@@ -681,7 +682,8 @@
         ? `<div class="ans-msg ans-review">${markdown(f.text)}</div>`
         : '<div class="ans-note">no text</div>');
       const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
-      const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
+      // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
+      const keys = f.notesOk === true && noteKey && !state.reply ? ` · select text, ${esc(noteKey)} comment` : '';
       out.push(`<div class="ans-keys">${state.reply ? KEYS_REPLY : KEYS_REVIEW}${keys}${state.reply ? count : ''}</div>`);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
