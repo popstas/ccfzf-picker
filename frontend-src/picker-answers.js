@@ -606,7 +606,7 @@
     if (state.hint) out.push(`<div class="ans-hint">${esc(state.hint)}</div>`);
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
     // вытолкнул бы вопросы и подсказку из окна.
-    if (f.kind === 'choices' && typeof f.message === 'string' && f.message.trim()) {
+    if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
       out.push(`<div class="ans-msg">${markdown(f.message)}</div>`);
     }
     if (f.kind === 'choices') out.push(notesHtml(notes));
