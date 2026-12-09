@@ -54,6 +54,9 @@
     'в поле ввода не тот текст': 'the input box holds a different text',
     'на экране не тот диалог': 'a different dialog is on screen',
     'в окне другая сессия': 'the window shows another session',
+    // Кадр review (windows11-manager, PR #128).
+    'окно сессии сменилось': 'the session window changed',
+    'окна не сверены, окно не однозначно': 'the window was not checked and may be ambiguous',
     'WezTerm не запустился, ничего не отправлено': 'WezTerm did not start, nothing was sent',
   };
 
@@ -412,10 +415,11 @@
       return { state: next, go: other ? 'next' : 'close' };
     }
     if (r.result === 'refused' || r.result === 'unclear') {
-      // Отказ ничего не напечатал — набранное остаётся; неясное закрывает поле:
-      // повтор напечатал бы ответ дважды.
-      const next = initialState(r.frame || state.frame);
-      return { state: { ...(r.result === 'refused' ? keepReply(next, state) : next), hint: reasonText(r.reason) } };
+      // Набранное остаётся и при отказе, и при неясном исходе (B, PR #128):
+      // второго ответа это не печатает — менеджер перед печатью сверяет, что
+      // поле ввода сессии пусто, и повтор получит отказ «поле ввода не пустое».
+      const next = keepReply(initialState(r.frame || state.frame), state);
+      return { state: { ...next, hint: reasonText(r.reason) } };
     }
     return { state: { ...state, hint: reasonText(r.error || r.reason) || 'unexpected reply' } };
   }

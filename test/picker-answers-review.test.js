@@ -165,10 +165,26 @@ test('stale и refused в review не теряют набранное', () => {
   assert.strictEqual(refused.state.hint, 'the session has no window');
 });
 
-test('unclear поле закрывает: повторная отправка напечатала бы ответ дважды', () => {
+test('unclear набранное тоже сохраняет: повтор менеджер откажет «поле ввода не пустое»', () => {
   const sent = { id: 's1', version: 'r1' };
-  const out = A.onResult(opened('ок'), { result: 'unclear', reason: 'неясно, отправлено ли: посмотрите на поле ввода', frame: reviewFrame() }, 'next', sent);
-  assert.strictEqual(out.state.reply, null);
+  const out = A.onResult(opened('ок'), { result: 'unclear', reason: 'ответ в поле ввода, Enter не нажат', frame: reviewFrame() }, 'next', sent);
+  assert.deepStrictEqual(out.state.reply, { text: 'ок' });
+  assert.strictEqual(out.state.hint, 'the answer is in the input box, Enter was not pressed');
+});
+
+test('причины отказов кадра review переведены, незнакомые показываются как есть', () => {
+  assert.strictEqual(A.reasonText('окно сессии сменилось'), 'the session window changed');
+  assert.strictEqual(A.reasonText('окна не сверены, окно не однозначно'), 'the window was not checked and may be ambiguous');
+  assert.strictEqual(A.reasonText('у сессии есть тёзка, окно не однозначно'), 'the session has a namesake, its window is ambiguous');
+  assert.strictEqual(A.reasonText('поле ввода не пустое'), 'the input box is not empty');
+  assert.strictEqual(A.reasonText('что-то новое от менеджера'), 'что-то новое от менеджера');
+});
+
+test('просмотренная готовая по id — кадр review вне waiting: Tab и q идут с начала списка', () => {
+  const f = reviewFrame({ waiting: [{ id: 's2', name: 'other' }] });
+  assert.strictEqual(A.neighbour(f, 's1', 1), 's2');
+  const out = A.onKey(A.initialState(f), 'q');
+  assert.strictEqual(out.seen, 's1');
 });
 
 // ── вид ────────────────────────────────────────────────────────────────────
