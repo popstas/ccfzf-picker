@@ -1904,7 +1904,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
     invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom) })
-      .catch((e) => { error = String(e); render(); });
+      .catch((e) => {
+        error = String(e);
+        // Панель ответов `error` не показывает: размер текста пропал бы молча.
+        if (answersState) showNotice(error);
+        render();
+      });
   }
 
   // Что сейчас нарисовано: ключи в порядке DOM и разметка каждого элемента.
@@ -3489,24 +3494,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const quote = window.PickerAnswers.quoteText(String(selection));
     if (refusal === null || !quote || sendingThis()) return;
     const range = selection.getRangeAt(0);
-    // Сколько непробельных знаков перед выделением: из одинаковых кусков
-    // подсветить надо выделенный.
     const nodes = answersTextNodes();
-    let near = 0;
-    for (const node of nodes) {
-      const starts = node === range.startContainer;
-      if (!starts && range.comparePoint(node, 0) >= 0) break;
-      near += (starts ? node.data.slice(0, range.startOffset) : node.data).replace(/\s+/g, '').length;
-      if (starts) break;
-    }
+    const spans = nodes.map(n => (range.intersectsNode(n)
+      ? [n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : n.data.length]
+      : null));
     // Захвачено что-то кроме вопросов, вариантов и текста хода — не цитата.
-    if (!window.PickerAnswers.findQuote(nodes.map(n => n.data), quote, near)) return;
+    const at = window.PickerAnswers.quoteStart(nodes.map(n => n.data), spans, quote);
+    if (at === null) return;
     if (refusal) {
       answersState = { ...answersState, hint: refusal };
       render();
       return;
     }
-    answersDraft = { id: answersState.frame.id, quote, at: near };
+    answersDraft = { id: answersState.frame.id, quote, at };
     const under = range.getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
     answersBox.style.top = `${under + answersPanel.scrollTop + 4}px`;
     answersBox.hidden = false;

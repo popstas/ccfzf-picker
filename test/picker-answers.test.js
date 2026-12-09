@@ -593,3 +593,14 @@ test('findQuote: через границы узлов и мимо перенос
   assert.strictEqual(PA.findQuote(texts, 'maybe', 0), null);
   assert.strictEqual(PA.findQuote(texts, ' ', 0), null);
 });
+
+test('выделение вне комментируемого текста не цитата, даже если слова там есть', () => {
+  const texts = ['demo cache', ' the cache'];
+  // Выделено не здесь (шапка панели): ни один узел не задет.
+  assert.strictEqual(PA.quoteStart(texts, [null, null], 'cache'), null);
+  // Задето начало узла, а цитата длиннее — часть выделения снаружи.
+  assert.strictEqual(PA.quoteStart(texts, [[0, 4], null], 'header demo'), null);
+  // Второе вхождение: перед ним восемь непробельных знаков первого узла и три второго.
+  assert.strictEqual(PA.quoteStart(texts, [null, [5, 10]], 'cache'), 12);
+  assert.strictEqual(PA.quoteStart(texts, [[5, 10], [0, 4]], 'cache\nthe'), 4);
+});

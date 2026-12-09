@@ -856,3 +856,9 @@ test('форма называет клавишу комментария, кот�
   assert.strictEqual(problems('Alt+F2').length, 1);
   assert.deepStrictEqual([...problems('Alt+Q'), ...problems('')], []);
 });
+
+test('глобальный Alt+Q при пустой клавише комментария — это дубль', () => {
+  const { validate } = require('../frontend-src/settings-form');
+  const problems = validate({ sshHost: 'h', hotkey: 'Alt+Q', annotateKey: '' });
+  assert.ok(problems.some(p => p.includes('two hotkeys')), problems.join('; '));
+});

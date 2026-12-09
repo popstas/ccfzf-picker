@@ -259,6 +259,9 @@
     return RESERVED_CODES.includes(parsed.code);
   }
 
+  /** Пустая `annotateKey` — это она: проверка дублей обязана это знать. */
+  const DEFAULT_ANNOTATE_KEY = 'Alt+Q';
+
   /**
    * Клавиша комментария в режиме ответов (`annotateKey`) — или null, если ею
    * не нажать: не буква и не цифра с модификатором, занята окном, или это
@@ -368,7 +371,7 @@
 
   return {
     BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES,
-    parseHotkey, parseAnnotateKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
+    DEFAULT_ANNOTATE_KEY, parseHotkey, parseAnnotateKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
     comboFromEvent, heldModifiers,
   };
 });

@@ -212,6 +212,24 @@
   }
 
   /**
+   * Где начинается выделение (в непробельных знаках от начала комментируемого)
+   * или null, если оно не оттуда. `spans[i]` — что из узла `i` выделено,
+   * `[from, to]` или null. Совпадения слов мало: те же слова в шапке панели
+   * подсветили бы чужое место в вопросе.
+   */
+  function quoteStart(texts, spans, quote) {
+    const squash = s => String(s ?? '').replace(/\s+/g, '');
+    let before = '';
+    let picked = '';
+    (texts || []).forEach((t, i) => {
+      const span = spans[i];
+      if (!picked) before += squash(span ? t.slice(0, span[0]) : t);
+      if (span) picked += squash(t.slice(span[0], span[1]));
+    });
+    return picked && picked === squash(quote) ? before.length : null;
+  }
+
+  /**
    * Можно ли комментировать этот кадр: null — клавиша молчит (не вопросы),
    * строка — причина для подсказки, пустая — можно. Менеджер без `notesOk`
    * поле `notes` молча отбросил бы и напечатал ответ без комментариев.
@@ -515,5 +533,5 @@
   }
 
   return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, neighbour, render, markdown, reasonText,
-    NOTES_LIMIT, notesText, quoteText, findQuote, annotateRefusal };
+    NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal };
 });

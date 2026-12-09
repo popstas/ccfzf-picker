@@ -662,7 +662,8 @@
     // делом времени — а забытая молчит.
     // `none` — «без клавиши», а не комбинация: ни занятой, ни дублем она
     // быть не может. Та же формула, что `is_off` в `layout_hotkeys.rs`.
-    const globals = GLOBAL_HOTKEYS.map(id => String(fields[id] || '').trim())
+    const globals = GLOBAL_HOTKEYS.map(id => String(fields[id]
+      || (id === 'annotateKey' ? hotkeyApi.DEFAULT_ANNOTATE_KEY : '')).trim())
       .map(combo => (isOff(combo) ? '' : combo));
     for (const combo of globals) {
       // isReserved, а не свой разбор строки: комбинации, которые окно пикера
