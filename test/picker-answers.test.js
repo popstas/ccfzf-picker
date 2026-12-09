@@ -52,7 +52,7 @@ test('буква отвечает на текущий вопрос и перев
 });
 
 test('повторная буква того же вопроса заменяет пару', () => {
-  const st = press(A.initialState(choicesFrame()), 'a', '1', 'b').state;
+  const st = press(A.initialState(choicesFrame()), 'a', 'ArrowUp', 'b').state;
   assert.deepStrictEqual(st.picks, [{ n: 1, letter: 'b' }]);
 });
 
@@ -62,9 +62,31 @@ test('буквы без такого варианта нет — подсказ�
   assert.match(out.state.hint, /no option z/);
 });
 
-test('цифра выбирает вопрос, Backspace снимает последнюю пару', () => {
-  let st = press(A.initialState(choicesFrame()), '2').state;
+test('цифра выбирает вариант текущего вопроса, как буква', () => {
+  // Решение Стаса 09.12: 1–9 — это a–i; переход к следующему тот же.
+  const out = press(A.initialState(choicesFrame()), '2');
+  assert.deepStrictEqual(out.state.picks, [{ n: 1, letter: 'b' }]);
+  assert.strictEqual(out.state.current, 2);
+  assert.strictEqual(out.send, undefined);
+  const nine = choicesFrame();
+  nine.questions[0].options = [...'abcdefghi'].map(letter => ({ letter, text: letter }));
+  assert.deepStrictEqual(press(A.initialState(nine), '9').state.picks, [{ n: 1, letter: 'i' }]);
+});
+
+test('цифры без такого варианта и ноль пар не меняют', () => {
+  const out = press(A.initialState(choicesFrame()), '3');
+  assert.deepStrictEqual(out.state.picks, []);
+  assert.strictEqual(out.state.hint, 'no option 3 in question 1');
+  const zero = press(A.initialState(choicesFrame()), '0');
+  assert.deepStrictEqual(zero.state.picks, []);
+  assert.strictEqual(zero.handled, true);
+});
+
+test('стрелки ходят по вопросам по кругу, Backspace снимает последнюю пару', () => {
+  let st = press(A.initialState(choicesFrame()), 'ArrowDown').state;
   assert.strictEqual(st.current, 2);
+  assert.strictEqual(press(st, 'ArrowDown').state.current, 1);
+  assert.strictEqual(press(A.initialState(choicesFrame()), 'ArrowUp').state.current, 2);
   st = press(st, 'b', 'a').state; // 2b, затем текущий — 1, 1a
   assert.deepStrictEqual(st.picks, [{ n: 2, letter: 'b' }, { n: 1, letter: 'a' }]);
   st = press(st, 'Backspace').state;
@@ -79,7 +101,7 @@ test('Enter без пар — подсказка, без отправки', () =
 });
 
 test('Enter шлёт пары по порядку n с версией кадра', () => {
-  const out = press(A.initialState(choicesFrame()), '2', 'b', 'a', 'Enter');
+  const out = press(A.initialState(choicesFrame()), 'ArrowDown', 'b', 'a', 'Enter');
   assert.deepStrictEqual(out.send, {
     id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }, { n: 2, letter: 'b' }],
   });
@@ -105,9 +127,15 @@ test('Tab, Shift+Tab и Esc называют переход', () => {
 });
 
 test('незнакомая клавиша не перехватывается', () => {
-  assert.strictEqual(A.onKey(A.initialState(choicesFrame()), 'ArrowDown').handled, false);
+  assert.strictEqual(A.onKey(A.initialState(choicesFrame()), 'ArrowLeft').handled, false);
   // Буквы с модификатором — хоткеи пикера (^K и соседи), не ответ.
   assert.strictEqual(A.onKey(A.initialState(choicesFrame()), { key: 'k', ctrl: true }).handled, false);
+});
+
+test('в диалоге и none стрелки съедаются: список под панелью не листается', () => {
+  for (const st of [A.initialState(dialogFrame()), A.errorState('x')]) {
+    for (const k of ['ArrowUp', 'ArrowDown']) assert.strictEqual(A.onKey(st, k).handled, true, k);
+  }
 });
 
 test('у none клавиши ответа ничего не шлют', () => {
@@ -286,19 +314,6 @@ test('загрузка помнит, куда идёт: второй Tab счи�
   assert.strictEqual(A.neighbour(st.frame, st.frame.id, 1), 's3');
 });
 
-test('номер вопроса из двух цифр набирается подряд', () => {
-  const qs = Array.from({ length: 12 }, (_, i) => ({ n: i + 1, text: `q${i + 1}`, options: [{ letter: 'a', text: 'x' }], recommended: null }));
-  const st = A.initialState(choicesFrame({ questions: qs }));
-  assert.strictEqual(press(st, '1', '2').state.current, 12);
-  assert.strictEqual(press(st, '1', '0').state.current, 10);
-  assert.strictEqual(press(st, '3').state.current, 3);
-  // Буква после одной цифры отвечает на вопрос этой цифры.
-  const one = press(st, '1', 'a').state;
-  assert.deepStrictEqual(one.picks, [{ n: 1, letter: 'a' }]);
-  // После буквы цифры набираются заново: `1` `a` `2` — вопрос 2, а не 12.
-  assert.strictEqual(press(one, '2').state.current, 2);
-});
-
 test('пометка (recommended) не дублирует ту, что агент написал в тексте', () => {
   const f = choicesFrame();
   f.questions[0].options[0].text = 'Красный (рекомендую)';
@@ -343,4 +358,153 @@ test('просмотренные: тело отправки несёт флаг 
   assert.deepStrictEqual(A.pressBody(send, false), send);
   assert.ok(!('includeSeen' in A.pressBody(send, false)));
   assert.ok(!('includeSeen' in send), 'исходный выбор не меняется');
+});
+
+// ── мышь ───────────────────────────────────────────────────────────────────
+
+test('клик по варианту выбирает его в его вопросе', () => {
+  const out = A.onClick(A.initialState(choicesFrame()), { q: 2, letter: 'b' });
+  assert.deepStrictEqual(out.state.picks, [{ n: 2, letter: 'b' }]);
+  assert.strictEqual(out.state.current, 1, 'дальше — следующий без ответа');
+  assert.strictEqual(out.send, undefined);
+  assert.strictEqual(out.handled, true);
+});
+
+test('клик по вопросу делает его текущим', () => {
+  const out = A.onClick(A.initialState(choicesFrame()), { q: 2 });
+  assert.strictEqual(out.state.current, 2);
+  assert.deepStrictEqual(out.state.picks, []);
+});
+
+test('кнопка Send — тот же Enter', () => {
+  const empty = A.onClick(A.initialState(choicesFrame()), { send: true });
+  assert.strictEqual(empty.send, undefined);
+  assert.strictEqual(empty.state.hint, 'choose an answer');
+  const st = press(A.initialState(choicesFrame()), 'a').state;
+  assert.deepStrictEqual(A.onClick(st, { send: true }).send, { id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }] });
+});
+
+test('в диалоге клик по пункту отправляет сразу', () => {
+  const out = A.onClick(A.initialState(dialogFrame()), { option: 2 });
+  assert.deepStrictEqual(out.send, { id: 's1', version: 'd1', picks: [{ option: 2 }] });
+});
+
+test('клик по тому, чего в кадре нет, ничего не делает', () => {
+  const none = A.errorState('Loading…');
+  for (const target of [{ q: 1, letter: 'a' }, { q: 1 }, { option: 1 }, { send: true }]) {
+    assert.strictEqual(A.onClick(none, target).send, undefined);
+  }
+  assert.strictEqual(A.onClick(A.initialState(choicesFrame()), { q: 7, letter: 'a' }).handled, false);
+  assert.strictEqual(A.onClick(A.initialState(dialogFrame()), {}).handled, false);
+});
+
+test('render несёт адреса клика, кнопку Send и новые подсказки', () => {
+  let html = A.render(A.initialState(choicesFrame()), 0);
+  assert.ok(html.includes('data-q="2" data-letter="b"'), html);
+  assert.ok(/class="ans-q current" data-q="1"/.test(html), html);
+  assert.ok(/<button type="button" class="ans-send">Send<\/button>/.test(html), html);
+  assert.ok(html.includes('1-9 or letter choose · ↑↓ question'));
+  html = A.render(A.initialState(dialogFrame()), 0);
+  assert.ok(html.includes('data-option="2"'), html);
+  assert.ok(html.includes('digit or click choose'));
+  assert.ok(!html.includes('ans-send'), 'в диалоге пункт уходит сразу, кнопки нет');
+});
+
+// ── последний комментарий (`frame.message`) ─────────────────────────────────
+
+test('markdown сначала экранирует HTML: тегов из сообщения в разметке нет', () => {
+  // CSP у окна выключен: `<img onerror>` из текста агента выполнился бы.
+  const html = A.markdown([
+    '<script>alert(1)</script>',
+    '# <img src=x onerror=alert(1)>',
+    '- **<b>жирно</b>** и `<i>код</i>`',
+    '```',
+    '</code></pre><img src=x onerror=alert(2)>',
+    '```',
+    '[клик](x" onmouseover="alert(3))',
+    '[клик](http://a/"onmouseover="y)',
+  ].join('\n'));
+  assert.ok(!/<(script|img|b|i)[\s>]/.test(html), html);
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(!/ on\w+="/.test(html), html);
+});
+
+test('markdown: абзацы, заголовок, жирный, курсив, код', () => {
+  const html = A.markdown('## Итог\n\nСделано **всё** и *даже* _больше_: `npm test`.\nвторая строка\n\nновый абзац');
+  assert.strictEqual(html, '<div class="md-h">Итог</div>'
+    + '<p>Сделано <strong>всё</strong> и <em>даже</em> <em>больше</em>: <code>npm test</code>.<br>вторая строка</p>'
+    + '<p>новый абзац</p>');
+  assert.strictEqual(A.markdown('**в `x` тут**'), '<p><strong>в <code>x</code> тут</strong></p>');
+});
+
+test('markdown: шаблоны файлов и имена с подчёркиваниями курсивом не становятся', () => {
+  for (const text of ['*.js и *.ts', 'вызов __init__ и a_b_c', '2*3*4 = 24', 'x * y * z', 'путь `a_*_b*`']) {
+    assert.ok(!/<(em|strong)>/.test(A.markdown(text)), text);
+  }
+});
+
+test('markdown: списки с номерами и вложенностью', () => {
+  const html = A.markdown('- один\n  продолжение\n  - вложенный\n3. третий\n\nпосле');
+  assert.strictEqual(html, '<div class="md-li md-d0"><span class="md-m">•</span><span>один продолжение</span></div>'
+    + '<div class="md-li md-d1"><span class="md-m">•</span><span>вложенный</span></div>'
+    + '<div class="md-li md-d0"><span class="md-m">3.</span><span>третий</span></div>'
+    + '<p>после</p>');
+});
+
+test('markdown: блок кода не разбирается, незакрытый не теряет хвост', () => {
+  assert.strictEqual(A.markdown('```js\n**a**\n\n# b\n```\nтекст'), '<pre><code>**a**\n\n# b</code></pre><p>текст</p>');
+  assert.strictEqual(A.markdown('````\n```\nвнутри\n```\n````'), '<pre><code>```\nвнутри\n```</code></pre>');
+  // Сообщение обрезано по размеру посреди блока.
+  assert.strictEqual(A.markdown('```\nхвост'), '<pre><code>хвост</code></pre>');
+});
+
+test('markdown: ссылка — текст без перехода', () => {
+  const html = A.markdown('см. [план](docs/plan.md) и [`код`](a_b_c)');
+  assert.ok(!html.includes('<a'), html);
+  assert.ok(html.includes('<span class="md-link" title="docs/plan.md">план</span>'), html);
+  assert.ok(html.includes('<span class="md-link" title="a_b_c"><code>код</code></span>'), html);
+});
+
+test('render кладёт message под вопросами, без поля не рисует ничего', () => {
+  const html = A.render(A.initialState(choicesFrame({ message: 'Всё **готово**' })), 0);
+  assert.ok(html.includes('<div class="ans-msg"><p>Всё <strong>готово</strong></p></div>'), html);
+  // Под всем, чем отвечают: длинный текст не выталкивает вопросы и Send.
+  assert.ok(html.indexOf('ans-msg') > html.indexOf('ans-keys'));
+  for (const message of [undefined, '', '  \n ', null, 42]) {
+    assert.ok(!A.render(A.initialState(choicesFrame({ message })), 0).includes('ans-msg'), String(message));
+  }
+  assert.ok(!A.render(A.initialState(dialogFrame({ message: 'x' })), 0).includes('ans-msg'));
+});
+
+// ── находки ревью codex 09.12 ──────────────────────────────────────────────
+
+test('markdown: строка с отступом из кавычек блок кода не закрывает', () => {
+  assert.strictEqual(A.markdown('```\n    ```\nвнутри\n```\nтекст'), '<pre><code>    ```\nвнутри</code></pre><p>текст</p>');
+  // Блок внутри списка: закрывающая стоит с тем же отступом, что открывающая.
+  assert.strictEqual(A.markdown('      ```\n      x\n      ```\nтекст'), '<pre><code>      x</code></pre><p>текст</p>');
+});
+
+test('markdown: жирный курсив — вложенные теги, а не перекрещенные', () => {
+  assert.strictEqual(A.markdown('***важно***'), '<p><strong><em>важно</em></strong></p>');
+});
+
+test('markdown: глубина списка — по вложенности, а не по числу пробелов', () => {
+  const depths = text => [...A.markdown(text).matchAll(/md-d(\d)/g)].map(m => Number(m[1]));
+  assert.deepStrictEqual(depths('9. a\n   - b\n10. c\n    - d'), [0, 1, 0, 1]);
+  assert.deepStrictEqual(depths('- a\n  - b\n    - c\n- d'), [0, 1, 2, 0]);
+  assert.deepStrictEqual(depths('- a\n  - b\n\nабзац\n\n  - c'), [0, 1, 0]);
+  assert.deepStrictEqual(depths('- a\n\n  продолжение\n\n  - b'), [0, 1]);
+});
+
+test('markdown: скобки в адресе ссылки', () => {
+  assert.strictEqual(A.markdown('[вики](http://x/Foo_(bar))'), '<p><span class="md-link" title="http://x/Foo_(bar)">вики</span></p>');
+});
+
+test('markdown: блок с малым отступом строка с четырьмя пробелами не закрывает', () => {
+  assert.strictEqual(A.markdown('  ```\n    ```\nx\n  ```\nтекст'), '<pre><code>    ```\nx</code></pre><p>текст</p>');
+});
+
+test('markdown: кавычка внутри кода из двух кавычек', () => {
+  assert.strictEqual(A.markdown('см. `` a`b `` тут'), '<p>см. <code>a`b</code> тут</p>');
 });

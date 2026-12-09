@@ -86,7 +86,7 @@
 
   function initialState(frame) {
     const qs = questionsOf(frame);
-    return { frame: frame || null, picks: [], current: qs.length ? qs[0].n : null, hint: '', digits: '' };
+    return { frame: frame || null, picks: [], current: qs.length ? qs[0].n : null, hint: '' };
   }
 
   /** Кадр-заглушка с причиной: менеджер недоступен, старый, не ответил. */
@@ -159,41 +159,35 @@
     if (ctrl) return { state, handled: false };
 
     const frame = state.frame || {};
+    // Стрелки съедаются и там, где отвечать нечем: иначе они листали бы
+    // список, которого под панелью не видно.
+    const arrow = key === 'ArrowUp' || key === 'ArrowDown';
+    const eaten = key.length === 1 || key === 'Enter' || key === 'Backspace' || arrow;
     if (frame.kind === 'dialog') {
-      if (/^[0-9]$/.test(key)) {
+      if (/^\d+$/.test(key)) {
         const n = Number(key);
         const opts = Array.isArray(frame.dialog?.options) ? frame.dialog.options : [];
         if (!opts.some(o => o.n === n)) return { state: { ...state, hint: `no option ${n}` }, handled: true };
         return { ...same, send: { id: frame.id, version: frame.version, picks: [{ option: n }] } };
       }
-      return { state, handled: key.length === 1 || key === 'Enter' || key === 'Backspace' };
+      return { state, handled: eaten };
     }
 
-    if (frame.kind !== 'choices') {
-      return { state, handled: key.length === 1 || key === 'Enter' || key === 'Backspace' };
-    }
+    if (frame.kind !== 'choices') return { state, handled: eaten };
 
     const qs = questionsOf(frame);
-    if (/^[0-9]$/.test(key)) {
-      // Номер набирается подряд: у менеджера вопросов бывает и больше девяти.
-      // `1` `2` — вопрос 12, если он есть; цифра, не продолжающая номер, —
-      // начало нового. Буква и прочие клавиши буфер сбрасывают.
-      const has = (txt) => qs.some(q => String(q.n) === txt);
-      const longer = (txt) => qs.some(q => String(q.n).startsWith(txt) && String(q.n) !== txt);
-      let txt = (state.digits || '') + key;
-      if (!has(txt) && !longer(txt)) txt = key;
-      if (!has(txt)) {
-        if (longer(txt)) return { state: { ...state, digits: txt, hint: '' }, handled: true };
-        return { state: { ...state, digits: '', hint: `no question ${key}` }, handled: true };
-      }
-      return { state: { ...state, current: Number(txt), digits: longer(txt) ? txt : '', hint: '' }, handled: true };
+    if (arrow) {
+      if (!qs.length) return same;
+      const i = qs.findIndex(q => q.n === state.current);
+      const q = qs[(i + (key === 'ArrowUp' ? -1 : 1) + qs.length) % qs.length];
+      return { state: { ...state, current: q.n, hint: '' }, handled: true };
     }
-    state = { ...state, digits: '' };
-    if (/^[a-z]$/i.test(key)) {
-      const letter = key.toLowerCase();
+    // Цифра — тот же вариант, что и буква: 1–9 это a–i (Стас 09.12).
+    if (/^([a-z]|[1-9])$/i.test(key)) {
+      const letter = /\d/.test(key) ? 'abcdefghi'[Number(key) - 1] : key.toLowerCase();
       const q = qs.find(x => x.n === state.current);
       if (!q || !(q.options || []).some(o => String(o.letter).toLowerCase() === letter)) {
-        return { state: { ...state, hint: `no option ${letter} in question ${state.current ?? '-'}` }, handled: true };
+        return { state: { ...state, hint: `no option ${key.toLowerCase()} in question ${state.current ?? '-'}` }, handled: true };
       }
       const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
       return { state: { ...state, picks, current: nextOpen(qs, picks, q.n), hint: '' }, handled: true };
@@ -209,6 +203,20 @@
       return { ...same, send: { id: frame.id, version: frame.version, picks } };
     }
     return { state, handled: key.length === 1 };
+  }
+
+  /**
+   * Клик мышью — те же действия, что у клавиш: вариант (`q` + `letter`),
+   * вопрос (`q`), пункт диалога (`option`), кнопка Send (`send`). Своей
+   * отправки у мыши нет, всё сходится в `onKey`.
+   */
+  function onClick(state, target) {
+    if (target.send) return onKey(state, 'Enter');
+    const kind = state.frame?.kind;
+    if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
+    if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
+    const at = { ...state, current: target.q, hint: '' };
+    return target.letter ? onKey(at, target.letter) : { state: at, handled: true };
   }
 
   /**
@@ -266,6 +274,81 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  /**
+   * Строка внутри блока: `код`, ссылка, жирный, курсив. Получает уже
+   * экранированный текст. Код и ссылки прячутся в заглушки, чтобы звёздочки и
+   * подчёркивания в них не разбирались.
+   */
+  function inline(escaped) {
+    const kept = [];
+    const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
+    const back = s => s.replace(/\u0000(\d+)\u0000/g, (_, i) => back(kept[i]));
+    return back(escaped
+      // Закрывает серия той же длины: так внутри кода живёт сама кавычка.
+      .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
+      // Перехода нет намеренно: окно пикера уехало бы на этот адрес.
+      .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(`<span class="md-link" title="${url}">${text || url}</span>`))
+      // Тройные раньше двойных: иначе теги перекрестились бы.
+      .replace(/\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*/g, '<strong><em>$1</em></strong>')
+      .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '<strong>$1</strong>')
+      // Соседи не буква и не цифра: `*.js и *.ts`, `__init__`, `a_b_c` — текст.
+      .replace(/(?<![\p{L}\p{N}*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\p{L}\p{N}*])/gu, '<em>$1</em>')
+      .replace(/(?<![\p{L}\p{N}_])_(?=[^\s_])([^_]*[^\s_])_(?![\p{L}\p{N}_])/gu, '<em>$1</em>'));
+  }
+
+  /**
+   * Маленький markdown для последнего комментария агента: абзацы, заголовки,
+   * списки, блоки кода и `inline`. Весь текст экранируется **до** разбора —
+   * CSP у окна выключен, и тег из сообщения выполнился бы.
+   */
+  function markdown(text) {
+    const out = [];
+    let para = [];
+    let item = null;
+    let code = null;
+    // Отступы родителей текущего пункта: глубина — их число. Делить пробелы на
+    // два нельзя, у вложенного под `9.` и под `10.` их разное число.
+    let indents = [];
+    const flush = () => {
+      if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`);
+      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '))}</span></div>`);
+      para = [];
+      item = null;
+    };
+    const pre = () => out.push(`<pre><code>${code.lines.join('\n')}</code></pre>`);
+    for (const line of esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/)) {
+      if (code) {
+        const t = line.trim();
+        // С четырёх пробелов это содержимое, а не конец, — кроме блока в
+        // списке, открытого ещё глубже.
+        const closes = t.startsWith(code.fence) && /^(`+|~+)$/.test(t) && line.search(/\S/) <= Math.max(3, code.indent);
+        if (closes) { pre(); code = null; }
+        else code.lines.push(line);
+        continue;
+      }
+      const fence = line.match(/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/);
+      const head = line.match(/^#{1,6}\s+(.*)/);
+      const li = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/);
+      if (fence) { flush(); code = { fence: fence[1] || fence[2], indent: line.search(/\S/), lines: [] }; }
+      else if (!line.trim()) flush();
+      else if (head) { flush(); indents = []; out.push(`<div class="md-h">${inline(head[1])}</div>`); }
+      else if (li) {
+        flush();
+        while (indents.length && indents[indents.length - 1] >= li[1].length) indents.pop();
+        item = { depth: Math.min(3, indents.push(li[1].length) - 1), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
+      } else if (item && /^\s/.test(line)) item.text.push(line.trim());
+      else {
+        if (item) flush();
+        // Абзац с отступом — продолжение пункта, вложенность за ним та же.
+        if (!/^\s/.test(line)) indents = [];
+        para.push(line);
+      }
+    }
+    flush();
+    if (code) pre();
+    return out.join('');
+  }
+
   function ageText(atSec, nowMs) {
     const at = Number(atSec);
     if (!Number.isFinite(at) || at <= 0) return '';
@@ -283,15 +366,17 @@
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
-  const KEYS_CHOICES = 'letter answer · digit question · Backspace undo · Enter send · Tab next · Esc back';
-  const KEYS_DIALOG = 'digit choose · Tab next · Esc back';
+  const KEYS_CHOICES = '1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · Tab next · Esc back';
+  const KEYS_DIALOG = 'digit or click choose · Tab next · Esc back';
   const KEYS_NONE = 'Tab next · Esc back';
 
   function render(state, nowMs = Date.now()) {
     const f = state.frame || {};
     const head = [];
     if (f.name || f.id) {
-      const bits = [esc(f.name || f.id), esc(f.state || ''), esc(ageText(f.at, nowMs))].filter(Boolean);
+      // Возраст в своём узле: страница обновляет его, не переписывая панель.
+      const age = ageText(f.at, nowMs);
+      const bits = [esc(f.name || f.id), esc(f.state || ''), age && `<span class="ans-age">${age}</span>`].filter(Boolean);
       head.push(`<span class="ans-title">? ${bits.join(' · ')}</span>`);
     }
     const w = waitingText(f);
@@ -303,7 +388,7 @@
       if (f.textMissing) out.push('<div class="ans-note">text not parsed</div>');
       for (const q of questionsOf(f)) {
         const cls = q.n === state.current ? 'ans-q current' : 'ans-q';
-        out.push(`<div class="${cls}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : esc(q.text)}</div>`);
+        out.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : esc(q.text)}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
           // Агент часто сам пишет «(рекомендую)», «— рекомендую», «(recommended)»
@@ -313,16 +398,16 @@
           const said = /реком|recommend/i.test(String(o.text || ''));
           const rec = !said && q.recommended && String(q.recommended).toLowerCase() === String(o.letter).toLowerCase()
             ? ' <span class="ans-rec">(recommended)</span>' : '';
-          out.push(`<div class="ans-opt${isPick ? ' picked' : ''}">${esc(o.letter)}) ${o.text == null ? '' : esc(o.text)}${rec}</div>`);
+          out.push(`<div class="ans-opt${isPick ? ' picked' : ''}" data-q="${esc(q.n)}" data-letter="${esc(o.letter)}">${esc(o.letter)}) ${o.text == null ? '' : esc(o.text)}${rec}</div>`);
         }
         out.push('</div>');
       }
       const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || '_'}`).join(' ');
-      out.push(`<div class="ans-line">answer: ${esc(line)}</div>`);
+      out.push(`<div class="ans-line">answer: ${esc(line)} <button type="button" class="ans-send">Send</button></div>`);
       out.push(`<div class="ans-keys">${KEYS_CHOICES}</div>`);
     } else if (f.kind === 'dialog') {
       out.push(`<div class="ans-q current"><div class="ans-qtext">${esc(f.dialog?.question || '')}</div>`);
-      for (const o of f.dialog?.options || []) out.push(`<div class="ans-opt">${esc(o.n)}. ${esc(o.text)}</div>`);
+      for (const o of f.dialog?.options || []) out.push(`<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`);
       out.push('</div>');
       out.push(`<div class="ans-keys">${KEYS_DIALOG}</div>`);
     } else {
@@ -330,8 +415,13 @@
       out.push(`<div class="ans-keys">${KEYS_NONE}</div>`);
     }
     if (state.hint) out.push(`<div class="ans-hint">${esc(state.hint)}</div>`);
+    // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
+    // вытолкнул бы вопросы и подсказку из окна.
+    if (f.kind === 'choices' && typeof f.message === 'string' && f.message.trim()) {
+      out.push(`<div class="ans-msg">${markdown(f.message)}</div>`);
+    }
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, onKey, onResult, neighbour, render, reasonText };
+  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, onKey, onClick, onResult, neighbour, render, markdown, reasonText };
 });
