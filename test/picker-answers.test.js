@@ -409,3 +409,70 @@ test('render несёт адреса клика, кнопку Send и новые
   assert.ok(html.includes('digit or click choose'));
   assert.ok(!html.includes('ans-send'), 'в диалоге пункт уходит сразу, кнопки нет');
 });
+
+// ── последний комментарий (`frame.message`) ─────────────────────────────────
+
+test('markdown сначала экранирует HTML: тегов из сообщения в разметке нет', () => {
+  // CSP у окна выключен: `<img onerror>` из текста агента выполнился бы.
+  const html = A.markdown([
+    '<script>alert(1)</script>',
+    '# <img src=x onerror=alert(1)>',
+    '- **<b>жирно</b>** и `<i>код</i>`',
+    '```',
+    '</code></pre><img src=x onerror=alert(2)>',
+    '```',
+    '[клик](x" onmouseover="alert(3))',
+    '[клик](http://a/"onmouseover="y)',
+  ].join('\n'));
+  assert.ok(!/<(script|img|b|i)[\s>]/.test(html), html);
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(!/ on\w+="/.test(html), html);
+});
+
+test('markdown: абзацы, заголовок, жирный, курсив, код', () => {
+  const html = A.markdown('## Итог\n\nСделано **всё** и *даже* _больше_: `npm test`.\nвторая строка\n\nновый абзац');
+  assert.strictEqual(html, '<div class="md-h">Итог</div>'
+    + '<p>Сделано <strong>всё</strong> и <em>даже</em> <em>больше</em>: <code>npm test</code>.<br>вторая строка</p>'
+    + '<p>новый абзац</p>');
+  assert.strictEqual(A.markdown('**в `x` тут**'), '<p><strong>в <code>x</code> тут</strong></p>');
+});
+
+test('markdown: шаблоны файлов и имена с подчёркиваниями курсивом не становятся', () => {
+  for (const text of ['*.js и *.ts', 'вызов __init__ и a_b_c', '2*3*4 = 24', 'x * y * z', 'путь `a_*_b*`']) {
+    assert.ok(!/<(em|strong)>/.test(A.markdown(text)), text);
+  }
+});
+
+test('markdown: списки с номерами и вложенностью', () => {
+  const html = A.markdown('- один\n  продолжение\n  - вложенный\n3. третий\n\nпосле');
+  assert.strictEqual(html, '<div class="md-li md-d0"><span class="md-m">•</span><span>один продолжение</span></div>'
+    + '<div class="md-li md-d1"><span class="md-m">•</span><span>вложенный</span></div>'
+    + '<div class="md-li md-d0"><span class="md-m">3.</span><span>третий</span></div>'
+    + '<p>после</p>');
+});
+
+test('markdown: блок кода не разбирается, незакрытый не теряет хвост', () => {
+  assert.strictEqual(A.markdown('```js\n**a**\n\n# b\n```\nтекст'), '<pre><code>**a**\n\n# b</code></pre><p>текст</p>');
+  assert.strictEqual(A.markdown('````\n```\nвнутри\n```\n````'), '<pre><code>```\nвнутри\n```</code></pre>');
+  // Сообщение обрезано по размеру посреди блока.
+  assert.strictEqual(A.markdown('```\nхвост'), '<pre><code>хвост</code></pre>');
+});
+
+test('markdown: ссылка — текст без перехода', () => {
+  const html = A.markdown('см. [план](docs/plan.md) и [`код`](a_b_c)');
+  assert.ok(!html.includes('<a'), html);
+  assert.ok(html.includes('<span class="md-link" title="docs/plan.md">план</span>'), html);
+  assert.ok(html.includes('<span class="md-link" title="a_b_c"><code>код</code></span>'), html);
+});
+
+test('render кладёт message под вопросами, без поля не рисует ничего', () => {
+  const html = A.render(A.initialState(choicesFrame({ message: 'Всё **готово**' })), 0);
+  assert.ok(html.includes('<div class="ans-msg"><p>Всё <strong>готово</strong></p></div>'), html);
+  // Под всем, чем отвечают: длинный текст не выталкивает вопросы и Send.
+  assert.ok(html.indexOf('ans-msg') > html.indexOf('ans-keys'));
+  for (const message of [undefined, '', '  \n ', null, 42]) {
+    assert.ok(!A.render(A.initialState(choicesFrame({ message })), 0).includes('ans-msg'), String(message));
+  }
+  assert.ok(!A.render(A.initialState(dialogFrame({ message: 'x' })), 0).includes('ans-msg'));
+});

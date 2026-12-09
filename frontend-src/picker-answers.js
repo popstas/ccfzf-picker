@@ -274,6 +274,69 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  /**
+   * Строка внутри блока: `код`, ссылка, жирный, курсив. Получает уже
+   * экранированный текст. Код и ссылки прячутся в заглушки, чтобы звёздочки и
+   * подчёркивания в них не разбирались.
+   */
+  function inline(escaped) {
+    const kept = [];
+    const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
+    const back = s => s.replace(/\u0000(\d+)\u0000/g, (_, i) => back(kept[i]));
+    return back(escaped
+      .replace(/`([^`]+)`/g, (_, code) => keep(`<code>${code}</code>`))
+      // Перехода нет намеренно: окно пикера уехало бы на этот адрес.
+      .replace(/\[([^[\]]*)\]\(([^()\s]*)\)/g, (_, text, url) => keep(`<span class="md-link" title="${url}">${text || url}</span>`))
+      .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '<strong>$1</strong>')
+      // Соседи не буква и не цифра: `*.js и *.ts`, `__init__`, `a_b_c` — текст.
+      .replace(/(?<![\p{L}\p{N}*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\p{L}\p{N}*])/gu, '<em>$1</em>')
+      .replace(/(?<![\p{L}\p{N}_])_(?=[^\s_])([^_]*[^\s_])_(?![\p{L}\p{N}_])/gu, '<em>$1</em>'));
+  }
+
+  /**
+   * Маленький markdown для последнего комментария агента: абзацы, заголовки,
+   * списки, блоки кода и `inline`. Весь текст экранируется **до** разбора —
+   * CSP у окна выключен, и тег из сообщения выполнился бы.
+   */
+  function markdown(text) {
+    const out = [];
+    let para = [];
+    let item = null;
+    let code = null;
+    const flush = () => {
+      if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`);
+      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '))}</span></div>`);
+      para = [];
+      item = null;
+    };
+    const pre = () => out.push(`<pre><code>${code.lines.join('\n')}</code></pre>`);
+    for (const line of esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/)) {
+      if (code) {
+        const t = line.trim();
+        if (t.startsWith(code.fence) && /^(`+|~+)$/.test(t)) { pre(); code = null; }
+        else code.lines.push(line);
+        continue;
+      }
+      const fence = line.match(/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/);
+      const head = line.match(/^#{1,6}\s+(.*)/);
+      const li = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/);
+      if (fence) { flush(); code = { fence: fence[1] || fence[2], lines: [] }; }
+      else if (!line.trim()) flush();
+      else if (head) { flush(); out.push(`<div class="md-h">${inline(head[1])}</div>`); }
+      else if (li) {
+        flush();
+        item = { depth: Math.min(3, Math.floor(li[1].length / 2)), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
+      } else if (item && /^\s/.test(line)) item.text.push(line.trim());
+      else {
+        if (item) flush();
+        para.push(line);
+      }
+    }
+    flush();
+    if (code) pre();
+    return out.join('');
+  }
+
   function ageText(atSec, nowMs) {
     const at = Number(atSec);
     if (!Number.isFinite(at) || at <= 0) return '';
@@ -340,8 +403,13 @@
       out.push(`<div class="ans-keys">${KEYS_NONE}</div>`);
     }
     if (state.hint) out.push(`<div class="ans-hint">${esc(state.hint)}</div>`);
+    // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
+    // вытолкнул бы вопросы и подсказку из окна.
+    if (f.kind === 'choices' && typeof f.message === 'string' && f.message.trim()) {
+      out.push(`<div class="ans-msg">${markdown(f.message)}</div>`);
+    }
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, onKey, onClick, onResult, neighbour, render, reasonText };
+  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, onKey, onClick, onResult, neighbour, render, markdown, reasonText };
 });
