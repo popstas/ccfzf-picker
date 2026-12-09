@@ -742,3 +742,15 @@ test('canAnswerRow — живость и вопрос, мусор не счит�
   assert.strictEqual(canAnswerRow({ live: false, agentAsks: true }), false);
   assert.strictEqual(canAnswerRow(null), false);
 });
+
+test('canAnswerRow — готовая непросмотренная живая сессия: review и idle после attention', () => {
+  const ready = { live: true, agentSeen: false };
+  assert.strictEqual(canAnswerRow({ ...ready, agentState: 'review' }), true);
+  assert.strictEqual(canAnswerRow({ ...ready, agentState: 'idle', agentEvent: 'attention' }), true);
+  // Просмотренную список проверки не возвращает (анти-цель дизайна 09.12).
+  assert.strictEqual(canAnswerRow({ ...ready, agentSeen: true, agentState: 'review' }), false);
+  // Простой без attention и работающий агент не ждут проверки.
+  assert.strictEqual(canAnswerRow({ ...ready, agentState: 'idle', agentEvent: 'stop' }), false);
+  assert.strictEqual(canAnswerRow({ ...ready, agentState: 'active' }), false);
+  assert.strictEqual(canAnswerRow({ ...ready, live: false, agentState: 'review' }), false);
+});
