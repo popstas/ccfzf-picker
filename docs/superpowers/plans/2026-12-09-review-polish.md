@@ -8,7 +8,7 @@
 
 **Tech Stack:** JS (UMD-модуль + `sessions.html`), `node --test` через `npm test`, Rust/Tauri (`cargo test`).
 
-**Spec:** `/home/popstas/projects/text/obsidian/home/Notes/claude-wt/Кадр review - доводка - дизайн.md`, пункты 1–4 (п. 5 спеки — хук ccfzf, не здесь). Правила режима — `docs/rules/answers-mode.md`.
+**Spec:** нота «Кадр review - доводка - дизайн» в вольте (`Notes/claude-wt/`), пункты 1–4 (п. 5 спеки — хук ccfzf, не здесь). Правила режима — `docs/rules/answers-mode.md`.
 
 ## Global Constraints
 
