@@ -95,6 +95,15 @@
       },
       { title: 'Navigation', rows: NAVIGATION.map(n => row(n.key, n.label)) },
       {
+        // Только там, где режим есть (Windows).
+        title: 'Answers mode',
+        rows: o.answersHere === true ? [
+          ...(o.annotateKey ? [row(formatHotkey(o.annotateKey), 'Comment on the selected text')] : []),
+          row('^= / ^-', 'Text size'),
+          row('^0', 'Default text size'),
+        ] : [],
+      },
+      {
         // Действие без клавиши живёт только пунктом меню `^K`: строка о нём в
         // справочнике клавиш обещала бы клавишу, которой нет.
         title: 'Custom actions',

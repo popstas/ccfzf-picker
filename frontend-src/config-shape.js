@@ -44,6 +44,8 @@
     // Пусто по той же причине: умолчание хоткея ответов (`Alt+Win+F10`) и
     // то, что он есть только на Windows, живут в Rust (`answers_hotkey`).
     answersHotkey: '',
+    // Комментарий к выделенному в режиме ответов — клавиша окна, не глобальная.
+    annotateKey: 'Alt+Q',
     // Что делать после отправленного ответа в режиме ответов: `next` —
     // следующая ждущая (нет других — закрыть пикер), `close` — закрыть,
     // `stay` — остаться на сессии (решение Стаса 05.12, выбор в окне настроек).
@@ -470,6 +472,8 @@
         ? src.historyHotkey : DEFAULTS.historyHotkey,
       answersHotkey: typeof src.answersHotkey === 'string'
         ? src.answersHotkey : DEFAULTS.answersHotkey,
+      annotateKey: hotkeyApi.parseAnnotateKey(src.annotateKey)
+        ? src.annotateKey : DEFAULTS.annotateKey,
       answersAfterSend: ['next', 'close', 'stay'].includes(src.answersAfterSend)
         ? src.answersAfterSend : DEFAULTS.answersAfterSend,
       answersIncludeSeen: typeof src.answersIncludeSeen === 'boolean'

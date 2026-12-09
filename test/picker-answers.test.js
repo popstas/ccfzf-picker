@@ -508,3 +508,115 @@ test('markdown: блок с малым отступом строка с четы
 test('markdown: кавычка внутри кода из двух кавычек', () => {
   assert.strictEqual(A.markdown('см. `` a`b `` тут'), '<p>см. <code>a`b</code> тут</p>');
 });
+
+test('Ctrl+=, Ctrl+- и Ctrl+0 меняют размер, остальное — не их', () => {
+  const zoom = (code, mods = {}) => require('../frontend-src/picker-answers.js').zoomOfEvent({ code, ctrlKey: true, ...mods });
+  assert.deepStrictEqual([zoom('Equal'), zoom('Equal', { shiftKey: true }), zoom('Minus'), zoom('Digit0')], [1, 1, -1, 0]);
+  // AltGr — это Ctrl+Alt, без Ctrl это ответ, а Ctrl+Shift+0 свободен для действий.
+  assert.deepStrictEqual([zoom('Equal', { altKey: true }), zoom('Minus', { ctrlKey: false }), zoom('Digit0', { shiftKey: true }), zoom('KeyK')],
+    [null, null, null, null]);
+});
+
+// ── Комментарии к выделенному ───────────────────────────────────────────────
+
+const PA = require('../frontend-src/picker-answers.js');
+const NOTED = {
+  kind: 'choices', id: 's1', version: 'v1', waiting: [], notesOk: true, message: 'text',
+  questions: [{ n: 1, text: 'q', options: [{ letter: 'a', text: 'x' }] }],
+};
+const NOTES = [
+  { quote: 'one\r\ntwo', comment: 'no\u0007pe\nsecond\tline', at: 0 },
+  { quote: 'three', comment: 'yes', at: 0 },
+];
+
+test('notes: «выделенное - комментарий», пустая строка между, управляющие вычищены', () => {
+  assert.strictEqual(PA.notesText(NOTES), 'one\ntwo - nope\nsecond\tline\n\nthree - yes');
+});
+
+test('одни комментарии без вариантов уходят с пустыми picks', () => {
+  const out = PA.onKey(PA.initialState(NOTED), 'Enter', NOTES.slice(1));
+  assert.deepStrictEqual(out.send, { id: 's1', version: 'v1', picks: [], notes: 'three - yes' });
+  assert.deepStrictEqual(PA.onClick(PA.initialState(NOTED), { send: true }, NOTES.slice(1)).send, out.send);
+});
+
+test('без комментариев поля notes в отправке нет, без всего — отправки нет', () => {
+  const picked = PA.onKey(PA.initialState(NOTED), 'a').state;
+  assert.ok(!('notes' in PA.onKey(picked, 'Enter').send));
+  const empty = PA.onKey(PA.initialState(NOTED), 'Enter');
+  assert.strictEqual(empty.send, undefined);
+  assert.strictEqual(empty.state.hint, 'choose an answer');
+});
+
+test('слишком длинные комментарии не шлются, человеку сказано', () => {
+  const long = [{ quote: 'q', comment: 'x'.repeat(PA.NOTES_LIMIT), at: 0 }];
+  const out = PA.onKey(PA.initialState(NOTED), 'Enter', long);
+  assert.strictEqual(out.send, undefined);
+  assert.match(out.state.hint, /too long \(8004 of 8000\)/);
+});
+
+test('менеджеру без notesOk комментарии не шлются: он напечатал бы ответ без них', () => {
+  const old = { ...NOTED, notesOk: undefined };
+  const picked = PA.onKey(PA.initialState(old), 'a').state;
+  const out = PA.onKey(picked, 'Enter', NOTES);
+  assert.strictEqual(out.send, undefined);
+  assert.strictEqual(out.state.hint, 'update windows11-manager');
+  assert.deepStrictEqual([old, NOTED, { kind: 'dialog' }, { kind: 'none' }].map(PA.annotateRefusal),
+    ['update windows11-manager', '', null, null]);
+});
+
+test('цитата и комментарий в списке экранированы', () => {
+  const evil = [{ quote: '<script>alert(1)</script>', comment: '<img src=x onerror=alert(1)>', at: 0 }];
+  const html = PA.render(PA.initialState(NOTED), 0, { notes: evil, noteKey: '<b>' });
+  assert.ok(!/<script|<img|<b>/.test(html), html);
+  assert.ok(html.includes('&lt;script&gt;') && html.includes('&lt;img'));
+});
+
+test('список и счётчик есть только у вопросов, подсказка клавиши — только с notesOk', () => {
+  const html = PA.render(PA.initialState(NOTED), 0, { notes: NOTES, noteKey: 'Alt+Q' });
+  assert.ok(html.includes('data-note="1"') && html.includes('+ 2 comments') && html.includes('Alt+Q'));
+  // Список — под текстом хода.
+  assert.ok(html.indexOf('ans-anns') > html.indexOf('ans-msg'));
+  assert.ok(!PA.render(PA.initialState({ ...NOTED, notesOk: false }), 0, { noteKey: 'Alt+Q' }).includes('Alt+Q'));
+  assert.ok(!PA.render(PA.initialState({ kind: 'dialog', dialog: {} }), 0, { notes: NOTES }).includes('ans-anns'));
+});
+
+test('цитата: маркер списка клеится к своей строке', () => {
+  assert.strictEqual(PA.quoteText('\n•\nfirst\n2.\nsecond\n'), '• first\n2. second');
+  assert.strictEqual(PA.quoteText('  \n '), '');
+});
+
+test('findQuote: через границы узлов и мимо переносов, из одинаковых — ближайшее', () => {
+  assert.deepStrictEqual(PA.findQuote(['ab cd', 'ef'], 'cd\nef', 0), { from: [0, 3], to: [1, 2] });
+  const texts = ['yes no', 'yes'];
+  assert.deepStrictEqual(PA.findQuote(texts, 'yes', 0), { from: [0, 0], to: [0, 3] });
+  assert.deepStrictEqual(PA.findQuote(texts, 'yes', 5), { from: [1, 0], to: [1, 3] });
+  assert.strictEqual(PA.findQuote(texts, 'maybe', 0), null);
+  assert.strictEqual(PA.findQuote(texts, ' ', 0), null);
+});
+
+test('выделение вне комментируемого текста не цитата, даже если слова там есть', () => {
+  const texts = ['demo cache', ' the cache'];
+  // Выделено не здесь (шапка панели): ни один узел не задет.
+  assert.strictEqual(PA.quoteStart(texts, [null, null], 'cache'), null);
+  // Задето начало узла, а цитата длиннее — часть выделения снаружи.
+  assert.strictEqual(PA.quoteStart(texts, [[0, 4], null], 'header demo'), null);
+  // Второе вхождение: перед ним восемь непробельных знаков первого узла и три второго.
+  assert.strictEqual(PA.quoteStart(texts, [null, [5, 10]], 'cache'), 12);
+  assert.strictEqual(PA.quoteStart(texts, [[5, 10], [0, 4]], 'cache\nthe'), 4);
+});
+
+test('причины отправки от менеджера переведены', () => {
+  // Дословно из session-answers.js менеджера: расхождение в букве оставило бы
+  // человеку русский текст.
+  for (const reason of [
+    'Enter нажат, а поле ввода не опустело: посмотрите на окно сессии',
+    'ответ в поле ввода, Enter не нажат',
+    'ответ в поле ввода, Enter мог не дойти',
+    'неясно, отправлено ли: посмотрите на поле ввода',
+    'неясно, выбран ли пункт: посмотрите на окно сессии',
+    'в поле ввода не тот текст',
+    'на экране не тот диалог',
+    'в окне другая сессия',
+    'WezTerm не запустился, ничего не отправлено',
+  ]) assert.doesNotMatch(PA.reasonText(reason), /[а-яё]/i, reason);
+});

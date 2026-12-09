@@ -588,3 +588,10 @@ test('claudeUsageUrl: пусто по умолчанию, строка обре�
     'https://example.com/u.json');
   assert.strictEqual(normalizeConfig({ claudeUsageUrl: 42 }).claudeUsageUrl, '');
 });
+
+test('annotateKey: непригодная клавиша — это Alt+Q', () => {
+  const { normalizeConfig } = require('../frontend-src/config-shape');
+  assert.strictEqual(normalizeConfig({}).annotateKey, 'Alt+Q');
+  assert.strictEqual(normalizeConfig({ annotateKey: 'Alt+W' }).annotateKey, 'Alt+W');
+  assert.strictEqual(normalizeConfig({ annotateKey: 'Alt+F2' }).annotateKey, 'Alt+Q');
+});

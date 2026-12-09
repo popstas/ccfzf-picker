@@ -34,7 +34,7 @@
         #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 0; }
         /* Панель режима ответов (`/a`, picker-answers.js) — на месте списка:
            вопросы показываются целиком, окна сессии за пикером не видно. */
-        #answers { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px; }
+        #answers { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px; }
         #answers .ans-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--fg-strong); font-weight: 600; }
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
         #answers .ans-q { margin: 6px 0 8px; padding-left: 8px; border-left: 2px solid transparent; }
@@ -55,6 +55,9 @@
         #answers .ans-send:hover { background: var(--row-active); }
         /* Последний комментарий агента под вопросами: markdown из picker-answers.js. */
         #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+        /* Ctrl+= / Ctrl+-: растут вопросы, варианты и текст хода, но не окно. */
+        #answers .ans-q { font-size: calc(var(--ans-zoom, 1) * 1em); }
+        #answers .ans-msg { font-size: calc(var(--ans-zoom, 1) * 13px); }
         #answers .ans-msg p { margin: 8px 0; }
         #answers .ans-msg .md-h { margin: 12px 0 4px; color: var(--fg-strong); font-weight: 600; }
         #answers .ans-msg strong { color: var(--fg); }
@@ -65,6 +68,15 @@
         #answers .ans-msg code { font-family: monospace; color: var(--fg-strong); background: var(--surface); }
         #answers .ans-msg pre { margin: 8px 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; }
         #answers .ans-msg .md-link { text-decoration: underline; }
+        /* Комментарии к выделенному: подсветка, список и поле под цитатой. */
+        #answers ::highlight(ans-note) { background-color: var(--note-mark); }
+        #answers .ans-anns { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--border); font-size: calc(var(--ans-zoom, 1) * 13px); }
+        #answers .ans-ann { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; color: var(--fg); }
+        #answers .ans-anntext { flex: 1 1 auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #answers .ans-quote { background: var(--note-mark); }
+        #answers .ans-del { padding: 0 4px; font: inherit; line-height: 1; cursor: pointer; color: var(--fg-dim); background: none; border: 0; }
+        #answers .ans-del:hover { color: var(--danger); }
+        #ans-box { position: absolute; left: 14px; width: calc(100% - 28px); box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; box-shadow: 0 4px 14px var(--shadow); outline: none; }
         /* Широкий режим: блоки колонками, у каждого свой скролл. Свой
            overflow у самого списка гасится — иначе скроллов два вложенных, и
            колесо работает по тому, над которым курсор, то есть непредсказуемо.
@@ -969,7 +981,7 @@
 <body>
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
-<div id="answers" style="display:none"></div>
+<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea></div>
 <div id="message">Loading…</div>
 <div id="statusline">
   <span id="sort-control" title="Click to change sort"><span class="icon">⇅</span><span id="sort-label">cost</span></span>
@@ -1187,6 +1199,10 @@
   let answersSeq = 0;
   let answersBusy = false;
   let answersHtml = '';
+  // Комментарии по сессиям — в памяти страницы до отправки: Tab и выход из
+  // режима их не теряют. Черновик `{id, quote, at}` — открытое поле.
+  const answersNotes = new Map();
+  let answersDraft = null;
   // Клавиши, которые не встали: записи `{cwd, hotkey, reason}`. Приезжает от
   // Rust — событием project-hotkeys и разовым опросом project_hotkeys_taken на
   // старте — и только оттуда: со страницы не видно, что регистрирует система,
@@ -1464,6 +1480,8 @@
   // колонкой 3. Восьмое поле ui.json; ставит его вкладка Layout panels, а
   // пикер только читает — и возвращает в файл при каждом своём saveUi().
   let wideSplit = 'equal';
+  // Размер текста панели ответов, проценты (Ctrl+= / Ctrl+-).
+  let answersZoom = 100;
 
   /** Имя текущей раскладки: им же именуются половинки `collapsed`. */
   function layoutName() {
@@ -1521,6 +1539,9 @@ let commentRow = null;
   const search = document.getElementById('search');
   const list = document.getElementById('list');
   const answersPanel = document.getElementById('answers');
+  // Переписывается только тело: поле комментария переживает перерисовку.
+  const answersBody = document.getElementById('answers-body');
+  const answersBox = document.getElementById('ans-box');
 
   /** Передать одно нормализованное значение всем stale-строкам через CSS. */
   function applyStaleOpacity() {
@@ -1882,8 +1903,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit) })
-      .catch((e) => { error = String(e); render(); });
+    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom) })
+      .catch((e) => {
+        error = String(e);
+        // Панель ответов `error` не показывает: размер текста пропал бы молча.
+        if (answersState) showNotice(error);
+        render();
+      });
   }
 
   // Что сейчас нарисовано: ключи в порядке DOM и разметка каждого элемента.
@@ -2528,10 +2554,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (answersState) {
+      closeDraft(true);
       answersState = null;
       answersSeq++;
       answersHtml = '';
-      answersPanel.innerHTML = '';
+      answersBody.innerHTML = '';
+      paintNotes();
     }
     answersPanel.style.display = 'none';
     list.style.display = '';
@@ -3326,6 +3354,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   async function loadAnswers(id) {
     const seq = ++answersSeq;
+    closeDraft(true);
     // До прихода кадра на экране «Loading…» с ждущими прошлого: клавиши
     // ответа по нему ничего не шлют (ревью codex 06.12).
     if (answersState) answersState = window.PickerAnswers.loadingState(answersState.frame, id);
@@ -3361,11 +3390,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Тело, а не `true`: по нему applyAnswers узнаёт кадр, который уходит.
     answersBusy = body;
     answersState = { ...answersState, hint: 'sending…' };
+    // Ровно те комментарии, что уходят: добавленные позже `sent` не тронет.
+    const sentNotes = body.notes ? answersNotes.get(body.id) || [] : [];
     render();
     try {
       const reply = await invoke('answers_press', {
         body: window.PickerAnswers.pressBody(body, CONFIG.answersIncludeSeen),
       });
+      // До проверок ниже: напечатанное убирается и тогда, когда с кадра ушли.
+      if (reply && reply.result === 'sent') {
+        answersNotes.set(body.id, (answersNotes.get(body.id) || []).filter(n => !sentNotes.includes(n)));
+      }
       // Пока шла отправка, человек мог уйти Tab'ом, Esc или закрыть пикер:
       // ответ по прошлому кадру не трогает текущий (onResult → late).
       if (!answersState) return;
@@ -3400,16 +3435,159 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /** Поставить размер текста панели; незнакомое и крайнее правит normalizeZoom. */
+  function applyAnswersZoom(percent) {
+    answersZoom = window.UiState.normalizeZoom(percent);
+    answersPanel.style.setProperty('--ans-zoom', String(answersZoom / 100));
+  }
+
+  /** Комментарии сессии, чей кадр на экране. */
+  function notesNow() {
+    return answersNotes.get(answersState?.frame?.id) || [];
+  }
+
+  /** Уходит ли прямо сейчас ответ по кадру на экране: его не меняют. */
+  function sendingThis() {
+    const f = answersState?.frame || {};
+    return !!answersBusy && answersBusy.id === f.id && answersBusy.version === f.version;
+  }
+
+  /** Текстовые узлы того, что комментируют: вопросы, варианты, текст хода. */
+  function answersTextNodes() {
+    const nodes = [];
+    for (const area of answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-msg')) {
+      const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push(n);
+    }
+    return nodes;
+  }
+
+  /**
+   * Подсветка прокомментированного — CSS Custom Highlight API: разметка не
+   * трогается вовсе, то есть экранирование `markdown()` ломать нечем.
+   */
+  function paintNotes() {
+    if (!window.CSS?.highlights) return;
+    const marks = answersDraft ? [...notesNow(), answersDraft] : notesNow();
+    if (answersState?.frame?.kind !== 'choices' || !marks.length) {
+      window.CSS.highlights.delete('ans-note');
+      return;
+    }
+    const nodes = answersTextNodes();
+    const texts = nodes.map(n => n.data);
+    const ranges = [];
+    for (const mark of marks) {
+      const found = window.PickerAnswers.findQuote(texts, mark.quote, mark.at);
+      if (!found) continue;
+      const range = document.createRange();
+      range.setStart(nodes[found.from[0]], found.from[1]);
+      range.setEnd(nodes[found.to[0]], found.to[1]);
+      ranges.push(range);
+    }
+    window.CSS.highlights.set('ans-note', new window.Highlight(...ranges));
+  }
+
+  /** Клавиша `annotateKey`: открыть поле комментария под выделенным. */
+  function annotateSelection() {
+    const refusal = window.PickerAnswers.annotateRefusal(answersState.frame);
+    const selection = window.getSelection();
+    const quote = window.PickerAnswers.quoteText(String(selection));
+    if (refusal === null || !quote || sendingThis()) return;
+    const range = selection.getRangeAt(0);
+    const nodes = answersTextNodes();
+    const spans = nodes.map(n => (range.intersectsNode(n)
+      ? [n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : n.data.length]
+      : null));
+    // Захвачено что-то кроме вопросов, вариантов и текста хода — не цитата.
+    const at = window.PickerAnswers.quoteStart(nodes.map(n => n.data), spans, quote);
+    if (at === null) return;
+    if (refusal) {
+      answersState = { ...answersState, hint: refusal };
+      render();
+      return;
+    }
+    answersDraft = { id: answersState.frame.id, quote, at };
+    const under = range.getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
+    answersBox.style.top = `${under + answersPanel.scrollTop + 4}px`;
+    answersBox.hidden = false;
+    answersBox.focus();
+    answersBox.scrollIntoView({ block: 'nearest' });
+    paintNotes();
+  }
+
+  /**
+   * Закрыть поле. `save` — положить непустой комментарий в список: так оно
+   * закрывается и тогда, когда с кадра уводит хоткей или выход из режима, —
+   * набранное не теряется. Не перерисовывает: зовётся и из render.
+   */
+  function closeDraft(save) {
+    if (!answersDraft) return;
+    const { id, quote, at } = answersDraft;
+    const comment = answersBox.value.trim();
+    answersDraft = null;
+    answersBox.value = '';
+    answersBox.hidden = true;
+    if (save && comment) answersNotes.set(id, [...(answersNotes.get(id) || []), { quote, comment, at }]);
+    window.getSelection().removeAllRanges();
+    focusSearch();
+  }
+
+  /** Клавиши при открытом поле: всё, кроме Enter, Esc и Tab, достаётся полю. */
+  function draftKeydown(e) {
+    if (e.isComposing) return true;
+    if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+      e.preventDefault();
+      if (!e.repeat) {
+        closeDraft(e.key === 'Enter');
+        render();
+      }
+    } else if (e.code === 'Tab') {
+      e.preventDefault();
+    } else if ((e.ctrlKey || e.metaKey) && !e.altKey
+      && !/^(Key[ACVXYZ]|Arrow\w+|Backspace|Delete|Insert|Home|End)$/.test(e.code)) {
+      // Правка текста — полю; `^P` и `^R` иначе ушли бы в печать и перезагрузку.
+      e.preventDefault();
+    } else if (document.activeElement !== answersBox) {
+      answersBox.focus();
+    }
+    return true;
+  }
+
+  function dropNote(index) {
+    if (sendingThis()) return;
+    answersNotes.set(answersState.frame.id, notesNow().filter((_, i) => i !== index));
+    render();
+  }
+
   /** Нажатие в режиме ответов. true — клавиша съедена режимом. */
   function answersKeydown(e) {
     if (!answersState || shownModeAndQuery().mode !== 'answers') return false;
+    // Раньше разбора ответа: Ctrl-сочетания режим иначе пропускает мимо.
+    const zoom = window.PickerAnswers.zoomOfEvent(e);
+    if (zoom !== null) {
+      e.preventDefault();
+      applyAnswersZoom(zoom ? answersZoom + zoom * 10 : 100);
+      saveUi();
+      return true;
+    }
+    // Пока открыто поле, буквы и цифры — его, а не ответ.
+    if (answersDraft) return draftKeydown(e);
+    // Раньше разбора ответа: Alt+Q не должен пройти ни буквой, ни мимо.
+    // В `dialog` и `none` клавиша не наша: назначенный ею `^C` обязан копировать.
+    const { matchesHotkey: isKey, parseAnnotateKey } = window.ActionHotkey;
+    if (window.PickerAnswers.annotateRefusal(answersState.frame) !== null
+      && isKey(e, parseAnnotateKey(CONFIG.annotateKey))) {
+      e.preventDefault();
+      if (!e.repeat) annotateSelection();
+      return true;
+    }
     // Автоповтор зажатой клавиши съедается без ответа: цифра диалога иначе
     // ответила бы тем же пунктом и на следующий вопрос (keyOfEvent → null).
     const key = window.PickerAnswers.keyOfEvent(e);
     if (key === null) { e.preventDefault(); return true; }
     const out = window.PickerAnswers.onKey(answersState, {
       key, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey || e.altKey,
-    });
+    }, notesNow());
     if (!out.handled) return false;
     e.preventDefault();
     applyAnswers(out);
@@ -3420,8 +3598,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function applyAnswers(out) {
     // Пока ответ уходит, выбор того же кадра не меняется: на экране оказался бы
     // не тот ответ, что печатается. Tab и Esc (`go`) работают.
-    const f = answersState.frame || {};
-    if (!out.go && answersBusy && answersBusy.id === f.id && answersBusy.version === f.version) return;
+    if (!out.go && sendingThis()) return;
     const changed = out.state !== answersState;
     answersState = out.state;
     const id = (answersState.frame || {}).id;
@@ -3439,8 +3616,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Второй клик двойного не отвечает: после отправки под курсором уже
     // следующий вопрос диалога.
     if (!answersState || e.detail > 1) return;
-    const el = e.target.closest('.ans-send, .ans-opt, .ans-q');
+    // Пока открыто поле, мышь не отвечает: Send ушёл бы без набираемого.
+    if (answersDraft) {
+      answersBox.focus();
+      return;
+    }
+    const el = e.target.closest('.ans-del, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
+    if (el.classList.contains('ans-del')) {
+      dropNote(Number(el.dataset.note));
+      return;
+    }
     const send = el.classList.contains('ans-send');
     // Протяжка по тексту — выделение, а не выбор. Кнопки это не касается: клик
     // по ней выделения не снимает, и выделенный комментарий глушил бы Send.
@@ -3451,7 +3637,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       q: num(el.dataset.q),
       letter: el.dataset.letter,
       option: num(el.dataset.option),
-    });
+    }, notesNow());
     if (out.handled) applyAnswers(out);
   }
 
@@ -3466,13 +3652,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     selectionSync.sync(null);
     list.style.display = 'none';
     answersPanel.style.display = '';
-    const html = window.PickerAnswers.render(answersState);
+    const html = window.PickerAnswers.render(answersState, Date.now(), { notes: notesNow(), noteKey: CONFIG.annotateKey });
     // Возраст в шапке тикает раз в секунду: переписанная ради него панель
     // теряла бы клик, начатый на прежнем узле, и выделение в комментарии.
     const AGE = /<span class="ans-age">([^<]*)<\/span>/;
     const shape = html.replace(AGE, '');
     if (shape !== answersHtml) {
-      answersPanel.innerHTML = html;
+      answersBody.innerHTML = html;
       answersHtml = shape;
     } else {
       const age = answersPanel.querySelector('.ans-age');
@@ -3480,6 +3666,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Та же подпись не пишется заново: замена узла сняла бы выделение.
       if (age && age.textContent !== text) age.textContent = text;
     }
+    // После перерисовки прежние диапазоны указывают в снятые узлы.
+    paintNotes();
     message.style.display = notice ? 'block' : 'none';
     message.textContent = notice;
   }
@@ -4461,6 +4649,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       groupTileHotkey: CONFIG.groupTileHotkey,
       historyHotkey: CONFIG.historyHotkey,
       answersHotkey: CONFIG.answersHotkey,
+      answersHere: answersHere(),
+      annotateKey: CONFIG.annotateKey,
       projects: projectRows,
       hotkeysTaken,
     });
@@ -5631,6 +5821,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       hidden = ui.hidden;
       tree = ui.tree;
       wideSplit = ui.wideSplit;
+      applyAnswersZoom(ui.answersZoom);
       // Размер просим у Rust сразу: окно открывается с размером из
       // tauri.conf.json, и без этого широкий режим помнился бы, а окно
       // осталось бы узким. Просим безусловно, в обе стороны: узкий режим —
@@ -5732,6 +5923,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         hidden = ui.hidden;
         tree = ui.tree;
         wideSplit = ui.wideSplit;
+        applyAnswersZoom(ui.answersZoom);
         // Тот же размер, что и при первой загрузке, и так же безусловно:
         // дорога сюда гоночная (настройки перечитывают ui.json между ^F и
         // записью saveUi), и `if (fullscreen)` приводил бы ровно в то

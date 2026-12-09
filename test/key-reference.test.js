@@ -150,3 +150,10 @@ test('мусор на входе не роняет справочник', () => 
     assert.ok(Array.isArray(sections) && sections.length, JSON.stringify(opts));
   }
 });
+
+test('клавиши режима ответов — только там, где режим есть', () => {
+  const { buildKeyReference } = require('../frontend-src/key-reference');
+  const titles = opts => buildKeyReference(opts).map(s => s.title);
+  assert.ok(titles({ answersHere: true, annotateKey: 'Alt+Q' }).includes('Answers mode'));
+  assert.ok(!titles({ annotateKey: 'Alt+Q' }).includes('Answers mode'));
+});

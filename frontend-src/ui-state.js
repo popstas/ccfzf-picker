@@ -115,6 +115,15 @@
   const WIDE_SPLITS = ['equal', 'twoThirds'];
 
   /**
+   * Масштаб текста панели ответов в процентах: 70–200 с шагом 10. Целые
+   * проценты, а не множитель: дробный шаг накапливал бы хвосты в файле.
+   */
+  function normalizeZoom(raw) {
+    const n = typeof raw === 'number' && Number.isFinite(raw) ? raw : 100;
+    return Math.min(200, Math.max(70, Math.round(n / 10) * 10));
+  }
+
+  /**
    * Ключи секций из файла: строки, и каждая ровно один раз.
    *
    * Задвоенный ключ — это спор о том, где стоит секция, а не две секции:
@@ -205,6 +214,8 @@
       // Восьмое: доли ширины широкой раскладки. Незнакомое слово читается
       // как «поровну» — испорченный файл не должен менять человеку ширину.
       wideSplit: WIDE_SPLITS.includes(src.wideSplit) ? src.wideSplit : WIDE_SPLITS[0],
+      // Девятое: размер текста панели ответов (Ctrl+= / Ctrl+-).
+      answersZoom: normalizeZoom(src.answersZoom),
     };
   }
 
@@ -213,9 +224,9 @@
    * пишет — файл маленький и человекочитаемый, и заглянувший в него не должен
    * гадать, что из этого пикер и правда помнит.
    */
-  function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit) {
+  function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom) {
     return normalizeUiState(
-      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit },
+      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom },
       { toggles: toggles || {} });
   }
 
@@ -232,5 +243,5 @@
     return out;
   }
 
-  return { normalizeUiState, uiStateToSave, listColumns, WIDE_COLUMNS, WIDE_SPLITS };
+  return { normalizeUiState, uiStateToSave, listColumns, normalizeZoom, WIDE_COLUMNS, WIDE_SPLITS };
 });

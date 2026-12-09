@@ -320,6 +320,10 @@
         { id: 'answersHotkey', label: 'Show the picker on answers', type: 'hotkey', allowOff: true,
           hint: 'Answer a session\'s questions without raising its window. '
             + 'Leave empty for the built-in one: Alt+Win+F10 on Windows. Not supported on a Mac.' },
+        // Не глобальная: слушает её само окно в режиме ответов.
+        { id: 'annotateKey', label: 'Comment on selected text in answers', type: 'hotkey',
+          hint: 'Works inside the picker only: select text in answers mode and press it. '
+            + 'Leave empty for the built-in one: Alt+Q.' },
         // Рядом с клавишей по тому же правилу, что действие проектных клавиш:
         // действие принадлежит тому, чем его вызывают.
         { id: 'answersAfterSend', label: 'After an answer is sent', type: 'choice',
@@ -666,6 +670,11 @@
       if (combo && hotkeyApi.isReserved(hotkeyApi.parseHotkey(combo))) {
         problems.push(`${combo} is taken by the picker window itself — inside it, it will not respond`);
       }
+    }
+    // Непригодную клавишу комментария страница молча заменила бы на Alt+Q.
+    const note = String(fields.annotateKey || '').trim();
+    if (note && !hotkeyApi.parseAnnotateKey(note) && !hotkeyApi.isReserved(hotkeyApi.parseHotkey(note))) {
+      problems.push(`${note} cannot be the comment key — use a letter or a digit with Ctrl, Alt or Win`);
     }
     // Две одинаковые комбинации — это молчащая вторая: система отдаёт
     // сочетание одному слушателю, и второй регистрируется отказом. Отказ

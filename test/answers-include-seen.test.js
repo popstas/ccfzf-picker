@@ -34,6 +34,8 @@ async function run(call, answersIncludeSeen) {
     answersState: PickerAnswers.initialState(FRAME),
     answersSeq: 0,
     answersBusy: false,
+    answersNotes: new Map(),
+    closeDraft: () => {},
     // Объект из vm чужой по прототипу — deepStrictEqual нужен свой.
     invoke: async (cmd, args) => {
       calls.push([cmd, JSON.parse(JSON.stringify(args))]);

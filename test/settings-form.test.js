@@ -167,7 +167,9 @@ test('все глобальные хоткеи правятся на одной 
   // выпадашки действий мыши, и список, по которому validate ходит проверкой
   // на занятую комбинацию, обязан их не видеть.
   const ids = page.fields.filter(f => f.type === 'hotkey').map(f => f.id);
-  assert.deepStrictEqual(ids, ['hotkey', 'projectsHotkey', 'tileHotkey', 'groupTileHotkey', 'historyHotkey', 'answersHotkey']);
+  // `annotateKey` не глобальная, но совпади она с глобальной — молчала бы,
+  // поэтому проверки на занятую комбинацию и дубли идут и по ней.
+  assert.deepStrictEqual(ids, ['hotkey', 'projectsHotkey', 'tileHotkey', 'groupTileHotkey', 'historyHotkey', 'answersHotkey', 'annotateKey']);
 });
 
 test('действие мыши не проверяется как хоткей', () => {
@@ -846,4 +848,18 @@ test('answersIncludeSeen без ключа показан включённым, 
   assert.deepStrictEqual(fieldsToPatch(fields, original), {});
   assert.deepStrictEqual(fieldsToPatch({ ...fields, answersIncludeSeen: false }, original),
     { answersIncludeSeen: false });
+});
+
+test('форма называет клавишу комментария, которую окно не услышит', () => {
+  const { validate } = require('../frontend-src/settings-form');
+  const problems = key => validate({ sshHost: 'h', annotateKey: key }).filter(p => p.includes('comment key'));
+  assert.strictEqual(problems('Alt+F2').length, 1);
+  assert.deepStrictEqual([...problems('Alt+Q'), ...problems('')], []);
+});
+
+test('пустая клавиша комментария не запрещает сохранить глобальный Alt+Q', () => {
+  // Отказ validate останавливает всё сохранение: после обновления человек с
+  // такой клавишей не смог бы поменять в настройках ничего.
+  const { validate } = require('../frontend-src/settings-form');
+  assert.deepStrictEqual(validate({ sshHost: 'h', hotkey: 'Alt+Q', annotateKey: '' }), []);
 });

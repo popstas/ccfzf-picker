@@ -33,6 +33,9 @@ function page(frame, selection = '') {
     window: { PickerAnswers, getSelection: () => selection },
     answersState: PickerAnswers.initialState(frame),
     answersBusy: false,
+    answersNotes: new Map(),
+    answersDraft: null,
+    answersBox: { focus: () => {} },
     answersPanel: { querySelector: () => null },
     sendAnswers: body => sent.push(JSON.parse(JSON.stringify(body))),
     goToNeighbour: () => {},
@@ -40,7 +43,7 @@ function page(frame, selection = '') {
     render: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['applyAnswers', 'answersClick'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'answersClick'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, sent };
 }
 
@@ -123,7 +126,11 @@ test('тик с новым возрастом правит один узел, а
     window: { PickerAnswers: { render: () => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now) } },
     answersState: {},
     answersHtml: '',
-    answersPanel: { style: {}, querySelector: () => age, set innerHTML(v) { writes++; } },
+    answersPanel: { style: {}, querySelector: () => age },
+    answersBody: { set innerHTML(v) { writes++; } },
+    notesNow: () => [],
+    paintNotes: () => {},
+    CONFIG: {},
     list: { style: {} },
     message: { style: {} },
     notice: '',
@@ -136,4 +143,131 @@ test('тик с новым возрастом правит один узел, а
   ctx.renderAnswers();
   assert.strictEqual(writes, 1);
   assert.strictEqual(age.textContent, '6s');
+});
+
+// ── Комментарии на странице ─────────────────────────────────────────────────
+
+const ActionHotkey = require('../frontend-src/action-hotkey.js');
+const NOTED = { ...CHOICES, notesOk: true };
+const NOTE = { quote: 'q', comment: 'why', at: 0 };
+
+/** Страница с настоящими функциями режима: отправка, клавиши, поле. */
+function notePage(reply) {
+  const sent = [];
+  const ctx = {
+    window: { PickerAnswers, ActionHotkey, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
+    document: { activeElement: null },
+    CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
+    answersState: PickerAnswers.initialState(NOTED),
+    answersBusy: false,
+    answersNotes: new Map([['s1', [NOTE]], ['s2', [NOTE]]]),
+    answersDraft: null,
+    answersBox: { value: '', hidden: true, focus: () => {} },
+    answersPanel: { querySelector: () => null },
+    answersZoom: 100,
+    invoke: async (cmd, args) => { sent.push(JSON.parse(JSON.stringify(args.body))); return reply; },
+    render: () => {},
+    showNotice: () => {},
+    leaveAnswers: () => {},
+    goToNeighbour: () => {},
+    focusSearch: () => {},
+    shownModeAndQuery: () => ({ mode: 'answers' }),
+    annotated: 0,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'draftKeydown', 'dropNote',
+    'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
+    + '\nfunction annotateSelection() { annotated++; }', ctx, { filename: 'sessions.html' });
+  return { ctx, sent };
+}
+
+function key(code, k, mods = {}) {
+  const e = { code, key: k, prevented: false, ...mods };
+  e.preventDefault = () => { e.prevented = true; };
+  return e;
+}
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('отправленные комментарии убираются у своей сессии, чужие остаются', async () => {
+  const { ctx, sent } = notePage({ result: 'sent', frame: { kind: 'none', id: 's1', waiting: [] } });
+  ctx.answersKeydown(key('Enter', 'Enter'));
+  // Пока ответ в пути, с кадра уже ушли.
+  ctx.answersState = PickerAnswers.initialState({ ...NOTED, id: 's2' });
+  await flush();
+  assert.strictEqual(sent[0].notes, 'q - why');
+  assert.strictEqual(ctx.answersNotes.get('s1').length, 0);
+  assert.strictEqual(ctx.answersNotes.get('s2').length, 1);
+});
+
+test('stale и отказ комментарии не трогают, а пары букв сбрасывают', async () => {
+  for (const reply of [{ error: 'stale', frame: { ...NOTED, version: 'v2' } }, { result: 'unclear', reason: 'x', frame: NOTED }]) {
+    const { ctx } = notePage(reply);
+    ctx.answersKeydown(key('KeyA', 'a'));
+    ctx.answersKeydown(key('Enter', 'Enter'));
+    await flush();
+    assert.strictEqual(ctx.answersNotes.get('s1').length, 1);
+    assert.strictEqual(ctx.answersState.picks.length, 0);
+  }
+});
+
+test('крестик удаляет комментарий, а пока ответ уходит — нет', () => {
+  const { ctx } = notePage({});
+  ctx.answersBusy = { id: 's1', version: 'v1' };
+  ctx.answersClick(click('ans-del', { note: '0' }));
+  assert.strictEqual(ctx.answersNotes.get('s1').length, 1);
+  ctx.answersBusy = false;
+  ctx.answersClick(click('ans-del', { note: '0' }));
+  assert.strictEqual(ctx.answersNotes.get('s1').length, 0);
+});
+
+test('Alt+Q открывает комментарий и в русской раскладке, а не отвечает буквой', () => {
+  const { ctx } = notePage({});
+  const e = key('KeyQ', 'й', { altKey: true });
+  assert.strictEqual(ctx.answersKeydown(e), true);
+  assert.ok(e.prevented);
+  assert.strictEqual(ctx.annotated, 1);
+  assert.strictEqual(ctx.answersState.picks.length, 0);
+});
+
+test('при открытом поле буквы и клики не отвечают, Enter сохраняет, а не шлёт', () => {
+  const { ctx, sent } = notePage({});
+  ctx.answersDraft = { id: 's1', quote: 'x', at: 0 };
+  const letter = key('KeyA', 'a');
+  ctx.answersKeydown(letter);
+  assert.strictEqual(letter.prevented, false, 'буква должна достаться полю');
+  ctx.answersClick(click('ans-send'));
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  assert.strictEqual(ctx.answersState.picks.length, 0);
+  const newline = key('Enter', 'Enter', { shiftKey: true });
+  ctx.answersKeydown(newline);
+  assert.strictEqual(newline.prevented, false);
+  ctx.answersBox.value = ' second ';
+  ctx.answersKeydown(key('Enter', 'Enter'));
+  assert.deepStrictEqual(Array.from(ctx.answersNotes.get('s1'), n => n.comment), ['why', 'second']);
+  assert.strictEqual(ctx.answersDraft, null);
+  // Зажатый Enter после сохранения ответ не отправляет.
+  ctx.answersKeydown(key('Enter', 'Enter', { repeat: true }));
+  assert.deepStrictEqual(sent, []);
+});
+
+test('Esc отменяет черновик, уход с кадра — сохраняет набранное', () => {
+  const { ctx } = notePage({});
+  ctx.answersDraft = { id: 's1', quote: 'x', at: 0 };
+  ctx.answersBox.value = 'drop me';
+  ctx.answersKeydown(key('Escape', 'Escape'));
+  assert.strictEqual(ctx.answersNotes.get('s1').length, 1);
+  ctx.answersDraft = { id: 's1', quote: 'x', at: 0 };
+  ctx.answersBox.value = 'keep me';
+  ctx.closeDraft(true);
+  assert.strictEqual(ctx.answersNotes.get('s1')[1].comment, 'keep me');
+});
+
+test('в диалоге клавиша комментария не перехватывается', () => {
+  const { ctx } = notePage({});
+  ctx.answersState = PickerAnswers.initialState(DIALOG);
+  const e = key('KeyQ', 'q', { altKey: true });
+  assert.strictEqual(ctx.answersKeydown(e), false);
+  assert.strictEqual(e.prevented, false);
+  assert.strictEqual(ctx.annotated, 0);
 });

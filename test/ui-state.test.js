@@ -29,6 +29,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     hidden: { narrow: {}, wide: {} },
     tree: false,
     wideSplit: 'equal',
+    answersZoom: 100,
   });
   assert.deepStrictEqual(normalizeUiState(null, DEFAULTS), normalizeUiState({}, DEFAULTS));
   assert.deepStrictEqual(normalizeUiState('мусор', DEFAULTS), normalizeUiState({}, DEFAULTS));
@@ -48,6 +49,7 @@ test('сохранённый вид возвращается как был', () 
     hidden: { narrow: { projects: true }, wide: {} },
     tree: true,
     wideSplit: 'twoThirds',
+    answersZoom: 150,
   };
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
 });
@@ -150,7 +152,7 @@ test('в файл уходит ровно то, что читается обра
   assert.deepStrictEqual(saved,
     { sort: 'name', toggles, fullscreen: false, collapsed: { narrow: {}, wide: {} },
       order: { narrow: [], wide: [[], [], [], [], []], types: [] },
-      hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal' });
+      hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100 });
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.
@@ -302,4 +304,15 @@ test('order.types — порядок типов проекта, общий дл�
   // И уходит в файл тем же полем.
   const saved = uiStateToSave('recent', {}, false, {}, { narrow: [], wide: [], types: ['work'] }, {}, false, undefined);
   assert.deepStrictEqual(saved.order.types, ['work']);
+});
+
+test('размер текста ответов: мусор — 100, крайнее прижато, шаг 10', () => {
+  const zoom = require('../frontend-src/ui-state').normalizeZoom;
+  assert.deepStrictEqual([undefined, 'big', NaN, 65, 999, 114, 150].map(zoom), [100, 100, 100, 70, 200, 110, 150]);
+});
+
+test('размер текста ответов переживает запись ui.json', () => {
+  const { uiStateToSave, normalizeUiState } = require('../frontend-src/ui-state');
+  const saved = uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 130);
+  assert.strictEqual(normalizeUiState(saved, {}).answersZoom, 130);
 });

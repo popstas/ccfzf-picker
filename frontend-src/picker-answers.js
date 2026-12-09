@@ -9,9 +9,9 @@
    * Кадр (вопросы сессии с текстами, пункты диалога, версия, ждущие) строит
    * windows11-manager своей машины — маршрут `/claude-wt/session-answers`,
    * контракт в парном плане менеджера. Здесь только чистые функции: какую пару
-   * «вопрос — буква» выбрал человек, что отправить и куда перейти. Текста в
-   * отправке нет, только номера и буквы из кадра: ответ собирает и печатает
-   * менеджер, сверив экран.
+   * «вопрос — буква» выбрал человек, что отправить и куда перейти. Ответ
+   * собирает и печатает менеджер, сверив экран; свободный текст в отправке
+   * один — `notes`, комментарии человека к выделенному.
    *
    * Всё видимое — по-английски (CLAUDE.md, «Язык»); причины отказа менеджер
    * присылает по-русски, их переводит `reasonText`.
@@ -45,6 +45,16 @@
     'на экране нет поля ввода': 'no input box on screen',
     'курсор в поле ввода диалога': 'the cursor is in the dialog input',
     'у сессии есть тёзка, окно не однозначно': 'the session has a namesake, its window is ambiguous',
+    // Отказы и неясные исходы самой отправки.
+    'Enter нажат, а поле ввода не опустело: посмотрите на окно сессии': 'Enter pressed but the input box did not empty: check the session window',
+    'ответ в поле ввода, Enter не нажат': 'the answer is in the input box, Enter was not pressed',
+    'ответ в поле ввода, Enter мог не дойти': 'the answer is in the input box, Enter may not have arrived',
+    'неясно, отправлено ли: посмотрите на поле ввода': 'unclear whether it was sent: check the input box',
+    'неясно, выбран ли пункт: посмотрите на окно сессии': 'unclear whether the option was chosen: check the session window',
+    'в поле ввода не тот текст': 'the input box holds a different text',
+    'на экране не тот диалог': 'a different dialog is on screen',
+    'в окне другая сессия': 'the window shows another session',
+    'WezTerm не запустился, ничего не отправлено': 'WezTerm did not start, nothing was sent',
   };
 
   function reasonText(reason) {
@@ -130,6 +140,19 @@
     return key;
   }
 
+  /**
+   * Ctrl+= / Ctrl+- / Ctrl+0 — крупнее, мельче, сброс: 1, -1, 0; чужое — null.
+   * Alt исключён: AltGr приходит как Ctrl+Alt. Shift пускается только с `=` —
+   * это «Ctrl и плюс».
+   */
+  function zoomOfEvent(e) {
+    if (!(e?.ctrlKey || e?.metaKey) || e.altKey) return null;
+    if (e.code === 'Equal') return 1;
+    if (e.shiftKey) return null;
+    if (e.code === 'Minus') return -1;
+    return e.code === 'Digit0' ? 0 : null;
+  }
+
   /** Клавиша страницы → `{key, shift, ctrl}`; строка — голая клавиша. */
   function normKey(k) {
     if (typeof k === 'string') return { key: k, shift: false, ctrl: false };
@@ -150,7 +173,83 @@
     return n;
   }
 
-  function onKey(state, raw) {
+  /** Предел `notes` у менеджера — длина JS-строки. */
+  const NOTES_LIMIT = 8000;
+
+  /**
+   * Комментарии → поле `notes`: `<выделенное> - <комментарий>` по порядку
+   * добавления, между ними пустая строка (формат Alt+Q в AutoHotkey).
+   * Управляющие символы кроме `\n` и `\t` менеджер отвергает 400.
+   */
+  function notesText(notes) {
+    const clean = s => String(s ?? '').replace(/\r\n?/g, '\n')
+      .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, '').trim();
+    return (notes || []).map(n => `${clean(n.quote)} - ${clean(n.comment)}`).join('\n\n');
+  }
+
+  /**
+   * Выделенное → цитата. Маркер списка в разметке — отдельный flex-узел, и
+   * выделение отдаёт его своей строкой: клеим обратно к тексту.
+   */
+  function quoteText(selected) {
+    return String(selected ?? '').replace(/^[ \t]*(•|\d+[.)])[ \t]*\n+/gm, '$1 ').trim();
+  }
+
+  /**
+   * Место цитаты в тексте панели: `texts` — строки текстовых узлов по порядку,
+   * `near` — сколько непробельных знаков стояло перед выделением. Пробелы не
+   * сравниваются: переносы между блоками есть в выделении и нет в узлах.
+   * Из одинаковых кусков берётся ближайший к `near`.
+   */
+  function findQuote(texts, quote, near = 0) {
+    const want = String(quote ?? '').replace(/\s+/g, '');
+    let flat = '';
+    const pos = [];
+    (texts || []).forEach((t, i) => {
+      for (let o = 0; o < t.length; o++) {
+        if (/\s/.test(t[o])) continue;
+        flat += t[o];
+        pos.push([i, o]);
+      }
+    });
+    let best = -1;
+    for (let at = want ? flat.indexOf(want) : -1; at >= 0; at = flat.indexOf(want, at + 1)) {
+      if (best < 0 || Math.abs(at - near) < Math.abs(best - near)) best = at;
+    }
+    if (best < 0) return null;
+    const [i, o] = pos[best + want.length - 1];
+    return { from: pos[best], to: [i, o + 1] };
+  }
+
+  /**
+   * Где начинается выделение (в непробельных знаках от начала комментируемого)
+   * или null, если оно не оттуда. `spans[i]` — что из узла `i` выделено,
+   * `[from, to]` или null. Совпадения слов мало: те же слова в шапке панели
+   * подсветили бы чужое место в вопросе.
+   */
+  function quoteStart(texts, spans, quote) {
+    const squash = s => String(s ?? '').replace(/\s+/g, '');
+    let before = '';
+    let picked = '';
+    (texts || []).forEach((t, i) => {
+      const span = spans[i];
+      if (!picked) before += squash(span ? t.slice(0, span[0]) : t);
+      if (span) picked += squash(t.slice(span[0], span[1]));
+    });
+    return picked && picked === squash(quote) ? before.length : null;
+  }
+
+  /**
+   * Можно ли комментировать этот кадр: null — клавиша молчит (не вопросы),
+   * строка — причина для подсказки, пустая — можно. Менеджер без `notesOk`
+   * поле `notes` молча отбросил бы и напечатал ответ без комментариев.
+   */
+  function annotateRefusal(frame) {
+    if (frame?.kind !== 'choices') return null;
+    return frame.notesOk === true ? '' : 'update windows11-manager';
+  }
+
+  function onKey(state, raw, notes = []) {
     const { key, shift, ctrl } = normKey(raw);
     const same = { state, handled: true };
     if (key === 'Tab') return { ...same, go: shift ? 'prev' : 'next' };
@@ -198,9 +297,13 @@
       return { state: { ...state, picks: state.picks.slice(0, -1), current: last.n, hint: '' }, handled: true };
     }
     if (key === 'Enter') {
-      if (!state.picks.length) return { state: { ...state, hint: 'choose an answer' }, handled: true };
+      const text = notesText(notes);
+      const no = hint => ({ state: { ...state, hint }, handled: true });
+      if (!state.picks.length && !text) return no('choose an answer');
+      if (text && annotateRefusal(frame)) return no(annotateRefusal(frame));
+      if (text.length > NOTES_LIMIT) return no(`comments are too long (${text.length} of ${NOTES_LIMIT}) - delete some`);
       const picks = state.picks.slice().sort((a, b) => a.n - b.n).map(p => ({ n: p.n, letter: p.letter }));
-      return { ...same, send: { id: frame.id, version: frame.version, picks } };
+      return { ...same, send: { id: frame.id, version: frame.version, picks, ...(text && { notes: text }) } };
     }
     return { state, handled: key.length === 1 };
   }
@@ -210,8 +313,8 @@
    * вопрос (`q`), пункт диалога (`option`), кнопка Send (`send`). Своей
    * отправки у мыши нет, всё сходится в `onKey`.
    */
-  function onClick(state, target) {
-    if (target.send) return onKey(state, 'Enter');
+  function onClick(state, target, notes = []) {
+    if (target.send) return onKey(state, 'Enter', notes);
     const kind = state.frame?.kind;
     if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
@@ -370,7 +473,19 @@
   const KEYS_DIALOG = 'digit or click choose · Tab next · Esc back';
   const KEYS_NONE = 'Tab next · Esc back';
 
-  function render(state, nowMs = Date.now()) {
+  /** Список комментариев под текстом хода: цитата коротко, комментарий, крестик. */
+  function notesHtml(notes) {
+    if (!notes.length) return '';
+    const items = notes.map((n, i) => {
+      const quote = String(n.quote).replace(/\s+/g, ' ');
+      const short = quote.length > 60 ? `${quote.slice(0, 60)}…` : quote;
+      return `<div class="ans-ann"><div class="ans-anntext"><span class="ans-quote">${esc(short)}</span> - ${esc(n.comment)}</div>`
+        + `<button type="button" class="ans-del" data-note="${i}" title="Delete comment" aria-label="Delete comment">×</button></div>`;
+    });
+    return `<div class="ans-anns">${items.join('')}</div>`;
+  }
+
+  function render(state, nowMs = Date.now(), { notes = [], noteKey = '' } = {}) {
     const f = state.frame || {};
     const head = [];
     if (f.name || f.id) {
@@ -403,8 +518,11 @@
         out.push('</div>');
       }
       const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || '_'}`).join(' ');
-      out.push(`<div class="ans-line">answer: ${esc(line)} <button type="button" class="ans-send">Send</button></div>`);
-      out.push(`<div class="ans-keys">${KEYS_CHOICES}</div>`);
+      // Счётчик у кнопки: список комментариев ниже длинного текста не виден.
+      const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
+      out.push(`<div class="ans-line">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
+      const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
+      out.push(`<div class="ans-keys">${KEYS_CHOICES}${keys}</div>`);
     } else if (f.kind === 'dialog') {
       out.push(`<div class="ans-q current"><div class="ans-qtext">${esc(f.dialog?.question || '')}</div>`);
       for (const o of f.dialog?.options || []) out.push(`<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`);
@@ -420,8 +538,10 @@
     if (f.kind === 'choices' && typeof f.message === 'string' && f.message.trim()) {
       out.push(`<div class="ans-msg">${markdown(f.message)}</div>`);
     }
+    if (f.kind === 'choices') out.push(notesHtml(notes));
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, onKey, onClick, onResult, neighbour, render, markdown, reasonText };
+  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, neighbour, render, markdown, reasonText,
+    NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal };
 });
