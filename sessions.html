@@ -3424,7 +3424,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * трогая транспорт. Ответ — JSON команды: `{ ok }` или `{ ok: false, error, why }`.
    */
   function endSession(id) {
-    return invoke('answers_end', { id });
+    // Источник — у строки списка, если она есть (как у комментария); сессия
+    // только из `waiting` менеджера — на машине агрегатора из конфига.
+    const row = (lastState && lastState.sessions ? rowsOf(lastState) : []).find(r => r.id === id);
+    return invoke('answers_end', { source: (row && row.source) || CONFIG.sshHost, id });
   }
 
   /**

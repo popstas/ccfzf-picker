@@ -334,6 +334,81 @@ pub fn run_compact(source: &Source, id: &str, min_idle: i64) -> Result<(Option<i
     Ok((out.status.code(), text))
 }
 
+/// Удалённая команда закрытия сессии: через интерактивный шелл и без `;`, как
+/// `compact_remote`. Подставляется только id, уже проверенный
+/// `looks_like_session_id`.
+fn end_remote(id: &str) -> String {
+    format!("exec $SHELL -ic 'claude-wt session end --session-id {id}'")
+}
+
+/// Потолок всей команды `session end`: она сама ждёт выхода claude до 15 с,
+/// остальное — ssh и rc интерактивного шелла. Своих часов у ssh нет
+/// (`ConnectTimeout` — только на соединение), без этого потолка повисшая
+/// сессия держала бы поток пула и подсказку «closing…» бесконечно.
+const END_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
+
+/// Ответ `claude-wt session end` → значение для страницы.
+///
+/// JSON — последняя строка, начинающаяся с `{` (шелл мог напечатать своё
+/// раньше, stderr приклеен следом): `{ok:true,…}` или `{ok:false,error,why}`,
+/// ветвится страница. Ответа нет — `error: "no-answer"` с кодом выхода и
+/// хвостом вывода, чтобы человек увидел, что сказал ssh.
+pub fn end_outcome(code: Option<i32>, output: &str) -> serde_json::Value {
+    let json = output
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| l.starts_with('{'))
+        .and_then(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|v| v.get("ok").and_then(|o| o.as_bool()).is_some());
+    if let Some(v) = json {
+        return v;
+    }
+    let status = code.map_or("killed by a signal".to_string(), |c| format!("exit {c}"));
+    let tail: String = output.trim().lines().last().unwrap_or("").chars().take(200).collect();
+    serde_json::json!({"ok": false, "error": "no-answer", "why": format!("{status}: {tail}")})
+}
+
+/// Закрыть сессию `claude-wt session end` на машине агрегатора. Возвращает
+/// код выхода и вывод (stdout, следом stderr) — разбирает `end_outcome`.
+///
+/// Местного источника нет, как у `run_compact`: `claude-wt` живёт на машине
+/// агрегатора.
+pub fn run_end(source: &Source, id: &str) -> Result<(Option<i32>, String), String> {
+    if !looks_like_session_id(id) {
+        return Err("not a session id".into());
+    }
+    let Source::Ssh(host) = source else {
+        return Err("claude-wt lives on the aggregator machine, not on a local source".into());
+    };
+    let mut child = ssh(host)
+        .arg(end_remote(id))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("failed to start ssh: {e}"))?;
+    let started = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if started.elapsed() >= END_TIMEOUT => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("no answer in {} s", END_TIMEOUT.as_secs()));
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(e) => return Err(format!("ssh failed: {e}")),
+        }
+    }
+    // Выход уже был: вывод короткий (одна строка JSON), канал его вмещает.
+    let out = child.wait_with_output().map_err(|e| format!("ssh failed: {e}"))?;
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.push('\n');
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    Ok((out.status.code(), text))
+}
+
 /// Форма id сессии: тридцать шесть знаков UUID и ничего больше.
 ///
 /// Проверяется здесь, а не только на той стороне, потому что строка уезжает
@@ -358,7 +433,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, command_for, comment_args, compact_remote, dump_args, run_compact, dump_env_prefix, looks_like_session_id, sources_from,
+        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, run_end, run_compact, dump_env_prefix, looks_like_session_id, sources_from,
         state_args, Source, DUMP_ENV,
     };
 
@@ -543,6 +618,51 @@ mod tests {
     fn run_compact_ne_hodit_s_krivym_id_i_mestnym_istochnikom() {
         assert!(run_compact(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 58).is_err());
         assert!(run_compact(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 58).is_err());
+    }
+
+    #[test]
+    fn end_remote_bez_tochki_s_zapyatoy_i_cherez_interaktivnyy_shell() {
+        // `;` — разделитель панелей Windows Terminal (CLAUDE.md).
+        let cmd = end_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76");
+        assert_eq!(cmd, "exec $SHELL -ic 'claude-wt session end --session-id b5a54ce3-a022-4c9a-aa91-e306d75bdc76'");
+        assert!(!cmd.contains(';'));
+    }
+
+    #[test]
+    fn run_end_ne_hodit_s_krivym_id_i_mestnym_istochnikom() {
+        assert!(run_end(&Source::Ssh("remote-host".into()), "x; rm -rf ~").is_err());
+        assert!(run_end(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76").is_err());
+    }
+
+    #[test]
+    fn end_outcome_beret_json_kak_est() {
+        let ok = end_outcome(Some(0), "{\"ok\":true,\"sessionId\":\"x\",\"pid\":7,\"ended\":true,\"waitedMs\":120}\n");
+        assert_eq!(ok["ok"], true);
+        assert_eq!(ok["pid"], 7);
+        // Каждый отказ контракта доезжает со своим error: ветвится страница.
+        for error in ["usage", "not-running", "unknown-session", "busy", "pid-mismatch", "unavailable", "timeout"] {
+            let line = format!("{{\"ok\":false,\"error\":\"{error}\",\"why\":\"w\"}}");
+            let v = end_outcome(Some(if error == "timeout" { 3 } else { 1 }), &line);
+            assert_eq!(v["error"], error);
+            assert_eq!(v["why"], "w");
+        }
+    }
+
+    #[test]
+    fn end_outcome_ishchet_json_sredi_shuma_shella() {
+        let out = "last login\n{\"ok\":false,\"error\":\"busy\",\"why\":\"w\"}\n\nwarning: stderr\n";
+        assert_eq!(end_outcome(Some(1), out)["error"], "busy");
+    }
+
+    #[test]
+    fn end_outcome_bez_otveta_govorit_chto_skazal_ssh() {
+        let v = end_outcome(Some(255), "\nssh: connect to host x port 22: Connection refused\n");
+        assert_eq!(v["ok"], false);
+        assert_eq!(v["error"], "no-answer");
+        assert!(v["why"].as_str().unwrap().starts_with("exit 255: ssh: connect"), "{v}");
+        // JSON без поля ok — не ответ команды.
+        assert_eq!(end_outcome(Some(0), "{\"x\":1}")["error"], "no-answer");
+        assert!(end_outcome(None, "")["why"].as_str().unwrap().starts_with("killed by a signal"));
     }
 
     #[test]
