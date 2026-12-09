@@ -52,7 +52,7 @@ test('буква отвечает на текущий вопрос и перев
 });
 
 test('повторная буква того же вопроса заменяет пару', () => {
-  const st = press(A.initialState(choicesFrame()), 'a', '1', 'b').state;
+  const st = press(A.initialState(choicesFrame()), 'a', 'ArrowUp', 'b').state;
   assert.deepStrictEqual(st.picks, [{ n: 1, letter: 'b' }]);
 });
 
@@ -62,9 +62,31 @@ test('буквы без такого варианта нет — подсказ�
   assert.match(out.state.hint, /no option z/);
 });
 
-test('цифра выбирает вопрос, Backspace снимает последнюю пару', () => {
-  let st = press(A.initialState(choicesFrame()), '2').state;
+test('цифра выбирает вариант текущего вопроса, как буква', () => {
+  // Решение Стаса 09.12: 1–9 — это a–i; переход к следующему тот же.
+  const out = press(A.initialState(choicesFrame()), '2');
+  assert.deepStrictEqual(out.state.picks, [{ n: 1, letter: 'b' }]);
+  assert.strictEqual(out.state.current, 2);
+  assert.strictEqual(out.send, undefined);
+  const nine = choicesFrame();
+  nine.questions[0].options = [...'abcdefghi'].map(letter => ({ letter, text: letter }));
+  assert.deepStrictEqual(press(A.initialState(nine), '9').state.picks, [{ n: 1, letter: 'i' }]);
+});
+
+test('цифры без такого варианта и ноль пар не меняют', () => {
+  const out = press(A.initialState(choicesFrame()), '3');
+  assert.deepStrictEqual(out.state.picks, []);
+  assert.strictEqual(out.state.hint, 'no option 3 in question 1');
+  const zero = press(A.initialState(choicesFrame()), '0');
+  assert.deepStrictEqual(zero.state.picks, []);
+  assert.strictEqual(zero.handled, true);
+});
+
+test('стрелки ходят по вопросам по кругу, Backspace снимает последнюю пару', () => {
+  let st = press(A.initialState(choicesFrame()), 'ArrowDown').state;
   assert.strictEqual(st.current, 2);
+  assert.strictEqual(press(st, 'ArrowDown').state.current, 1);
+  assert.strictEqual(press(A.initialState(choicesFrame()), 'ArrowUp').state.current, 2);
   st = press(st, 'b', 'a').state; // 2b, затем текущий — 1, 1a
   assert.deepStrictEqual(st.picks, [{ n: 2, letter: 'b' }, { n: 1, letter: 'a' }]);
   st = press(st, 'Backspace').state;
@@ -79,7 +101,7 @@ test('Enter без пар — подсказка, без отправки', () =
 });
 
 test('Enter шлёт пары по порядку n с версией кадра', () => {
-  const out = press(A.initialState(choicesFrame()), '2', 'b', 'a', 'Enter');
+  const out = press(A.initialState(choicesFrame()), 'ArrowDown', 'b', 'a', 'Enter');
   assert.deepStrictEqual(out.send, {
     id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }, { n: 2, letter: 'b' }],
   });
@@ -105,9 +127,15 @@ test('Tab, Shift+Tab и Esc называют переход', () => {
 });
 
 test('незнакомая клавиша не перехватывается', () => {
-  assert.strictEqual(A.onKey(A.initialState(choicesFrame()), 'ArrowDown').handled, false);
+  assert.strictEqual(A.onKey(A.initialState(choicesFrame()), 'ArrowLeft').handled, false);
   // Буквы с модификатором — хоткеи пикера (^K и соседи), не ответ.
   assert.strictEqual(A.onKey(A.initialState(choicesFrame()), { key: 'k', ctrl: true }).handled, false);
+});
+
+test('в диалоге и none стрелки съедаются: список под панелью не листается', () => {
+  for (const st of [A.initialState(dialogFrame()), A.errorState('x')]) {
+    for (const k of ['ArrowUp', 'ArrowDown']) assert.strictEqual(A.onKey(st, k).handled, true, k);
+  }
 });
 
 test('у none клавиши ответа ничего не шлют', () => {
@@ -286,19 +314,6 @@ test('загрузка помнит, куда идёт: второй Tab счи�
   assert.strictEqual(A.neighbour(st.frame, st.frame.id, 1), 's3');
 });
 
-test('номер вопроса из двух цифр набирается подряд', () => {
-  const qs = Array.from({ length: 12 }, (_, i) => ({ n: i + 1, text: `q${i + 1}`, options: [{ letter: 'a', text: 'x' }], recommended: null }));
-  const st = A.initialState(choicesFrame({ questions: qs }));
-  assert.strictEqual(press(st, '1', '2').state.current, 12);
-  assert.strictEqual(press(st, '1', '0').state.current, 10);
-  assert.strictEqual(press(st, '3').state.current, 3);
-  // Буква после одной цифры отвечает на вопрос этой цифры.
-  const one = press(st, '1', 'a').state;
-  assert.deepStrictEqual(one.picks, [{ n: 1, letter: 'a' }]);
-  // После буквы цифры набираются заново: `1` `a` `2` — вопрос 2, а не 12.
-  assert.strictEqual(press(one, '2').state.current, 2);
-});
-
 test('пометка (recommended) не дублирует ту, что агент написал в тексте', () => {
   const f = choicesFrame();
   f.questions[0].options[0].text = 'Красный (рекомендую)';
@@ -343,4 +358,54 @@ test('просмотренные: тело отправки несёт флаг 
   assert.deepStrictEqual(A.pressBody(send, false), send);
   assert.ok(!('includeSeen' in A.pressBody(send, false)));
   assert.ok(!('includeSeen' in send), 'исходный выбор не меняется');
+});
+
+// ── мышь ───────────────────────────────────────────────────────────────────
+
+test('клик по варианту выбирает его в его вопросе', () => {
+  const out = A.onClick(A.initialState(choicesFrame()), { q: 2, letter: 'b' });
+  assert.deepStrictEqual(out.state.picks, [{ n: 2, letter: 'b' }]);
+  assert.strictEqual(out.state.current, 1, 'дальше — следующий без ответа');
+  assert.strictEqual(out.send, undefined);
+  assert.strictEqual(out.handled, true);
+});
+
+test('клик по вопросу делает его текущим', () => {
+  const out = A.onClick(A.initialState(choicesFrame()), { q: 2 });
+  assert.strictEqual(out.state.current, 2);
+  assert.deepStrictEqual(out.state.picks, []);
+});
+
+test('кнопка Send — тот же Enter', () => {
+  const empty = A.onClick(A.initialState(choicesFrame()), { send: true });
+  assert.strictEqual(empty.send, undefined);
+  assert.strictEqual(empty.state.hint, 'choose an answer');
+  const st = press(A.initialState(choicesFrame()), 'a').state;
+  assert.deepStrictEqual(A.onClick(st, { send: true }).send, { id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }] });
+});
+
+test('в диалоге клик по пункту отправляет сразу', () => {
+  const out = A.onClick(A.initialState(dialogFrame()), { option: 2 });
+  assert.deepStrictEqual(out.send, { id: 's1', version: 'd1', picks: [{ option: 2 }] });
+});
+
+test('клик по тому, чего в кадре нет, ничего не делает', () => {
+  const none = A.errorState('Loading…');
+  for (const target of [{ q: 1, letter: 'a' }, { q: 1 }, { option: 1 }, { send: true }]) {
+    assert.strictEqual(A.onClick(none, target).send, undefined);
+  }
+  assert.strictEqual(A.onClick(A.initialState(choicesFrame()), { q: 7, letter: 'a' }).handled, false);
+  assert.strictEqual(A.onClick(A.initialState(dialogFrame()), {}).handled, false);
+});
+
+test('render несёт адреса клика, кнопку Send и новые подсказки', () => {
+  let html = A.render(A.initialState(choicesFrame()), 0);
+  assert.ok(html.includes('data-q="2" data-letter="b"'), html);
+  assert.ok(/class="ans-q current" data-q="1"/.test(html), html);
+  assert.ok(/<button type="button" class="ans-send">Send<\/button>/.test(html), html);
+  assert.ok(html.includes('1-9 or letter choose · ↑↓ question'));
+  html = A.render(A.initialState(dialogFrame()), 0);
+  assert.ok(html.includes('data-option="2"'), html);
+  assert.ok(html.includes('digit or click choose'));
+  assert.ok(!html.includes('ans-send'), 'в диалоге пункт уходит сразу, кнопки нет');
 });
