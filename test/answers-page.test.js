@@ -117,18 +117,19 @@ test('пока ответ уходит, выбор этого кадра не м
   assert.strictEqual(ctx.answersState.picks[0].letter, 'b');
 });
 
-test('тик с новым возрастом правит один узел, а не всю панель', () => {
+test('тик с той же разметкой не пишет панель заново', () => {
   // Переписанная панель теряла бы клик, начатый на прежнем узле, и выделение
-  // в тексте комментария.
-  const age = { textContent: '' };
+  // в тексте комментария. Возраста в шапке больше нет, и тик меняет разметку
+  // только когда меняется сама шапка или кадр.
   let writes = 0;
-  let now = 5000;
+  let head = '<div class="dot idle"></div>';
   const ctx = {
-    window: { PickerAnswers: { render: () => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now) } },
+    window: { PickerAnswers: { render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) } },
     answersState: {},
     answersHtml: '',
-    answersPanel: { style: {}, querySelector: () => age },
+    answersPanel: { style: {}, querySelector: () => null },
     answersBody: { set innerHTML(v) { writes++; } },
+    answersHeadHtml: () => head,
     notesNow: () => [],
     paintNotes: () => {},
     CONFIG: {},
@@ -141,10 +142,11 @@ test('тик с новым возрастом правит один узел, а
   vm.createContext(ctx);
   vm.runInContext(sourceOf('renderAnswers'), ctx, { filename: 'sessions.html' });
   ctx.renderAnswers();
-  now = 7000;
   ctx.renderAnswers();
   assert.strictEqual(writes, 1);
-  assert.strictEqual(age.textContent, '6s');
+  head = '<div class="dot active"></div>';
+  ctx.renderAnswers();
+  assert.strictEqual(writes, 2, 'сменилась шапка — панель переписывается');
 });
 
 // ── Комментарии на странице ─────────────────────────────────────────────────

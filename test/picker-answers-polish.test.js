@@ -115,3 +115,31 @@ test('onResult после sent: из соседей остались тольк�
   assert.strictEqual(A.onResult(st, reply, 'next', { id: 's2', version: 'r1' }).go, 'next');
   assert.strictEqual(A.onResult(st, reply, 'next', { id: 's2', version: 'r1' }, ['s1']).go, 'close');
 });
+
+// ── шапка кадра ─────────────────────────────────────────────────────────────
+
+test('шапка: готовая разметка строки списка кладётся как есть, справа остаётся счёт ждущих', () => {
+  const html = A.render(A.initialState(frame()), 0, { headHtml: '<div class="dot idle"></div><b>row</b>' });
+  assert.ok(html.includes('<div class="dot idle"></div><b>row</b>'), html);
+  assert.ok(html.includes('[1 of 2 waiting]'), html);
+  // Прежней шапки нет: ни `? имя`, ни возраста.
+  assert.ok(!html.includes('? sign-pdf'), html);
+  assert.ok(!html.includes('ans-age'), html);
+});
+
+test('запасная шапка (сессии нет в списке): имя и состояние из кадра, без ? и возраста', () => {
+  const html = A.render(A.initialState(frame({ name: 'sign-pdf', state: 'idle' })), 5000 * 1000);
+  assert.ok(html.includes('<span class="ans-title">sign-pdf · idle</span>'), html);
+  assert.ok(!html.includes('? '), html);
+  assert.ok(!html.includes('ans-age'), html);
+});
+
+test('запасная шапка экранирует имя из кадра', () => {
+  const html = A.render(A.initialState(frame({ name: '<img onerror=x>' })), 0);
+  assert.ok(!html.includes('<img'), html);
+});
+
+test('без имени и id шапки нет вовсе, счёт ждущих остаётся', () => {
+  const html = A.render(A.errorState('x'), 0);
+  assert.ok(!html.includes('ans-title'), html);
+});

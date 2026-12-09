@@ -238,3 +238,37 @@ test('набор сбрасывается при показе режима и п
 test('отправка ответа передаёт набор в onResult: после неё последняя закрывает пикер', () => {
   assert.ok(/onResult\([^)]*answersDone/.test(sourceOf('sendAnswers')), 'sendAnswers должна отдать onResult набор разобранных');
 });
+
+// ── шапка ───────────────────────────────────────────────────────────────────
+
+function headPage(rows) {
+  const ctx = {
+    lastState: { sessions: [] },
+    bellMode: null,
+    rowsOf: () => rows,
+    statusDotHtml: row => `<div class="dot ${row.state}"></div>`,
+    sessionNameHtml: (row, depth) => `<span class="label">${row.label}</span>[d${depth}]`,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('answersHeadHtml'), ctx, { filename: 'sessions.html' });
+  return ctx;
+}
+
+test('шапка: точка и имя строки списка — тем же кодом, что строка списка', () => {
+  const ctx = headPage([{ id: 's1', label: 'sign-pdf', state: 'idle' }]);
+  assert.strictEqual(
+    ctx.answersHeadHtml({ id: 's1' }),
+    '<div class="dot idle"></div><div class="text"><div class="name"><span class="label">sign-pdf</span>[d0]</div></div>',
+  );
+});
+
+test('шапка: сессии нет в списке — пусто, render рисует запасную', () => {
+  assert.strictEqual(headPage([]).answersHeadHtml({ id: 's9' }), '');
+  assert.strictEqual(headPage([{ id: 's1', label: 'x', state: 'idle' }]).answersHeadHtml({ id: null }), '');
+});
+
+test('имя строки списка и шапки собирает одна функция sessionNameHtml', () => {
+  assert.ok(sourceOf('sessionItem').includes('sessionNameHtml(session, depth)'), 'sessionItem должна звать общую функцию');
+  assert.ok(sourceOf('answersHeadHtml').includes('sessionNameHtml('), 'шапка должна звать её же');
+  assert.ok(!/#answers[^{]*ans-age|ans-age/.test(SESSIONS_HTML), 'возраста в шапке больше нет');
+});

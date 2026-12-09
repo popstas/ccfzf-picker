@@ -601,16 +601,6 @@
     return out.join('');
   }
 
-  function ageText(atSec, nowMs) {
-    const at = Number(atSec);
-    if (!Number.isFinite(at) || at <= 0) return '';
-    const s = Math.max(0, Math.round(nowMs / 1000 - at));
-    if (s < 60) return `${s}s`;
-    if (s < 3600) return `${Math.floor(s / 60)}m`;
-    if (s < 86400) return `${Math.floor(s / 3600)}h`;
-    return `${Math.floor(s / 86400)}d`;
-  }
-
   function waitingText(frame) {
     const ids = (Array.isArray(frame?.waiting) ? frame.waiting : []).map(w => w && w.id);
     if (!ids.length) return '';
@@ -637,14 +627,18 @@
     return `<div class="ans-anns">${items.join('')}</div>`;
   }
 
-  function render(state, nowMs = Date.now(), { notes = [], noteKey = '' } = {}) {
+  /**
+   * `headHtml` — готовая шапка: первая строка списка, которую собирает страница
+   * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
+   * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
+   */
+  function render(state, nowMs = Date.now(), { notes = [], noteKey = '', headHtml = '' } = {}) {
     const f = state.frame || {};
     const head = [];
-    if (f.name || f.id) {
-      // Возраст в своём узле: страница обновляет его, не переписывая панель.
-      const age = ageText(f.at, nowMs);
-      const bits = [esc(f.name || f.id), esc(f.state || ''), age && `<span class="ans-age">${age}</span>`].filter(Boolean);
-      head.push(`<span class="ans-title">? ${bits.join(' · ')}</span>`);
+    if (headHtml) {
+      head.push(`<span class="ans-title ans-row">${headHtml}</span>`);
+    } else if (f.name || f.id) {
+      head.push(`<span class="ans-title">${[esc(f.name || f.id), esc(f.state || '')].filter(Boolean).join(' · ')}</span>`);
     }
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
