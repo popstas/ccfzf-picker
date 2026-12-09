@@ -3417,6 +3417,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Итог клавиши или клика: состояние, отправка, переход. */
   function applyAnswers(out) {
+    const changed = out.state !== answersState;
     answersState = out.state;
     const id = (answersState.frame || {}).id;
     if (out.send) sendAnswers(out.send);
@@ -3424,8 +3425,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     else if (out.go === 'back') { leaveAnswers(); return; }
     render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
-    // должен быть на виду.
-    answersPanel.querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
+    // должен быть на виду. Клавиша, ничего не изменившая, чтение не сбивает.
+    if (changed) answersPanel.querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Клик по варианту, вопросу или кнопке Send (`PickerAnswers.onClick`). */

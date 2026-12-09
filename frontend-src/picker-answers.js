@@ -286,7 +286,9 @@
     return back(escaped
       .replace(/`([^`]+)`/g, (_, code) => keep(`<code>${code}</code>`))
       // Перехода нет намеренно: окно пикера уехало бы на этот адрес.
-      .replace(/\[([^[\]]*)\]\(([^()\s]*)\)/g, (_, text, url) => keep(`<span class="md-link" title="${url}">${text || url}</span>`))
+      .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(`<span class="md-link" title="${url}">${text || url}</span>`))
+      // Тройные раньше двойных: иначе теги перекрестились бы.
+      .replace(/\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*/g, '<strong><em>$1</em></strong>')
       .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '<strong>$1</strong>')
       // Соседи не буква и не цифра: `*.js и *.ts`, `__init__`, `a_b_c` — текст.
       .replace(/(?<![\p{L}\p{N}*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\p{L}\p{N}*])/gu, '<em>$1</em>')
@@ -303,6 +305,9 @@
     let para = [];
     let item = null;
     let code = null;
+    // Отступы родителей текущего пункта: глубина — их число. Делить пробелы на
+    // два нельзя, у вложенного под `9.` и под `10.` их разное число.
+    let indents = [];
     const flush = () => {
       if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`);
       if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '))}</span></div>`);
@@ -313,22 +318,26 @@
     for (const line of esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/)) {
       if (code) {
         const t = line.trim();
-        if (t.startsWith(code.fence) && /^(`+|~+)$/.test(t)) { pre(); code = null; }
+        // Глубже открывающей на четыре и больше — это содержимое блока.
+        const closes = t.startsWith(code.fence) && /^(`+|~+)$/.test(t) && line.search(/\S/) <= code.indent + 3;
+        if (closes) { pre(); code = null; }
         else code.lines.push(line);
         continue;
       }
       const fence = line.match(/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/);
       const head = line.match(/^#{1,6}\s+(.*)/);
       const li = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/);
-      if (fence) { flush(); code = { fence: fence[1] || fence[2], lines: [] }; }
+      if (fence) { flush(); code = { fence: fence[1] || fence[2], indent: line.search(/\S/), lines: [] }; }
       else if (!line.trim()) flush();
-      else if (head) { flush(); out.push(`<div class="md-h">${inline(head[1])}</div>`); }
+      else if (head) { flush(); indents = []; out.push(`<div class="md-h">${inline(head[1])}</div>`); }
       else if (li) {
         flush();
-        item = { depth: Math.min(3, Math.floor(li[1].length / 2)), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
+        while (indents.length && indents[indents.length - 1] >= li[1].length) indents.pop();
+        item = { depth: Math.min(3, indents.push(li[1].length) - 1), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
       } else if (item && /^\s/.test(line)) item.text.push(line.trim());
       else {
         if (item) flush();
+        indents = [];
         para.push(line);
       }
     }

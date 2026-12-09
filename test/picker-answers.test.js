@@ -476,3 +476,26 @@ test('render кладёт message под вопросами, без поля н�
   }
   assert.ok(!A.render(A.initialState(dialogFrame({ message: 'x' })), 0).includes('ans-msg'));
 });
+
+// ── находки ревью codex 09.12 ──────────────────────────────────────────────
+
+test('markdown: строка с отступом из кавычек блок кода не закрывает', () => {
+  assert.strictEqual(A.markdown('```\n    ```\nвнутри\n```\nтекст'), '<pre><code>    ```\nвнутри</code></pre><p>текст</p>');
+  // Блок внутри списка: закрывающая стоит с тем же отступом, что открывающая.
+  assert.strictEqual(A.markdown('      ```\n      x\n      ```\nтекст'), '<pre><code>      x</code></pre><p>текст</p>');
+});
+
+test('markdown: жирный курсив — вложенные теги, а не перекрещенные', () => {
+  assert.strictEqual(A.markdown('***важно***'), '<p><strong><em>важно</em></strong></p>');
+});
+
+test('markdown: глубина списка — по вложенности, а не по числу пробелов', () => {
+  const depths = text => [...A.markdown(text).matchAll(/md-d(\d)/g)].map(m => Number(m[1]));
+  assert.deepStrictEqual(depths('9. a\n   - b\n10. c\n    - d'), [0, 1, 0, 1]);
+  assert.deepStrictEqual(depths('- a\n  - b\n    - c\n- d'), [0, 1, 2, 0]);
+  assert.deepStrictEqual(depths('- a\n  - b\n\nабзац\n\n  - c'), [0, 1, 0]);
+});
+
+test('markdown: скобки в адресе ссылки', () => {
+  assert.strictEqual(A.markdown('[вики](http://x/Foo_(bar))'), '<p><span class="md-link" title="http://x/Foo_(bar)">вики</span></p>');
+});

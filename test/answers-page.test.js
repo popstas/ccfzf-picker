@@ -82,6 +82,16 @@ test('выделенный в комментарии текст не глуши�
   assert.strictEqual(sent.length, 1);
 });
 
+test('клавиша, ничего не изменившая, не сбивает чтение комментария', () => {
+  const { ctx } = page(CHOICES);
+  let scrolls = 0;
+  ctx.answersPanel.querySelector = () => ({ scrollIntoView: () => scrolls++ });
+  ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, '0'));
+  assert.strictEqual(scrolls, 0);
+  ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, '1'));
+  assert.strictEqual(scrolls, 1);
+});
+
 test('тик с новым возрастом правит один узел, а не всю панель', () => {
   // Переписанная панель теряла бы клик, начатый на прежнем узле, и выделение
   // в тексте комментария.
