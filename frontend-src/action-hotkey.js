@@ -260,6 +260,18 @@
   }
 
   /**
+   * Клавиша комментария в режиме ответов (`annotateKey`) — или null, если ею
+   * не нажать: не буква и не цифра с модификатором, занята окном, или это
+   * Ctrl+0, который режим раньше отдаёт сбросу размера текста.
+   */
+  function parseAnnotateKey(str) {
+    const parsed = parseHotkey(str);
+    if (!parsed || isReserved(parsed)) return null;
+    const zoomReset = parsed.code === 'Digit0' && (parsed.ctrl || parsed.meta) && !parsed.alt && !parsed.shift;
+    return zoomReset ? null : parsed;
+  }
+
+  /**
    * Клавиши, которые годятся в глобальный хоткей.
    *
    * Список сверен с `parse_key` в `global-hotkey` (`src/hotkey.rs`) — тем
@@ -356,7 +368,7 @@
 
   return {
     BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES,
-    parseHotkey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
+    parseHotkey, parseAnnotateKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
     comboFromEvent, heldModifiers,
   };
 });
