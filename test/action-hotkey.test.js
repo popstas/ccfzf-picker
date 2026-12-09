@@ -353,3 +353,22 @@ test('клавиша комментария: буква или цифра с м�
     assert.strictEqual(parseAnnotateKey(bad), null, String(bad));
   }
 });
+
+test('comboKey не различает написание модификаторов, порядок и регистр', () => {
+  // Повтор клавиши в окне настроек ищется по ней: `Shift+Win+F10`, набранный
+  // заново, обязан совпасть со встроенной `Super+Shift+F10` из Rust.
+  const { comboKey } = require('../frontend-src/action-hotkey');
+  assert.ok(comboKey('Super+Shift+F10'));
+  assert.strictEqual(comboKey('Shift+Win+f10'), comboKey('Super+Shift+F10'));
+  assert.strictEqual(comboKey('Cmd+Q'), comboKey('meta+q'));
+  assert.strictEqual(comboKey('Ctrl+Alt+K'), comboKey('Option+Control+K'));
+  assert.notStrictEqual(comboKey('Ctrl+F10'), comboKey('Ctrl+Shift+F10'));
+  for (const bad of ['Q', '', 'Foo+Q', null, 'Ctrl+']) {
+    assert.strictEqual(comboKey(bad), null, String(bad));
+  }
+});
+
+test('умолчание клавиши комментария живёт в action-hotkey', () => {
+  const { DEFAULT_ANNOTATE_KEY } = require('../frontend-src/action-hotkey');
+  assert.strictEqual(DEFAULT_ANNOTATE_KEY, 'Alt+Q');
+});

@@ -77,6 +77,7 @@
   /* Во время записи кнопка обязана отличаться от обычной: иначе «Press keys…»
      читалось бы как подпись, а не как состояние, и уйти из него человек мог
      бы, не заметив, что оно вообще было. */
+  .hotkey-confirm { margin-top: 6px; color: var(--fg); }
   .hotkey-capture.recording { outline: 2px solid var(--link); outline-offset: 1px; }
   .size-row { display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .size-choice { display: inline-flex; align-items: center; gap: 4px; margin: 0; width: auto; }
@@ -107,7 +108,9 @@
 <script src="settings-form.js"></script>
 <script>
 (async function () {
-  const { PAGES, EDITORS, matchEditor, configToFields, fieldsToPatch, validate } = window.SettingsForm;
+  const {
+    PAGES, EDITORS, matchEditor, configToFields, fieldsToPatch, validate, effectiveHotkey, findHotkeyConflict,
+  } = window.SettingsForm;
   const invoke = (cmd, args) => (window.__TAURI__
     ? window.__TAURI__.core.invoke(cmd, args)
     : Promise.resolve());
@@ -219,6 +222,10 @@
   // выглядел бы проигнорированным.
   let managerTerminalReply = null;
   let ui = UI_DEFAULTS;
+  // Встроенные клавиши этой системы (`hotkey_defaults` в Rust) плюс клавиша
+  // комментария, которую знает только фронтенд. Из них — текст пустого поля,
+  // «Default:» в подсказке и поиск повтора.
+  let hotkeyDefaults = { annotateKey: window.ActionHotkey.DEFAULT_ANNOTATE_KEY };
   // Что человек правил именно в этом окне: ключ галки -> набор осей.
   //
   // Нужно потому, что ui.json пишут двое. Окно настроек читает файл один раз
@@ -384,29 +391,25 @@
     if (field.type === 'hotkey') {
       // Кнопка, а не `input`: набирать сюда текст нельзя вовсе — комбинацию
       // ловит `keydown`. Форма записи (`SUPER` объединяет Cmd и Win, слова
-      // `Win` разбор в Rust не знает) человеку теперь не нужна ни разу: он
-      // жмёт клавиши и видит результат.
+      // `Win` разбор в Rust не знает) человеку не нужна: он жмёт клавиши и
+      // видит результат.
       //
-      // Показывается строка ровно та, что уходит в `config.yaml`: второй вид
-      // (глифами `^⇧C`) пришлось бы сверять с файлом по буквам.
-      // `none` — «без клавиши» (кнопка Off): показать его сырым значило бы
-      // выдать слово за комбинацию.
-      const off = String(value).trim().toLowerCase() === 'none';
-      const shown = off ? 'Off' : value ? esc(value) : 'Built-in';
+      // Показывается действующая клавиша — своя, при пустом поле встроенная,
+      // при `none` слово None: «Built-in» не говорил, какая клавиша работает.
+      const shown = esc(effectiveHotkey(field.id, fields, hotkeyDefaults) || 'None');
+      const hotkeyHint = `<div class="hint">${field.hint ? `${esc(field.hint)} ` : ''}`
+        + `Default: ${esc(hotkeyDefaults[field.id] || 'none')}</div>`;
       return `<div class="field"><label>${esc(field.label)}</label>`
         + '<div class="hotkey-row">'
         + `<button type="button" class="hotkey-capture" data-hotkey="${esc(field.id)}">${shown}</button>`
-        // «Очистить» — не украшение: пустое поле значит «взять встроенное
-        // умолчание», своё на каждой системе и живущее только в Rust, и без
-        // этой кнопки записать пустоту стало бы нечем.
+        // Clear выключает (`none`), Reset возвращает встроенную (пустая
+        // строка: `merge_patch` удалять ключи не умеет, и пустоту Rust читает
+        // как «взять встроенное»). У всех полей одинаково.
         + `<button type="button" class="hotkey-clear" data-hotkey-clear="${esc(field.id)}">Clear</button>`
-        // «Выключить» — только у клавиш раскладки (`allowOff`): у них на
-        // одной из систем встроенной нет, и Clear выключить её на другой не
-        // может — пустота там и есть встроенная.
-        + (field.allowOff
-          ? `<button type="button" class="hotkey-clear" data-hotkey-off="${esc(field.id)}">Off</button>`
-          : '')
-        + `</div>${hint}</div>`;
+        + `<button type="button" class="hotkey-clear" data-hotkey-reset="${esc(field.id)}">Reset</button>`
+        + '</div>'
+        + `<div class="hotkey-confirm" data-hotkey-confirm="${esc(field.id)}" hidden></div>`
+        + `${hotkeyHint}</div>`;
     }
     if (field.type === 'range') {
       // `data-field` тот же атрибут, что у текстовых и числовых полей: ползунок
@@ -899,8 +902,11 @@
     fields[id] = combo;
     dirtyFields.add(id);
     const button = page.querySelector(`[data-hotkey="${id}"]`);
-    if (button) button.textContent = combo || 'Built-in';
-    const problems = validate(fields);
+    if (button) button.textContent = effectiveHotkey(id, fields, hotkeyDefaults) || 'None';
+    // Любая правка хоткея гасит открытые Replace: оставшийся позже выключил бы
+    // поле, которое комбинацию уже не держит.
+    for (const box of page.querySelectorAll('.hotkey-confirm')) box.hidden = true;
+    const problems = validate(fields, hotkeyDefaults);
     // Через getElementById, а не общей ссылкой: `#status` лежит внутри `#bar`,
     // который `renderPage` пересобирает на каждой смене вкладки.
     const status = document.getElementById('status');
@@ -924,20 +930,47 @@
    */
   function wireHotkeyCapture(button) {
     const id = button.dataset.hotkey;
+    const confirmBox = page.querySelector(`[data-hotkey-confirm="${id}"]`);
     let recording = false;
     let pending = '';
 
+    // Возврат глобальных клавиш — здесь, потому что через stop идёт любой
+    // конец записи: клавиша, Esc, blur, повторный клик.
     const stop = () => {
+      if (recording) invoke('resume_hotkeys').catch(() => {});
       recording = false;
       pending = '';
       button.classList.remove('recording');
-      button.textContent = fields[id] || 'Built-in';
+      button.textContent = effectiveHotkey(id, fields, hotkeyDefaults) || 'None';
+    };
+
+    // Клавиша уже у другого поля: не писать молча, а спросить. Replace
+    // выключает другое поле (`none`) — решение Стаса 09.12, а не обмен.
+    const askReplace = (combo, other) => {
+      const field = PAGES.flatMap(p => p.fields).find(f => f.id === other);
+      confirmBox.innerHTML = `${esc(combo)} is used by <b>${esc(field ? field.label : other)}</b>. `
+        + '<button type="button" data-act="replace">Replace</button> '
+        + '<button type="button" data-act="cancel">Cancel</button>';
+      confirmBox.hidden = false;
+      confirmBox.querySelector('[data-act="replace"]').addEventListener('click', () => {
+        confirmBox.hidden = true;
+        setHotkey(other, 'none');
+        setHotkey(id, combo);
+      });
+      confirmBox.querySelector('[data-act="cancel"]').addEventListener('click', () => {
+        confirmBox.hidden = true;
+      });
+      confirmBox.querySelector('[data-act="replace"]').focus();
     };
 
     button.addEventListener('click', () => {
       if (recording) { stop(); return; }
+      // Снять глобальные клавиши: RegisterHotKey забирает нажатие у окна, и
+      // без снятия хоткей сработал бы, а форма комбинацию не увидела бы.
+      invoke('suspend_hotkeys').catch(() => {});
       recording = true;
       pending = '';
+      if (confirmBox) confirmBox.hidden = true;
       button.classList.add('recording');
       button.textContent = 'Press keys\u2026';
       button.focus();
@@ -969,7 +1002,9 @@
       if (!pending) return;
       const combo = pending;
       stop();
-      setHotkey(id, combo);
+      const other = findHotkeyConflict(id, combo, fields, hotkeyDefaults);
+      if (other && confirmBox) askReplace(combo, other);
+      else setHotkey(id, combo);
     });
   }
 
@@ -1022,15 +1057,10 @@
       wireHotkeyCapture(button);
     }
     for (const button of page.querySelectorAll('[data-hotkey-clear]')) {
-      button.addEventListener('click', () => {
-        // Пустая строка, а не удаление ключа: `merge_patch` умеет только
-        // вставлять, и стереть ключ из config.yaml было бы нечем. Пустое поле
-        // Rust и так читает как «взять встроенное умолчание».
-        setHotkey(button.dataset.hotkeyClear, '');
-      });
+      button.addEventListener('click', () => setHotkey(button.dataset.hotkeyClear, 'none'));
     }
-    for (const button of page.querySelectorAll('[data-hotkey-off]')) {
-      button.addEventListener('click', () => setHotkey(button.dataset.hotkeyOff, 'none'));
+    for (const button of page.querySelectorAll('[data-hotkey-reset]')) {
+      button.addEventListener('click', () => setHotkey(button.dataset.hotkeyReset, ''));
     }
     for (const input of page.querySelectorAll('[data-panel]')) {
       input.addEventListener('change', () => {
@@ -1345,7 +1375,7 @@
       } else {
         // Проверка до записи: сохранённый пустой sshHost оставил бы человека
         // с пикером, который не работает и не говорит почему.
-        const problems = validate(fields);
+        const problems = validate(fields, hotkeyDefaults);
         if (problems.length) {
           status.className = 'bad';
           status.textContent = problems.join('; ');
@@ -1427,6 +1457,12 @@
     config = await invoke('load_config') || {};
   } catch (e) {
     config = {};
+  }
+  // Нет ответа — поля покажут None на пустых значениях, это честнее выдумки.
+  try {
+    hotkeyDefaults = { ...hotkeyDefaults, ...(await invoke('hotkey_defaults') || {}) };
+  } catch (e) {
+    // встроенные останутся неизвестны
   }
   // Что выберет «Auto» на этой машине — для подписи в выпадашке редакторов.
   try {
