@@ -259,17 +259,15 @@
     return RESERVED_CODES.includes(parsed.code);
   }
 
-  /** Пустая `annotateKey` — это она: проверка дублей обязана это знать. */
-  const DEFAULT_ANNOTATE_KEY = 'Alt+Q';
-
   /**
    * Клавиша комментария в режиме ответов (`annotateKey`) — или null, если ею
-   * не нажать: не буква и не цифра с модификатором, занята окном, или это
-   * Ctrl+0, который режим раньше отдаёт сбросу размера текста.
+   * не нажать: не буква и не цифра с Ctrl, Alt или Win, занята окном, или это
+   * Ctrl+0, который режим раньше отдаёт сбросу размера текста. Одного Shift
+   * мало: `Shift+1` — это ответ «1», и клавиша комментария отняла бы его.
    */
   function parseAnnotateKey(str) {
     const parsed = parseHotkey(str);
-    if (!parsed || isReserved(parsed)) return null;
+    if (!parsed || !(parsed.ctrl || parsed.alt || parsed.meta) || isReserved(parsed)) return null;
     const zoomReset = parsed.code === 'Digit0' && (parsed.ctrl || parsed.meta) && !parsed.alt && !parsed.shift;
     return zoomReset ? null : parsed;
   }
@@ -371,7 +369,7 @@
 
   return {
     BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES,
-    DEFAULT_ANNOTATE_KEY, parseHotkey, parseAnnotateKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
+    parseHotkey, parseAnnotateKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
     comboFromEvent, heldModifiers,
   };
 });

@@ -857,8 +857,9 @@ test('форма называет клавишу комментария, кот�
   assert.deepStrictEqual([...problems('Alt+Q'), ...problems('')], []);
 });
 
-test('глобальный Alt+Q при пустой клавише комментария — это дубль', () => {
+test('пустая клавиша комментария не запрещает сохранить глобальный Alt+Q', () => {
+  // Отказ validate останавливает всё сохранение: после обновления человек с
+  // такой клавишей не смог бы поменять в настройках ничего.
   const { validate } = require('../frontend-src/settings-form');
-  const problems = validate({ sshHost: 'h', hotkey: 'Alt+Q', annotateKey: '' });
-  assert.ok(problems.some(p => p.includes('two hotkeys')), problems.join('; '));
+  assert.deepStrictEqual(validate({ sshHost: 'h', hotkey: 'Alt+Q', annotateKey: '' }), []);
 });

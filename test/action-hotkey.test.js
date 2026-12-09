@@ -349,7 +349,7 @@ test('клавиша комментария: буква или цифра с м�
   const { parseAnnotateKey } = require('../frontend-src/action-hotkey');
   assert.strictEqual(parseAnnotateKey('Alt+Q').code, 'KeyQ');
   assert.ok(parseAnnotateKey('Control+Shift+0'));
-  for (const bad of ['', 'Q', 'Alt+F2', 'Control+K', 'Control+0', 'Super+0', undefined]) {
+  for (const bad of ['', 'Q', 'Shift+Q', 'Shift+1', 'Alt+F2', 'Control+K', 'Control+0', 'Super+0', undefined]) {
     assert.strictEqual(parseAnnotateKey(bad), null, String(bad));
   }
 });

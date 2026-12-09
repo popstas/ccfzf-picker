@@ -662,8 +662,7 @@
     // делом времени — а забытая молчит.
     // `none` — «без клавиши», а не комбинация: ни занятой, ни дублем она
     // быть не может. Та же формула, что `is_off` в `layout_hotkeys.rs`.
-    const globals = GLOBAL_HOTKEYS.map(id => String(fields[id]
-      || (id === 'annotateKey' ? hotkeyApi.DEFAULT_ANNOTATE_KEY : '')).trim())
+    const globals = GLOBAL_HOTKEYS.map(id => String(fields[id] || '').trim())
       .map(combo => (isOff(combo) ? '' : combo));
     for (const combo of globals) {
       // isReserved, а не свой разбор строки: комбинации, которые окно пикера
@@ -675,7 +674,7 @@
     // Непригодную клавишу комментария страница молча заменила бы на Alt+Q.
     const note = String(fields.annotateKey || '').trim();
     if (note && !hotkeyApi.parseAnnotateKey(note) && !hotkeyApi.isReserved(hotkeyApi.parseHotkey(note))) {
-      problems.push(`${note} cannot be the comment key — use a letter or a digit with a modifier`);
+      problems.push(`${note} cannot be the comment key — use a letter or a digit with Ctrl, Alt or Win`);
     }
     // Две одинаковые комбинации — это молчащая вторая: система отдаёт
     // сочетание одному слушателю, и второй регистрируется отказом. Отказ
