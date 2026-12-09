@@ -68,6 +68,11 @@
         #answers .ans-msg code { font-family: monospace; color: var(--fg-strong); background: var(--surface); }
         #answers .ans-msg pre { margin: 8px 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; }
         #answers .ans-msg .md-link { text-decoration: underline; }
+        /* Широкая таблица прокручивается вбок внутри обёртки; перенос в ячейках вернуть — только здесь. */
+        #answers .ans-msg .md-table { margin: 8px 0; overflow-x: auto; }
+        #answers .ans-msg table { border-collapse: collapse; }
+        #answers .ans-msg th, #answers .ans-msg td { padding: 3px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: normal; }
+        #answers .ans-msg th { color: var(--fg-strong); background: var(--surface); }
         /* Комментарии к выделенному: подсветка, список и поле под цитатой. */
         #answers ::highlight(ans-note) { background-color: var(--note-mark); }
         #answers .ans-anns { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--border); font-size: calc(var(--ans-zoom, 1) * 13px); }

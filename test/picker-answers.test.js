@@ -466,6 +466,61 @@ test('markdown: ссылка — текст без перехода', () => {
   assert.ok(html.includes('<span class="md-link" title="a_b_c"><code>код</code></span>'), html);
 });
 
+// ── таблицы ─────────────────────────────────────────────────────────────────
+
+const TABLE_AB = '<div class="md-table"><table><thead><tr><th>A</th><th>B</th></tr></thead>'
+  + '<tbody><tr><td>1</td><td>2</td></tr></tbody></table></div>';
+
+test('markdown: таблица с внешними | и без них', () => {
+  assert.strictEqual(A.markdown('| A | B |\n|---|---|\n| 1 | 2 |'), TABLE_AB);
+  assert.strictEqual(A.markdown('A | B\n--|--\n1 | 2'), TABLE_AB);
+});
+
+test('markdown: выравнивание берётся из разделителя', () => {
+  const html = A.markdown('| a | b | c | d |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |');
+  assert.deepStrictEqual([...html.matchAll(/<th( style="text-align:(\w+)")?>/g)].map(m => m[2] || null), ['left', 'center', 'right', null]);
+  assert.ok(html.includes('<td style="text-align:right">3</td>'), html);
+});
+
+test('markdown: | внутри кода и \\| колонки не делят', () => {
+  const html = A.markdown('| cmd | note |\n|---|---|\n| `a | b` | x \\| y |');
+  assert.ok(html.includes('<td><code>a | b</code></td><td>x | y</td>'), html);
+  // Серия из двух кавычек закрывается такой же серией.
+  assert.ok(A.markdown('a | b\n-|-\n`` x | `y `` | z').includes('<td><code>x | `y</code></td><td>z</td>'));
+});
+
+test('markdown: ячейки разбираются как строка — жирный, код, ссылка', () => {
+  const html = A.markdown('| a | b |\n|---|---|\n| **да** | [тут](u) |');
+  assert.ok(html.includes('<td><strong>да</strong></td><td><span class="md-link" title="u">тут</span></td>'), html);
+});
+
+test('markdown: без разделителя и с чужим числом колонок это абзац', () => {
+  assert.strictEqual(A.markdown('| a | b |\n| 1 | 2 |'), '<p>| a | b |<br>| 1 | 2 |</p>');
+  assert.ok(!A.markdown('| a | b |\n|---|\n| 1 | 2 |').includes('<table'));
+  assert.ok(!A.markdown('| a | b |\n|-x-|---|').includes('<table'));
+});
+
+test('markdown: таблица между абзацами, тело кончается пустой строкой или строкой без |', () => {
+  assert.strictEqual(A.markdown('до\n| A | B |\n|---|---|\n| 1 | 2 |\nпосле\n\nконец'), '<p>до</p>' + TABLE_AB + '<p>после</p><p>конец</p>');
+  assert.strictEqual(A.markdown('до\n\nA|B\n-|-\n1|2\n\nпосле'), '<p>до</p>' + TABLE_AB + '<p>после</p>');
+});
+
+test('markdown: короткая строка тела дополняется, длинная обрезается', () => {
+  const html = A.markdown('| A | B |\n|---|---|\n| 1 |\n| 1 | 2 | 3 |');
+  assert.ok(html.includes('<tr><td>1</td><td></td></tr><tr><td>1</td><td>2</td></tr>'), html);
+});
+
+test('markdown: HTML в ячейке экранирован', () => {
+  const html = A.markdown('| <img src=x onerror=alert(1)> | `<b>` |\n|---|---|\n| <script>x</script> | ok |');
+  assert.ok(!/<(img|b|script)[\s>]/.test(html), html);
+  assert.ok(html.includes('<th>&lt;img src=x onerror=alert(1)&gt;</th>'), html);
+});
+
+test('markdown: таблица внутри пункта списка остаётся текстом', () => {
+  const html = A.markdown('- пункт\n  | A | B |\n  |---|---|\n  | 1 | 2 |');
+  assert.ok(!html.includes('<table'), html);
+});
+
 test('render кладёт message под вопросами, без поля не рисует ничего', () => {
   const html = A.render(A.initialState(choicesFrame({ message: 'Всё **готово**' })), 0);
   assert.ok(html.includes('<div class="ans-msg"><p>Всё <strong>готово</strong></p></div>'), html);

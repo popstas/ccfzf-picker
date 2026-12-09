@@ -400,8 +400,69 @@
   }
 
   /**
+   * Строка таблицы → ячейки. Делит по `|` вне кода (серия кавычек до такой же
+   * серии) и без `\|`; пустые крайние от внешних `|` отбрасывает. Получает уже
+   * экранированный текст и делит ДО `inline`: после него код с `|` не отличить.
+   */
+  function splitRow(line) {
+    const s = line.trim();
+    const cells = [];
+    let cur = '';
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue; }
+      if (c === '`') {
+        let n = 1;
+        while (s[i + n] === '`') n++;
+        const close = s.indexOf('`'.repeat(n), i + n);
+        // Серия длиннее закрывающей — не она: ищем ровно такую же.
+        let end = close;
+        while (end >= 0 && (s[end + n] === '`' || s[end - 1] === '`')) end = s.indexOf('`'.repeat(n), end + 1);
+        if (end >= 0) {
+          cur += s.slice(i, end + n).replace(/\\\|/g, '|');
+          i = end + n - 1;
+        } else { cur += s.slice(i, i + n); i += n - 1; }
+        continue;
+      }
+      if (c === '|') { cells.push(cur); cur = ''; continue; }
+      cur += c;
+    }
+    cells.push(cur);
+    if (s.startsWith('|')) cells.shift();
+    if (cells.length && !cells[cells.length - 1].trim() && s.endsWith('|')) cells.pop();
+    return cells.map(c => c.trim());
+  }
+
+  /**
+   * Таблица GFM с позиции `i`: заголовок и разделитель (`:?-+:?`, столько же
+   * колонок, `|` в обеих строках), дальше тело до пустой строки или строки без
+   * `|`. Не таблица — null, и строка остаётся абзацем.
+   */
+  function table(lines, i) {
+    const head = lines[i];
+    const sep = lines[i + 1];
+    if (sep == null || !head.includes('|') || !sep.includes('|')) return null;
+    const heads = splitRow(head);
+    const seps = splitRow(sep);
+    if (!heads.length || heads.length !== seps.length || !seps.every(c => /^:?-+:?$/.test(c))) return null;
+    const align = seps.map(c => (c.startsWith(':') ? (c.endsWith(':') ? 'center' : 'left') : (c.endsWith(':') ? 'right' : '')));
+    const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text)}</${tag}>`;
+    const rows = [];
+    let next = i + 2;
+    while (next < lines.length && lines[next].trim() && lines[next].includes('|')) {
+      const cells = splitRow(lines[next++]);
+      rows.push(`<tr>${heads.map((_, k) => cell('td', cells[k] || '', k)).join('')}</tr>`);
+    }
+    return {
+      next,
+      html: `<div class="md-table"><table><thead><tr>${heads.map((t, k) => cell('th', t, k)).join('')}</tr></thead>`
+        + `${rows.length ? `<tbody>${rows.join('')}</tbody>` : ''}</table></div>`,
+    };
+  }
+
+  /**
    * Маленький markdown для последнего комментария агента: абзацы, заголовки,
-   * списки, блоки кода и `inline`. Весь текст экранируется **до** разбора —
+   * списки, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
    * CSP у окна выключен, и тег из сообщения выполнился бы.
    */
   function markdown(text) {
@@ -419,7 +480,9 @@
       item = null;
     };
     const pre = () => out.push(`<pre><code>${code.lines.join('\n')}</code></pre>`);
-    for (const line of esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/)) {
+    const lines = esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       if (code) {
         const t = line.trim();
         // С четырёх пробелов это содержимое, а не конец, — кроме блока в
@@ -440,6 +503,14 @@
         while (indents.length && indents[indents.length - 1] >= li[1].length) indents.pop();
         item = { depth: Math.min(3, indents.push(li[1].length) - 1), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
       } else if (item && /^\s/.test(line)) item.text.push(line.trim());
+      else if (table(lines, i)) {
+        // Таблица прерывает абзац; в пункте (с отступом) её нет — выше.
+        const t = table(lines, i);
+        flush();
+        indents = [];
+        out.push(t.html);
+        i = t.next - 1;
+      }
       else {
         if (item) flush();
         // Абзац с отступом — продолжение пункта, вложенность за ним та же.
