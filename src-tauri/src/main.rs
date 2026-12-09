@@ -953,6 +953,21 @@ async fn set_auto_compact(source: String, id: String, on: bool) -> Result<(), St
         .map_err(|e| format!("auto-compact task failed: {e}"))?
 }
 
+/// Закрыть сессию (`w` режима ответов): `claude-wt session end` на машине
+/// источника, ответ команды — страницы как есть (`{ok}` или `{ok:false,error,why}`).
+///
+/// Источник называет строка, как у `set_comment`. `async` — ssh и ожидание
+/// выхода claude идут до десятков секунд.
+#[tauri::command]
+async fn answers_end(source: String, id: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    tauri::async_runtime::spawn_blocking(move || {
+        state_source::run_end(&source, &id).map(|(code, output)| state_source::end_outcome(code, &output))
+    })
+    .await
+    .map_err(|e| format!("end task failed: {e}"))?
+}
+
 /// Отдать фронтенду то, что уже известно, и подтолкнуть опрос.
 ///
 /// Зовётся один раз, сразу после подписки на событие `state`: поток мог
@@ -3616,7 +3631,7 @@ fn main() {
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
             new_session_mqtt, codex_new_mqtt,
             save_config, open_settings, project_hotkeys_taken, action_icons,
-            set_comment, set_auto_compact, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
+            set_comment, set_auto_compact, answers_end, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh

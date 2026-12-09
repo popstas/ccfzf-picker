@@ -34,6 +34,7 @@ async function run(call, answersIncludeSeen) {
     answersState: PickerAnswers.initialState(FRAME),
     answersSeq: 0,
     answersBusy: false,
+    answersDone: new Set(),
     answersNotes: new Map(),
     closeDraft: () => {},
     // Объект из vm чужой по прототипу — deepStrictEqual нужен свой.

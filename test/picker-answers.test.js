@@ -229,7 +229,8 @@ test('render экранирует текст вопроса и показыва�
   assert.ok(html.includes('budva-head'));
   assert.ok(html.includes('1 of 3 waiting'));
   assert.ok(html.includes('answer: 1a 2_'));
-  assert.ok(html.includes('2m'));
+  // Возраста в шапке больше нет (шапка — строка списка, у неё свой возраст справа).
+  assert.ok(!html.includes('2m'));
 
   const missing = A.initialState(choicesFrame({
     textMissing: true,

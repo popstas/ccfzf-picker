@@ -45,6 +45,7 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
     answersState: PickerAnswers.initialState(REVIEW),
     answersBusy: false,
+    answersDone: new Set(),
     answersNotes: new Map(),
     answersDraft: null,
     answersBox: { value: '', hidden: true, focus: () => {} },

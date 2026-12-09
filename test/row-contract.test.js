@@ -2067,7 +2067,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   // от неё зависит класс `markable`, то есть обещание про Shift+клик, и копия
   // разошлась бы с настоящим правилом молча.
   const source = pageFunctions(
-    'markToggleId(row)', 'rowKey(session)', 'sessionItem(session, nowSec)', 'subheadItem(row)',
+    'markToggleId(row)', 'rowKey(session)', 'sessionNameHtml(session, depth)', 'sessionItem(session, nowSec)', 'subheadItem(row)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };

@@ -36,6 +36,7 @@
            вопросы показываются целиком, окна сессии за пикером не видно. */
         #answers { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px; }
         #answers .ans-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--fg-strong); font-weight: 600; }
+        #answers .ans-title.ans-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
         #answers .ans-q { margin: 6px 0 8px; padding-left: 8px; border-left: 2px solid transparent; }
         #answers .ans-q.current { border-left-color: var(--warn); }
@@ -1208,6 +1209,13 @@
   let answersState = null;
   let answersSeq = 0;
   let answersBusy = false;
+  // Идёт закрытие сессии по `w` (до ~15 с): второе `w` команды не шлёт.
+  let answersEnding = false;
+  // id, разобранные в этом заходе в режим: отмечены `q` или закрыты `w`.
+  // Отметка `q` уходит без ожидания, и следующий кадр может ещё нести
+  // отмеченную сессию — Tab и переход их пропускают, а «последняя» считается
+  // без них. Сбрасывается при показе режима и при выходе из него.
+  const answersDone = new Set();
   let answersHtml = '';
   // Комментарии по сессиям — в памяти страницы до отправки: Tab и выход из
   // режима их не теряют. Черновик `{id, quote, at}` — открытое поле.
@@ -2117,6 +2125,56 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return host ? `s:${session.id}@${host}` : `s:${session.id}`;
   }
 
+  /**
+   * Содержимое `.name` строки сессии: иконка окна, имя, «?», метки, id.
+   * Общая у строки списка и шапки режима ответов — вторая сборка разошлась бы
+   * с первой на первой же новой метке. Чистая: в `rows` ничего не кладёт.
+   * `depth` — глубина в дереве head-сессий (у вложенной подписи `head:` нет).
+   */
+  function sessionNameHtml(session, depth) {
+    return (
+      // Иконка окна этой машины — 16×16 перед именем; нет её — ничего, имя
+      // не сдвигается. См. windowIconHtml и requestWindowIcons.
+      windowIconHtml(session, windowIcons) +
+      `<span class="label">${escapeHtml(session.label)}</span>` +
+      // Вопросы в последнем ответе — раньше всех подписей: в узком списке
+      // видно то, что ближе к имени. См. asksNameHtml. На Windows у сессии,
+      // на которую можно ответить, «?» — кнопка режима ответов.
+      answerNameHtml(session, answersInRow(session)) +
+      // Сессия держит цель выкатки — малиновый кружок сразу за «?»: порядок
+      // связки «вопрос > выкатка», и в узком списке метка должна остаться на
+      // виду, место уступает имя. См. deployNameHtml.
+      deployNameHtml(session) +
+      // Codex-сессия — слово `codex` у имени: Enter у неё другой (без
+      // перехвата, продолжение через ccfzf). См. vendorNameHtml.
+      vendorNameHtml(session) +
+      // Сессия из git worktree — значок вплотную к имени, ветка и путь в
+      // подсказке: см. worktreeNameHtml.
+      worktreeNameHtml(session) +
+      // Второе имя строки — то, которым сессию завёл человек. Рисуется, только
+      // когда расходится с первым: см. windowNameHtml.
+      `${windowNameHtml(session)}` +
+      // Сессия внутри zellij: Enter на ней присоединяется, а не продолжает
+      // сессию заново, — см. zellijNameHtml.
+      `${zellijNameHtml(session)}` +
+      // Сессию открыла head-сессия под свою задачу — см. headNameHtml. В
+      // иерархии у вложенной строки подписи нет: родитель стоит под ней.
+      `${depth > 0 ? '' : headNameHtml(session)}` +
+      // Задача вольта, под которой сессию записал sess2task, — см.
+      // taskNameHtml. После имени и подписей родства: опознают строку по
+      // имени, задача уточняет, чем она занята.
+      taskNameHtml(session, toggles.showTask) +
+      `${prBadgeHtml(session)}` +
+      // Значок «есть спека или план» — рядом с PR и той же природы: оба
+      // говорят, что у сессии есть бумага снаружи транскрипта, и оба ведут в
+      // пункт меню, а не открываются кликом.
+      `${docsBadgeHtml(session)}` +
+      // id — последним и прижатым вправо: он не спорит с именем, а даёт глазу
+      // зацепку для поиска (по началу id пикер искать умеет).
+      sessionIdHtml(session, toggles.showId)
+    );
+  }
+
   function sessionItem(session, nowSec) {
     const index = rows.length;
     rows.push(session);
@@ -2205,45 +2263,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // (текстовый узел) обрезался бы без многоточия, а прижать id вправо было
       // бы нечем.
       `<div class="text"><div class="name">` +
-      // Иконка окна этой машины — 16×16 перед именем; нет её — ничего, имя
-      // не сдвигается. См. windowIconHtml и requestWindowIcons.
-      windowIconHtml(session, windowIcons) +
-      `<span class="label">${escapeHtml(session.label)}</span>` +
-      // Вопросы в последнем ответе — раньше всех подписей: в узком списке
-      // видно то, что ближе к имени. См. asksNameHtml. На Windows у сессии,
-      // на которую можно ответить, «?» — кнопка режима ответов.
-      answerNameHtml(session, answersInRow(session)) +
-      // Сессия держит цель выкатки — малиновый кружок сразу за «?»: порядок
-      // связки «вопрос > выкатка», и в узком списке метка должна остаться на
-      // виду, место уступает имя. См. deployNameHtml.
-      deployNameHtml(session) +
-      // Codex-сессия — слово `codex` у имени: Enter у неё другой (без
-      // перехвата, продолжение через ccfzf). См. vendorNameHtml.
-      vendorNameHtml(session) +
-      // Сессия из git worktree — значок вплотную к имени, ветка и путь в
-      // подсказке: см. worktreeNameHtml.
-      worktreeNameHtml(session) +
-      // Второе имя строки — то, которым сессию завёл человек. Рисуется, только
-      // когда расходится с первым: см. windowNameHtml.
-      `${windowNameHtml(session)}` +
-      // Сессия внутри zellij: Enter на ней присоединяется, а не продолжает
-      // сессию заново, — см. zellijNameHtml.
-      `${zellijNameHtml(session)}` +
-      // Сессию открыла head-сессия под свою задачу — см. headNameHtml. В
-      // иерархии у вложенной строки подписи нет: родитель стоит под ней.
-      `${depth > 0 ? '' : headNameHtml(session)}` +
-      // Задача вольта, под которой сессию записал sess2task, — см.
-      // taskNameHtml. После имени и подписей родства: опознают строку по
-      // имени, задача уточняет, чем она занята.
-      taskNameHtml(session, toggles.showTask) +
-      `${prBadgeHtml(session)}` +
-      // Значок «есть спека или план» — рядом с PR и той же природы: оба
-      // говорят, что у сессии есть бумага снаружи транскрипта, и оба ведут в
-      // пункт меню, а не открываются кликом.
-      `${docsBadgeHtml(session)}` +
-      // id — последним и прижатым вправо: он не спорит с именем, а даёт глазу
-      // зацепку для поиска (по началу id пикер искать умеет).
-      sessionIdHtml(session, toggles.showId) +
+      sessionNameHtml(session, depth) +
       (body ? '' : cost + model) +
       `</div>` +
       (body ? model + cost + body : '') +
@@ -2569,6 +2589,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersState) {
       closeDraft(true);
       answersState = null;
+      answersDone.clear();
       answersSeq++;
       answersHtml = '';
       answersBody.innerHTML = '';
@@ -3360,6 +3381,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Заглушка до showMode: тот перерисовывает, и render без состояния
     // спросил бы кадр второй раз — уже без id.
     answersState = window.PickerAnswers.errorState('Loading…');
+    answersDone.clear();
     if (shownModeAndQuery().mode !== 'answers') {
       // Снять чужой или недонабранный префикс (`/a` без пробела withPrefix
       // счёл бы уже стоящим), чтобы встал `/a ` с пробелом.
@@ -3395,11 +3417,64 @@ const infoBackdrop = document.getElementById('info-backdrop');
     focusSearch();
   }
 
-  /** Сосед по `waiting` из кадра менеджера: Tab, Shift+Tab и `next`. */
-  function goToNeighbour(frame, fromId, dir) {
-    const id = window.PickerAnswers.neighbour(frame, fromId, dir);
+  /**
+   * Сосед по `waiting` из кадра менеджера: Tab, Shift+Tab и `next`, без
+   * разобранных в этом заходе. Соседа нет: у `q` и `w` (`closeOnLast`) пикер
+   * закрывается — как после отправки ответа, у Tab — подсказка.
+   */
+  function goToNeighbour(frame, fromId, dir, { closeOnLast = false } = {}) {
+    const id = window.PickerAnswers.neighbour(frame, fromId, dir, answersDone);
     if (id) loadAnswers(id);
-    else answersState = { ...answersState, hint: 'nobody else is waiting' };
+    else if (closeOnLast) {
+      leaveAnswers();
+      invoke('hide_picker');
+    } else answersState = { ...answersState, hint: 'nobody else is waiting' };
+  }
+
+  /**
+   * Закрыть сессию командой `claude-wt session end` на машине агрегатора
+   * (Rust, `answers_end`). Отдельной функцией, чтобы тест подменял её, не
+   * трогая транспорт. Ответ — JSON команды: `{ ok }` или `{ ok: false, error, why }`.
+   */
+  function endSession(id) {
+    // Источник — у строки списка, если она есть (как у комментария); сессия
+    // только из `waiting` менеджера — на машине агрегатора из конфига.
+    const row = (lastState && lastState.sessions ? rowsOf(lastState) : []).find(r => r.id === id);
+    return invoke('answers_end', { source: (row && row.source) || CONFIG.sshHost, id });
+  }
+
+  /**
+   * `w`: закрыть сессию `id`, пометить разобранной и перейти к следующей ждущей
+   * (на последней пикер закрывается). `not-running` — уже закрыта, это успех.
+   * Не вышло — подсказка с причиной, дальше не идём и в набор не добавляем:
+   * сессия осталась ждущей, и человек должен её увидеть.
+   */
+  async function endFromAnswers(id) {
+    if (answersEnding) return;
+    answersEnding = true;
+    answersState = { ...answersState, hint: 'closing…' };
+    render();
+    let reply;
+    try {
+      reply = await endSession(id);
+    } catch (e) {
+      reply = { ok: false, why: String(e) };
+    } finally {
+      answersEnding = false;
+    }
+    if (!answersState) return;
+    const frame = answersState.frame || {};
+    const here = frame.id === id;
+    if (reply && (reply.ok === true || reply.error === 'not-running')) {
+      answersDone.add(id);
+      // Человек ушёл с кадра, пока шла команда, — его кадр не трогаем.
+      if (here) goToNeighbour(frame, id, 1, { closeOnLast: true });
+    } else {
+      const why = `could not close: ${window.PickerAnswers.endReasonText(reply)}`;
+      if (here) answersState = { ...answersState, hint: why };
+      showNotice(here ? why : `${id}: ${why}`);
+    }
+    render();
   }
 
   async function sendAnswers(body) {
@@ -3421,7 +3496,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Пока шла отправка, человек мог уйти Tab'ом, Esc или закрыть пикер:
       // ответ по прошлому кадру не трогает текущий (onResult → late).
       if (!answersState) return;
-      const out = window.PickerAnswers.onResult(answersState, reply, CONFIG.answersAfterSend, body);
+      const out = window.PickerAnswers.onResult(answersState, reply, CONFIG.answersAfterSend, body, answersDone);
       if (out.late) {
         if (reply && (reply.result === 'refused' || reply.result === 'unclear')) {
           showNotice(window.PickerAnswers.reasonText(reply.reason));
@@ -3602,6 +3677,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   }
 
+  /**
+   * Шапка кадра — первая строка списка: точка состояния, иконка окна, имя, «?»
+   * и прочие метки, теми же функциями, что строка (`sessionNameHtml`). Сессии
+   * нет в списке (в режиме ответов он не строится, сессия может прийти только
+   * из `waiting` менеджера) — пусто, и `render` рисует запасную шапку.
+   */
+  function answersHeadHtml(frame) {
+    // `label` строке приписывает labelSessions уже над готовым списком, а у
+    // сырых строк `rowsOf` его нет — без этого имя рисовалось бы undefined.
+    // Тот же вызов, что в buildSessionsPayload, и пометки двойников совпадают
+    // со строкой списка; сам список в режиме ответов не строится.
+    const rows = frame && frame.id && lastState && lastState.sessions
+      ? window.SessionGroups.labelSessions(rowsOf(lastState)) : [];
+    const row = rows.find(r => r.id === frame.id);
+    if (!row) return '';
+    return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${sessionNameHtml(row, 0)}</div></div>`;
+  }
+
   /** Нажатие в режиме ответов. true — клавиша съедена режимом. */
   function answersKeydown(e) {
     if (!answersState || shownModeAndQuery().mode !== 'answers') return false;
@@ -3658,9 +3751,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const id = (answersState.frame || {}).id;
     // `q`: отметить просмотренной, затем переход по `go`. Ошибка отметки — в
     // статусную строку, переход делается всё равно.
-    if (out.seen) seenFromAnswers(out.seen);
+    if (out.seen) {
+      answersDone.add(out.seen);
+      seenFromAnswers(out.seen);
+    }
     if (out.send) sendAnswers(out.send);
-    else if (out.go === 'next' || out.go === 'prev') goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1);
+    else if (out.end) endFromAnswers(out.end);
+    else if (out.go === 'next' || out.go === 'prev') {
+      goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1, { closeOnLast: !!out.seen });
+    }
     else if (out.go === 'back') { leaveAnswers(); return; }
     render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
@@ -3720,7 +3819,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * Нарисовать панель режима вместо списка. Перерисовка на каждом тике опроса
-   * трогает DOM только при смене разметки — возраст в шапке идёт минутами.
+   * трогает DOM только при смене разметки.
    */
   function renderAnswers() {
     // Выбор строки для Rust (хоткей раскладки группы) снимается: списка на
@@ -3729,19 +3828,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     selectionSync.sync(null);
     list.style.display = 'none';
     answersPanel.style.display = '';
-    const html = window.PickerAnswers.render(answersState, Date.now(), { notes: notesNow(), noteKey: CONFIG.annotateKey });
-    // Возраст в шапке тикает раз в секунду: переписанная ради него панель
-    // теряла бы клик, начатый на прежнем узле, и выделение в комментарии.
-    const AGE = /<span class="ans-age">([^<]*)<\/span>/;
-    const shape = html.replace(AGE, '');
-    if (shape !== answersHtml) {
+    const html = window.PickerAnswers.render(answersState, Date.now(), {
+      notes: notesNow(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
+    });
+    // Та же разметка заново не пишется: переписанная панель теряла бы клик,
+    // начатый на прежнем узле, и выделение в комментарии.
+    if (html !== answersHtml) {
       answersBody.innerHTML = html;
-      answersHtml = shape;
-    } else {
-      const age = answersPanel.querySelector('.ans-age');
-      const text = (html.match(AGE) || [])[1] || '';
-      // Та же подпись не пишется заново: замена узла сняла бы выделение.
-      if (age && age.textContent !== text) age.textContent = text;
+      answersHtml = html;
     }
     // После перерисовки прежние диапазоны указывают в снятые узлы.
     paintNotes();

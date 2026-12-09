@@ -301,6 +301,13 @@
       if (shift || frame.loading || !frame.id) return same;
       return { ...same, seen: frame.id, go: 'next' };
     }
+    // `w` — закрыть сессию, и тоже не буква-вариант. Работающую не закрываем:
+    // команда отказала бы `busy`, а подсказка быстрее ssh.
+    if (key === 'w') {
+      if (shift || frame.loading || !frame.id) return same;
+      if (frame.state === 'active') return { state: { ...state, hint: 'busy - the session is working' }, handled: true };
+      return { ...same, end: frame.id };
+    }
     // Стрелки съедаются и там, где отвечать нечем: иначе они листали бы
     // список, которого под панелью не видно.
     const arrow = key === 'ArrowUp' || key === 'ArrowDown';
@@ -378,9 +385,16 @@
    * убрал. Текущей в `waiting` нет (её только что ответили) — вперёд значит
    * первая в списке, назад — последняя. Порядок задаёт менеджер: по давности,
    * самая давняя первая, с `includeSeen` и без.
+   *
+   * `skip` — id, которые человек уже разобрал в этом заходе (`q`, `w`): отметка
+   * `q` уходит без ожидания, и следующий кадр ещё несёт отмеченную сессию.
+   * Они не соседи ни вперёд, ни назад; остались только они — соседа нет, и
+   * вызывающий решает, закрывать пикер или подсказать «nobody else is waiting».
    */
-  function neighbour(frame, currentId, dir) {
-    const ids = (Array.isArray(frame?.waiting) ? frame.waiting : []).map(w => w && w.id).filter(Boolean);
+  function neighbour(frame, currentId, dir, skip = []) {
+    const skipped = new Set(skip);
+    const ids = (Array.isArray(frame?.waiting) ? frame.waiting : []).map(w => w && w.id)
+      .filter(id => id && (id === currentId || !skipped.has(id)));
     const i = ids.indexOf(currentId);
     const others = ids.filter(id => id !== currentId);
     if (!others.length) return null;
@@ -394,7 +408,7 @@
    * `sent` у диалога, который продолжается (следующий вопрос той же сессии),
    * всегда остаётся: переход к соседней бросил бы диалог на полпути.
    */
-  function onResult(state, reply, afterSend, sent) {
+  function onResult(state, reply, afterSend, sent, skip = []) {
     const r = reply || {};
     // Ответ на отправку по кадру, которого на экране уже нет (Tab, Esc,
     // новый показ): не трогать текущий кадр и никуда не переходить.
@@ -411,7 +425,7 @@
       if (frame && frame.kind === 'dialog' && sameId) return { state: next, go: 'stay' };
       if (afterSend === 'close') return { state: next, go: 'close' };
       if (afterSend === 'stay') return { state: next, go: 'stay' };
-      const other = neighbour(frame, state.frame && state.frame.id, 1);
+      const other = neighbour(frame, state.frame && state.frame.id, 1, skip);
       return { state: next, go: other ? 'next' : 'close' };
     }
     if (r.result === 'refused' || r.result === 'unclear') {
@@ -422,6 +436,17 @@
       return { state: { ...next, hint: reasonText(r.reason) } };
     }
     return { state: { ...state, hint: reasonText(r.error || r.reason) || 'unexpected reply' } };
+  }
+
+  /** Отказ `session end` → причина для подсказки; незнакомая — как есть. */
+  const END_REASONS = {
+    busy: 'busy', 'not-running': 'not running', 'pid-mismatch': 'pid mismatch',
+    'unknown-session': 'unknown session', timeout: 'timed out', unavailable: 'claude is not answering',
+  };
+
+  function endReasonText(reply) {
+    const r = reply || {};
+    return END_REASONS[r.error] || r.why || r.error || 'no answer';
   }
 
   function esc(s) {
@@ -576,16 +601,6 @@
     return out.join('');
   }
 
-  function ageText(atSec, nowMs) {
-    const at = Number(atSec);
-    if (!Number.isFinite(at) || at <= 0) return '';
-    const s = Math.max(0, Math.round(nowMs / 1000 - at));
-    if (s < 60) return `${s}s`;
-    if (s < 3600) return `${Math.floor(s / 60)}m`;
-    if (s < 86400) return `${Math.floor(s / 3600)}h`;
-    return `${Math.floor(s / 86400)}d`;
-  }
-
   function waitingText(frame) {
     const ids = (Array.isArray(frame?.waiting) ? frame.waiting : []).map(w => w && w.id);
     if (!ids.length) return '';
@@ -593,11 +608,11 @@
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
-  const KEYS_CHOICES = '1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · q seen · Tab next · Esc back';
-  const KEYS_DIALOG = 'digit or click choose · q seen · Tab next · Esc back';
+  const KEYS_CHOICES = '1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · q seen · w close · Tab next · Esc back';
+  const KEYS_DIALOG = 'digit or click choose · q seen · w close · Tab next · Esc back';
   const KEYS_NONE = 'Tab next · Esc back';
-  const KEYS_NONE_SEEN = 'q seen · Tab next · Esc back';
-  const KEYS_REVIEW = 'q seen · Tab next · Enter reply';
+  const KEYS_NONE_SEEN = 'q seen · w close · Tab next · Esc back';
+  const KEYS_REVIEW = 'q seen · w close · Tab next · Enter reply';
   const KEYS_REPLY = 'Enter send · Shift+Enter new line · Esc cancel';
 
   /** Список комментариев под текстом хода: цитата коротко, комментарий, крестик. */
@@ -612,14 +627,18 @@
     return `<div class="ans-anns">${items.join('')}</div>`;
   }
 
-  function render(state, nowMs = Date.now(), { notes = [], noteKey = '' } = {}) {
+  /**
+   * `headHtml` — готовая шапка: первая строка списка, которую собирает страница
+   * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
+   * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
+   */
+  function render(state, nowMs = Date.now(), { notes = [], noteKey = '', headHtml = '' } = {}) {
     const f = state.frame || {};
     const head = [];
-    if (f.name || f.id) {
-      // Возраст в своём узле: страница обновляет его, не переписывая панель.
-      const age = ageText(f.at, nowMs);
-      const bits = [esc(f.name || f.id), esc(f.state || ''), age && `<span class="ans-age">${age}</span>`].filter(Boolean);
-      head.push(`<span class="ans-title">? ${bits.join(' · ')}</span>`);
+    if (headHtml) {
+      head.push(`<span class="ans-title ans-row">${headHtml}</span>`);
+    } else if (f.name || f.id) {
+      head.push(`<span class="ans-title">${[esc(f.name || f.id), esc(f.state || '')].filter(Boolean).join(' · ')}</span>`);
     }
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
@@ -678,6 +697,6 @@
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, render, markdown, reasonText,
+  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
     NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal };
 });
