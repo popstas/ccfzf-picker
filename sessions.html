@@ -3431,13 +3431,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Клик по варианту, вопросу или кнопке Send (`PickerAnswers.onClick`). */
   function answersClick(e) {
     // Второй клик двойного не отвечает: после отправки под курсором уже
-    // следующий вопрос диалога. Протяжка по тексту — выделение, а не выбор.
-    if (!answersState || e.detail > 1 || String(window.getSelection())) return;
+    // следующий вопрос диалога.
+    if (!answersState || e.detail > 1) return;
     const el = e.target.closest('.ans-send, .ans-opt, .ans-q');
     if (!el) return;
+    const send = el.classList.contains('ans-send');
+    // Протяжка по тексту — выделение, а не выбор. Кнопки это не касается: клик
+    // по ней выделения не снимает, и выделенный комментарий глушил бы Send.
+    if (!send && String(window.getSelection())) return;
     const num = v => (v === undefined ? undefined : Number(v));
     const out = window.PickerAnswers.onClick(answersState, {
-      send: el.classList.contains('ans-send'),
+      send,
       q: num(el.dataset.q),
       letter: el.dataset.letter,
       option: num(el.dataset.option),

@@ -74,6 +74,14 @@ test('второй клик двойного и протяжка по текст
   assert.deepStrictEqual(drag.sent, []);
 });
 
+test('выделенный в комментарии текст не глушит кнопку Send', () => {
+  // Клик по кнопке выделения не снимает (проверено в Chromium).
+  const { ctx, sent } = page(CHOICES, 'абзац комментария');
+  ctx.answersState = PickerAnswers.onKey(ctx.answersState, 'a').state;
+  ctx.answersClick(click('ans-send'));
+  assert.strictEqual(sent.length, 1);
+});
+
 test('тик с новым возрастом правит один узел, а не всю панель', () => {
   // Переписанная панель теряла бы клик, начатый на прежнем узле, и выделение
   // в тексте комментария.
