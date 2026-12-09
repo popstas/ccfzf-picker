@@ -516,3 +516,80 @@ test('Ctrl+=, Ctrl+- и Ctrl+0 меняют размер, остальное —
   assert.deepStrictEqual([zoom('Equal', { altKey: true }), zoom('Minus', { ctrlKey: false }), zoom('Digit0', { shiftKey: true }), zoom('KeyK')],
     [null, null, null, null]);
 });
+
+// ── Комментарии к выделенному ───────────────────────────────────────────────
+
+const PA = require('../frontend-src/picker-answers.js');
+const NOTED = {
+  kind: 'choices', id: 's1', version: 'v1', waiting: [], notesOk: true, message: 'text',
+  questions: [{ n: 1, text: 'q', options: [{ letter: 'a', text: 'x' }] }],
+};
+const NOTES = [
+  { quote: 'one\r\ntwo', comment: 'no\u0007pe\nsecond\tline', at: 0 },
+  { quote: 'three', comment: 'yes', at: 0 },
+];
+
+test('notes: «выделенное - комментарий», пустая строка между, управляющие вычищены', () => {
+  assert.strictEqual(PA.notesText(NOTES), 'one\ntwo - nope\nsecond\tline\n\nthree - yes');
+});
+
+test('одни комментарии без вариантов уходят с пустыми picks', () => {
+  const out = PA.onKey(PA.initialState(NOTED), 'Enter', NOTES.slice(1));
+  assert.deepStrictEqual(out.send, { id: 's1', version: 'v1', picks: [], notes: 'three - yes' });
+  assert.deepStrictEqual(PA.onClick(PA.initialState(NOTED), { send: true }, NOTES.slice(1)).send, out.send);
+});
+
+test('без комментариев поля notes в отправке нет, без всего — отправки нет', () => {
+  const picked = PA.onKey(PA.initialState(NOTED), 'a').state;
+  assert.ok(!('notes' in PA.onKey(picked, 'Enter').send));
+  const empty = PA.onKey(PA.initialState(NOTED), 'Enter');
+  assert.strictEqual(empty.send, undefined);
+  assert.strictEqual(empty.state.hint, 'choose an answer');
+});
+
+test('слишком длинные комментарии не шлются, человеку сказано', () => {
+  const long = [{ quote: 'q', comment: 'x'.repeat(PA.NOTES_LIMIT), at: 0 }];
+  const out = PA.onKey(PA.initialState(NOTED), 'Enter', long);
+  assert.strictEqual(out.send, undefined);
+  assert.match(out.state.hint, /too long \(8004 of 8000\)/);
+});
+
+test('менеджеру без notesOk комментарии не шлются: он напечатал бы ответ без них', () => {
+  const old = { ...NOTED, notesOk: undefined };
+  const picked = PA.onKey(PA.initialState(old), 'a').state;
+  const out = PA.onKey(picked, 'Enter', NOTES);
+  assert.strictEqual(out.send, undefined);
+  assert.strictEqual(out.state.hint, 'update windows11-manager');
+  assert.deepStrictEqual([old, NOTED, { kind: 'dialog' }, { kind: 'none' }].map(PA.annotateRefusal),
+    ['update windows11-manager', '', null, null]);
+});
+
+test('цитата и комментарий в списке экранированы', () => {
+  const evil = [{ quote: '<script>alert(1)</script>', comment: '<img src=x onerror=alert(1)>', at: 0 }];
+  const html = PA.render(PA.initialState(NOTED), 0, { notes: evil, noteKey: '<b>' });
+  assert.ok(!/<script|<img|<b>/.test(html), html);
+  assert.ok(html.includes('&lt;script&gt;') && html.includes('&lt;img'));
+});
+
+test('список и счётчик есть только у вопросов, подсказка клавиши — только с notesOk', () => {
+  const html = PA.render(PA.initialState(NOTED), 0, { notes: NOTES, noteKey: 'Alt+Q' });
+  assert.ok(html.includes('data-note="1"') && html.includes('+ 2 comments') && html.includes('Alt+Q'));
+  // Список — под текстом хода.
+  assert.ok(html.indexOf('ans-anns') > html.indexOf('ans-msg'));
+  assert.ok(!PA.render(PA.initialState({ ...NOTED, notesOk: false }), 0, { noteKey: 'Alt+Q' }).includes('Alt+Q'));
+  assert.ok(!PA.render(PA.initialState({ kind: 'dialog', dialog: {} }), 0, { notes: NOTES }).includes('ans-anns'));
+});
+
+test('цитата: маркер списка клеится к своей строке', () => {
+  assert.strictEqual(PA.quoteText('\n•\nfirst\n2.\nsecond\n'), '• first\n2. second');
+  assert.strictEqual(PA.quoteText('  \n '), '');
+});
+
+test('findQuote: через границы узлов и мимо переносов, из одинаковых — ближайшее', () => {
+  assert.deepStrictEqual(PA.findQuote(['ab cd', 'ef'], 'cd\nef', 0), { from: [0, 3], to: [1, 2] });
+  const texts = ['yes no', 'yes'];
+  assert.deepStrictEqual(PA.findQuote(texts, 'yes', 0), { from: [0, 0], to: [0, 3] });
+  assert.deepStrictEqual(PA.findQuote(texts, 'yes', 5), { from: [1, 0], to: [1, 3] });
+  assert.strictEqual(PA.findQuote(texts, 'maybe', 0), null);
+  assert.strictEqual(PA.findQuote(texts, ' ', 0), null);
+});
