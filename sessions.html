@@ -3471,7 +3471,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersHtml = shape;
     } else {
       const age = answersPanel.querySelector('.ans-age');
-      if (age) age.textContent = (html.match(AGE) || [])[1] || '';
+      const text = (html.match(AGE) || [])[1] || '';
+      // Та же подпись не пишется заново: замена узла сняла бы выделение.
+      if (age && age.textContent !== text) age.textContent = text;
     }
     message.style.display = notice ? 'block' : 'none';
     message.textContent = notice;

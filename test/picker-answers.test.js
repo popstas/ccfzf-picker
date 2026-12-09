@@ -499,3 +499,11 @@ test('markdown: глубина списка — по вложенности, а 
 test('markdown: скобки в адресе ссылки', () => {
   assert.strictEqual(A.markdown('[вики](http://x/Foo_(bar))'), '<p><span class="md-link" title="http://x/Foo_(bar)">вики</span></p>');
 });
+
+test('markdown: блок с малым отступом строка с четырьмя пробелами не закрывает', () => {
+  assert.strictEqual(A.markdown('  ```\n    ```\nx\n  ```\nтекст'), '<pre><code>    ```\nx</code></pre><p>текст</p>');
+});
+
+test('markdown: кавычка внутри кода из двух кавычек', () => {
+  assert.strictEqual(A.markdown('см. `` a`b `` тут'), '<p>см. <code>a`b</code> тут</p>');
+});

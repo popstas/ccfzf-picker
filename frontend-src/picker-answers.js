@@ -284,7 +284,8 @@
     const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
     const back = s => s.replace(/\u0000(\d+)\u0000/g, (_, i) => back(kept[i]));
     return back(escaped
-      .replace(/`([^`]+)`/g, (_, code) => keep(`<code>${code}</code>`))
+      // Закрывает серия той же длины: так внутри кода живёт сама кавычка.
+      .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
       // Перехода нет намеренно: окно пикера уехало бы на этот адрес.
       .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(`<span class="md-link" title="${url}">${text || url}</span>`))
       // Тройные раньше двойных: иначе теги перекрестились бы.
@@ -318,8 +319,9 @@
     for (const line of esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/)) {
       if (code) {
         const t = line.trim();
-        // Глубже открывающей на четыре и больше — это содержимое блока.
-        const closes = t.startsWith(code.fence) && /^(`+|~+)$/.test(t) && line.search(/\S/) <= code.indent + 3;
+        // С четырёх пробелов это содержимое, а не конец, — кроме блока в
+        // списке, открытого ещё глубже.
+        const closes = t.startsWith(code.fence) && /^(`+|~+)$/.test(t) && line.search(/\S/) <= Math.max(3, code.indent);
         if (closes) { pre(); code = null; }
         else code.lines.push(line);
         continue;
