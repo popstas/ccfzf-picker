@@ -762,8 +762,8 @@ pub fn apply(app: &tauri::AppHandle, wanted: Vec<Project>) {
 /// прямо с главного потока, и `run_main_thread!` под собственным мьютексом
 /// ждал бы там сам себя.
 fn apply_once(app: &tauri::AppHandle, reg: &Registered, wanted: Vec<Project>) {
-    let reserved = crate::picker_hotkey(&crate::load_config().unwrap_or(serde_json::Value::Null)).0;
-    let (ok, taken) = plan(&wanted, Some(&reserved));
+    let reserved = crate::picker_hotkey(&crate::load_config().unwrap_or(serde_json::Value::Null)).map(|h| h.0);
+    let (ok, taken) = plan(&wanted, reserved.as_ref());
 
     let (previous, was_fingerprint, was_taken) = {
         let mut guard = reg.state.lock().unwrap();

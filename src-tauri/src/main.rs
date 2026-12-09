@@ -1847,8 +1847,11 @@ fn save_config(app: tauri::AppHandle, patch: serde_json::Value) -> Result<serde_
 /// Общая для старта (`setup`) и для сохранения настроек (`apply_config`):
 /// раньше это были две независимые копии с разной обработкой отказа, и
 /// правка одной не факт что дошла бы до другой.
-fn register_picker_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (bool, String) {
-    let (picker_shortcut, accelerator) = picker_hotkey(config);
+fn register_picker_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (Option<bool>, String) {
+    // `none` — клавиши нет, и это не отказ: в отчёте `null`.
+    let Some((picker_shortcut, accelerator)) = picker_hotkey(config) else {
+        return (None, String::new());
+    };
     let registered = match app.global_shortcut().on_shortcut(picker_shortcut, |app, _sc, event| {
         if event.state() == ShortcutState::Pressed {
             toggle_picker(app);
@@ -1860,7 +1863,7 @@ fn register_picker_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) ->
             false
         }
     };
-    (registered, accelerator)
+    (Some(registered), accelerator)
 }
 
 /// Поставить хоткей режима проектов.
@@ -1868,8 +1871,10 @@ fn register_picker_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) ->
 /// Отдельная функция, а не второй аргумент к `register_picker_hotkey`:
 /// обработчики у них разные по существу — один переключает окно, другой
 /// открывает его в режиме и переключением быть не может.
-fn register_projects_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (bool, String) {
-    let (shortcut, accelerator) = projects_hotkey(config);
+fn register_projects_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (Option<bool>, String) {
+    let Some((shortcut, accelerator)) = projects_hotkey(config) else {
+        return (None, String::new());
+    };
     let registered = match app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
         if event.state() == ShortcutState::Pressed {
             toggle_projects(app);
@@ -1883,7 +1888,7 @@ fn register_projects_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) 
             false
         }
     };
-    (registered, accelerator)
+    (Some(registered), accelerator)
 }
 
 /// Поставить хоткей плитки.
@@ -1957,8 +1962,10 @@ fn register_layout_hotkeys(
 
 /// Поставить хоткей истории — тем же устройством, что и проектный: обработчик
 /// переключает окно в режим, а отказ не фатален и пишется в журнал.
-fn register_history_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (bool, String) {
-    let (shortcut, accelerator) = history_hotkey(config);
+fn register_history_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (Option<bool>, String) {
+    let Some((shortcut, accelerator)) = history_hotkey(config) else {
+        return (None, String::new());
+    };
     let registered = match app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
         if event.state() == ShortcutState::Pressed {
             toggle_history(app);
@@ -1970,7 +1977,7 @@ fn register_history_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -
             false
         }
     };
-    (registered, accelerator)
+    (Some(registered), accelerator)
 }
 
 /// Поставить хоткей режима ответов. `None` в отчёте — комбинации нет (не
@@ -2072,7 +2079,7 @@ struct HistoryMenuItem(MenuItem<tauri::Wry>);
 /// Подпись и акселератор пункта трея — по тому же правилу, что и на старте:
 /// акселератор — украшение и показывается всегда, а работает ли клавиша на
 /// самом деле, говорит подпись (`show_item_label`).
-fn update_show_item(item: &MenuItem<tauri::Wry>, registered: bool, accelerator: &str) {
+fn update_show_item(item: &MenuItem<tauri::Wry>, registered: Option<bool>, accelerator: &str) {
     update_menu_item(item, show_item_label(registered), accelerator);
 }
 
@@ -2108,9 +2115,9 @@ fn update_menu_item(item: &MenuItem<tauri::Wry>, label: &str, accelerator: &str)
 /// перепутать местами два `bool` и две строки — вопрос времени, а форма
 /// настроек по этим полям красит отказ.
 struct HotkeyOutcome {
-    picker_registered: bool,
+    picker_registered: Option<bool>,
     picker_accelerator: String,
-    projects_registered: bool,
+    projects_registered: Option<bool>,
     projects_accelerator: String,
     /// `None` — клавиши нет вовсе; в отчёте это `null`, и окно настроек не
     /// называет её не вставшей.
@@ -2121,7 +2128,7 @@ struct HotkeyOutcome {
     tile_lost: bool,
     group_registered: Option<bool>,
     group_accelerator: String,
-    history_registered: bool,
+    history_registered: Option<bool>,
     history_accelerator: String,
     answers_registered: Option<bool>,
     answers_accelerator: String,
@@ -2925,17 +2932,32 @@ const DEFAULT_PROJECTS_ACCELERATOR: &str = "Super+Shift+F10";
 /// идёт строка из конфига как написана, а при откате к умолчанию — запись
 /// умолчания. Показывается именно действующий хоткей: непонятая строка в меню
 /// обещала бы клавишу, которой никто не слушает.
-pub(crate) fn picker_hotkey(config: &serde_json::Value) -> (Shortcut, String) {
-    if let Some(s) = config.get("hotkey").and_then(|v| v.as_str()) {
+pub(crate) fn picker_hotkey(config: &serde_json::Value) -> Option<(Shortcut, String)> {
+    configured_hotkey(config, "hotkey", default_picker_shortcut(), DEFAULT_HOTKEY_ACCELERATOR)
+}
+
+/// Общее чтение клавиши с встроенным умолчанием: пусто — встроенная, `none`
+/// (`layout_hotkeys::is_off`) — никакой, мусор — встроенная с записью в журнал.
+fn configured_hotkey(
+    config: &serde_json::Value,
+    key: &str,
+    default: Shortcut,
+    default_accelerator: &str,
+) -> Option<(Shortcut, String)> {
+    if let Some(s) = config
+        .get(key)
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+    {
+        if layout_hotkeys::is_off(s) {
+            return None;
+        }
         match s.parse::<Shortcut>() {
-            Ok(sc) => return (sc, s.to_string()),
-            Err(_) => ccfzf_log!("cannot parse hotkey {s}, using default"),
+            Ok(sc) => return Some((sc, s.to_string())),
+            Err(_) => ccfzf_log!("cannot parse {key} {s}, using default"),
         }
     }
-    (
-        default_picker_shortcut(),
-        DEFAULT_HOTKEY_ACCELERATOR.to_string(),
-    )
+    Some((default, default_accelerator.to_string()))
 }
 
 /// Действующий хоткей режима проектов и запись для меню.
@@ -2945,24 +2967,11 @@ pub(crate) fn picker_hotkey(config: &serde_json::Value) -> (Shortcut, String) {
 /// а показывается всегда действующая.
 /// Пустая строка читается как «ключа нет», а не как испорченная комбинация:
 /// умолчание здесь своё на каждой системе и живёт только тут, поэтому в
-/// `config.yaml` и в окне настроек пустое поле значит «взять встроенное». У
-/// первого хоткея такой развилки нет — там умолчание одно на обе системы, и
-/// окно настроек пишет его строкой.
-pub(crate) fn projects_hotkey(config: &serde_json::Value) -> (Shortcut, String) {
-    if let Some(s) = config
-        .get("projectsHotkey")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.trim().is_empty())
-    {
-        match s.parse::<Shortcut>() {
-            Ok(sc) => return (sc, s.to_string()),
-            Err(_) => ccfzf_log!("cannot parse projectsHotkey {s}, using default"),
-        }
-    }
-    (
-        default_projects_shortcut(),
-        DEFAULT_PROJECTS_ACCELERATOR.to_string(),
-    )
+/// `config.yaml` и в окне настроек пустое поле значит «взять встроенное»;
+/// `none` — клавиши нет (Clear в окне настроек). Разбор общий у всех клавиш с
+/// умолчанием — `configured_hotkey`.
+pub(crate) fn projects_hotkey(config: &serde_json::Value) -> Option<(Shortcut, String)> {
+    configured_hotkey(config, "projectsHotkey", default_projects_shortcut(), DEFAULT_PROJECTS_ACCELERATOR)
 }
 
 /// Умолчание четвёртого хоткея — открыть пикер сразу на истории.
@@ -2999,21 +3008,8 @@ const DEFAULT_HISTORY_ACCELERATOR: &str = "Control+Super+Shift+F10";
 
 /// Действующий хоткей истории и запись для показа — устройством как
 /// `projects_hotkey`, включая пустую строку («взять встроенное»).
-pub(crate) fn history_hotkey(config: &serde_json::Value) -> (Shortcut, String) {
-    if let Some(s) = config
-        .get("historyHotkey")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.trim().is_empty())
-    {
-        match s.parse::<Shortcut>() {
-            Ok(sc) => return (sc, s.to_string()),
-            Err(_) => ccfzf_log!("cannot parse historyHotkey {s}, using default"),
-        }
-    }
-    (
-        default_history_shortcut(),
-        DEFAULT_HISTORY_ACCELERATOR.to_string(),
-    )
+pub(crate) fn history_hotkey(config: &serde_json::Value) -> Option<(Shortcut, String)> {
+    configured_hotkey(config, "historyHotkey", default_history_shortcut(), DEFAULT_HISTORY_ACCELERATOR)
 }
 
 /// Встроенный хоткей режима ответов — `Alt+Win+F10` (решение Стаса 05.12).
@@ -3042,20 +3038,7 @@ fn answers_hotkey_on(config: &serde_json::Value, windows: bool) -> Option<(Short
     if !windows {
         return None;
     }
-    if let Some(s) = config
-        .get("answersHotkey")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.trim().is_empty())
-    {
-        if layout_hotkeys::is_off(s) {
-            return None;
-        }
-        match s.parse::<Shortcut>() {
-            Ok(sc) => return Some((sc, s.to_string())),
-            Err(_) => ccfzf_log!("cannot parse answersHotkey {s}, using default"),
-        }
-    }
-    Some((default_answers_shortcut(), DEFAULT_ANSWERS_ACCELERATOR.to_string()))
+    configured_hotkey(config, "answersHotkey", default_answers_shortcut(), DEFAULT_ANSWERS_ACCELERATOR)
 }
 
 /// Нажали хоткей плитки.
@@ -3559,8 +3542,9 @@ fn mode_menu_label(id: &'static str) -> &'static str {
 /// слот акселератора, и произвольный текст туда не положить. Сама комбинация
 /// при этом остаётся на месте — человеку надо видеть, какая именно клавиша не
 /// сработала, а не только то, что что-то не сработало.
-fn show_item_label(hotkey_registered: bool) -> &'static str {
-    if hotkey_registered {
+fn show_item_label(hotkey_registered: Option<bool>) -> &'static str {
+    // `None` — клавиша выключена (`none`): это не отказ, подпись рабочая.
+    if hotkey_registered != Some(false) {
         "Sessions"
     } else {
         "Hotkey is taken, click here"
@@ -3576,8 +3560,9 @@ fn show_item_label(hotkey_registered: bool) -> &'static str {
 /// — такой же пункт-режим, как три соседних, и разойдись эти два написания,
 /// меню называло бы один и тот же режим по-разному в зависимости от того,
 /// встал ли хоткей.
-fn projects_item_label(hotkey_registered: bool) -> &'static str {
-    if hotkey_registered {
+fn projects_item_label(hotkey_registered: Option<bool>) -> &'static str {
+    // `None` — клавиша выключена (`none`): это не отказ, подпись рабочая.
+    if hotkey_registered != Some(false) {
         MODE_MENU[0].2
     } else {
         "Projects hotkey is taken, click here"
@@ -3587,8 +3572,9 @@ fn projects_item_label(hotkey_registered: bool) -> &'static str {
 /// Подпись пункта «история» — по тому же правилу, что у проектов: отказ
 /// называет подпись, комбинация остаётся в правой колонке, рабочее имя — из
 /// `MODE_MENU`.
-fn history_item_label(hotkey_registered: bool) -> &'static str {
-    if hotkey_registered {
+fn history_item_label(hotkey_registered: Option<bool>) -> &'static str {
+    // `None` — клавиша выключена (`none`): это не отказ, подпись рабочая.
+    if hotkey_registered != Some(false) {
         mode_menu_label(HISTORY_MENU_ID)
     } else {
         "History hotkey is taken, click here"
@@ -4460,7 +4446,7 @@ mod tests {
     #[test]
     fn history_hotkey_shows_what_is_listened_to() {
         let own = serde_json::json!({ "historyHotkey": "Cmd+Shift+T" });
-        let (sc, accel) = history_hotkey(&own);
+        let (sc, accel) = history_hotkey(&own).expect("своя клавиша");
         assert_eq!(sc, "Cmd+Shift+T".parse::<Shortcut>().unwrap());
         assert_eq!(accel, "Cmd+Shift+T");
 
@@ -4475,7 +4461,7 @@ mod tests {
             serde_json::json!({ "projectsHotkey": "Cmd+Shift+T" }),
             serde_json::json!({ "tileHotkey": "Cmd+Shift+T" }),
         ] {
-            let (sc, accel) = history_hotkey(&config);
+            let (sc, accel) = history_hotkey(&config).expect("встроенная");
             assert_eq!(sc, default_history_shortcut(), "конфиг {config}");
             assert_eq!(accel, DEFAULT_HISTORY_ACCELERATOR, "конфиг {config}");
         }
@@ -4564,10 +4550,10 @@ mod tests {
     /// сказало бы, какая из четырёх клавиш не встала.
     #[test]
     fn history_label_tells_when_the_hotkey_is_taken() {
-        assert_eq!(history_item_label(true), "History");
-        assert_ne!(history_item_label(false), history_item_label(true));
-        assert_ne!(history_item_label(false), projects_item_label(false));
-        assert_ne!(history_item_label(false), show_item_label(false));
+        assert_eq!(history_item_label(Some(true)), "History");
+        assert_ne!(history_item_label(Some(false)), history_item_label(Some(true)));
+        assert_ne!(history_item_label(Some(false)), projects_item_label(Some(false)));
+        assert_ne!(history_item_label(Some(false)), show_item_label(Some(false)));
     }
 
     /// Всё, что записывает контрол хоткея в окне настроек, разбирается здесь.
@@ -4607,9 +4593,9 @@ mod tests {
     /// двух не встал.
     #[test]
     fn tray_label_tells_which_hotkey_is_taken() {
-        assert_eq!(projects_item_label(true), "Projects");
-        assert_ne!(projects_item_label(false), projects_item_label(true));
-        assert_ne!(projects_item_label(false), show_item_label(false));
+        assert_eq!(projects_item_label(Some(true)), "Projects");
+        assert_ne!(projects_item_label(Some(false)), projects_item_label(Some(true)));
+        assert_ne!(projects_item_label(Some(false)), show_item_label(Some(false)));
     }
 
     /// Нажатие на каждый пункт-режим доходит до режима.
@@ -4632,7 +4618,7 @@ mod tests {
     /// правка одной подписи не должна тихо разъехаться с остальными.
     #[test]
     fn tray_labels_name_the_mode_without_show() {
-        assert_eq!(show_item_label(true), "Sessions");
+        assert_eq!(show_item_label(Some(true)), "Sessions");
         for (_, _, label) in MODE_MENU {
             assert!(!label.contains("Show"), "подпись {label} со словом Show");
         }
@@ -4721,7 +4707,7 @@ mod tests {
     #[test]
     fn projects_hotkey_shows_what_is_listened_to() {
         let own = serde_json::json!({ "projectsHotkey": "Cmd+Shift+T" });
-        let (sc, accel) = projects_hotkey(&own);
+        let (sc, accel) = projects_hotkey(&own).expect("своя клавиша");
         assert_eq!(sc, "Cmd+Shift+T".parse::<Shortcut>().unwrap());
         assert_eq!(accel, "Cmd+Shift+T");
 
@@ -4738,7 +4724,7 @@ mod tests {
             // повисли бы на одной комбинации.
             serde_json::json!({ "hotkey": "Cmd+Shift+T" }),
         ] {
-            let (sc, accel) = projects_hotkey(&config);
+            let (sc, accel) = projects_hotkey(&config).expect("встроенная");
             assert_eq!(sc, default_projects_shortcut(), "конфиг {config}");
             assert_eq!(accel, DEFAULT_PROJECTS_ACCELERATOR, "конфиг {config}");
         }
@@ -4752,7 +4738,7 @@ mod tests {
     #[test]
     fn picker_hotkey_shows_what_is_listened_to() {
         let own = serde_json::json!({ "hotkey": "Cmd+Shift+T" });
-        let (sc, accel) = picker_hotkey(&own);
+        let (sc, accel) = picker_hotkey(&own).expect("своя клавиша");
         assert_eq!(sc, "Cmd+Shift+T".parse::<Shortcut>().unwrap());
         assert_eq!(accel, "Cmd+Shift+T");
 
@@ -4761,17 +4747,47 @@ mod tests {
             serde_json::json!({}),
             serde_json::Value::Null,
         ] {
-            let (sc, accel) = picker_hotkey(&config);
+            let (sc, accel) = picker_hotkey(&config).expect("встроенная");
             assert_eq!(sc, default_picker_shortcut(), "конфиг {config}");
             assert_eq!(accel, DEFAULT_HOTKEY_ACCELERATOR, "конфиг {config}");
         }
     }
 
+    /// `none` выключает основной хоткей — как у плитки и ответов: Clear в
+    /// окне настроек пишет его любому полю, и откат к встроенной молча
+    /// вернул бы клавишу, которую человек снял.
+    #[test]
+    fn picker_hotkey_none_turns_it_off() {
+        for value in ["none", " NONE "] {
+            assert!(picker_hotkey(&serde_json::json!({ "hotkey": value })).is_none(), "{value}");
+        }
+        let (sc, accel) = picker_hotkey(&serde_json::json!({ "hotkey": "" })).expect("пусто — встроенная");
+        assert_eq!(sc, default_picker_shortcut());
+        assert_eq!(accel, DEFAULT_HOTKEY_ACCELERATOR);
+    }
+
+    /// То же правило у projects и history: `none` — нет клавиши, пусто — встроенная.
+    #[test]
+    fn projects_and_history_hotkeys_none_turn_off() {
+        assert!(projects_hotkey(&serde_json::json!({ "projectsHotkey": "none" })).is_none());
+        assert!(history_hotkey(&serde_json::json!({ "historyHotkey": " None" })).is_none());
+        assert!(projects_hotkey(&serde_json::json!({ "projectsHotkey": "" })).is_some());
+        assert!(history_hotkey(&serde_json::json!({ "historyHotkey": "" })).is_some());
+    }
+
+    /// Пункт трея выключенной клавиши — рабочая подпись, а не «занята».
+    #[test]
+    fn tray_label_of_switched_off_hotkey_is_not_taken() {
+        assert_eq!(show_item_label(None), show_item_label(Some(true)));
+        assert_eq!(projects_item_label(None), projects_item_label(Some(true)));
+        assert_eq!(history_item_label(None), history_item_label(Some(true)));
+    }
+
     /// Про занятый хоткей меню говорит подписью, и подписи эти разные.
     #[test]
     fn tray_label_tells_when_hotkey_is_taken() {
-        assert_eq!(show_item_label(true), "Sessions");
-        assert_ne!(show_item_label(false), show_item_label(true));
+        assert_eq!(show_item_label(Some(true)), "Sessions");
+        assert_ne!(show_item_label(Some(false)), show_item_label(Some(true)));
     }
 
     /// Пункт «Настройки…» из трея не открывает окно в потоке цикла событий.
