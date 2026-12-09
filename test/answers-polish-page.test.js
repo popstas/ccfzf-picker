@@ -269,7 +269,7 @@ test('шапка: сессии нет в списке — пусто, render р�
 });
 
 test('имя строки списка и шапки собирает одна функция sessionNameHtml', () => {
-  assert.ok(sourceOf('sessionItem').includes('sessionNameHtml(session, depth)'), 'sessionItem должна звать общую функцию');
+  assert.ok(sourceOf('sessionItem').includes('sessionNameHtml(session, depth,'), 'sessionItem должна звать общую функцию');
   assert.ok(sourceOf('answersHeadHtml').includes('sessionNameHtml('), 'шапка должна звать её же');
   assert.ok(!/#answers[^{]*ans-age|ans-age/.test(SESSIONS_HTML), 'возраста в шапке больше нет');
 });
