@@ -683,7 +683,7 @@
     }
     // Непригодную клавишу комментария страница молча заменила бы на Alt+Q.
     const note = String(fields.annotateKey || '').trim();
-    if (note && !hotkeyApi.parseAnnotateKey(note) && !hotkeyApi.isReserved(hotkeyApi.parseHotkey(note))) {
+    if (note && !isOff(note) && !hotkeyApi.parseAnnotateKey(note) && !hotkeyApi.isReserved(hotkeyApi.parseHotkey(note))) {
       problems.push(`${note} cannot be the comment key — use a letter or a digit with Ctrl, Alt or Win`);
     }
     // Две одинаковые комбинации — это молчащая вторая: система отдаёт

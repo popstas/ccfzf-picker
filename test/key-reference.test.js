@@ -157,3 +157,16 @@ test('клавиши режима ответов — только там, где
   assert.ok(titles({ answersHere: true, annotateKey: 'Alt+Q' }).includes('Answers mode'));
   assert.ok(!titles({ annotateKey: 'Alt+Q' }).includes('Answers mode'));
 });
+
+test('выключенные none основной хоткей, projects и history в справочник не попадают', () => {
+  const sections = buildKeyReference({ hotkey: 'none', projectsHotkey: ' NONE', historyHotkey: 'none' });
+  const text = JSON.stringify(sections);
+  assert.doesNotMatch(text, /Show the picker"/);
+  assert.doesNotMatch(text, /Show the picker on projects/);
+  assert.doesNotMatch(text, /Show the picker on history/);
+});
+
+test('справочник выключенной клавиши — та же формула bound, что у раскладки', () => {
+  const text = JSON.stringify(buildKeyReference({ hotkey: 'Cmd+Shift+C' }));
+  assert.match(text, /Show the picker/);
+});

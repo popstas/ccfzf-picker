@@ -898,3 +898,10 @@ test('пустая клавиша комментария не запрещает
   const { validate } = require('../frontend-src/settings-form');
   assert.deepStrictEqual(validate({ sshHost: 'h', hotkey: 'Alt+Q', annotateKey: '' }), []);
 });
+
+test('annotateKey none не останавливает сохранение', () => {
+  // Clear у клавиши комментария и Replace, отнявший у неё Alt+Q, пишут
+  // `none`; validate, назвавший это ошибкой, запер бы все сохранения формы.
+  const problems = validate({ sshHost: 'host', annotateKey: 'none' });
+  assert.deepStrictEqual(problems.filter(p => /comment key/.test(p)), []);
+});

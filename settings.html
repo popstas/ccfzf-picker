@@ -903,6 +903,9 @@
     dirtyFields.add(id);
     const button = page.querySelector(`[data-hotkey="${id}"]`);
     if (button) button.textContent = effectiveHotkey(id, fields, hotkeyDefaults) || 'None';
+    // Любая правка хоткея гасит открытые Replace: оставшийся позже выключил бы
+    // поле, которое комбинацию уже не держит.
+    for (const box of page.querySelectorAll('.hotkey-confirm')) box.hidden = true;
     const problems = validate(fields, hotkeyDefaults);
     // Через getElementById, а не общей ссылкой: `#status` лежит внутри `#bar`,
     // который `renderPage` пересобирает на каждой смене вкладки.

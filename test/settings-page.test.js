@@ -1670,3 +1670,11 @@ test('hide dimmed windows не попадает в Recommended и не филь�
   assert.ok(!recommended.includes('data-key="hideDimmedWindows"'), 'hide dimmed windows среди Recommended');
   assert.ok(!filters.includes('data-key="hideDimmedWindows"'), 'hide dimmed windows среди фильтров');
 });
+
+test('строка Replace гаснет при любой правке хоткея', () => {
+  // Иначе оставшийся Replace позже выключил бы поле, которое комбинацию уже
+  // не держит.
+  const src = sourceOf(/\n {2}function setHotkey\(id, combo\) \{[\s\S]*?\n {2}\}\n/, 'setHotkey');
+  assert.match(src, /\.hotkey-confirm/);
+  assert.match(src, /hidden = true/);
+});

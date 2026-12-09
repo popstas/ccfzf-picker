@@ -118,17 +118,17 @@
         rows: [
           // Пустое поле значит «взять встроенное», а встроенное живёт в Rust,
           // где видно систему, и отсюда его не назвать. Показать пустую
-          // клавишу — соврать точнее, чем промолчать.
-          ...(typeof o.hotkey === 'string' && o.hotkey.trim()
+          // клавишу — соврать точнее, чем промолчать. `none` — клавиша
+          // выключена: строки про неё нет, как и про пустую.
+          ...(bound(o.hotkey)
             ? [row(formatHotkey(o.hotkey), 'Show the picker')] : []),
-          ...(typeof o.projectsHotkey === 'string' && o.projectsHotkey.trim()
+          ...(bound(o.projectsHotkey)
             ? [row(formatHotkey(o.projectsHotkey), 'Show the picker on projects')] : []),
-          // `none` — клавиша выключена: строки про неё нет, как и про пустую.
           ...(bound(o.tileHotkey)
             ? [row(formatHotkey(o.tileHotkey), 'Tile the windows on this machine')] : []),
           ...(bound(o.groupTileHotkey)
             ? [row(formatHotkey(o.groupTileHotkey), 'Lay out the head session group')] : []),
-          ...(typeof o.historyHotkey === 'string' && o.historyHotkey.trim()
+          ...(bound(o.historyHotkey)
             ? [row(formatHotkey(o.historyHotkey), 'Show the picker on history')] : []),
           ...(bound(o.answersHotkey)
             ? [row(formatHotkey(o.answersHotkey), 'Show the picker on answers')] : []),
