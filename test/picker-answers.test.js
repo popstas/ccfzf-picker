@@ -494,6 +494,7 @@ test('markdown: глубина списка — по вложенности, а 
   assert.deepStrictEqual(depths('9. a\n   - b\n10. c\n    - d'), [0, 1, 0, 1]);
   assert.deepStrictEqual(depths('- a\n  - b\n    - c\n- d'), [0, 1, 2, 0]);
   assert.deepStrictEqual(depths('- a\n  - b\n\nабзац\n\n  - c'), [0, 1, 0]);
+  assert.deepStrictEqual(depths('- a\n\n  продолжение\n\n  - b'), [0, 1]);
 });
 
 test('markdown: скобки в адресе ссылки', () => {

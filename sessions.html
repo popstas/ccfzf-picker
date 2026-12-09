@@ -3358,7 +3358,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   async function sendAnswers(body) {
     if (answersBusy) return;
-    answersBusy = true;
+    // Тело, а не `true`: по нему applyAnswers узнаёт кадр, который уходит.
+    answersBusy = body;
     answersState = { ...answersState, hint: 'sending…' };
     render();
     try {
@@ -3417,6 +3418,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Итог клавиши или клика: состояние, отправка, переход. */
   function applyAnswers(out) {
+    // Пока ответ уходит, выбор того же кадра не меняется: на экране оказался бы
+    // не тот ответ, что печатается. Tab и Esc (`go`) работают.
+    const f = answersState.frame || {};
+    if (!out.go && answersBusy && answersBusy.id === f.id && answersBusy.version === f.version) return;
     const changed = out.state !== answersState;
     answersState = out.state;
     const id = (answersState.frame || {}).id;

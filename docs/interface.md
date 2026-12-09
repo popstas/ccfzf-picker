@@ -99,10 +99,12 @@ survives a restart.
 **Answers mode** (Windows only) answers a session's questions without raising
 its window. Enter it with **`Alt+Win+F10`** (the first waiting session),
 the **`?`** button after a session's name, `^K` → **Answer**, or `/a` in the
-search line. The panel shows the questions and options in full: a letter
-answers the current question and moves on, a digit picks a question,
-`Backspace` undoes the last pick, `Enter` sends (`1a 2b`). In an
-AskUserQuestion dialog a digit picks the option at once. `Tab` / `Shift+Tab`
+search line. The panel shows the questions and options in full, with the
+agent's last message below them: a digit (`1`–`9`) or a letter picks an option
+of the current question and moves on, `↑` / `↓` move between questions,
+`Backspace` undoes the last pick, `Enter` sends (`1a 2b`). The mouse does the
+same: click an option, a question or **Send**. In an AskUserQuestion dialog a
+digit or a click picks the option at once. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` goes back to the list. What
 happens after sending is a setting (`answersAfterSend`). Waiting sessions go
 oldest first; those whose questions you have already looked at are included

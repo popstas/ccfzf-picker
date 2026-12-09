@@ -32,6 +32,7 @@ function page(frame, selection = '') {
   const ctx = {
     window: { PickerAnswers, getSelection: () => selection },
     answersState: PickerAnswers.initialState(frame),
+    answersBusy: false,
     answersPanel: { querySelector: () => null },
     sendAnswers: body => sent.push(JSON.parse(JSON.stringify(body))),
     goToNeighbour: () => {},
@@ -90,6 +91,26 @@ test('клавиша, ничего не изменившая, не сбивае�
   assert.strictEqual(scrolls, 0);
   ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, '1'));
   assert.strictEqual(scrolls, 1);
+});
+
+test('пока ответ уходит, выбор этого кадра не меняется, а Tab и Esc работают', () => {
+  const { ctx, sent } = page(CHOICES);
+  let left = 0;
+  ctx.leaveAnswers = () => left++;
+  ctx.answersState = { ...PickerAnswers.onKey(ctx.answersState, 'a').state, hint: 'sending…' };
+  ctx.answersBusy = { id: 's1', version: 'v1' };
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  ctx.answersClick(click('ans-send'));
+  ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, 'Backspace'));
+  assert.strictEqual(ctx.answersState.picks[0].letter, 'a');
+  assert.strictEqual(ctx.answersState.hint, 'sending…');
+  assert.deepStrictEqual(sent, []);
+  ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, 'Escape'));
+  assert.strictEqual(left, 1);
+  // Ушли на другой кадр — его выбирать можно.
+  ctx.answersState = PickerAnswers.initialState({ ...CHOICES, id: 's2' });
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  assert.strictEqual(ctx.answersState.picks[0].letter, 'b');
 });
 
 test('тик с новым возрастом правит один узел, а не всю панель', () => {

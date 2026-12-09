@@ -339,7 +339,8 @@
       } else if (item && /^\s/.test(line)) item.text.push(line.trim());
       else {
         if (item) flush();
-        indents = [];
+        // Абзац с отступом — продолжение пункта, вложенность за ним та же.
+        if (!/^\s/.test(line)) indents = [];
         para.push(line);
       }
     }
