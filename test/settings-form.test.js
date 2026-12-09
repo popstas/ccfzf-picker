@@ -226,12 +226,47 @@ test('клавиша группы попала в ту же проверку н�
   assert.match(clash[0], /two hotkeys/);
 });
 
-test('кнопка Off есть только у клавиш раскладки и ответов', () => {
-  // У остальных выключать нечего: без клавиши пикера пикер не открыть. У
-  // ответов встроенная есть только на Windows, и выключить её там иначе нечем.
+test('кнопки Off нет ни у одного поля: выключает Clear, у всех', () => {
   const page = PAGES.find(p => p.id === 'hotkeys');
-  const off = page.fields.filter(f => f.allowOff).map(f => f.id);
-  assert.deepStrictEqual(off, ['tileHotkey', 'groupTileHotkey', 'answersHotkey']);
+  assert.deepStrictEqual(page.fields.filter(f => f.allowOff).map(f => f.id), []);
+});
+
+// Встроенные — как их отдаёт `hotkey_defaults` на Windows.
+const DEFAULTS_WIN = {
+  hotkey: 'Super+Shift+C', projectsHotkey: 'Super+Shift+F10', tileHotkey: null,
+  groupTileHotkey: 'Control+Super+F10', historyHotkey: 'Control+Super+Shift+F10',
+  answersHotkey: 'Alt+Super+F10', annotateKey: 'Alt+Q',
+};
+
+test('effectiveHotkey: пусто — встроенная, none — нет клавиши', () => {
+  const { effectiveHotkey } = require('../frontend-src/settings-form');
+  assert.strictEqual(effectiveHotkey('projectsHotkey', { projectsHotkey: '' }, DEFAULTS_WIN), 'Super+Shift+F10');
+  assert.strictEqual(effectiveHotkey('projectsHotkey', { projectsHotkey: ' none ' }, DEFAULTS_WIN), null);
+  assert.strictEqual(effectiveHotkey('tileHotkey', { tileHotkey: '' }, DEFAULTS_WIN), null);
+  assert.strictEqual(effectiveHotkey('hotkey', { hotkey: 'Ctrl+K' }, DEFAULTS_WIN), 'Ctrl+K');
+});
+
+test('findHotkeyConflict ловит пустое поле со встроенной', () => {
+  // Ровно случай перестановки projects ↔ answers: оба поля пустые.
+  const { findHotkeyConflict } = require('../frontend-src/settings-form');
+  const fields = { projectsHotkey: '', answersHotkey: '' };
+  assert.strictEqual(findHotkeyConflict('answersHotkey', 'Shift+Win+F10', fields, DEFAULTS_WIN), 'projectsHotkey');
+  assert.strictEqual(findHotkeyConflict('projectsHotkey', 'Alt+Win+F10', fields, DEFAULTS_WIN), 'answersHotkey');
+  assert.strictEqual(findHotkeyConflict('hotkey', 'Alt+Super+Q', {}, DEFAULTS_WIN), null);
+  assert.strictEqual(findHotkeyConflict('hotkey', 'Alt+Q', {}, DEFAULTS_WIN), 'annotateKey');
+});
+
+test('findHotkeyConflict не видит поле none и само поле', () => {
+  const { findHotkeyConflict } = require('../frontend-src/settings-form');
+  assert.strictEqual(
+    findHotkeyConflict('answersHotkey', 'Super+Shift+F10', { projectsHotkey: 'none' }, DEFAULTS_WIN), null);
+  assert.strictEqual(
+    findHotkeyConflict('projectsHotkey', 'Shift+Super+F10', { projectsHotkey: '' }, DEFAULTS_WIN), null);
+});
+
+test('validate видит повтор встроенной клавиши', () => {
+  const problems = validate({ sshHost: 'host', projectsHotkey: '', answersHotkey: 'Shift+Win+F10' }, DEFAULTS_WIN);
+  assert.ok(problems.some(p => /two hotkeys/.test(p)), problems);
 });
 
 test('хоткей истории попал в ту же проверку на дубли', () => {

@@ -595,3 +595,11 @@ test('annotateKey: непригодная клавиша — это Alt+Q', () =
   assert.strictEqual(normalizeConfig({ annotateKey: 'Alt+W' }).annotateKey, 'Alt+W');
   assert.strictEqual(normalizeConfig({ annotateKey: 'Alt+F2' }).annotateKey, 'Alt+Q');
 });
+
+test('annotateKey none — клавиши комментария нет', () => {
+  // Clear в окне настроек пишет `none` любому полю хоткея; откат к Alt+Q
+  // молча вернул бы клавишу, которую человек снял.
+  assert.strictEqual(normalizeConfig({ annotateKey: 'none' }).annotateKey, '');
+  assert.strictEqual(normalizeConfig({ annotateKey: ' NONE ' }).annotateKey, '');
+  assert.strictEqual(normalizeConfig({ annotateKey: 'мусор' }).annotateKey, 'Alt+Q');
+});

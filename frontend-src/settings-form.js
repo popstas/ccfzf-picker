@@ -296,34 +296,26 @@
       id: 'hotkeys',
       title: 'Hotkeys',
       fields: [
+        // Подсказки — только про то, что клавиша делает: «Default: …» дописывает
+        // страница по ответу `hotkey_defaults`, своё на каждой системе.
         { id: 'hotkey', label: 'Show the picker', type: 'hotkey',
           hint: 'Click the field and press the combination.' },
         { id: 'projectsHotkey', label: 'Show the picker on projects', type: 'hotkey',
-          hint: 'Leave empty for the built-in one: Win+Shift+F10 on Windows, '
-            + 'Option+Cmd+Shift+C on a Mac.' },
-        // `allowOff` — третья кнопка `Off`, пишет `none`. Только у двух клавиш
-        // раскладки: у каждой на одной из систем встроенной нет, и выключить
-        // её на другой иначе было бы нечем (Clear значит «встроенная»).
-        { id: 'tileHotkey', label: 'Tile the windows on this machine', type: 'hotkey', allowOff: true,
-          hint: 'Asks the window tracker for the tile layout, in the order of this list. '
-            + 'Leave empty for the built-in one: none on Windows, '
-            + 'Ctrl+Option+Cmd+C on a Mac.' },
-        { id: 'groupTileHotkey', label: 'Lay out the head session group', type: 'hotkey', allowOff: true,
+          hint: 'Opens the picker on the projects list.' },
+        { id: 'tileHotkey', label: 'Tile the windows on this machine', type: 'hotkey',
+          hint: 'Asks the window tracker for the tile layout, in the order of this list.' },
+        { id: 'groupTileHotkey', label: 'Lay out the head session group', type: 'hotkey',
           hint: 'Asks the window manager to put a head session and its children into their zones. '
-            + 'Leave empty for the built-in one: Ctrl+Win+F10 on Windows, none on a Mac. '
             + 'Not supported on a Mac.' },
         { id: 'historyHotkey', label: 'Show the picker on history', type: 'hotkey',
-          hint: 'Leave empty for the built-in one: Ctrl+Win+Shift+F10 on Windows, '
-            + 'Ctrl+Option+Cmd+Shift+C on a Mac.' },
+          hint: 'Opens the picker on the session history.' },
         // Режим ответов живёт на windows11-manager своей машины, поэтому клавиша
-        // только на Windows; `Off` — выключить встроенную там.
-        { id: 'answersHotkey', label: 'Show the picker on answers', type: 'hotkey', allowOff: true,
-          hint: 'Answer a session\'s questions without raising its window. '
-            + 'Leave empty for the built-in one: Alt+Win+F10 on Windows. Not supported on a Mac.' },
+        // только на Windows.
+        { id: 'answersHotkey', label: 'Show the picker on answers', type: 'hotkey',
+          hint: 'Answer a session\'s questions without raising its window. Not supported on a Mac.' },
         // Не глобальная: слушает её само окно в режиме ответов.
         { id: 'annotateKey', label: 'Comment on selected text in answers', type: 'hotkey',
-          hint: 'Works inside the picker only: select text in answers mode and press it. '
-            + 'Leave empty for the built-in one: Alt+Q.' },
+          hint: 'Works inside the picker only: select text in answers mode and press it.' },
         // Рядом с клавишей по тому же правилу, что действие проектных клавиш:
         // действие принадлежит тому, чем его вызывают.
         { id: 'answersAfterSend', label: 'After an answer is sent', type: 'choice',
@@ -426,6 +418,24 @@
   // занятую комбинацию и на совпадение с хоткеем.
   const GLOBAL_HOTKEYS = (PAGES.find(page => page.id === 'hotkeys') || { fields: [] })
     .fields.filter(field => field.type === 'hotkey').map(field => field.id);
+
+  /**
+   * Действующая клавиша поля: своя, при пустом поле — встроенная из
+   * `defaults` (ответ `hotkey_defaults`), при `none` — никакой (`null`).
+   */
+  function effectiveHotkey(id, fields, defaults = {}) {
+    const value = String((fields || {})[id] ?? '').trim();
+    if (isOff(value)) return null;
+    return value || defaults[id] || null;
+  }
+
+  /** Другое поле хоткея, чья действующая клавиша совпала с `combo`, — или `null`. */
+  function findHotkeyConflict(id, combo, fields, defaults = {}) {
+    const key = hotkeyApi.comboKey(combo);
+    if (!key) return null;
+    return GLOBAL_HOTKEYS.find(other => other !== id
+      && hotkeyApi.comboKey(effectiveHotkey(other, fields, defaults)) === key) || null;
+  }
 
   /** `none` в поле хоткея — «выключить». */
   function isOff(value) {
@@ -649,7 +659,7 @@
     return host !== '' && !/[\s/@?#:[\]]/.test(host);
   }
 
-  function validate(fields) {
+  function validate(fields, defaults = {}) {
     const problems = [];
     if (!String(fields.sshHost || '').trim() && !fields.localSource) {
       // Текст дословно тот же, что и в poller.rs и sessions.html, —
@@ -680,11 +690,14 @@
     // сочетание одному слушателю, и второй регистрируется отказом. Отказ
     // виден в трее, но сказать о нём здесь дешевле, чем отправлять человека
     // туда искать.
-    for (let i = 0; i < globals.length; i += 1) {
-      for (let j = i + 1; j < globals.length; j += 1) {
-        if (!globals[i] || !globals[j]) continue;
-        if (globals[i].toLowerCase() !== globals[j].toLowerCase()) continue;
-        problems.push(`${globals[i]} is set for two hotkeys — only one of them will work`);
+    // По действующим клавишам и `comboKey`: пустое поле — это встроенная, и
+    // `Shift+Win+F10` — та же клавиша, что `Super+Shift+F10`.
+    const effective = GLOBAL_HOTKEYS.map(id => effectiveHotkey(id, fields, defaults));
+    for (let i = 0; i < effective.length; i += 1) {
+      for (let j = i + 1; j < effective.length; j += 1) {
+        const key = hotkeyApi.comboKey(effective[i]);
+        if (!key || key !== hotkeyApi.comboKey(effective[j])) continue;
+        problems.push(`${effective[i]} is set for two hotkeys — only one of them will work`);
       }
     }
     // Адрес брокера — по правилу `parse_address` в mqtt.rs, копией: Rust
@@ -762,5 +775,8 @@
     return problems;
   }
 
-  return { PAGES, EDITORS, matchEditor, configToFields, fieldsToPatch, validate, isOff };
+  return {
+    PAGES, EDITORS, matchEditor, configToFields, fieldsToPatch, validate, isOff,
+    HOTKEY_FIELDS: GLOBAL_HOTKEYS, effectiveHotkey, findHotkeyConflict,
+  };
 });
