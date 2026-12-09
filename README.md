@@ -69,8 +69,10 @@ and a session opens in the terminal of your choice.
 - **Review finished sessions in one place** (Windows) — a session that finished
   a turn without questions shows up in answers mode with the full text of its last
   reply. `q` marks the session seen (everywhere in this mode) and moves to the next
-  one; Tab only browses and leaves it unseen. Enter opens a reply box (Enter sends,
-  Shift+Enter breaks the line, Esc cancels).
+  one — on the last one it hides the picker; Tab only browses and leaves it unseen.
+  `w` ends a session that is not working (`claude-wt session end` on the aggregator
+  machine) and moves on the same way. The panel header is the session's list row.
+  Enter opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels).
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
 - **Configurable without editing files** — a settings window for hotkeys,
