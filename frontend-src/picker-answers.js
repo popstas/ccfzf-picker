@@ -203,8 +203,12 @@
       .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, '').trim();
   }
 
+  // Цитата с `!` или `/` в начале открыла бы сообщение командой Claude Code
+  // (bash-режим, слэш-команда) — её в кавычки: так она обычный текст (nb 10.12).
+  const quoted = q => (/^[!/]/.test(q) ? `"${q}"` : q);
+
   function notesText(notes) {
-    return (notes || []).map(n => `${cleanText(n.quote)} - ${cleanText(n.comment)}`).join('\n\n');
+    return (notes || []).map(n => `${quoted(cleanText(n.quote))} - ${cleanText(n.comment)}`).join('\n\n');
   }
 
   /**

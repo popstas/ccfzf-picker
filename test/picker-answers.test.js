@@ -646,6 +646,20 @@ test('одни комментарии без вариантов уходят с 
   assert.deepStrictEqual(PA.onClick(PA.initialState(NOTED), { send: true }, NOTES.slice(1)).send, out.send);
 });
 
+// Сообщение с `!` в начале Claude Code переводит в bash-режим, с `/` —
+// выполняет командой; менеджер такие notes без вариантов отвергает 400.
+// Кавычки вокруг цитаты — обычный текст (проба на nb 10.12).
+test('цитата с ! или / в начале уходит в кавычках, прочие — как были', () => {
+  const cmd = [
+    { quote: '  !ls -la', comment: 'это что', at: 0 },
+    { quote: '/help', comment: 'и это', at: 0 },
+    { quote: 'a/b !c', comment: 'ok', at: 0 },
+  ];
+  assert.strictEqual(PA.notesText(cmd), '"!ls -la" - это что\n\n"/help" - и это\n\na/b !c - ok');
+  const out = PA.onKey(PA.initialState(NOTED), 'Enter', cmd.slice(1, 2));
+  assert.deepStrictEqual(out.send, { id: 's1', version: 'v1', picks: [], notes: '"/help" - и это' });
+});
+
 test('без комментариев поля notes в отправке нет, без всего — отправки нет', () => {
   const picked = PA.onKey(PA.initialState(NOTED), 'a').state;
   assert.ok(!('notes' in PA.onKey(picked, 'Enter').send));

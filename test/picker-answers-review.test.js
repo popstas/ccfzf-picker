@@ -126,6 +126,13 @@ test('слишком длинный ответ не уходит', () => {
   assert.ok(/too long/.test(out.state.hint), out.state.hint);
 });
 
+test('ответ пустой, комментарий с / в начале — уходит в кавычках; набранная команда — как есть', () => {
+  const notes = [{ quote: '/compact', comment: 'зачем' }];
+  assert.strictEqual(A.onKey(opened(''), 'Enter', notes).send.notes, '"/compact" - зачем');
+  // Команду, напечатанную в поле, пикер не меняет: отказ — у менеджера.
+  assert.strictEqual(A.onKey(opened('/compact'), 'Enter').send.notes, '/compact');
+});
+
 test('без notesOk поле не открывается: менеджер прежней версии notes отбросил бы', () => {
   const out = A.onKey(A.initialState(reviewFrame({ notesOk: false })), 'Enter');
   assert.strictEqual(out.state.reply, null);
