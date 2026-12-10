@@ -481,12 +481,32 @@ const RESIZE_STEP: f64 = 5.0;
 /// Доля стороны после шага Alt+стрелки (`dir` — 1 или -1), целыми процентами.
 ///
 /// `share` — названная доля; ноль и пиксели отсчётом не служат, тогда берётся
-/// фактическая сторона окна `actual`. Сверху — весь экран, снизу — узкое окно
-/// `narrow`; окно, уже меньшее его, порог не растягивает.
+/// фактическая сторона окна `actual`. Сверху — весь экран, снизу — сторона
+/// `narrow` встроенного узкого окна; окно, уже меньшее её, порог не растягивает.
 fn resized_share(share: f64, actual: f64, narrow: f64, screen: f64, dir: i8) -> f64 {
     let from = if (1.0..=100.0).contains(&share) { share } else { actual / screen * 100.0 };
     let floor = (narrow / screen * 100.0).ceil().min(from.round()).clamp(1.0, 100.0);
     (from + RESIZE_STEP * f64::from(dir)).round().clamp(floor, 100.0)
+}
+
+/// Доли широкого окна после Alt+стрелки; ось с нулевым шагом не трогается.
+///
+/// Пол — встроенный `NARROW_SIZE`, а не настроенный `pickerSize.narrow`: с узким
+/// в 95% высоты широкое ходило бы только 95..100.
+fn resized_wide(
+    mut scale: PickerScale,
+    actual: (f64, f64),
+    screen: (f64, f64),
+    (dx, dy): (i8, i8),
+) -> PickerScale {
+    let floor = fit_to_screen(NARROW_SIZE, screen);
+    if dx != 0 {
+        scale.wide.0 = resized_share(scale.wide.0, actual.0, floor.0, screen.0, dx.signum());
+    }
+    if dy != 0 {
+        scale.wide.1 = resized_share(scale.wide.1, actual.1, floor.1, screen.1, dy.signum());
+    }
+    scale
 }
 
 /// Размер окна настроек, зажатый по экрану.
@@ -927,15 +947,17 @@ fn resize_picker(app: tauri::AppHandle, dx: i8, dy: i8) -> Result<(), String> {
         .inner_size()
         .map_err(fail)?
         .to_logical::<f64>(window.scale_factor().map_err(fail)?);
-    let mut scale = picker_scale_now(&app);
-    let narrow = wanted_size(false, scale, Some(screen));
+    let scale = resized_wide(
+        picker_scale_now(&app),
+        (actual.width, actual.height),
+        screen,
+        (dx, dy),
+    );
     let mut wide = serde_json::Map::new();
     if dx != 0 {
-        scale.wide.0 = resized_share(scale.wide.0, actual.width, narrow.0, screen.0, dx.signum());
         wide.insert("width".into(), (scale.wide.0 as u32).into());
     }
     if dy != 0 {
-        scale.wide.1 = resized_share(scale.wide.1, actual.height, narrow.1, screen.1, dy.signum());
         wide.insert("height".into(), (scale.wide.1 as u32).into());
     }
     write_config(&config_path()?, &serde_json::json!({ "pickerSize": { "wide": wide } }))?;
@@ -5610,7 +5632,21 @@ actions:
         assert_eq!(resized_share(0.0, 1400.0, 900.0, 2560.0, 1), 60.0);
     }
 
-    /// Сверху — весь экран, снизу — узкое окно (900 из 2000 это 45%).
+    /// Пол — встроенный узкий размер (900×640), а не настроенный: с узким в 95%
+    /// высоты широкое окно ходило бы только 95..100, и Alt+↓ не делала бы
+    /// ничего.
+    #[test]
+    fn configured_narrow_size_does_not_floor_the_wide_window() {
+        let screen = (2000.0, 1280.0);
+        let scale = PickerScale { narrow: (95.0, 95.0), wide: (95.0, 95.0) };
+        assert_eq!(resized_wide(scale, (0.0, 0.0), screen, (0, -1)).wide, (95.0, 90.0));
+        assert_eq!(resized_wide(scale, (0.0, 0.0), screen, (-1, 0)).wide, (90.0, 95.0));
+        // 900×640 здесь — это 45% и 50% экрана.
+        let low = PickerScale { wide: (46.0, 52.0), ..scale };
+        assert_eq!(resized_wide(low, (0.0, 0.0), screen, (-1, -1)).wide, (45.0, 50.0));
+    }
+
+    /// Сверху — весь экран, снизу — пол (900 из 2000 это 45%).
     #[test]
     fn resize_step_stops_at_the_screen_and_the_narrow_window() {
         assert_eq!(resized_share(98.0, 0.0, 900.0, 2000.0, 1), 100.0);
@@ -5620,7 +5656,7 @@ actions:
         assert_eq!(resized_share(50.0, 0.0, 900.0, 1920.0, -1), 47.0);
     }
 
-    /// Доля уже меньше узкого окна (набрана в настройках) — «уже» её не
+    /// Доля уже меньше пола (набрана в настройках) — «уже» её не
     /// растягивает до порога: клавиша не должна двигать окно против стрелки.
     #[test]
     fn resize_step_never_moves_against_the_arrow() {
@@ -5628,7 +5664,7 @@ actions:
         assert_eq!(resized_share(30.0, 0.0, 900.0, 2000.0, 1), 35.0);
     }
 
-    /// Экран меньше узкого окна: порог выше 100%, и `clamp` с `min > max`
+    /// Экран меньше пола: порог выше 100%, и `clamp` с `min > max`
     /// уронил бы приложение.
     #[test]
     fn resize_step_survives_a_screen_smaller_than_the_narrow_window() {
