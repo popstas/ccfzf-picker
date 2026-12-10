@@ -107,6 +107,37 @@ test('Enter шлёт пары по порядку n с версией кадра
   });
 });
 
+test('повтор последнего выбора при всех отвеченных — отправка, как Enter', () => {
+  // Как на доске: вторым нажатием той же клавиши ответ уходит без Enter.
+  const out = press(A.initialState(choicesFrame()), 'a', '2', 'b');
+  assert.deepStrictEqual(out.send, {
+    id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }, { n: 2, letter: 'b' }],
+  });
+  // Цифра и буква — одно и то же нажатие.
+  assert.ok(press(A.initialState(choicesFrame()), 'a', 'b', '2').send);
+  // Другой вариант последнего вопроса — замена пары, не отправка.
+  const swap = press(A.initialState(choicesFrame()), 'a', 'b', 'a');
+  assert.strictEqual(swap.send, undefined);
+  assert.deepStrictEqual(swap.state.picks, [{ n: 1, letter: 'a' }, { n: 2, letter: 'a' }]);
+  // Повтор не последней пары тоже не шлёт.
+  assert.strictEqual(press(A.initialState(choicesFrame()), 'a', 'b', 'ArrowUp', 'a').send, undefined);
+});
+
+test('повтор при неотвеченных вопросах не шлёт', () => {
+  const out = press(A.initialState(choicesFrame()), 'a', 'ArrowUp', 'a');
+  assert.strictEqual(out.send, undefined);
+  assert.deepStrictEqual(out.state.picks, [{ n: 1, letter: 'a' }]);
+});
+
+test('повторный клик по последнему выбору шлёт ответ вместе с комментариями', () => {
+  const st = press(A.initialState(choicesFrame({ notesOk: true })), 'a', 'b').state;
+  const notes = [{ quote: 'обход', comment: 'проверь' }];
+  const out = A.onClick(st, { q: 2, letter: 'b' }, notes);
+  assert.deepStrictEqual(out.send.picks, [{ n: 1, letter: 'a' }, { n: 2, letter: 'b' }]);
+  assert.strictEqual(out.send.notes, A.onKey(st, 'Enter', notes).send.notes);
+  assert.ok(out.send.notes);
+});
+
 test('буква в верхнем регистре — та же буква', () => {
   const st = press(A.initialState(choicesFrame()), 'A').state;
   assert.deepStrictEqual(st.picks, [{ n: 1, letter: 'a' }]);

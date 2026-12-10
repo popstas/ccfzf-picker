@@ -344,6 +344,11 @@
       if (!q || !(q.options || []).some(o => String(o.letter).toLowerCase() === letter)) {
         return { state: { ...state, hint: `no option ${key.toLowerCase()} in question ${state.current ?? '-'}` }, handled: true };
       }
+      // Повтор последнего выбора, когда отвечено всё, — отправка, как на доске.
+      const last = state.picks[state.picks.length - 1];
+      if (last && last.n === q.n && last.letter === letter && state.picks.length === qs.length) {
+        return onKey(state, 'Enter', notes);
+      }
       const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
       return { state: { ...state, picks, current: nextOpen(qs, picks, q.n), hint: '' }, handled: true };
     }
@@ -375,7 +380,7 @@
     if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
     const at = { ...state, current: target.q, hint: '' };
-    return target.letter ? onKey(at, target.letter) : { state: at, handled: true };
+    return target.letter ? onKey(at, target.letter, notes) : { state: at, handled: true };
   }
 
   /**
@@ -611,7 +616,7 @@
 
   // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
   const KEYS_ACT = 'q seen · w close · e window';
-  const KEYS_CHOICES = `1-9 or letter choose · ↑↓ question · Backspace undo · Enter send · ${KEYS_ACT} · Tab next · Esc back`;
+  const KEYS_CHOICES = `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · ${KEYS_ACT} · Tab next · Esc back`;
   const KEYS_DIALOG = `digit or click choose · ${KEYS_ACT} · Tab next · Esc back`;
   const KEYS_NONE = 'Tab next · Esc back';
   const KEYS_NONE_SEEN = `${KEYS_ACT} · Tab next · Esc back`;
