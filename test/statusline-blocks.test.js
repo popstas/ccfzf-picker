@@ -46,3 +46,18 @@ test('подсказка про меню не растягивается на в
   assert.ok(rule, 'правила #menu-hint нет');
   assert.match(rule[1], /flex: 0 1 auto/);
 });
+
+// Галок в строке бывает больше, чем влезает: без переноса целыми подписями они
+// ломались по словам, а строка фиксированной высоты резала их нижним краем окна.
+test('подписи галок не рвутся и не обрезаются: переносятся целиком, строка растёт', () => {
+  const rule = (selector) => {
+    const found = html.match(new RegExp(`\\n\\s*${selector} \\{([^}]*)\\}`));
+    assert.ok(found, `правила ${selector} нет`);
+    return found[1];
+  };
+  assert.doesNotMatch(rule('#statusline'), /(?<!-)height:|flex: 0 0 28px/);
+  assert.match(rule('\\.status-checks'), /flex-wrap: wrap/);
+  assert.match(rule('\\.status-check'), /white-space: nowrap/);
+  // В узком окне галкам нужна своя строка, иначе они выталкивают кнопки за край.
+  assert.match(html, /@media \(max-width: 640px\) \{\s*#statusline \{ flex-wrap: wrap; \}\s*\.status-checks \{ order: 1; flex-basis: 100%; \}/);
+});

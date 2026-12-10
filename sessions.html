@@ -276,10 +276,12 @@
         #list.blocks .row.session.compact { row-gap: 2px; }
         /* Кружок стоит у первой строки имени, а не по центру карточки. */
         #list.blocks .row.session .dot { margin-top: 5px; }
+        /* Высота не фиксирована: галки, не влезшие в ряд, переносятся, и строка
+           растёт под них, а не режет подписи нижним краем окна. */
         #statusline {
-            height: 28px; padding: 0 18px; display: flex; align-items: center; gap: 14px;
+            min-height: 28px; padding: 4px 18px; display: flex; align-items: center; gap: 4px 14px;
             font-size: 11px; color: var(--fg-dim); border-top: 1px solid var(--border);
-            user-select: none; flex: 0 0 28px;
+            user-select: none; flex: 0 0 auto;
         }
         #sort-control {
             display: flex; align-items: center; gap: 8px;
@@ -311,7 +313,14 @@
         #usage-block.stale { color: var(--fg-dimmer); }
         #usage-block .usage-off.hot { color: var(--danger); }
         .status-checks {
-            display: flex; align-items: center; gap: 12px; margin-left: auto;
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+            gap: 4px 12px; margin-left: auto;
+        }
+        /* Уже этого самая длинная подпись рядом с usage и кнопками не
+           помещается: галки уходят под них на всю ширину. */
+        @media (max-width: 640px) {
+            #statusline { flex-wrap: wrap; }
+            .status-checks { order: 1; flex-basis: 100%; }
         }
         /* Кнопки статуслайна — общим классом, а не поимённо.
            Здесь стояла цепочка из двух правил: `margin-left: auto` у `?` и
@@ -349,7 +358,7 @@
         #bell-button.muted .bell-on { display: none; }
         #bell-button.children-off .bell-far { display: none; }
         .status-check {
-            display: flex; align-items: center; gap: 6px;
+            display: flex; align-items: center; gap: 6px; white-space: nowrap;
             cursor: pointer; color: var(--fg-dim);
         }
         .status-check:hover { color: var(--fg-hover); }
