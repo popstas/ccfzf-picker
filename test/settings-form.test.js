@@ -905,3 +905,35 @@ test('annotateKey none не останавливает сохранение', ()
   const problems = validate({ sshHost: 'host', annotateKey: 'none' });
   assert.deepStrictEqual(problems.filter(p => /comment key/.test(p)), []);
 });
+
+test('межстрочный интервал: текстовое поле рядом с «Include already seen sessions»', () => {
+  const page = PAGES.find(p => p.id === 'hotkeys');
+  const ids = page.fields.map(f => f.id);
+  assert.strictEqual(ids.indexOf('answersLineHeight'), ids.indexOf('answersIncludeSeen') + 1);
+  const field = page.fields.find(f => f.id === 'answersLineHeight');
+  assert.strictEqual(field.label, 'Review text line height');
+  // Не `number`: числовой input браузера отдаёт пустоту на «1,4».
+  assert.strictEqual(field.type, 'text');
+  assert.strictEqual(field.decimal, true);
+  assert.strictEqual(field.default, require('../frontend-src/config-shape').DEFAULTS.answersLineHeight);
+});
+
+test('межстрочный интервал ложится в конфиг числом, запятая — точкой', () => {
+  const original = { sshHost: 'host', ...NO_PICKER_SIZE };
+  const fields = configToFields(original);
+  assert.strictEqual(fields.answersLineHeight, 1.5);
+  assert.deepStrictEqual(fieldsToPatch(fields, original), {});
+  for (const typed of ['1,4', '1.4']) {
+    assert.deepStrictEqual(fieldsToPatch({ ...fields, answersLineHeight: typed }, original),
+      { answersLineHeight: 1.4 });
+  }
+});
+
+test('форма называет межстрочный интервал вне 0.8…3', () => {
+  const { validate } = require('../frontend-src/settings-form');
+  const problems = answersLineHeight => validate({ sshHost: 'h', answersLineHeight });
+  for (const good of [0.8, 3, '1,4', '1.5']) assert.deepStrictEqual(problems(good), [], String(good));
+  for (const bad of [0.5, 4, 'abc', '', '1,4,5']) {
+    assert.deepStrictEqual(problems(bad), ['answersLineHeight must be between 0.8 and 3'], String(bad));
+  }
+});

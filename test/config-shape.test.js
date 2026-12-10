@@ -615,3 +615,19 @@ test('annotateKey none — клавиши комментария нет', () => 
   assert.strictEqual(normalizeConfig({ annotateKey: ' NONE ' }).annotateKey, '');
   assert.strictEqual(normalizeConfig({ annotateKey: 'мусор' }).annotateKey, 'Alt+Q');
 });
+
+test('answersLineHeight: число от 0.8 до 3, запятая читается точкой', () => {
+  const read = answersLineHeight => normalizeConfig({ answersLineHeight }).answersLineHeight;
+  assert.strictEqual(read(1.4), 1.4);
+  assert.strictEqual(read('1,4'), 1.4);
+  assert.strictEqual(read('1.4'), 1.4);
+  assert.strictEqual(read(0.8), 0.8);
+  assert.strictEqual(read(3), 3);
+});
+
+test('answersLineHeight: всё иное — умолчание 1.5', () => {
+  assert.strictEqual(normalizeConfig(null).answersLineHeight, 1.5);
+  for (const junk of [0.5, 4, 'abc', '', '  ', null, true, '1,4,5', Infinity, {}]) {
+    assert.strictEqual(normalizeConfig({ answersLineHeight: junk }).answersLineHeight, 1.5, String(junk));
+  }
+});

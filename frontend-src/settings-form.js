@@ -331,6 +331,9 @@
         { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
           default: true,
           hint: 'Answers mode also offers sessions whose questions you have already looked at.' },
+        { id: 'answersLineHeight', label: 'Review text line height', type: 'text',
+          decimal: true, default: 1.5,
+          hint: 'Line spacing of the text in answers mode: a number from 0.8 to 3.' },
         // Действие проектных клавиш стоит здесь, а не рядом с «Enter on a
         // project» на General, по тому же правилу, по какому здесь же живут
         // жесты мыши: действие принадлежит тому, чем его вызывают. Сами
@@ -488,6 +491,7 @@
     // приписывается только в экспортируемой `configToFields`, см. её
     // комментарий: эта же функция служит базой для `fieldsToPatch`.
     if (field.type === 'size') return 0;
+    if (field.decimal) return field.default;
     // У выпадашки нет состояния «не заполнено»: отсутствующий ключ обязан
     // показать то самое действие, которое Rust и сделает. Пустая строка не
     // отметила бы ни одного пункта, и список врал бы про умолчание.
@@ -520,6 +524,10 @@
     return value;
   }
 
+  function decimal(value) {
+    return String(value ?? '').replace(',', '.');
+  }
+
   /** Значение поля формы в том виде, в каком оно ложится в конфиг. */
   function fromField(field, value) {
     if (field.type === 'lines') {
@@ -538,6 +546,11 @@
       return Number.isFinite(n) ? n : undefined;
     }
     if (field.type === 'bool') return Boolean(value);
+    // Дробь, набранная текстом: запятая — та же точка.
+    if (field.decimal) {
+      const n = Number(decimal(value));
+      return String(value ?? '').trim() && Number.isFinite(n) ? n : undefined;
+    }
     // Размер ложится в конфиг числом — долей экрана или пикселями, граница
     // между ними (0, 1–100, ≥101) не здесь, её сторожит `validate`. Нечисло —
     // «не трогали»: значило бы вписать человеку в config.yaml то, чего он не
@@ -715,11 +728,10 @@
     if (!brokerAddressOk(fields['mqtt.host'])) {
       problems.push('mqtt.host must be a host name, mqtt://host[:port] or mqtts://host[:port]');
     }
-    const validNumber = (id, min, max, message) => {
+    const validNumber = (id, min, max, message, raw = fields[id]) => {
       // Частичные вызовы validate в тестах старых полей не обязаны знать про
       // новое поле; настоящая форма всегда передаёт все четыре stale-ключа.
       if (fields[id] === undefined) return;
-      const raw = fields[id];
       const numeric = typeof raw === 'number'
         || (typeof raw === 'string' && raw.trim());
       const value = numeric ? Number(raw) : NaN;
@@ -737,6 +749,8 @@
     validNumber('stale.sessionHours', Number.MIN_VALUE, Infinity, 'must be greater than 0');
     validNumber('stale.projectHours', Number.MIN_VALUE, Infinity, 'must be greater than 0');
     validNumber('stale.opacity', 0.1, 1, 'must be between 0.1 and 1.0');
+    validNumber('answersLineHeight', 0.8, 3, 'must be between 0.8 and 3',
+      decimal(fields.answersLineHeight));
     const LEVELS = ['contextLevels.bright', 'contextLevels.warn', 'contextLevels.hot'];
     for (const id of LEVELS) validNumber(id, 0, 100, 'must be between 0 and 100');
     // Целое: служба windows11-manager принимает только целые минуты 0…59, а

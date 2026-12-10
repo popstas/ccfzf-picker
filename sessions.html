@@ -55,7 +55,9 @@
         #answers .ans-send { margin-left: 10px; padding: 2px 12px; font: inherit; cursor: pointer; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
         #answers .ans-send:hover { background: var(--row-active); }
         /* Последний комментарий агента под вопросами: markdown из picker-answers.js. */
-        #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+        #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; overflow-wrap: anywhere; }
+        /* Интервал всего читаемого текста панели — настройка `answersLineHeight`. */
+        #answers .ans-q, #answers .ans-msg, #answers .ans-anns { line-height: var(--ans-line-height); }
         /* Ctrl+= / Ctrl+-: растут вопросы, варианты и текст хода, но не окно. */
         #answers .ans-q { font-size: calc(var(--ans-zoom, 1) * 1em); }
         #answers .ans-msg { font-size: calc(var(--ans-zoom, 1) * 13px); }
@@ -1609,6 +1611,11 @@ let commentRow = null;
   /** Передать одно нормализованное значение всем stale-строкам через CSS. */
   function applyStaleOpacity() {
     list.style.setProperty('--stale-opacity', String(CONFIG.stale.opacity));
+  }
+
+  /** Межстрочный интервал текста режима ответов (`answersLineHeight`). */
+  function applyAnswersLineHeight() {
+    answersPanel.style.setProperty('--ans-line-height', String(CONFIG.answersLineHeight));
   }
 
   /**
@@ -6193,6 +6200,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       error = String(e);
     }
     applyStaleOpacity();
+    applyAnswersLineHeight();
     applyTheme();
     applyStatusline();
 
@@ -6349,6 +6357,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         error = String(e);
       }
       applyStaleOpacity();
+      applyAnswersLineHeight();
       applyTheme();
       applyStatusline();
       // regroup() иконок не читает — их читает только renderMenu; список не
