@@ -7,14 +7,14 @@ const path = require('node:path');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-test('Alt+стрелки разбираются раньше простых и гасятся в обоих режимах', () => {
+test('Alt+стрелки разбираются раньше простых и перехватываются только в широком режиме', () => {
   const page = read('sessions.html');
   const branch = page.indexOf('const resize = e.altKey');
   const plain = page.indexOf("if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }");
   assert.ok(branch > 0 && branch < plain, 'ветка Alt обязана стоять выше ветки простых стрелок');
   assert.match(page.slice(branch, plain),
-    /if \(resize\) \{\s*e\.preventDefault\(\);\s*if \(fullscreen\) \{[\s\S]*'resize_picker'[\s\S]*return;/,
-    'preventDefault и return — всегда, команда — только в широком режиме');
+    /if \(resize\) \{\s*if \(fullscreen\) \{\s*e\.preventDefault\(\);[\s\S]*'resize_picker'[\s\S]*\}\s*return;/,
+    'preventDefault и команда — только в широком режиме, return — всегда');
 });
 
 test('о новом размере узнаёт окно настроек, а пикер конфиг не перечитывает', () => {

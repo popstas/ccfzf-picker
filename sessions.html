@@ -5831,13 +5831,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     // Alt+стрелки — размер широкого окна (`resize_picker`). Раньше простых
-    // стрелок: те на Alt не смотрят. preventDefault и в узком режиме: Alt+← в
-    // WebView2 — это «назад» по истории.
+    // стрелок: те на Alt не смотрят. В узком режиме клавиша не перехватывается и
+    // уходит в поле (Option+←/→ на маке прыгает по словам), но `return` нужен и
+    // там — иначе Alt+↑/↓ двигали бы выделение.
     const resize = e.altKey && !(e.ctrlKey || e.metaKey || e.shiftKey)
       && { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (resize) {
-      e.preventDefault();
       if (fullscreen) {
+        e.preventDefault();
         invoke('resize_picker', { dx: resize[0], dy: resize[1] })
           .catch((err) => { error = String(err); render(); });
       }
