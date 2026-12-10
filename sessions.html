@@ -2540,6 +2540,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /**
+   * Узлы со своей прокруткой в широкой раскладке — по ключу секции. Каркас
+   * пересобирается и от появления строки ждущих, то есть на каждом переходе
+   * счёта через ноль, и без переноса прокрутки история прыгала бы наверх в
+   * такт работе агентов.
+   */
+  function blockScrollers() {
+    return new Map(Array.from(list.querySelectorAll('.block-rows, .block-stack'), el => [
+      `${el.className} ${(el.closest('.block') || el.querySelector('.block')).dataset.block}`, el]));
+  }
+
   function renderWide(sections, nowSec) {
     // Свёрнутость входит в отпечаток каркаса: от неё зависит класс блока.
     // Без неё секция, свёрнутая на своём же месте (то есть не сменившая
@@ -2552,7 +2563,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // в настройках при том же наборе секций — без неё в отпечатке колонка
     // осталась бы с прежним весом до первой перестановки.
     const shape = `${wideSplit}\n${sections.map(s => `${s.key}|${s.column}|${s.collapsed ? 1 : 0}`).join('\n')}`;
+    // Прокрутку вернуть можно только после того, как строки лягут в новые узлы.
+    let scrolled = [];
     if (shape !== blocksShape) {
+      scrolled = Array.from(blockScrollers(), ([key, el]) => [key, el.scrollTop]);
       // Колонки — flex-строка из flex-колонок, а не сетка. Сеткой это не
       // делается: колонка во всю высоту требует охватить все ряды, а
       // `grid-row: 1 / -1` считает `-1` по **явной** сетке, которой здесь нет —
@@ -2590,6 +2604,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       applyPlan(body, plan);
       renderedBlocks.set(section.key, { keys: plan.keys, html: plan.html });
     });
+    const scrollers = scrolled.length ? blockScrollers() : null;
+    for (const [key, top] of scrolled) {
+      const el = scrollers.get(key);
+      if (el) el.scrollTop = top;
+    }
   }
 
   /**

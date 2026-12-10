@@ -420,13 +420,16 @@
    * остаётся.
    */
   function waitsForAnswer(row, { includeSeen, dimmed } = {}) {
-    if (!canAnswerRow(row) || (row.agentSeen && !includeSeen)) return false;
+    const unread = row?.agentMarkedUnread === true;
+    const ready = row?.agentState === 'review'
+      || (row?.agentState === 'idle' && (unread || row.agentEvent === 'attention'));
+    // «Непросмотрено» руками менеджер зовёт и без уведомления — canAnswerRow
+    // такую не берёт.
+    if (!canAnswerRow(row) && !(unread && ready && row.live)) return false;
+    if (row.agentSeen && !includeSeen) return false;
     // Печатают в окно на этой машине; без него отвечать некуда.
     if (!row.window || row.windowHost) return false;
     if (row.agentDialog === true || row.agentState === 'question') return true;
-    const unread = row.agentMarkedUnread === true;
-    const ready = row.agentState === 'review'
-      || (row.agentState === 'idle' && (unread || row.agentEvent === 'attention'));
     return ready && (unread || !(row.headId || dimmed?.has(row.id)));
   }
 

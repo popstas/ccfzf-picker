@@ -822,3 +822,13 @@ test('countWaiting считает сессии, а не карточки: око
   assert.strictEqual(countWaiting(rows, { includeSeen: true }), 2);
   assert.strictEqual(countWaiting([], { includeSeen: true }), 0);
 });
+
+test('«непросмотрено» на простаивающей зовёт и без уведомления — как у менеджера', () => {
+  // canAnswerRow такую не берёт, а менеджер берёт: отметку ставят нарочно.
+  const marked = waiting({ agentState: 'idle', agentEvent: 'stop', agentMarkedUnread: true });
+  assert.deepStrictEqual(both(marked), [true, true]);
+  assert.deepStrictEqual(both({ ...marked, headId: 'boss' }), [true, true]);
+  // Работающей и мёртвой отметка не помогает.
+  assert.deepStrictEqual(both({ ...marked, agentState: 'active' }), [false, false]);
+  assert.deepStrictEqual(both({ ...marked, live: false }), [false, false]);
+});

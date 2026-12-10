@@ -97,3 +97,37 @@ test('в настройках у строки ждущих нет галки «e
   const settings = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
   assert.match(settings, /row\.key === 'waiting' \? '<td><\/td>' : box\(row, 'expanded'/);
 });
+
+test('пересборка колонок не сбрасывает прокрутку: строка ждущих появляется на каждом переходе через ноль', () => {
+  const scroller = (key) => ({
+    className: 'block-rows', scrollTop: 0, children: [], closest: () => ({ dataset: { block: key } }),
+  });
+  let bodies = [];
+  const list = {
+    // Новая разметка — новые узлы, и прокрутка у них нулевая.
+    set innerHTML(html) {
+      bodies = [...html.matchAll(/data-block="([^"]+)"/g)].map(m => ({ key: m[1], el: scroller(m[1]) }));
+    },
+    querySelectorAll: sel => bodies.map(b => (sel === '.block'
+      ? { getAttribute: () => b.key, querySelector: () => b.el }
+      : b.el)),
+  };
+  const ctx = {
+    list, rows: [], wideSplit: 'equal', blocksShape: null, renderedBlocks: new Map(), blockBodies: new Map(),
+    WIDE_COLUMNS: 3,
+    window: {
+      PickerSections: { wideColumnGrow: cols => cols.map(() => 1) },
+      PickerListSync: { planListSync: () => ({}) },
+    },
+    wideColumnHtml: column => column.map(s => `<div data-block="${s.key}">`).join(''),
+    itemsOfSection: () => [],
+    applyPlan: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${sourceOf('blockScrollers')}\n${sourceOf('renderWide')}`, ctx, { filename: 'sessions.html' });
+  const past = { key: 'past', column: 3 };
+  ctx.renderWide([past], 0);
+  bodies[0].el.scrollTop = 120;
+  ctx.renderWide([{ key: 'waiting', column: 1 }, past], 0);
+  assert.strictEqual(bodies.find(b => b.key === 'past').el.scrollTop, 120);
+});

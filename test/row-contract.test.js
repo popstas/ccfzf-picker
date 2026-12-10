@@ -2581,6 +2581,8 @@ function wideColumnsHtml(columns, wideSplit, ctxBase) {
     blocksShape: '',
     renderedBlocks: new Map(),
     blockBodies: new Map(),
+    // Прокрутку между пересборками сторожит waiting-line.test.js.
+    blockScrollers: () => new Map(),
     applyPlan: () => {},
     sessionItem: () => ({ key: 'x', html: '' }),
     projectItem: () => ({ key: 'x', html: '' }),
