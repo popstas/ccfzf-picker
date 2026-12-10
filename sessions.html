@@ -352,10 +352,18 @@
         /* Включённый широкий режим: кнопка светлее ряда. Состояние показано
            цветом, а не вторым глифом, — чем меньше разных знаков, тем меньше
            шансов на квадратик-заглушку в чужом системном шрифте. */
-        #wide-button.on, #tree-button.on, #bell-button.on { color: var(--fg-strong); }
+        #wide-button.on, #tree-button.on, #bell-button.on, #pin-button.on { color: var(--fg-strong); }
         /* Рисунок в ряду знаков: опускается к базовой линии соседних глифов,
            иначе стоял бы выше `⛶` и `⚙`. */
-        #tree-button svg, #bell-button svg { vertical-align: -2px; }
+        #tree-button svg, #bell-button svg, #pin-button svg { vertical-align: -2px; }
+        /* Pin окна, три позиции одним знаком кнопки: выключен — кнопка
+           наклонена и тусклая, как соседние выключенные; «до закрытия» —
+           стоит прямо и подсвечена (`.on`); «всегда» — к тому же залита
+           шляпка. Цвет — `currentColor`, то есть тот же токен, что у текста
+           кнопки, и подсветка наведения достаётся рисунку сама. */
+        #pin-button svg { transform: rotate(45deg); transition: transform 0.12s; }
+        #pin-button.on svg { transform: none; }
+        #pin-button.always .pin-head { fill: currentColor; }
         /* Звук звонка показан и цветом (`.on`, как у соседей), и рисунком:
            динамик с двумя волнами — звенят все, с одной ближней — все, кроме
            дочерних (звук тише, но есть, поэтому и подсветка остаётся),
@@ -1049,6 +1057,11 @@
        шрифтов выходят квадратиком. -->
   <span id="bell-button" class="icon-button" hidden><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z"/><path class="bell-on bell-near" d="M11.5 5.5a3.5 3.5 0 0 1 0 5"/><path class="bell-on bell-far" d="M13.5 3.5a6.3 6.3 0 0 1 0 9"/><path class="bell-muted" d="M11 6l4 4M15 6l-4 4"/></svg></span>
   <span id="wide-button" class="icon-button"><span class="icon">⛶</span></span>
+  <!-- Pin окна (`^G`): off → until closed → always. Включённый не гасит окно
+       по потере фокуса и снимает подложку (решает Rust, `set_pin`). Знак —
+       рисунок кнопки-булавки, а не 📌: эмодзи в половине системных шрифтов
+       выходит квадратиком. Подпись и вид ставит paintToggles. -->
+  <span id="pin-button" class="icon-button"><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pin-head" d="M5.5 1.8h5l-.9 4.4 2.6 2.6v1H3.8v-1l2.6-2.6z"/><path d="M8 9.8v4.6"/></svg></span>
   <!-- Режим иерархии head-сессий. Знак — рисунок, а не символ шрифта: глифа
        ветвления нет в половине системных шрифтов, и вместо него вышел бы
        квадратик. `currentColor` берёт цвет кнопки, то есть и подсветку
@@ -1546,6 +1559,9 @@
   let wideSplit = 'equal';
   // Размер текста панели ответов, проценты (Ctrl+= / Ctrl+-).
   let answersZoom = 100;
+  // Pin окна: 'off' | 'once' | 'always' (`PIN_MODES`). Десятое поле ui.json —
+  // но в файл попадает только `always`.
+  let pin = 'off';
 
   /** Имя текущей раскладки: им же именуются половинки `collapsed`. */
   function layoutName() {
@@ -1713,6 +1729,7 @@ let commentRow = null;
   const statusChecks = document.getElementById('status-checks');
   const settingsButton = document.getElementById('settings-button');
   const wideButton = document.getElementById('wide-button');
+  const pinButton = document.getElementById('pin-button');
   const treeButton = document.getElementById('tree-button');
   const bellButton = document.getElementById('bell-button');
   const menuHint = document.getElementById('menu-hint');
@@ -1825,6 +1842,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     toggleFullscreen();
   });
 
+  // Pin окна: та же остановка всплытия, что у соседних кнопок; работу делает
+  // общая с `^G` cyclePin.
+  pinButton.addEventListener('click', (e) => {
+    e.stopPropagation();
+    cyclePin();
+  });
+
   // Режим иерархии. Кнопку красит paintToggles — по той же причине, что и
   // широкую: состояние приезжает ещё и событием `ui-changed`.
   treeButton.addEventListener('click', (e) => {
@@ -1905,6 +1929,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     wideButton.classList.toggle('on', fullscreen);
     treeButton.title = tree ? 'Flat list' : 'Hierarchy: child sessions under their head';
     treeButton.classList.toggle('on', tree);
+    // Подпись pin называет позицию, а не действие: позиций три, и «что будет
+    // по клику» требовало бы помнить порядок круга.
+    pinButton.title = pin === 'always' ? 'Pin always (Ctrl+G)'
+      : pin === 'once' ? 'Pin until closed (Ctrl+G)'
+      : 'Pin: off (Ctrl+G)';
+    pinButton.classList.toggle('on', pin !== 'off');
+    pinButton.classList.toggle('always', pin === 'always');
     // Одна строка на всё окно места не имеет: клавиш стало столько, что
     // подсказка занимала весь статуслайн и всё равно недоговаривала —
     // встроенных действий, настроенных человеком и глобальных в ней не было
@@ -1973,7 +2004,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom) })
+    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin) })
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.
@@ -4604,6 +4635,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   }
 
+  /** Отдать позицию pin в Rust: он решает про blur и подложку. */
+  function sendPin() {
+    invoke('set_pin', { mode: pin }).catch((err) => { error = String(err); });
+  }
+
+  /**
+   * Следующая позиция pin — общая работа `^G` и кнопки.
+   *
+   * `saveUi` и на `once`: в файл уйдёт `off` (`uiStateToSave` помнит только
+   * `always`), зато уход с `always` записан сразу.
+   */
+  function cyclePin() {
+    pin = window.UiState.nextPin(pin);
+    sendPin();
+    saveUi();
+    paintToggles();
+  }
+
   /**
    * Esc: сначала очистить строку поиска, и только на пустой — погасить окно.
    *
@@ -5899,8 +5948,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       toggleFullscreen();
       return;
     }
-    // ^G/^U/^I и прочие действия — те же, что и в меню. preventDefault здесь
-    // обязателен: иначе Ctrl+P в webview уйдёт в печать, а Ctrl+G — в поиск.
+    // Pin окна. preventDefault обязателен: Ctrl+G в webview — «найти далее».
+    if (plainCtrl && e.code === 'KeyG') {
+      e.preventDefault();
+      cyclePin();
+      return;
+    }
+    // ^U/^I и прочие действия — те же, что и в меню. preventDefault здесь
+    // обязателен: иначе Ctrl+P в webview уйдёт в печать.
     if (plainCtrl) {
       const directActionId = CODE_TO_ACTION[e.code];
       if (directActionId) {
@@ -6226,6 +6281,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       tree = ui.tree;
       wideSplit = ui.wideSplit;
       applyAnswersZoom(ui.answersZoom);
+      // Pin — безусловно, как и размер ниже: Rust стартует в off, `always`
+      // из файла узнаёт только отсюда, а после перезагрузки страницы мог
+      // остаться в once. Окно при этом обычно скрыто — Rust запомнит позицию
+      // до показа.
+      pin = ui.pin;
+      sendPin();
       // Размер просим у Rust сразу: окно открывается с размером из
       // tauri.conf.json, и без этого широкий режим помнился бы, а окно
       // осталось бы узким. Просим безусловно, в обе стороны: узкий режим —
@@ -6377,6 +6438,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     await listen('picker-hidden', () => {
       closeMenu();
       closeInfo();
+      // «До закрытия» кончился. Rust снял once сам, в hide_window, раньше
+      // этого события, — здесь только кнопка.
+      if (pin === 'once') {
+        pin = 'off';
+        paintToggles();
+      }
       // Rust забыл выбор вместе с гашением — на следующем показе он уйдёт
       // заново, даже если строка та же.
       selectionSync.reset();

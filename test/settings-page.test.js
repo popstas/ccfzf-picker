@@ -447,7 +447,7 @@ test('вкладка UI возвращает в файл всё, чем расп
   const args = call[1].split(',').map(s => s.trim());
   assert.deepStrictEqual(args,
     ['fresh.sort', 'fresh.toggles', 'fresh.fullscreen', 'fresh.collapsed', 'fresh.order',
-      'fresh.hidden', 'fresh.tree', 'fresh.wideSplit', 'fresh.answersZoom']);
+      'fresh.hidden', 'fresh.tree', 'fresh.wideSplit', 'fresh.answersZoom', 'fresh.pin']);
 });
 
 test('оба сохранения окна настроек зовут uiStateToSave всеми аргументами', () => {
@@ -460,6 +460,9 @@ test('оба сохранения окна настроек зовут uiStateTo
     .filter(args => args[0] === 'fresh.sort');
   assert.strictEqual(calls.length, 2, `вызовов uiStateToSave не два: ${calls.length}`);
   for (const args of calls) assert.strictEqual(args[8], 'fresh.answersZoom', args.join(', '));
+  // Десятый — pin: окно настроек его не правит, но обязано вернуть, иначе
+  // сохранение любой вкладки снимало бы запомненный `always`.
+  for (const args of calls) assert.strictEqual(args[9], 'fresh.pin', args.join(', '));
 });
 
 test('пикер тоже зовёт uiStateToSave всеми аргументами', () => {
@@ -470,7 +473,7 @@ test('пикер тоже зовёт uiStateToSave всеми аргумента
   assert.ok(call, 'вызов uiStateToSave не найден в sessions.html — тест сторожит не то');
   const args = call[1].split(',').map(s => s.trim());
   assert.deepStrictEqual(args,
-    ['sortMode', 'uiToggles', 'fullscreen', 'collapsed', 'order', 'hidden', 'tree', 'wideSplit', 'answersZoom']);
+    ['sortMode', 'uiToggles', 'fullscreen', 'collapsed', 'order', 'hidden', 'tree', 'wideSplit', 'answersZoom', 'pin']);
 });
 
 // ── вкладка Panels ─────────────────────────────────────────────────────────

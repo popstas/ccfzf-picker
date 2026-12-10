@@ -23,6 +23,12 @@ test('встроенные клавиши приезжают из таблицы
   }
 });
 
+test('^G в справочнике — pin окна', () => {
+  const row = findKey(buildKeyReference({ trackerHere: false }), '^G');
+  assert.ok(row, '^G показан и без трекера: pin есть на обеих системах');
+  assert.strictEqual(row.label, 'Pin window');
+});
+
 test('условная клавиша исчезает вместе с условием', () => {
   // `^S` без трекера — обещание режима, которого нет: та же ложь, что и
   // молчащий Enter.

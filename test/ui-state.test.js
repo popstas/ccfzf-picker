@@ -30,6 +30,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     tree: false,
     wideSplit: 'equal',
     answersZoom: 100,
+    pin: 'off',
   });
   assert.deepStrictEqual(normalizeUiState(null, DEFAULTS), normalizeUiState({}, DEFAULTS));
   assert.deepStrictEqual(normalizeUiState('мусор', DEFAULTS), normalizeUiState({}, DEFAULTS));
@@ -50,6 +51,7 @@ test('сохранённый вид возвращается как был', () 
     tree: true,
     wideSplit: 'twoThirds',
     answersZoom: 150,
+    pin: 'always',
   };
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
 });
@@ -152,7 +154,7 @@ test('в файл уходит ровно то, что читается обра
   assert.deepStrictEqual(saved,
     { sort: 'name', toggles, fullscreen: false, collapsed: { narrow: {}, wide: {} },
       order: { narrow: [], wide: [[], [], [], [], []], types: [] },
-      hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100 });
+      hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off' });
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.
@@ -315,4 +317,27 @@ test('размер текста ответов переживает запись
   const { uiStateToSave, normalizeUiState } = require('../frontend-src/ui-state');
   const saved = uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 130);
   assert.strictEqual(normalizeUiState(saved, {}).answersZoom, 130);
+});
+
+test('pin крутится по кругу off → once → always → off', () => {
+  const { nextPin, PIN_MODES } = require('../frontend-src/ui-state');
+  assert.deepStrictEqual(PIN_MODES, ['off', 'once', 'always']);
+  assert.strictEqual(nextPin('off'), 'once');
+  assert.strictEqual(nextPin('once'), 'always');
+  assert.strictEqual(nextPin('always'), 'off');
+  // Мусор считается выключенным: следующий шаг — once, а не always.
+  assert.strictEqual(nextPin('x'), 'once');
+  assert.strictEqual(nextPin(undefined), 'once');
+});
+
+test('ui.json помнит только pin always: once и мусор читаются как off', () => {
+  const { normalizeUiState, uiStateToSave } = require('../frontend-src/ui-state');
+  // Старый файл без поля — off.
+  assert.strictEqual(normalizeUiState({}, {}).pin, 'off');
+  assert.strictEqual(normalizeUiState({ pin: 'always' }, {}).pin, 'always');
+  // once живёт до закрытия окна — после перезапуска это off.
+  assert.strictEqual(normalizeUiState({ pin: 'once' }, {}).pin, 'off');
+  assert.strictEqual(normalizeUiState({ pin: 5 }, {}).pin, 'off');
+  assert.strictEqual(uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'once').pin, 'off');
+  assert.strictEqual(uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'always').pin, 'always');
 });
