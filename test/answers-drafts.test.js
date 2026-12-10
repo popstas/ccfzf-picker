@@ -37,11 +37,16 @@ test('выборы восстанавливаются только при той
   assert.strictEqual(other.current, 1);
 });
 
-test('текст ответа review открывает поле при любой версии, без notesOk — нет', () => {
-  assert.deepStrictEqual(restoreDraft(initialState(review('s2', 'r9')), undefined, 'черновик').reply, { text: 'черновик' });
-  assert.strictEqual(restoreDraft(initialState(review()), undefined, '').reply, null);
-  assert.strictEqual(restoreDraft(initialState(review('s2', 'r1', { notesOk: false })), undefined, 'черновик').reply, null);
-  assert.strictEqual(restoreDraft(initialState(choices()), undefined, 'черновик').reply, null);
+test('черновик review виден в подсказке при любой версии, поле само не открывается', () => {
+  const st = restoreDraft(initialState(review('s2', 'r9')), undefined, 'черновик');
+  assert.strictEqual(st.reply, null);
+  assert.ok(render(st).includes('Enter or r reply (draft)'), render(st));
+  for (const k of ['Enter', 'r']) assert.deepStrictEqual(onKey(st, k).state.reply, { text: 'черновик' }, k);
+  for (const none of [
+    restoreDraft(initialState(review()), undefined, ''),
+    restoreDraft(initialState(review('s2', 'r1', { notesOk: false })), undefined, 'черновик'),
+    restoreDraft(initialState(choices()), undefined, 'черновик'),
+  ]) assert.ok(!render(none).includes('(draft)'));
 });
 
 test('свой ответ идёт в notes первым и без « - », комментарии — по порядку', () => {
@@ -160,7 +165,7 @@ function page(frames = { s1: choices(), s2: review() }) {
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'writeReply', 'editNote', 'closeDraft', 'draftKeydown',
     'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'sendAnswers',
-    'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox'].map(sourceOf).join('\n')
+    'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour'].map(sourceOf).join('\n')
     + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));
   const load = async id => { await ctx.loadAnswers(id); };
@@ -217,37 +222,82 @@ test('отказ и unclear выборы не трогают — ни на эк�
   }
 });
 
-test('текст ответа review переживает уход и возвращается в поле', async () => {
+test('черновик review: кадр без поля, Esc в кадре не стирает, Enter открывает с текстом', async () => {
   const { ctx, press, load, type } = page();
   await load('s2');
   press('Enter', 'Enter');
   type('черновик');
   await load('s1');
-  assert.strictEqual(ctx.answersReply.hidden, true);
   await load('s2');
+  assert.strictEqual(ctx.answersState.reply, null);
+  assert.strictEqual(ctx.answersReply.hidden, true);
+  press('Escape', 'Escape');
+  assert.strictEqual(ctx.answersReplies.get('s2'), 'черновик');
+  press('Enter', 'Enter');
   assert.strictEqual(ctx.answersReply.hidden, false);
   assert.strictEqual(ctx.answersReply.value, 'черновик');
 });
 
-test('из открытого поля в другую review с черновиком — в поле её текст, а не прежний', async () => {
+test('Tab и Shift+Tab в поле ответа уходят к соседней и сохраняют черновик', async () => {
+  for (const mods of [{}, { shiftKey: true }]) {
+    const { ctx, press, load, type } = page();
+    await load('s2');
+    press('Enter', 'Enter');
+    type('черновик');
+    press('Tab', 'Tab', mods);
+    await flush();
+    assert.strictEqual(ctx.answersState.frame.id, 's1');
+    assert.strictEqual(ctx.answersReply.hidden, true);
+    await load('s2');
+    press('KeyR', 'r');
+    assert.strictEqual(ctx.answersReply.value, 'черновик');
+  }
+});
+
+test('из открытого поля в другую review с черновиком — Enter открывает её текст, а не прежний', async () => {
   const { ctx, press, load, type } = page({ s1: choices(), s2: review(), s3: review('s3') });
   ctx.answersReplies.set('s3', 'третьей');
   await load('s2');
   press('Enter', 'Enter');
   type('второй');
-  // Хоткей при открытом поле: кадр меняется без перерисовки между ними.
   await load('s3');
+  press('Enter', 'Enter');
   assert.strictEqual(ctx.answersReply.value, 'третьей');
 });
 
-test('Esc в поле ответа убирает черновик', async () => {
+test('Esc в открытом поле ответа убирает черновик', async () => {
   const { ctx, press, load, type } = page();
   await load('s2');
   press('KeyR', 'r');
   type('черновик');
+  await load('s2');
+  press('Enter', 'Enter');
+  press('Escape', 'Escape');
+  press('Enter', 'Enter');
+  assert.strictEqual(ctx.answersReply.value, '', 'и на том же кадре он не воскресает');
   press('Escape', 'Escape');
   await load('s2');
-  assert.strictEqual(ctx.answersState.reply, null);
+  assert.strictEqual(ctx.answersReplies.has('s2'), false);
+});
+
+test('stale, refused и unclear оставляют набранное в открытом поле', async () => {
+  for (const reply of [
+    { error: 'stale', frame: review('s2', 'r2') },
+    { result: 'refused', reason: 'x' },
+    { result: 'unclear', reason: 'x' },
+  ]) {
+    const { ctx, press, load, type } = page();
+    await load('s2');
+    press('Enter', 'Enter');
+    type('шли');
+    ctx.press = reply;
+    press('Enter', 'Enter');
+    await flush();
+    assert.deepStrictEqual(plain(ctx.answersState.reply), { text: 'шли' }, JSON.stringify(reply));
+    assert.strictEqual(ctx.answersReply.hidden, false);
+    assert.strictEqual(ctx.answersReply.value, 'шли');
+    assert.strictEqual(ctx.answersReplies.get('s2'), 'шли');
+  }
 });
 
 test('отправленный ответ review из черновиков убран', async () => {

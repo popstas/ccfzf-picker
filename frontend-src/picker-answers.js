@@ -117,14 +117,15 @@
   /**
    * Черновики сессии поверх нового кадра (Стас 10.12). Выборы — только той же
    * версии: вопросы сменились, и `2b` ушёл бы на чужой. Текст ответа `review`
-   * к версии не привязан.
+   * к версии не привязан и поле сам не открывает (`draft`): в открытом поле Esc
+   * по привычке стёр бы его.
    */
   function restoreDraft(state, picked, replyText) {
     const f = state.frame || {};
     if (f.kind === 'choices' && picked && picked.version === f.version) {
       return { ...state, picks: picked.picks, current: picked.current };
     }
-    if (f.kind === 'review' && replyText && !annotateRefusal(f)) return { ...state, reply: { text: replyText } };
+    if (f.kind === 'review' && replyText && !annotateRefusal(f)) return { ...state, draft: replyText };
     return state;
   }
 
@@ -294,12 +295,14 @@
 
   /**
    * Клавиши при открытом поле ответа `review`: набор — самому полю
-   * (`handled: false`), своё только Esc (закрыть без отправки) и Enter без
-   * Shift (отправить). Shift+Enter — перенос строки, `q`, Tab и цифры — ввод.
+   * (`handled: false`), своё — Esc (закрыть и стереть черновик), Tab (к
+   * соседней, черновик остаётся) и Enter без Shift (отправить). Shift+Enter —
+   * перенос строки, `q` и цифры — ввод.
    */
   function replyKey(state, { key, shift, ctrl }, notes) {
     const frame = state.frame || {};
-    if (!ctrl && key === 'Escape') return { state: { ...state, reply: null, hint: '' }, handled: true };
+    if (!ctrl && key === 'Escape') return { state: { ...state, reply: null, draft: '', hint: '' }, handled: true };
+    if (!ctrl && key === 'Tab') return { state, handled: true, go: shift ? 'prev' : 'next' };
     if (ctrl || key !== 'Enter' || shift) return { state, handled: false };
     const text = [cleanText(state.reply.text), notesText(notes)].filter(Boolean).join('\n\n');
     const no = hint => ({ state: { ...state, hint }, handled: true });
@@ -308,11 +311,11 @@
     return { state, handled: true, send: { id: frame.id, version: frame.version, picks: [], notes: text } };
   }
 
-  /** Открыть поле ответа `review`; без `notesOk` — подсказка. */
+  /** Открыть поле ответа `review` с черновиком, если он есть; без `notesOk` — подсказка. */
   function openReply(state) {
     const refusal = annotateRefusal(state.frame);
     if (refusal) return { state: { ...state, hint: refusal }, handled: true };
-    return { state: { ...state, reply: { text: '' }, hint: '' }, handled: true };
+    return { state: { ...state, reply: { text: state.draft || '' }, hint: '' }, handled: true };
   }
 
   /** Выбрать вариант `letter` текущего вопроса; `typed` — что нажато, для подсказки. */
@@ -661,8 +664,8 @@
   const KEYS_DIALOG = `digit or click choose · ${KEYS_ACT} · Tab next · Esc back`;
   const KEYS_NONE = 'Tab next · Esc back';
   const KEYS_NONE_SEEN = `${KEYS_ACT} · Tab next · Esc back`;
-  const KEYS_REVIEW = `${KEYS_ACT} · Tab next · Enter or r reply · Esc back`;
-  const KEYS_REPLY = 'Enter send · Shift+Enter new line · Esc cancel';
+  const keysReview = draft => `${KEYS_ACT} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc back`;
+  const KEYS_REPLY = 'Enter send · Shift+Enter new line · Tab next · Esc cancel';
 
   /** Список комментариев под текстом хода: цитата коротко (у своего ответа её нет), комментарий, правка, крестик. */
   function notesHtml(notes) {
@@ -736,7 +739,7 @@
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
       const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${esc(noteKey)} comment` : '';
-      out.push(`<div class="ans-keys">${replying ? KEYS_REPLY : KEYS_REVIEW}${keys}${replying ? count : ''}</div>`);
+      out.push(`<div class="ans-keys">${replying ? KEYS_REPLY : keysReview(state.draft)}${keys}${replying ? count : ''}</div>`);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
       out.push(`<div class="ans-keys">${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}</div>`);

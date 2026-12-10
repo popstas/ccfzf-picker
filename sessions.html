@@ -3428,8 +3428,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // До прихода кадра на экране «Loading…» с ждущими прошлого: клавиши
     // ответа по нему ничего не шлют (ревью codex 06.12).
     if (answersState) answersState = window.PickerAnswers.loadingState(answersState.frame, id);
-    // Открытое поле ответа закрыть сразу: следующий кадр с черновиком иначе
-    // оставил бы в нём текст прежней сессии.
+    // Открытое поле ответа закрыть сразу: набранное в нём, пока грузится
+    // кадр, никуда не попало бы.
     syncReplyBox();
     let next;
     try {
