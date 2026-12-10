@@ -28,6 +28,7 @@ function toggle(from) {
   const calls = [];
   const ctx = {
     fullscreen: from,
+    answersFrame: false,
     invoke: (cmd, args) => { calls.push([cmd, args]); return Promise.resolve(); },
     saveUi: () => { calls.push(['saveUi']); },
     paintToggles: () => { calls.push(['paintToggles']); },

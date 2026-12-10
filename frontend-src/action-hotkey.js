@@ -386,12 +386,21 @@
     return `${['ctrl', 'alt', 'meta', 'shift'].filter(f => flags.has(f)).join('+')}+${key.toUpperCase()}`;
   }
 
+  /**
+   * Alt+стрелка без прочих модификаторов → шаг размера окна `[dx, dy]`, иначе
+   * null. Одна функция на две ветки страницы: основную и режим ответов.
+   */
+  function resizeOfEvent(e) {
+    if (!e?.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
+    return { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key] || null;
+  }
+
   /** Встроенная клавиша комментария в режиме ответов — одна на обе страницы. */
   const DEFAULT_ANNOTATE_KEY = 'Alt+Q';
 
   return {
     BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES, DEFAULT_ANNOTATE_KEY, comboKey,
     parseHotkey, parseAnnotateKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
-    comboFromEvent, heldModifiers,
+    comboFromEvent, heldModifiers, resizeOfEvent,
   };
 });

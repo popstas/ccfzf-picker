@@ -372,3 +372,16 @@ test('страница: ввод в поле ответа идёт в typeReply,
   assert.ok(SESSIONS_HTML.includes("answersReply.addEventListener('input', typeReply)"));
   assert.ok(/#answers \.ans-edit/.test(SESSIONS_HTML));
 });
+
+test('Alt+стрелки в режиме ответов уходят к размеру рамы и на автоповторе, прочие повторы гасятся', () => {
+  const { ctx } = page();
+  for (const repeat of [false, true]) {
+    const e = key('ArrowLeft', 'ArrowLeft', { altKey: true, repeat });
+    assert.strictEqual(ctx.answersKeydown(e), false, `repeat=${repeat}: клавиша не наша, её берёт ветка размера`);
+    assert.strictEqual(e.prevented, false);
+  }
+  // Повтор цифры по-прежнему съедается: иначе ответил бы тем же пунктом и на следующий вопрос.
+  const digit = key('Digit1', '1', { repeat: true });
+  assert.strictEqual(ctx.answersKeydown(digit), true);
+  assert.ok(digit.prevented);
+});

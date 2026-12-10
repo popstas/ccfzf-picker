@@ -1500,6 +1500,9 @@
   // каждой раскладки: умолчания у них разные и по разным причинам (см.
   // defaultCollapsed в picker-sections.js).
   let fullscreen = false;
+  // Показан режим ответов — рама `pickerSize.answers`. Rust узнаёт о нём из
+  // той же просьбы `set_picker_size`, что и о раскладке (`onSearchInput`).
+  let answersFrame = false;
   let collapsed = { narrow: {}, wide: {} };
   // Порядок секций, назначенный перетаскиванием заголовка. Пятое поле ui.json,
   // рядом с sort/toggles/fullscreen/collapsed, и половинки у него свои на
@@ -3779,6 +3782,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Пока открыто поле, буквы и цифры — его, а не ответ.
     if (answersDraft) return draftKeydown(e);
     if (answersState.reply) return replyKeydown(e);
+    // Alt+стрелки — размер рамы ответов, и автоповтор им нужен: ветка ниже
+    // гасит его у всех клавиш. Пропускаются в основную ветку keydown.
+    if (window.ActionHotkey.resizeOfEvent(e)) return false;
     // Раньше разбора ответа: Alt+Q не должен пройти ни буквой, ни мимо.
     // В `dialog` и `none` клавиша не наша: назначенный ею `^C` обязан копировать.
     const { matchesHotkey: isKey, parseAnnotateKey } = window.ActionHotkey;
@@ -4474,6 +4480,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function onSearchInput() {
     active = 0;
     selectionReset = true;
+    // Вход в режим ответов и выход из него меняют раму: у режима свой размер.
+    // Все входы и выходы (хоткей, «?», `^K`, `/a`, Esc, стёртый префикс)
+    // проходят здесь.
+    const answers = shownModeAndQuery().mode === 'answers';
+    if (answers !== answersFrame) {
+      answersFrame = answers;
+      invoke('set_picker_size', { fullscreen, answers: answersFrame })
+        .catch((err) => { error = String(err); });
+    }
     regroup();
   }
 
@@ -4503,7 +4518,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function toggleFullscreen() {
     fullscreen = !fullscreen;
-    invoke('set_picker_size', { fullscreen })
+    invoke('set_picker_size', { fullscreen, answers: answersFrame })
       .catch((err) => { error = String(err); });
     saveUi();
     // Кнопку красит paintToggles, а `render` её не зовёт: на дороге от
@@ -5830,14 +5845,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (!e.shiftKey) tabToProject();
       return;
     }
-    // Alt+стрелки — размер широкого окна (`resize_picker`). Раньше простых
-    // стрелок: те на Alt не смотрят. В узком режиме клавиша не перехватывается и
-    // уходит в поле (Option+←/→ на маке прыгает по словам), но `return` нужен и
-    // там — иначе Alt+↑/↓ двигали бы выделение.
-    const resize = e.altKey && !(e.ctrlKey || e.metaKey || e.shiftKey)
-      && { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    // Alt+стрелки — размер широкого окна и рамы ответов (`resize_picker`).
+    // Раньше простых стрелок: те на Alt не смотрят. В узком списке клавиша не
+    // перехватывается и уходит в поле (Option+←/→ на маке прыгает по словам), но
+    // `return` нужен и там — иначе Alt+↑/↓ двигали бы выделение.
+    const resize = window.ActionHotkey.resizeOfEvent(e);
     if (resize) {
-      if (fullscreen) {
+      if (fullscreen || answersFrame) {
         e.preventDefault();
         invoke('resize_picker', { dx: resize[0], dy: resize[1] })
           .catch((err) => { error = String(err); render(); });
@@ -5986,6 +6000,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // WebView2 усыпляет страницу, и событие `claude-usage` могло пройти мимо.
     invoke('claude_usage').then(applyUsage).catch(() => paintUsage());
     search.value = '';
+    // Без просьбы к Rust: раму показа он отметил сам до `show()` (список, или
+    // режим ответов у его хоткея, который придёт следом событием `picker-mode`).
+    answersFrame = false;
     active = 0;
     selectionReset = true;
     // Панель прошлого показа забывается: её может уже не быть на экране, а
@@ -6130,7 +6147,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // скрытому окну — загрузка идёт до первого показа, — и Rust такую
       // просьбу откладывает до показа сам (`SizeRequest` в main.rs): на
       // скрытом окне центровка не работает.
-      invoke('set_picker_size', { fullscreen })
+      invoke('set_picker_size', { fullscreen, answers: answersFrame })
         .catch((err) => { error = String(err); });
       // Набор вынесенных в статуслайн галок мог прийти из файла другим, чем
       // при первой отрисовке разметки (до загрузки uiToggles ещё нет) —
@@ -6229,7 +6246,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         // записью saveUi), и `if (fullscreen)` приводил бы ровно в то
         // состояние, ради ухода от которого чинили settings.html, — узкая
         // раскладка в широкой раме.
-        invoke('set_picker_size', { fullscreen })
+        invoke('set_picker_size', { fullscreen, answers: answersFrame })
           .catch((err) => { error = String(err); });
       } catch (e) {
         error = String(e);

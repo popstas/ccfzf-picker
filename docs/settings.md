@@ -15,6 +15,9 @@ a Mac). Tabs on the left, the page on the right.
   radio button (the built-in size, identical on any screen), a share of the
   screen, or your own pixel count in the field next to it. On a large monitor,
   `80% of screen` for the narrow list's height fits noticeably more sessions.
+  A third pair, `Answers`, sizes answers mode; `Default` there keeps the size of
+  the list it opens in. Alt+arrows write the wide pair in wide view and the
+  answers pair in answers mode, so an open settings window shows the new value.
   Also here: dimming the desktop behind the picker, with a separate checkbox per
   layout.
 - **Columns** — two checkboxes per column: `list` — whether to draw the column

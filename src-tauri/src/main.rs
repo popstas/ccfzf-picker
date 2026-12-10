@@ -200,8 +200,7 @@ fn toggle_answers(app: &tauri::AppHandle) {
 /// `History`, ждут историю, а не гашения окна, которое ради этого выбора и
 /// открыли.
 fn show_in_mode(app: &tauri::AppHandle, mode: &str) {
-    show_picker(app);
-    emit_mode(app, mode);
+    show_picker(app, Some(mode));
 }
 
 /// Сказать странице, с каким режимом открыться.
@@ -240,23 +239,28 @@ fn toggle_window(app: &tauri::AppHandle, mode: Option<&str>) {
         .and_then(|s| *s.0.lock().unwrap())
         .is_some_and(|t| Instant::now().duration_since(t) < DEBOUNCE);
     if picker_toggle(window.is_visible().unwrap_or(false), just_hidden) {
-        show_picker(app);
-        if let Some(mode) = mode {
-            emit_mode(app, mode);
-        }
+        show_picker(app, mode);
     } else {
         hide_window(app);
     }
 }
 
-/// Показать окно, не спрашивая, показано ли оно уже.
+/// Показать окно, не спрашивая, показано ли оно уже, и назвать странице режим.
 ///
 /// Отдельно от `toggle_picker` ради второго хоткея: тот открывает пикер сразу
 /// в режиме проектов, и переключение там было бы неверным — нажатие на уже
 /// открытом пикере обязано сменить режим, а не погасить окно, которое только
 /// что открыли первым хоткеем.
-fn show_picker(app: &tauri::AppHandle) {
+///
+/// Режим ответов Rust отмечает сам, до геометрии: у него своя рама
+/// (`pickerSize.answers`), и узнай Rust о нём от страницы, окно открылось бы
+/// рамой списка и прыгнуло. Любой другой показ отметку снимает — страница на
+/// показе чистит строку поиска (`beginShow`), то есть открывается список.
+fn show_picker(app: &tauri::AppHandle, mode: Option<&str>) {
     let Some(window) = app.get_webview_window("picker") else { return };
+    if let Some(state) = app.try_state::<PickerSize>() {
+        state.0.lock().unwrap().answers = mode == Some(ANSWERS_MODE);
+    }
     // Раскладка на момент показа — та, что запомнена с прошлого раза
     // (`SizeRequest.fullscreen`); просьба о размере со страницы может её
     // сменить уже после показа, и тогда `set_picker_size` пересчитает и размер,
@@ -273,7 +277,7 @@ fn show_picker(app: &tauri::AppHandle) {
     // Отказ стоит строки в stderr, а не возврата: показ окна дороже размера, и
     // не показать его из-за неудавшейся центровки было бы хуже, чем показать не
     // той ширины.
-    if let Err(e) = apply_picker_size(app, &window, fullscreen, picker_scale_now(app)) {
+    if let Err(e) = apply_picker_size(app, &window, fullscreen, shown_scale(app, fullscreen)) {
         ccfzf_log!("{e}");
     }
     let _ = window.show();
@@ -287,6 +291,9 @@ fn show_picker(app: &tauri::AppHandle) {
     let _ = app.emit("picker-shown", ());
     if let Some(poller) = app.try_state::<poller::Poller>() {
         poller.shown();
+    }
+    if let Some(mode) = mode {
+        emit_mode(app, mode);
     }
 }
 
@@ -362,6 +369,23 @@ fn fit_axis(want: f64, screen: f64) -> f64 {
 struct PickerScale {
     narrow: (f64, f64),
     wide: (f64, f64),
+    /// Рама режима ответов: ноль по стороне — сторона текущей раскладки (`^F`).
+    answers: (f64, f64),
+}
+
+impl PickerScale {
+    /// Доли рамы режима ответов: названная сторона `answers` подменяет ту же
+    /// сторону раскладки, в которой окно сейчас; ноль её не трогает.
+    fn for_answers(mut self, fullscreen: bool) -> Self {
+        let half = if fullscreen { &mut self.wide } else { &mut self.narrow };
+        if self.answers.0 > 0.0 {
+            half.0 = self.answers.0;
+        }
+        if self.answers.1 > 0.0 {
+            half.1 = self.answers.1;
+        }
+        self
+    }
 }
 
 /// Одна сторона из конфига.
@@ -418,7 +442,7 @@ fn picker_scale(config: &serde_json::Value) -> PickerScale {
             scale_axis(node.and_then(|v| v.get("height")), &format!("{half}.height")),
         )
     };
-    PickerScale { narrow: axes("narrow"), wide: axes("wide") }
+    PickerScale { narrow: axes("narrow"), wide: axes("wide"), answers: axes("answers") }
 }
 
 /// Желаемый размер окна под режим списка.
@@ -478,35 +502,41 @@ fn wanted_size(fullscreen: bool, scale: PickerScale, screen: Option<(f64, f64)>)
 /// Шаг Alt+стрелок, процентов экрана.
 const RESIZE_STEP: f64 = 5.0;
 
+/// Потолок ширины для Alt+→, процентов. Не 100 по слову Стаса: окно во всю
+/// ширину вплотную к соседнему монитору, и край его там читается как вылезший.
+const RESIZE_MAX_WIDTH: f64 = 99.0;
+
 /// Доля стороны после шага Alt+стрелки (`dir` — 1 или -1), целыми процентами.
 ///
 /// `share` — названная доля; ноль и пиксели отсчётом не служат, тогда берётся
-/// фактическая сторона окна `actual`. Сверху — весь экран, снизу — сторона
-/// `narrow` встроенного узкого окна; окно, уже меньшее её, порог не растягивает.
-fn resized_share(share: f64, actual: f64, narrow: f64, screen: f64, dir: i8) -> f64 {
+/// фактическая сторона окна `actual`. Сверху — `max` процентов экрана, снизу —
+/// сторона `narrow` встроенного узкого окна; окно, уже меньшее её, порог не
+/// растягивает.
+fn resized_share(share: f64, actual: f64, narrow: f64, screen: f64, max: f64, dir: i8) -> f64 {
     let from = if (1.0..=100.0).contains(&share) { share } else { actual / screen * 100.0 };
-    let floor = (narrow / screen * 100.0).ceil().min(from.round()).clamp(1.0, 100.0);
-    (from + RESIZE_STEP * f64::from(dir)).round().clamp(floor, 100.0)
+    let floor = (narrow / screen * 100.0).ceil().min(from.round()).clamp(1.0, max);
+    (from + RESIZE_STEP * f64::from(dir)).round().clamp(floor, max)
 }
 
-/// Доли широкого окна после Alt+стрелки; ось с нулевым шагом не трогается.
+/// Доли половины `pickerSize` (широкой или режима ответов) после Alt+стрелки;
+/// ось с нулевым шагом не трогается.
 ///
 /// Пол — встроенный `NARROW_SIZE`, а не настроенный `pickerSize.narrow`: с узким
 /// в 95% высоты широкое ходило бы только 95..100.
-fn resized_wide(
-    mut scale: PickerScale,
+fn resized_half(
+    mut half: (f64, f64),
     actual: (f64, f64),
     screen: (f64, f64),
     (dx, dy): (i8, i8),
-) -> PickerScale {
+) -> (f64, f64) {
     let floor = fit_to_screen(NARROW_SIZE, screen);
     if dx != 0 {
-        scale.wide.0 = resized_share(scale.wide.0, actual.0, floor.0, screen.0, dx.signum());
+        half.0 = resized_share(half.0, actual.0, floor.0, screen.0, RESIZE_MAX_WIDTH, dx.signum());
     }
     if dy != 0 {
-        scale.wide.1 = resized_share(scale.wide.1, actual.1, floor.1, screen.1, dy.signum());
+        half.1 = resized_share(half.1, actual.1, floor.1, screen.1, 100.0, dy.signum());
     }
-    scale
+    half
 }
 
 /// Размер окна настроек, зажатый по экрану.
@@ -665,11 +695,32 @@ fn place_picker(
     };
     let area = monitor.work_area();
     let scale = monitor.scale_factor();
-    let x = center_axis(w, scale, area.position.x, area.size.width);
-    let y = center_axis(h, scale, area.position.y, area.size.height);
+    let (left, top) = frame_inset(window);
+    let x = center_axis(w, scale, area.position.x, area.size.width) - left;
+    let y = center_axis(h, scale, area.position.y, area.size.height) - top;
     window
         .set_position(tauri::PhysicalPosition::new(x, y))
         .map_err(|e| format!("cannot center picker: {e}"))
+}
+
+/// Толщина невидимой рамки слева и сверху, физическими точками.
+///
+/// `set_position` ставит угол рамки окна, а `center_axis` центрует его клиент.
+/// На Windows у окна без декораций с тенью tao оставляет рамку для
+/// перетаскивания краёв (`WM_NCCALCSIZE`: при 96 dpi по 8 точек слева, справа и
+/// снизу, 1 сверху), и без поправки клиент уезжал на 8 точек вправо — на 100%
+/// ширины это заход на соседний монитор, намеренный на ноутбуке. Меряется у
+/// самого окна, а не числом: толщина зависит от dpi монитора. На маке рамки
+/// нет, и разница нулевая.
+///
+/// shortcut: рамка мерится на мониторе, где окно стоит сейчас; при переезде
+/// на экран с другим масштабом сдвиг один показ будет от прежнего dpi. Чинить,
+/// если на смешанных мониторах окно встанет криво.
+fn frame_inset(window: &tauri::WebviewWindow) -> (i32, i32) {
+    match (window.inner_position(), window.outer_position()) {
+        (Ok(inner), Ok(outer)) => (inner.x - outer.x, inner.y - outer.y),
+        _ => (0, 0),
+    }
 }
 
 /// Раскладка, названная страницей последней, и судьба самой просьбы.
@@ -701,14 +752,18 @@ fn place_picker(
 struct SizeRequest {
     /// Последний названный страницей режим списка.
     fullscreen: bool,
+    /// Показан режим ответов — рама `pickerSize.answers`. Ставит его показ
+    /// окна (хоткей ответов, до `show()`), а дальше — страница на смене режима.
+    answers: bool,
 }
 
 impl SizeRequest {
     /// Страница назвала режим. Отвечает режимом, если ставить размер надо
     /// сейчас, и `None`, если ставить его некуда — окно скрыто, и геометрию
     /// посчитает ближайший показ.
-    fn asked(&mut self, fullscreen: bool, visible: bool) -> Option<bool> {
+    fn asked(&mut self, fullscreen: bool, answers: bool, visible: bool) -> Option<bool> {
         self.fullscreen = fullscreen;
+        self.answers = answers;
         visible.then_some(fullscreen)
     }
 }
@@ -876,6 +931,20 @@ fn current_fullscreen(app: &tauri::AppHandle) -> bool {
         .unwrap_or(false)
 }
 
+/// Показан ли режим ответов (`SizeRequest.answers`).
+fn current_answers(app: &tauri::AppHandle) -> bool {
+    app.try_state::<PickerSize>()
+        .map(|s| s.0.lock().unwrap().answers)
+        .unwrap_or(false)
+}
+
+/// Доли рамы, которую человек видит: в режиме ответов — `answers` поверх
+/// раскладки.
+fn shown_scale(app: &tauri::AppHandle, fullscreen: bool) -> PickerScale {
+    let scale = picker_scale_now(app);
+    if current_answers(app) { scale.for_answers(fullscreen) } else { scale }
+}
+
 /// Показать или скрыть подложку под текущую раскладку.
 ///
 /// Отказ не роняет вызывающего: показ и размер самого пикера дороже
@@ -890,7 +959,7 @@ fn apply_scrim(app: &tauri::AppHandle, fullscreen: bool) {
 }
 
 #[tauri::command]
-fn set_picker_size(app: tauri::AppHandle, fullscreen: bool) -> Result<(), String> {
+fn set_picker_size(app: tauri::AppHandle, fullscreen: bool, answers: bool) -> Result<(), String> {
     let Some(window) = app.get_webview_window("picker") else {
         return Err("picker window is gone".into());
     };
@@ -899,14 +968,14 @@ fn set_picker_size(app: tauri::AppHandle, fullscreen: bool) -> Result<(), String
     // никогда.
     let visible = window.is_visible().unwrap_or(false);
     let apply = match app.try_state::<PickerSize>() {
-        Some(state) => state.0.lock().unwrap().asked(fullscreen, visible),
+        Some(state) => state.0.lock().unwrap().asked(fullscreen, answers, visible),
         // Состояния нет только до конца `setup`, а страница до него не
         // загружается; правило при этом то же самое.
         None => visible.then_some(fullscreen),
     };
     match apply {
         Some(fullscreen) => {
-            let result = apply_picker_size(&app, &window, fullscreen, picker_scale_now(&app));
+            let result = apply_picker_size(&app, &window, fullscreen, shown_scale(&app, fullscreen));
             // Подложка пересчитывается тут же, а не ждёт следующего показа:
             // `^F` меняет раскладку у уже открытого окна, и без этого вызова
             // затемнение осталось бы от прежнего режима до следующего
@@ -918,7 +987,9 @@ fn set_picker_size(app: tauri::AppHandle, fullscreen: bool) -> Result<(), String
     }
 }
 
-/// Alt+стрелки широкого режима: шаг размера по оси (`dx`, `dy` — -1, 0 или 1).
+/// Alt+стрелки широкого режима и режима ответов: шаг размера по оси (`dx`,
+/// `dy` — -1, 0 или 1). Широкий список пишет `pickerSize.wide`, режим ответов —
+/// `pickerSize.answers`, в какой бы раскладке тот ни стоял.
 ///
 /// Доля пишется в `config.yaml`, иначе ближайший `show_picker` вернул бы прежний
 /// размер. Мимо `apply_config` намеренно: тот перерегистрирует глобальные
@@ -928,7 +999,9 @@ fn resize_picker(app: tauri::AppHandle, dx: i8, dy: i8) -> Result<(), String> {
     let Some(window) = app.get_webview_window("picker") else {
         return Err("picker window is gone".into());
     };
-    if !current_fullscreen(&app) || !window.is_visible().unwrap_or(false) {
+    let fullscreen = current_fullscreen(&app);
+    let answers = current_answers(&app);
+    if !(fullscreen || answers) || !window.is_visible().unwrap_or(false) {
         return Ok(());
     }
     let fail = |e: tauri::Error| format!("cannot resize picker: {e}");
@@ -947,24 +1020,24 @@ fn resize_picker(app: tauri::AppHandle, dx: i8, dy: i8) -> Result<(), String> {
         .inner_size()
         .map_err(fail)?
         .to_logical::<f64>(window.scale_factor().map_err(fail)?);
-    let scale = resized_wide(
-        picker_scale_now(&app),
-        (actual.width, actual.height),
-        screen,
-        (dx, dy),
-    );
-    let mut wide = serde_json::Map::new();
+    let mut scale = picker_scale_now(&app);
+    let (key, half) = if answers { ("answers", &mut scale.answers) } else { ("wide", &mut scale.wide) };
+    *half = resized_half(*half, (actual.width, actual.height), screen, (dx, dy));
+    let mut sides = serde_json::Map::new();
     if dx != 0 {
-        wide.insert("width".into(), (scale.wide.0 as u32).into());
+        sides.insert("width".into(), (half.0 as u32).into());
     }
     if dy != 0 {
-        wide.insert("height".into(), (scale.wide.1 as u32).into());
+        sides.insert("height".into(), (half.1 as u32).into());
     }
-    write_config(&config_path()?, &serde_json::json!({ "pickerSize": { "wide": wide } }))?;
+    let mut halves = serde_json::Map::new();
+    halves.insert(key.into(), sides.into());
+    write_config(&config_path()?, &serde_json::json!({ "pickerSize": halves }))?;
     if let Some(state) = app.try_state::<WindowScale>() {
         *state.0.lock().unwrap() = scale;
     }
-    let result = place_picker(&window, monitor, true, scale);
+    let shown = if answers { scale.for_answers(fullscreen) } else { scale };
+    let result = place_picker(&window, monitor, fullscreen, shown);
     // Тело называет, что сменилось: окно настроек перечитывает форму только по
     // нему, а странице пикера перечитывать нечего.
     let _ = app.emit("config-changed", "pickerSize");
@@ -4083,7 +4156,7 @@ fn main() {
                     // усыпляет страницу, а перехват собирает она. Порядок тот
                     // же, что у режимов (`show_in_mode`).
                     "reopen-disconnected" => {
-                        show_picker(app);
+                        show_picker(app, None);
                         let _ = app.emit("reopen-disconnected", ());
                     }
                     "quit" => app.exit(0),
@@ -5562,7 +5635,7 @@ actions:
             "narrow": {"height": 80},
             "wide": {"width": 95},
         }});
-        assert_eq!(picker_scale(&conf), PickerScale { narrow: (0.0, 80.0), wide: (95.0, 0.0) });
+        assert_eq!(picker_scale(&conf), PickerScale { narrow: (0.0, 80.0), wide: (95.0, 0.0), ..Default::default() });
     }
 
     /// Названная доля считается от экрана, и считается по стороне: доля высоты
@@ -5597,7 +5670,7 @@ actions:
     /// встроенное, то есть на прежнее поведение.
     #[test]
     fn no_screen_means_the_built_in_size() {
-        let scale = PickerScale { narrow: (50.0, 80.0), wide: (50.0, 80.0) };
+        let scale = PickerScale { narrow: (50.0, 80.0), wide: (50.0, 80.0), ..Default::default() };
         assert_eq!(wanted_size(false, scale, None), NARROW_SIZE);
         assert_eq!(wanted_size(true, scale, None), WIDE_SIZE);
         // Вырожденная сторона экрана — то же самое, и по стороне отдельно.
@@ -5610,7 +5683,7 @@ actions:
     #[test]
     fn each_layout_takes_its_own_share() {
         let screen = (2560.0, 1440.0);
-        let scale = PickerScale { narrow: (0.0, 80.0), wide: (0.0, 0.0) };
+        let scale = PickerScale { narrow: (0.0, 80.0), wide: (0.0, 0.0), ..Default::default() };
         assert_eq!(wanted_size(true, scale, Some(screen)), fit_to_screen(WIDE_SIZE, screen));
     }
 
@@ -5619,17 +5692,17 @@ actions:
     /// отвечало бы прежним.
     #[test]
     fn resize_step_starts_from_the_set_share() {
-        assert_eq!(resized_share(60.0, 999.0, 900.0, 2000.0, 1), 65.0);
-        assert_eq!(resized_share(60.0, 999.0, 900.0, 2000.0, -1), 55.0);
+        assert_eq!(resized_share(60.0, 999.0, 900.0, 2000.0, 100.0, 1), 65.0);
+        assert_eq!(resized_share(60.0, 999.0, 900.0, 2000.0, 100.0, -1), 55.0);
     }
 
     /// Доля не названа (встроенный размер или пиксели) — отсчёт от того, что на
     /// экране, целыми процентами.
     #[test]
     fn resize_step_without_a_share_starts_from_the_window() {
-        assert_eq!(resized_share(0.0, 1400.0, 900.0, 2000.0, 1), 75.0);
-        assert_eq!(resized_share(1600.0, 1400.0, 900.0, 2000.0, -1), 65.0);
-        assert_eq!(resized_share(0.0, 1400.0, 900.0, 2560.0, 1), 60.0);
+        assert_eq!(resized_share(0.0, 1400.0, 900.0, 2000.0, 100.0, 1), 75.0);
+        assert_eq!(resized_share(1600.0, 1400.0, 900.0, 2000.0, 100.0, -1), 65.0);
+        assert_eq!(resized_share(0.0, 1400.0, 900.0, 2560.0, 100.0, 1), 60.0);
     }
 
     /// Пол — встроенный узкий размер (900×640), а не настроенный: с узким в 95%
@@ -5638,38 +5711,72 @@ actions:
     #[test]
     fn configured_narrow_size_does_not_floor_the_wide_window() {
         let screen = (2000.0, 1280.0);
-        let scale = PickerScale { narrow: (95.0, 95.0), wide: (95.0, 95.0) };
-        assert_eq!(resized_wide(scale, (0.0, 0.0), screen, (0, -1)).wide, (95.0, 90.0));
-        assert_eq!(resized_wide(scale, (0.0, 0.0), screen, (-1, 0)).wide, (90.0, 95.0));
+        let scale = PickerScale { narrow: (95.0, 95.0), wide: (95.0, 95.0), ..Default::default() };
+        assert_eq!(resized_half(scale.wide, (0.0, 0.0), screen, (0, -1)), (95.0, 90.0));
+        assert_eq!(resized_half(scale.wide, (0.0, 0.0), screen, (-1, 0)), (90.0, 95.0));
         // 900×640 здесь — это 45% и 50% экрана.
-        let low = PickerScale { wide: (46.0, 52.0), ..scale };
-        assert_eq!(resized_wide(low, (0.0, 0.0), screen, (-1, -1)).wide, (45.0, 50.0));
+        assert_eq!(resized_half((46.0, 52.0), (0.0, 0.0), screen, (-1, -1)), (45.0, 50.0));
+    }
+
+    /// Ширина Alt+→ не выше 99% (слово Стаса), высота — до 100%. Доля 100,
+    /// набранная раньше, шагом вниз уходит на 95, а не застревает.
+    #[test]
+    fn resize_width_stops_at_99_and_height_at_100() {
+        let screen = (2000.0, 1280.0);
+        assert_eq!(resized_half((97.0, 97.0), (0.0, 0.0), screen, (1, 1)), (99.0, 100.0));
+        assert_eq!(resized_half((99.0, 100.0), (0.0, 0.0), screen, (1, 1)), (99.0, 100.0));
+        assert_eq!(resized_half((100.0, 100.0), (0.0, 0.0), screen, (1, 0)), (99.0, 100.0));
+        assert_eq!(resized_half((100.0, 100.0), (0.0, 0.0), screen, (-1, 0)), (95.0, 100.0));
+    }
+
+    /// Рама режима ответов: названная сторона `answers` подменяет ту же сторону
+    /// раскладки, в которой окно стоит, ноль оставляет сторону раскладки.
+    #[test]
+    fn answers_size_overrides_the_current_layout_side_by_side() {
+        let scale = PickerScale { narrow: (0.0, 80.0), wide: (95.0, 90.0), answers: (60.0, 0.0) };
+        let wide = scale.for_answers(true);
+        assert_eq!(wide.wide, (60.0, 90.0));
+        assert_eq!(wide.narrow, (0.0, 80.0), "узкая половина в широкой раме не трогается");
+        let narrow = scale.for_answers(false);
+        assert_eq!(narrow.narrow, (60.0, 80.0));
+        assert_eq!(narrow.wide, (95.0, 90.0));
+        // Ноль по обеим сторонам — рама раскладки как есть.
+        let none = PickerScale { answers: (0.0, 0.0), ..scale };
+        assert_eq!(none.for_answers(true), none);
+    }
+
+    /// `pickerSize.answers` читается тем же правилом, что и две другие половины.
+    #[test]
+    fn answers_half_is_read_from_the_config() {
+        let conf = serde_json::json!({"pickerSize": {"answers": {"width": 70, "height": 1400}}});
+        assert_eq!(picker_scale(&conf).answers, (70.0, 1400.0));
+        assert_eq!(picker_scale(&serde_json::json!({})).answers, (0.0, 0.0));
     }
 
     /// Сверху — весь экран, снизу — пол (900 из 2000 это 45%).
     #[test]
     fn resize_step_stops_at_the_screen_and_the_narrow_window() {
-        assert_eq!(resized_share(98.0, 0.0, 900.0, 2000.0, 1), 100.0);
-        assert_eq!(resized_share(47.0, 0.0, 900.0, 2000.0, -1), 45.0);
-        assert_eq!(resized_share(45.0, 0.0, 900.0, 2000.0, -1), 45.0);
+        assert_eq!(resized_share(98.0, 0.0, 900.0, 2000.0, 100.0, 1), 100.0);
+        assert_eq!(resized_share(47.0, 0.0, 900.0, 2000.0, 100.0, -1), 45.0);
+        assert_eq!(resized_share(45.0, 0.0, 900.0, 2000.0, 100.0, -1), 45.0);
         // Дробный порог округляется вверх: 900 из 1920 это 46,9%.
-        assert_eq!(resized_share(50.0, 0.0, 900.0, 1920.0, -1), 47.0);
+        assert_eq!(resized_share(50.0, 0.0, 900.0, 1920.0, 100.0, -1), 47.0);
     }
 
     /// Доля уже меньше пола (набрана в настройках) — «уже» её не
     /// растягивает до порога: клавиша не должна двигать окно против стрелки.
     #[test]
     fn resize_step_never_moves_against_the_arrow() {
-        assert_eq!(resized_share(30.0, 0.0, 900.0, 2000.0, -1), 30.0);
-        assert_eq!(resized_share(30.0, 0.0, 900.0, 2000.0, 1), 35.0);
+        assert_eq!(resized_share(30.0, 0.0, 900.0, 2000.0, 100.0, -1), 30.0);
+        assert_eq!(resized_share(30.0, 0.0, 900.0, 2000.0, 100.0, 1), 35.0);
     }
 
     /// Экран меньше пола: порог выше 100%, и `clamp` с `min > max`
     /// уронил бы приложение.
     #[test]
     fn resize_step_survives_a_screen_smaller_than_the_narrow_window() {
-        assert_eq!(resized_share(0.0, 900.0, 900.0, 800.0, -1), 100.0);
-        assert_eq!(resized_share(0.0, 900.0, 900.0, 800.0, 1), 100.0);
+        assert_eq!(resized_share(0.0, 900.0, 900.0, 800.0, 100.0, -1), 100.0);
+        assert_eq!(resized_share(0.0, 900.0, 900.0, 800.0, 100.0, 1), 100.0);
     }
 
     /// Зажимается каждая сторона своя: экран ниже желаемого, но шире, обязан
@@ -5784,7 +5891,7 @@ actions:
     #[test]
     fn a_shown_window_gets_the_size_at_once() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, true), Some(true));
+        assert_eq!(req.asked(true, false, true), Some(true));
     }
 
     /// Скрытому — не ставится вовсе: `set_size` по невыведенному окну на macOS
@@ -5794,7 +5901,7 @@ actions:
     #[test]
     fn a_hidden_window_remembers_the_mode_instead() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false), None);
+        assert_eq!(req.asked(true, false, false), None);
         assert_eq!(req.fullscreen, true);
     }
 
@@ -5804,8 +5911,8 @@ actions:
     #[test]
     fn the_last_request_to_a_hidden_window_wins() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false), None);
-        assert_eq!(req.asked(false, false), None);
+        assert_eq!(req.asked(true, false, false), None);
+        assert_eq!(req.asked(false, false, false), None);
         assert_eq!(req.fullscreen, false);
     }
 
@@ -5815,8 +5922,19 @@ actions:
     #[test]
     fn the_mode_survives_a_show() {
         let mut req = SizeRequest::default();
-        req.asked(true, false);
+        req.asked(true, false, false);
         assert_eq!(req.fullscreen, true, "показ режима не съедает");
+    }
+
+    /// Режим ответов страница называет той же просьбой, что и раскладку: и
+    /// выход из него (Esc, стёртый префикс) возвращает раму списка.
+    #[test]
+    fn the_page_names_the_answers_frame() {
+        let mut req = SizeRequest::default();
+        assert_eq!(req.asked(false, true, true), Some(false));
+        assert!(req.answers);
+        req.asked(false, false, true);
+        assert!(!req.answers, "выход из режима ответов обязан снять его раму");
     }
 
     /// Вырожденный экран — это «монитор не назвался», а не «экран нулевой».
