@@ -54,6 +54,9 @@
     // смотрели (решение Стаса 07.12 — по умолчанию да). Ждущих отбирает
     // менеджер, пикер только просит его флагом `includeSeen`.
     answersIncludeSeen: true,
+    // Межстрочный интервал текста в режиме ответов: любое число 0.8…3
+    // (решение Стаса 12.12). Второй читатель тех же границ — окно настроек.
+    answersLineHeight: 1.5,
     // Прямой запуск бинаря, а не `open -na kitty --args`. Обе формы доводят
     // команду до kitty (проверено), но `open -n` каждый раз поднимает новый
     // экземпляр приложения, а --single-instance отдаёт окно уже запущенному
@@ -238,6 +241,12 @@
   }
 
   const PROJECT_OPEN_ACTIONS = ['new', 'focus'];
+
+  /** `1,4` — то же, что `1.4`; вне 0.8…3 и нечисло — умолчание. */
+  function lineHeight(raw) {
+    const n = Number(String(raw ?? '').replace(',', '.'));
+    return n >= 0.8 && n <= 3 ? n : DEFAULTS.answersLineHeight;
+  }
 
   // Порядок тот же, что в выпадашке окна настроек (`THEMES` в
   // `settings-form.js`), и сверяет их `test/theme.test.js` вместе с
@@ -485,6 +494,7 @@
         ? src.answersAfterSend : DEFAULTS.answersAfterSend,
       answersIncludeSeen: typeof src.answersIncludeSeen === 'boolean'
         ? src.answersIncludeSeen : DEFAULTS.answersIncludeSeen,
+      answersLineHeight: lineHeight(src.answersLineHeight),
       terminal: src.terminal && typeof src.terminal === 'object' && src.terminal.file
         ? { file: src.terminal.file, args: Array.isArray(src.terminal.args) ? src.terminal.args : [] }
         : DEFAULTS.terminal,
