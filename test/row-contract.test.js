@@ -2067,7 +2067,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   // от неё зависит класс `markable`, то есть обещание про Shift+клик, и копия
   // разошлась бы с настоящим правилом молча.
   const source = pageFunctions(
-    'markToggleId(row)', 'rowKey(session)', 'sessionNameHtml(session, depth)', 'sessionItem(session, nowSec)', 'subheadItem(row)',
+    'markToggleId(row)', 'rowKey(session)', "sessionNameHtml(session, depth, tail = '')", 'sessionItem(session, nowSec)', 'subheadItem(row)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
@@ -3442,4 +3442,36 @@ test('галка модели включена по умолчанию в обо
   for (const [name, html] of [['sessions.html', SESSIONS_HTML], ['settings.html', SETTINGS_HTML]]) {
     assert.match(html, /\n\s+showModel: \{ list: true, statusline: false \},/, name);
   }
+});
+
+test('compact children: у ребёнка head нет ответа, проект в конце строки имени', () => {
+  const state = {
+    ok: true,
+    sessions: [
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000071', title: 'lead' }),
+      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000072', title: 'executor',
+        headId: 'aaaa0000-0000-4000-8000-000000000071', head: 'lead' }),
+    ],
+  };
+  const flags = { showPaths: true, showPrompt: true, showAnswer: true };
+  const html = (items, title) => items.find(i => i.html.includes(`>${title}<`)).html;
+  const on = renderSessionRows(state, '', { ...flags, compactChildren: true }).items;
+  const child = html(on, 'executor');
+  assert.match(child, /class="row session[^"]* compact/);
+  assert.doesNotMatch(child, /class="summary"|<div class="cwd">/);
+  assert.match(child, /<span class="cwd">[^<]+<\/span><\/div>/);
+  // С id проект стоит перед ним: id остаётся у правого края.
+  const withId = html(renderSessionRows(state, '', { ...flags, showId: true, compactChildren: true }).items, 'executor');
+  assert.match(withId, /<span class="cwd">[^<]+<\/span><span class="sid">/);
+  // Без тела буква модели по-прежнему вплотную за id.
+  const agent = { ...aggregatorSession().agent, model: 'claude-sonnet-5-5', modelFamily: 'sonnet' };
+  const bare = renderSessionRows({ ok: true, sessions: [aggregatorSession({
+    id: 'aaaa0000-0000-4000-8000-000000000073', title: 'leafy', leaf: true,
+    headId: 'aaaa0000-0000-4000-8000-000000000071', head: 'lead', agent })] },
+  '', { showPaths: true, showAnswer: true, showId: true, showModel: true, showCost: false, compactChildren: true }).items;
+  assert.match(html(bare, 'leafy'), /<span class="sid">[^<]*<\/span><span class="model"[^>]*>S<\/span><\/div><\/div>/);
+  // Родитель и строки при снятой галке — как были.
+  assert.doesNotMatch(html(on, 'lead'), / compact|<span class="cwd">/);
+  const off = renderSessionRows(state, '', { ...flags, compactChildren: false }).items;
+  assert.doesNotMatch(html(off, 'executor'), / compact|<span class="cwd">/);
 });

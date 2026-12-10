@@ -272,6 +272,8 @@
         /* Имя переносится: обрезка многоточием оставляла бы от длинного имени
            сессии первые пару слов, а в карточке место под него есть. */
         #list.blocks .row.session .name { white-space: normal; }
+        /* Сжатая строка ребёнка head: правая группа ближе к тексту. */
+        #list.blocks .row.session.compact { row-gap: 2px; }
         /* Кружок стоит у первой строки имени, а не по центру карточки. */
         #list.blocks .row.session .dot { margin-top: 5px; }
         #statusline {
@@ -532,6 +534,8 @@
             flex: 0 0 auto; align-self: center; width: 16px; height: 16px; margin-right: 6px;
         }
         .cwd { font-size: 11px; color: var(--fg-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        /* Проект в конце строки имени у сжатой строки ребёнка. */
+        .name .cwd { flex: 0 1 auto; min-width: 0; margin-left: 6px; }
         /* Чем сессия закончила / что спросили. Тусклее пути: это подсказка, а
            не опознание — строку ищут глазами по названию и каталогу. */
         .summary { font-size: 11px; color: var(--fg-dimmer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1378,6 +1382,10 @@
     // зовёт regroup (обработчик в renderChecks).
     { key: 'dimStale', label: 'dim stale', side: 'dim' },
     { key: 'dimProject', label: 'dim project', side: 'dim' },
+    // Тоже не колонка и не фильтр: ужимает строки детей head (без ответа,
+    // проект — в конец строки имени). Состав списка не трогает, поэтому
+    // группа `dim` — её обработчику хватает render().
+    { key: 'compactChildren', label: 'compact children rows', side: 'dim' },
     // `glyph` — не колонка со своим текстом и не фильтр: включённая ось list
     // подменяет глиф окна иконкой терминала (Task 11), а статуслайну эта
     // галка не сдаётся вовсе — подмена живёт только в колонке окна, второй
@@ -1462,6 +1470,8 @@
     // соседки, здесь не существует, и заводить её ради одной галки значило
     // бы завести второе место правды.
     dimProject: { list: true, statusline: false },
+    // Выключена: прежний вид строк детей остаётся, пока человек не попросит.
+    compactChildren: { list: false, statusline: false },
     // Выключена по обеим осям: без неё в колонке окна остаётся нынешний
     // глиф, а не пресет пикера — у соседних строк терминалы разные, общий
     // пресет врал бы. Ось statusline тут не читается вовсе (см. renderChecks).
@@ -2131,7 +2141,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * с первой на первой же новой метке. Чистая: в `rows` ничего не кладёт.
    * `depth` — глубина в дереве head-сессий (у вложенной подписи `head:` нет).
    */
-  function sessionNameHtml(session, depth) {
+  function sessionNameHtml(session, depth, tail = '') {
     return (
       // Иконка окна этой машины — 16×16 перед именем; нет её — ничего, имя
       // не сдвигается. См. windowIconHtml и requestWindowIcons.
@@ -2171,6 +2181,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       `${docsBadgeHtml(session)}` +
       // id — последним и прижатым вправо: он не спорит с именем, а даёт глазу
       // зацепку для поиска (по началу id пикер искать умеет).
+      // `tail` — проект сжатой строки ребёнка: перед id, иначе id ушёл бы
+      // с правого края и разошлись бы правила `.sid + .cost/.model`.
+      tail +
       sessionIdHtml(session, toggles.showId)
     );
   }
@@ -2215,6 +2228,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // У сессии из git worktree — основной проект, а не каталог worktree: см.
     // projectLine.
     const sessionCwdLine = toggles.showPaths ? projectLine(session.label, session.cwd, session) : '';
+    // Сжатая строка ребёнка head: без ответа, проект — в конце строки имени,
+    // отступ до правой группы в карточке меньше (`.row.session.compact`).
+    const compact = Boolean(toggles.compactChildren && (session.head || session.headId));
     // Глубина в дереве head-сессий — только в режиме иерархии и только у
     // строки, чей родитель стоит в той же секции (nestByHead). У неё подпись
     // `head:` не рисуется: родство уже сказано местом и отступом. Отступ —
@@ -2225,14 +2241,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Тело строки — собирается заранее: от того, есть ли оно, зависит место
     // метки модели.
     const body =
-      (sessionCwdLine ? `<div class="cwd">${escapeHtml(sessionCwdLine)}</div>` : '') +
+      (sessionCwdLine && !compact ? `<div class="cwd">${escapeHtml(sessionCwdLine)}</div>` : '') +
       // Две строки под карточкой: что спросили и чем ответили. Пустой div
       // всё равно занял бы высоту, поэтому рисуем только то, что есть.
       // Склейку «сводка, а у работающей — предыдущая» считает
       // sessionDescription (session-agent.js) на сборке строки.
       (toggles.showPrompt && session.agentPrompt
         ? `<div class="prompt">${escapeHtml(session.agentPrompt)}</div>` : '') +
-      (toggles.showAnswer && session.agentDescription
+      (toggles.showAnswer && !compact && session.agentDescription
         ? `<div class="summary">${escapeHtml(session.agentDescription)}</div>` : '') +
       // Фоновая команда — под ответом: ответ говорит, чем ход кончился, а
       // эта строка — что после него ещё идёт. См. shellHtml.
@@ -2254,7 +2270,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // раньше. Перепутать их местами — значит развернуть пару.
     const model = modelNameHtml(session, toggles.showModel);
     const cost = costHtml(session, toggles.showCost);
-    const html = `<div class="row ${rowKind}${session.live ? '' : ' closed'}${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}${stale}" data-index="${index}"${indent}${titleAttr(session)}>` +
+    const html = `<div class="row ${rowKind}${session.live ? '' : ' closed'}${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}${compact ? ' compact' : ''}${stale}" data-index="${index}"${indent}${titleAttr(session)}>` +
       // Режим звонка гасит «непросмотрено» у дочерних строк (решение Стаса
       // 05.12, `quietUnseen` в session-glyph.js).
       statusDotHtml(session, bellMode) +
@@ -2263,7 +2279,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // (текстовый узел) обрезался бы без многоточия, а прижать id вправо было
       // бы нечем.
       `<div class="text"><div class="name">` +
-      sessionNameHtml(session, depth) +
+      sessionNameHtml(session, depth,
+        compact && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : '') +
       (body ? '' : cost + model) +
       `</div>` +
       (body ? model + cost + body : '') +
