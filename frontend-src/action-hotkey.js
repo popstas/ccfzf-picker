@@ -367,8 +367,30 @@
       && Boolean(event.shiftKey) === parsed.shift;
   }
 
+  /**
+   * Комбинация в форме для сравнения: одна строка на одну клавишу, как бы её
+   * ни записали (`Win`/`Super`/`Cmd`, порядок, регистр). Клавиша — любая, не
+   * только буква: глобальные хоткеи живут на `F10`. Без модификатора — `null`.
+   */
+  function comboKey(str) {
+    if (typeof str !== 'string') return null;
+    const parts = str.split('+').map(s => s.trim());
+    const key = parts.pop();
+    if (!key || !parts.length) return null;
+    const flags = new Set();
+    for (const part of parts) {
+      const flag = modifierFlag(part);
+      if (!flag) return null;
+      flags.add(flag);
+    }
+    return `${['ctrl', 'alt', 'meta', 'shift'].filter(f => flags.has(f)).join('+')}+${key.toUpperCase()}`;
+  }
+
+  /** Встроенная клавиша комментария в режиме ответов — одна на обе страницы. */
+  const DEFAULT_ANNOTATE_KEY = 'Alt+Q';
+
   return {
-    BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES,
+    BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES, DEFAULT_ANNOTATE_KEY, comboKey,
     parseHotkey, parseAnnotateKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
     comboFromEvent, heldModifiers,
   };

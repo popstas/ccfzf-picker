@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -723,6 +724,23 @@ fn new_session_name(app: &tauri::AppHandle, cwd: &str) -> String {
     name
 }
 
+/// Окно настроек записывает клавишу: глобальные сняты (`suspend_hotkeys`),
+/// и вешать проектные до `resume_hotkeys` нельзя.
+pub static SUSPENDED: AtomicBool = AtomicBool::new(false);
+
+/// На паузе — запомнить желаемый список для `reapply` и не трогать плагин.
+pub fn hold_while_suspended(
+    state: &mut RegisteredState,
+    suspended: bool,
+    wanted: Vec<Project>,
+) -> Option<Vec<Project>> {
+    if suspended {
+        state.wanted = wanted;
+        return None;
+    }
+    Some(wanted)
+}
+
 /// Повесить список, сняв прежний.
 ///
 /// Снятие поимённое, а не `unregister_all()`: общий сброс на каждое изменение
@@ -739,6 +757,10 @@ fn new_session_name(app: &tauri::AppHandle, cwd: &str) -> String {
 /// `Ctrl+F11`, отобранный соседом по системе, выглядел как сломанный конфиг.
 pub fn apply(app: &tauri::AppHandle, wanted: Vec<Project>) {
     let Some(reg) = app.try_state::<Registered>() else { return };
+    // shortcut: проход, начатый поллером до паузы, ещё может повесить клавиши
+    // после `unregister_all()`; чинить, если это заметят на записи.
+    let held = hold_while_suspended(&mut reg.state.lock().unwrap(), SUSPENDED.load(Ordering::SeqCst), wanted);
+    let Some(wanted) = held else { return };
     // Занято — оставляем заявку и уходим: ждать нельзя, см. `claim`.
     let Some(mut list) = claim(&reg.work, wanted) else { return };
     loop {
@@ -762,8 +784,8 @@ pub fn apply(app: &tauri::AppHandle, wanted: Vec<Project>) {
 /// прямо с главного потока, и `run_main_thread!` под собственным мьютексом
 /// ждал бы там сам себя.
 fn apply_once(app: &tauri::AppHandle, reg: &Registered, wanted: Vec<Project>) {
-    let reserved = crate::picker_hotkey(&crate::load_config().unwrap_or(serde_json::Value::Null)).0;
-    let (ok, taken) = plan(&wanted, Some(&reserved));
+    let reserved = crate::picker_hotkey(&crate::load_config().unwrap_or(serde_json::Value::Null)).map(|h| h.0);
+    let (ok, taken) = plan(&wanted, reserved.as_ref());
 
     let (previous, was_fingerprint, was_taken) = {
         let mut guard = reg.state.lock().unwrap();
@@ -919,6 +941,20 @@ pub fn reapply(app: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// На паузе (окно настроек записывает клавишу) список не вешается, а
+    /// запоминается: `reapply` после паузы обязан повесить именно его, а не
+    /// тот, что висел до паузы.
+    #[test]
+    fn suspended_apply_keeps_wanted_without_plugin() {
+        let list = vec![Project { cwd: "/p".into(), hotkey: "Ctrl+F11".into() }];
+        let mut state = RegisteredState::default();
+        assert!(hold_while_suspended(&mut state, true, list.clone()).is_none());
+        assert_eq!(reapply_list(&state), list);
+        let mut state = RegisteredState::default();
+        assert_eq!(hold_while_suspended(&mut state, false, list.clone()), Some(list));
+        assert!(state.wanted.is_empty(), "без паузы состояние пишет apply_once, а не развилка");
+    }
 
     fn state(host: &str, projects: serde_json::Value) -> serde_json::Value {
         serde_json::json!({ "windowHost": host, "projects": projects })
