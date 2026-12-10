@@ -256,3 +256,7 @@ test('withColumn не теряет порядок типов (order.types) пр�
   assert.deepStrictEqual(withColumn(order, 'past', 2).types, ['home', 'work']);
   assert.deepStrictEqual(withColumn(order, 'live', 1).types, ['home', 'work']);
 });
+
+test('строка ждущих — панель настроек, и стоит первой', () => {
+  assert.deepStrictEqual(KNOWN_PANELS[0], { key: 'waiting', label: 'Waiting sessions' });
+});

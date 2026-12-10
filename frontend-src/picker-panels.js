@@ -47,6 +47,8 @@
    * `remote` — единственный, каким чужие сессии называются где бы то ни было.
    */
   const KNOWN_PANELS = [
+    // Одна строка «N sessions waiting»; свёрнутости у неё нет.
+    { key: 'waiting', label: 'Waiting sessions' },
     { key: 'live', label: 'Local sessions' },
     { key: 'remote', label: 'Remote sessions' },
     // Появляется только при галке «only windowed»: живые сессии без окна

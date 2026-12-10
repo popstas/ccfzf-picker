@@ -14,3 +14,86 @@ test('^R входит в режим ответов без id и не перез�
   // От панели `waiting` клавиша не зависит: её можно спрятать в настройках.
   assert.doesNotMatch(branch[0], /panel|section|waitingCount/i);
 });
+
+const vm = require('node:vm');
+const { countWaiting, waitingLabel } = require('../frontend-src/session-actions');
+
+function sourceOf(name) {
+  const re = new RegExp(`\\n {2}function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`);
+  const found = SESSIONS_HTML.match(re);
+  assert.ok(found, `${name} не найдена в sessions.html — тест сторожит не то`);
+  return found[0];
+}
+
+function run(names, call, ctx) {
+  vm.createContext(ctx);
+  return vm.runInContext(`${names.map(sourceOf).join('\n')}\n${call}`, ctx, { filename: 'sessions.html' });
+}
+
+const WAITING_ROW = { id: 'a', live: true, window: {}, windowHost: '', agentState: 'review', agentSeen: false };
+
+function count({ here, sessions = [], dimmed = new Set(), rows = [WAITING_ROW] }) {
+  return run(['waitingNow'], 'waitingNow()', {
+    answersHere: () => here,
+    lastState: { sessions },
+    rowsOf: () => rows,
+    CONFIG: { answersIncludeSeen: true },
+    dimmedSent: dimmed,
+    window: { SessionActions: { countWaiting } },
+  });
+}
+
+test('ждущие считаются только там, где есть режим ответов', () => {
+  assert.strictEqual(count({ here: true }), 1);
+  assert.strictEqual(count({ here: false }), 0, 'на маке строки нет');
+});
+
+test('погашенные берутся из того набора, что ушёл менеджеру', () => {
+  assert.strictEqual(count({ here: true, dimmed: new Set(['a']) }), 0);
+  // Набор запоминается после отсева целей без дороги: не довезённое менеджер
+  // погашенным не считает.
+  assert.match(sourceOf('sendWindowSets'),
+    /sets\.delete\(key\)[\s\S]*dimmedSent = new Set\(\[\.\.\.hideSets\.values\(\)\]\.flatMap\(/);
+});
+
+test('до первого ответа считать нечего', () => {
+  assert.strictEqual(count({ here: true, sessions: undefined, rows: [] }), 0);
+});
+
+test('счёт доходит до секций', () => {
+  assert.match(sourceOf('sectionsFor'), /waitingCount: waitingNow\(\)/);
+});
+
+test('строка рисуется подписью с клавишей и не становится строкой списка', () => {
+  const items = run(['waitingItem', 'itemsOfSection'], 'itemsOfSection({ kind: "waiting", key: "waiting", count: 3 })', {
+    window: { SessionActions: { waitingLabel } },
+    escapeHtml: s => String(s),
+    // Тронь itemsOfSection `rows` или заголовок секции — тест упадёт: Enter
+    // сразу после открытия окна обязан открыть сессию, а не режим ответов.
+    sectionItem: () => { throw new Error('у строки ждущих заголовка нет'); },
+  });
+  assert.strictEqual(items.length, 1);
+  assert.match(items[0].html, /3 sessions waiting/);
+  assert.match(items[0].html, /\^R/);
+  assert.doesNotMatch(items[0].html, /data-index|class="row/);
+});
+
+test('клик по строке входит в режим ответов без id', () => {
+  const click = SESSIONS_HTML.match(/list\.addEventListener\('click', \(e\) => \{[\s\S]*?closest\('\.row'\)/);
+  assert.ok(click, 'обработчик клика по списку не найден');
+  assert.match(click[0], /closest\('\.waiting-line'\)\) \{\s*openAnswers\(\);\s*return;/);
+});
+
+test('в широкой раскладке строка не отнимает высоту у соседа по колонке', () => {
+  // Без второго правила одинокий список живых стал бы «нижним блоком колонки»
+  // и упёрся бы в потолок 50%.
+  assert.match(SESSIONS_HTML, /#list\.blocks \.block\.waiting \{ flex: 0 0 auto;/);
+  assert.match(SESSIONS_HTML,
+    /#list\.blocks \.block\.waiting:first-child \+ \.block:last-child:not\(\.collapsed\) \{ flex: 1 1 0; max-height: none; \}/);
+  assert.match(sourceOf('blockCellHtml'), /section\.kind === 'waiting'/);
+});
+
+test('в настройках у строки ждущих нет галки «expanded»: сворачивать нечего', () => {
+  const settings = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
+  assert.match(settings, /row\.key === 'waiting' \? '<td><\/td>' : box\(row, 'expanded'/);
+});

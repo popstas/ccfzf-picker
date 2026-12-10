@@ -807,7 +807,8 @@
         + box(row, 'show', !row.hidden)
         + (wide ? `<td><select data-panel="${esc(row.key)}" data-layout="${esc(layout)}"`
           + ` data-prop="column">${column(row)}</select></td>` : '')
-        + box(row, 'expanded', !row.collapsed) + '</tr>').join('')
+        // Строка ждущих — одна строка, сворачивать в ней нечего.
+        + (row.key === 'waiting' ? '<td></td>' : box(row, 'expanded', !row.collapsed)) + '</tr>').join('')
       + `</table><div class="hint">${esc(hint)}</div></div>`;
   }
 
