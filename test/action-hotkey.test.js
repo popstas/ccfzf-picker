@@ -218,6 +218,16 @@ test('ярлыки режимов заняли свои буквы, а pr уст
   assert.ok(!RESERVED_CODES.includes('KeyA'));
 });
 
+test('^R — вход в режим ответов, а переклейка осталась без клавиши', () => {
+  // `r` отдана строке ждущих: пункт reptyr живёт только в `^K`, без буквы.
+  assert.deepStrictEqual(menuKeys([{ id: 'attach', label: 'Copy reptyr command' }]), ['']);
+  const entry = BUILTIN_SHORTCUTS.find(s => s.code === 'KeyR');
+  assert.ok(entry, 'KeyR выпала из таблицы');
+  assert.strictEqual(entry.label, 'Waiting sessions');
+  assert.strictEqual(entry.action, undefined, '^R — режим, а не действие строки');
+  assert.strictEqual(entry.needsAnswers, true);
+});
+
 test('буквы пунктов меню: встроенные из таблицы, настроенные из menuKey', () => {
   // Вторая таблица тех же букв разошлась бы с первой, поэтому встроенные
   // берутся из BUILTIN_ACTION_KEYS, а не переписываются здесь.

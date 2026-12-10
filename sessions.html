@@ -5817,6 +5817,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       showMode('snapshots');
       return;
     }
+    if (plainCtrl && e.code === 'KeyR') {
+      // Режим ответов на первой ждущей. preventDefault и там, где режима нет:
+      // иначе Ctrl+R перезагрузил бы страницу.
+      e.preventDefault();
+      if (answersHere()) openAnswers();
+      return;
+    }
     if (plainCtrl && e.code === 'KeyF') {
       // Режим окна — не префикс в строке поиска, в отличие от `^P` и `^S`: он
       // меняет раскладку, а не то, что показано, и потому живёт флагом и

@@ -15,7 +15,7 @@ function findKey(sections, key) {
 test('встроенные клавиши приезжают из таблицы, а не переписаны здесь', () => {
   // Тот самый единственный источник: пропусти справочник хоть одну запись —
   // окно молчало бы про работающую клавишу.
-  const sections = buildKeyReference({ trackerHere: true });
+  const sections = buildKeyReference({ trackerHere: true, answersHere: true });
   const shown = flat(sections).map(r => r.key);
   for (const entry of BUILTIN_SHORTCUTS) {
     assert.ok(shown.includes(`^${entry.code === 'Comma' ? ',' : entry.code.replace('Key', '')}`),
@@ -33,6 +33,13 @@ test('условная клавиша исчезает вместе с усло�
   // Остальные встроенные от трекера не зависят и никуда не деваются.
   assert.ok(findKey(without, '^K'));
   assert.ok(findKey(without, '^F'));
+});
+
+test('^R обещается только там, где есть режим ответов', () => {
+  const win = buildKeyReference({ trackerHere: false, answersHere: true });
+  assert.strictEqual(findKey(win, '^R')?.label, 'Waiting sessions');
+  // На маке режима нет — и клавиши в справочнике нет, даже при живом трекере.
+  assert.strictEqual(findKey(buildKeyReference({ trackerHere: true }), '^R'), undefined);
 });
 
 test('настроенные человеком действия названы своей комбинацией', () => {
