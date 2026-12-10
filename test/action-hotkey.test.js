@@ -205,11 +205,11 @@ test('непонятную строку formatHotkey отдаёт как ест�
 });
 
 test('ярлыки режимов заняли свои буквы, а pr уступил свою', () => {
-  // `^P` отдан ярлыку проектов, поэтому `pr` переехал на свободную `g`
-  // (GitHub). Без переезда встроенная ветка перехватывала бы первой, и
-  // действие молчало бы — ровно та поломка, за которую уже заплачено списком
-  // `c v x z` и правилом про `KeyF`.
-  assert.strictEqual(BUILTIN_ACTION_KEYS.pr, 'g');
+  // `^P` отдан ярлыку проектов, `^G` — pin окна (Стас 11.12): у `pr` буквы
+  // нет вовсе, «Open PR» остаётся пунктом `^K`. Оставь ему `g` — и встроенная
+  // ветка действия перехватывала бы клавишу у pin, ровно та поломка, за
+  // которую уже заплачено списком `c v x z` и правилом про `KeyF`.
+  assert.strictEqual(BUILTIN_ACTION_KEYS.pr, undefined);
   for (const code of ['KeyP', 'KeyL', 'KeyH', 'KeyS', 'KeyF', 'KeyK', 'KeyG']) {
     assert.ok(RESERVED_CODES.includes(code), code);
   }
@@ -226,6 +226,18 @@ test('^R — вход в режим ответов, а переклейка ос
   assert.strictEqual(entry.label, 'Waiting sessions');
   assert.strictEqual(entry.action, undefined, '^R — режим, а не действие строки');
   assert.strictEqual(entry.needsAnswers, true);
+});
+
+test('Ctrl+G — pin окна, а не действие pr', () => {
+  const pin = BUILTIN_SHORTCUTS.filter(s => s.code === 'KeyG');
+  assert.strictEqual(pin.length, 1, 'KeyG занят ровно одной записью');
+  assert.strictEqual(pin[0].label, 'Pin window');
+  assert.strictEqual(pin[0].action, undefined, 'pin — клавиша окна, а не пункт ^K');
+  // В меню `^K` пункт «Open PR» остаётся, но без буквы.
+  assert.deepStrictEqual(menuKeys([{ id: 'pr', label: 'Open PR #1' }]), ['']);
+  // Настроенному действию `Ctrl+G` не достаётся: встроенная ветка pin
+  // перехватила бы первой, и действие молчало бы.
+  assert.ok(isReserved(parseHotkey('Ctrl+G')));
 });
 
 test('буквы пунктов меню: встроенные из таблицы, настроенные из menuKey', () => {

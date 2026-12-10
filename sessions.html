@@ -5899,7 +5899,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       toggleFullscreen();
       return;
     }
-    // ^G/^U/^I и прочие действия — те же, что и в меню. preventDefault здесь
+    // ^U/^I и прочие действия — те же, что и в меню. preventDefault здесь
     // обязателен: иначе Ctrl+P в webview уйдёт в печать, а Ctrl+G — в поиск.
     if (plainCtrl) {
       const directActionId = CODE_TO_ACTION[e.code];

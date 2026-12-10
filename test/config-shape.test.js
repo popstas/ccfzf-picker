@@ -96,6 +96,12 @@ test('Ctrl+R занят входом в режим ответов и настр�
   assert.strictEqual(a.parsedHotkey, null);
 });
 
+test('Ctrl+G у настроенного действия отклоняется — клавиша занята pin', () => {
+  const [a] = normalizeConfig({ actions: [{ id: 'x', hotkey: 'Ctrl+G', argv: ['x'] }] }).actions;
+  assert.strictEqual(a.hotkey, '');
+  assert.strictEqual(a.parsedHotkey, null);
+});
+
 test('из двух действий на одной комбинации клавишу получает первое', () => {
   const c = normalizeConfig({
     actions: [
