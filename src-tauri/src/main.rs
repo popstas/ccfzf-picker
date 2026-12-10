@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -81,6 +81,80 @@ fn set_picker_selection(app: tauri::AppHandle, id: Option<String>) {
 /// поставленный обработчик, включение не добавило бы недостающий.
 struct HideOnBlur(AtomicBool);
 
+/// Позиция pin окна: выключен, до закрытия окна, всегда.
+///
+/// Включённый pin (`Once` или `Always`) перекрывает два флага конфига сразу:
+/// окно не гаснет по blur (`hideOnBlur`) и не рисует подложку (`scrim`).
+/// Остальные гашения — Esc, хоткей вызова, Enter и прочие открытия — работают
+/// как без него: pin спасает только от потери фокуса (решение Стаса 11.12).
+/// Позицию ставит страница (`set_pin`), а `Once` снимает `hide_window`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+enum PinMode {
+    Off = 0,
+    Once = 1,
+    Always = 2,
+}
+
+impl PinMode {
+    fn parse(word: &str) -> Result<Self, String> {
+        match word {
+            "off" => Ok(Self::Off),
+            "once" => Ok(Self::Once),
+            "always" => Ok(Self::Always),
+            other => Err(format!("unknown pin mode: {other:?}")),
+        }
+    }
+
+    fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Once,
+            2 => Self::Always,
+            _ => Self::Off,
+        }
+    }
+}
+
+/// Текущая позиция pin. Атомик, а не `Mutex`: её читают `apply_scrim` и
+/// обработчик blur, а `set_pin` пишет и тут же зовёт `apply_scrim` —
+/// под замком это был бы дедлок, которого не поймает ни один тест.
+struct Pin(AtomicU8);
+
+fn pin_now(app: &tauri::AppHandle) -> PinMode {
+    app.try_state::<Pin>()
+        .map(|s| PinMode::from_u8(s.0.load(Ordering::Relaxed)))
+        .unwrap_or(PinMode::Off)
+}
+
+fn store_pin(app: &tauri::AppHandle, mode: PinMode) {
+    if let Some(state) = app.try_state::<Pin>() {
+        state.0.store(mode as u8, Ordering::Relaxed);
+    }
+}
+
+/// Позиция после гашения окна: «до закрытия» кончился, `Always` остаётся.
+fn pin_after_hide(mode: PinMode) -> PinMode {
+    if mode == PinMode::Once { PinMode::Off } else { mode }
+}
+
+/// Позиция, которую принимает `set_pin`. `Once` на скрытом окне — нажатие
+/// `^G`, обогнанное гашением: окно уже закрыто, и «до закрытия» кончилось.
+/// Прими его как есть — и следующий показ шёл бы без подложки и не гас по
+/// blur, а страница после `picker-hidden` рисовала бы `off`.
+fn pin_on_set(mode: PinMode, visible: bool) -> PinMode {
+    if visible { mode } else { pin_after_hide(mode) }
+}
+
+/// Рисовать ли подложку: флаги конфига решают, пока pin выключен.
+fn scrim_shown(wanted: bool, pinned: bool) -> bool {
+    wanted && !pinned
+}
+
+/// Гасить ли окно по потере фокуса.
+fn blur_hides(hide_on_blur: bool, pin: PinMode) -> bool {
+    hide_on_blur && pin == PinMode::Off
+}
+
 /// Показывать ли окно по нажатию.
 ///
 /// `just_hidden` — окно погасло только что, в пределах `DEBOUNCE`. Без этой
@@ -144,6 +218,11 @@ fn hide_window(app: &tauri::AppHandle) {
     if let Err(e) = scrim::set_visible(app, false) {
         ccfzf_log!("{e}");
     }
+    // `once` снимается здесь, на единственной дороге гашения, и **до**
+    // `picker-hidden`: страница по нему перерисует кнопку, и Rust к этому
+    // моменту уже обязан быть в `off`. Снимай его на показе — и показ на миг
+    // шёл бы со старым флагом: без подложки и без гашения по blur.
+    store_pin(app, pin_after_hide(pin_now(app)));
     let _ = app.emit("picker-hidden", ());
     if let Some(state) = app.try_state::<LastHidden>() {
         *state.0.lock().unwrap() = Some(Instant::now());
@@ -969,10 +1048,30 @@ fn current_answers(app: &tauri::AppHandle) -> bool {
 /// `apply_picker_size` в `show_picker`.
 fn apply_scrim(app: &tauri::AppHandle, fullscreen: bool) {
     let (narrow, wide) = scrim_flags_now(app);
-    let show = scrim::scrim_wanted(fullscreen, narrow, wide);
+    // Pin спрашивается здесь, а не у вызывающих: подложку ставят показ,
+    // `set_picker_size` и `set_pin`, и забудь один из них про pin — подложка
+    // вернулась бы ровно на этой дороге.
+    let show = scrim_shown(scrim::scrim_wanted(fullscreen, narrow, wide), pin_now(app) != PinMode::Off);
     if let Err(e) = scrim::set_visible(app, show) {
         ccfzf_log!("{e}");
     }
+}
+
+/// Позиция pin со страницы: кнопка, `^G` и загрузка страницы (`always` из
+/// `ui.json`). На видимом окне подложка снимается или возвращается сразу, на
+/// скрытом — значение ждёт показа, `show_picker` спросит его сам.
+#[tauri::command]
+fn set_pin(app: tauri::AppHandle, mode: String) -> Result<(), String> {
+    let mode = PinMode::parse(&mode)?;
+    let visible = app
+        .get_webview_window("picker")
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+    store_pin(&app, pin_on_set(mode, visible));
+    if visible {
+        apply_scrim(&app, current_fullscreen(&app));
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -3863,7 +3962,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, app_version, set_picker_size, resize_picker, poll_now, spawn_detached, open_pr, load_seen, save_seen, load_config,
+            hide_picker, app_version, set_picker_size, set_pin, resize_picker, poll_now, spawn_detached, open_pr, load_seen, save_seen, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
@@ -3912,6 +4011,9 @@ fn main() {
             //
             // Обработчик ставится всегда, а решает по флагу: см. `HideOnBlur`.
             app.manage(HideOnBlur(AtomicBool::new(hide_on_blur(&config))));
+            // Pin до первой просьбы страницы — выключен: `always` из `ui.json`
+            // приезжает со страницы на её загрузке (`set_pin`).
+            app.manage(Pin(AtomicU8::new(PinMode::Off as u8)));
             // Доли экрана — тем же приёмом и по той же причине: их
             // переставляет `apply_config`, а читает `apply_picker_size`.
             app.manage(WindowScale(Mutex::new(picker_scale(&config))));
@@ -3939,7 +4041,7 @@ fn main() {
                 let handle = app.handle().clone();
                 window.on_window_event(move |event| {
                     if let tauri::WindowEvent::Focused(false) = event {
-                        if hide_on_blur_now(&handle) {
+                        if blur_hides(hide_on_blur_now(&handle), pin_now(&handle)) {
                             hide_window(&handle);
                         }
                     }
@@ -4593,6 +4695,60 @@ mod tests {
         assert!(hide_on_blur(&serde_json::json!({"hideOnBlur": "нет"})));
         assert!(hide_on_blur(&serde_json::json!({"hideOnBlur": true})));
         assert!(!hide_on_blur(&serde_json::json!({"hideOnBlur": false})));
+    }
+
+    /// Позиция pin приходит со страницы строкой; незнакомое слово — отказ,
+    /// а не молчаливое `off`: опечатка в вызове выглядела бы сломанной
+    /// кнопкой, а не ошибкой.
+    #[test]
+    fn pin_mode_parses_three_words() {
+        assert_eq!(PinMode::parse("off"), Ok(PinMode::Off));
+        assert_eq!(PinMode::parse("once"), Ok(PinMode::Once));
+        assert_eq!(PinMode::parse("always"), Ok(PinMode::Always));
+        assert!(PinMode::parse("x").is_err());
+        assert!(PinMode::parse("").is_err());
+    }
+
+    /// `once` живёт до гашения окна, каким бы путём оно ни шло: Esc, хоткей
+    /// вызова, Enter, клик по подложке — все сходятся в `hide_window`.
+    #[test]
+    fn pin_once_resets_on_hide() {
+        assert_eq!(pin_after_hide(PinMode::Once), PinMode::Off);
+        assert_eq!(pin_after_hide(PinMode::Always), PinMode::Always);
+        assert_eq!(pin_after_hide(PinMode::Off), PinMode::Off);
+    }
+
+    /// `once`, пришедший на скрытое окно, — это нажатие `^G`, обогнанное
+    /// гашением: окно уже закрыто, и «до закрытия» кончилось. Без отсечки
+    /// следующий показ открылся бы без подложки и не гас бы по blur, хотя
+    /// страница после `picker-hidden` рисует `off`.
+    #[test]
+    fn pin_once_on_hidden_window_is_off() {
+        assert_eq!(pin_on_set(PinMode::Once, false), PinMode::Off);
+        assert_eq!(pin_on_set(PinMode::Once, true), PinMode::Once);
+        // `always` со страницы приходит и на скрытое окно — на загрузке.
+        assert_eq!(pin_on_set(PinMode::Always, false), PinMode::Always);
+        assert_eq!(pin_on_set(PinMode::Off, true), PinMode::Off);
+    }
+
+    /// Включённый pin убирает подложку в любой раскладке, выключенный —
+    /// оставляет решение флагам конфига.
+    #[test]
+    fn pin_hides_the_scrim() {
+        assert!(!scrim_shown(true, true));
+        assert!(scrim_shown(true, false));
+        assert!(!scrim_shown(false, true));
+        assert!(!scrim_shown(false, false));
+    }
+
+    /// Pin перекрывает `hideOnBlur`: окно не гаснет по потере фокуса, пока
+    /// pin включён, в любой из двух позиций.
+    #[test]
+    fn pin_stops_hiding_on_blur() {
+        assert!(blur_hides(true, PinMode::Off));
+        assert!(!blur_hides(true, PinMode::Once));
+        assert!(!blur_hides(true, PinMode::Always));
+        assert!(!blur_hides(false, PinMode::Off));
     }
 
     /// Хоткеи из конфига разбираются той же строкой, какой их пишет человек.
