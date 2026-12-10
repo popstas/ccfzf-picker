@@ -114,6 +114,21 @@
     return keep ? { ...next, reply: state.reply } : next;
   }
 
+  /**
+   * Черновики сессии поверх нового кадра (Стас 10.12). Выборы — только той же
+   * версии: вопросы сменились, и `2b` ушёл бы на чужой. Текст ответа `review`
+   * к версии не привязан и поле сам не открывает (`draft`): в открытом поле Esc
+   * по привычке стёр бы его.
+   */
+  function restoreDraft(state, picked, replyText) {
+    const f = state.frame || {};
+    if (f.kind === 'choices' && picked && picked.version === f.version) {
+      return { ...state, picks: picked.picks, current: picked.current };
+    }
+    if (f.kind === 'review' && replyText && !annotateRefusal(f)) return { ...state, draft: replyText };
+    return state;
+  }
+
   /** Кадр-заглушка с причиной: менеджер недоступен, старый, не ответил. */
   function errorState(message) {
     return initialState({ version: '', id: null, kind: 'none', reason: String(message || ''), waiting: [] });
@@ -193,11 +208,6 @@
   /** Предел `notes` у менеджера — длина JS-строки. */
   const NOTES_LIMIT = 8000;
 
-  /**
-   * Комментарии → поле `notes`: `<выделенное> - <комментарий>` по порядку
-   * добавления, между ними пустая строка (формат Alt+Q в AutoHotkey).
-   * Управляющие символы кроме `\n` и `\t` менеджер отвергает 400.
-   */
   function cleanText(s) {
     return String(s ?? '').replace(/\r\n?/g, '\n')
       .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, '').trim();
@@ -207,8 +217,18 @@
   // (bash-режим, слэш-команда) — её в кавычки: так она обычный текст (nb 10.12).
   const quoted = q => (/^[!/]/.test(q) ? `"${q}"` : q);
 
+  /**
+   * Комментарии → поле `notes`: сначала свои ответы без цитаты (`r`) как есть,
+   * затем `<выделенное> - <комментарий>` по порядку добавления (формат Alt+Q в
+   * AutoHotkey); между всеми пустая строка. Управляющие символы кроме `\n` и
+   * `\t` менеджер отвергает 400.
+   */
   function notesText(notes) {
-    return (notes || []).map(n => `${quoted(cleanText(n.quote))} - ${cleanText(n.comment)}`).join('\n\n');
+    const all = notes || [];
+    return [
+      ...all.filter(n => !n.quote).map(n => cleanText(n.comment)),
+      ...all.filter(n => n.quote).map(n => `${quoted(cleanText(n.quote))} - ${cleanText(n.comment)}`),
+    ].join('\n\n');
   }
 
   /**
@@ -275,18 +295,43 @@
 
   /**
    * Клавиши при открытом поле ответа `review`: набор — самому полю
-   * (`handled: false`), своё только Esc (закрыть без отправки) и Enter без
-   * Shift (отправить). Shift+Enter — перенос строки, `q`, Tab и цифры — ввод.
+   * (`handled: false`), своё — Esc (закрыть и стереть черновик), Tab (к
+   * соседней, черновик остаётся) и Enter без Shift (отправить). Shift+Enter —
+   * перенос строки, `q` и цифры — ввод.
    */
   function replyKey(state, { key, shift, ctrl }, notes) {
     const frame = state.frame || {};
-    if (!ctrl && key === 'Escape') return { state: { ...state, reply: null, hint: '' }, handled: true };
+    if (!ctrl && key === 'Escape') return { state: { ...state, reply: null, draft: '', hint: '' }, handled: true };
+    if (!ctrl && key === 'Tab') return { state, handled: true, go: shift ? 'prev' : 'next' };
     if (ctrl || key !== 'Enter' || shift) return { state, handled: false };
     const text = [cleanText(state.reply.text), notesText(notes)].filter(Boolean).join('\n\n');
     const no = hint => ({ state: { ...state, hint }, handled: true });
     if (!text) return no('type a reply');
     if (text.length > NOTES_LIMIT) return no(`reply is too long (${text.length} of ${NOTES_LIMIT}) - shorten it`);
     return { state, handled: true, send: { id: frame.id, version: frame.version, picks: [], notes: text } };
+  }
+
+  /** Открыть поле ответа `review` с черновиком, если он есть; без `notesOk` — подсказка. */
+  function openReply(state) {
+    const refusal = annotateRefusal(state.frame);
+    if (refusal) return { state: { ...state, hint: refusal }, handled: true };
+    return { state: { ...state, reply: { text: state.draft || '' }, hint: '' }, handled: true };
+  }
+
+  /** Выбрать вариант `letter` текущего вопроса; `typed` — что нажато, для подсказки. */
+  function choose(state, letter, notes, typed = letter) {
+    const qs = questionsOf(state.frame);
+    const q = qs.find(x => x.n === state.current);
+    if (!q || !(q.options || []).some(o => String(o.letter).toLowerCase() === letter)) {
+      return { state: { ...state, hint: `no option ${typed} in question ${state.current ?? '-'}` }, handled: true };
+    }
+    // Повтор последнего выбора, когда отвечено всё, — отправка, как на доске.
+    const last = state.picks[state.picks.length - 1];
+    if (last && last.n === q.n && last.letter === letter && state.picks.length === qs.length) {
+      return onKey(state, 'Enter', notes);
+    }
+    const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
+    return { state: { ...state, picks, current: nextOpen(qs, picks, q.n), hint: '' }, handled: true };
   }
 
   function onKey(state, raw, notes = []) {
@@ -313,6 +358,14 @@
       if (frame.state === 'active') return { state: { ...state, hint: 'busy - the session is working' }, handled: true };
       return { ...same, end: frame.id };
     }
+    // `r` — свой ответ без цитаты (Стас 10.12): в `review` то же, что Enter, в
+    // `choices` — поле комментария без выделенного, буквой варианта не служит.
+    if (key === 'r' && (frame.kind === 'choices' || frame.kind === 'review')) {
+      if (shift) return same;
+      if (frame.kind === 'review') return openReply(state);
+      const refusal = annotateRefusal(frame);
+      return refusal ? { state: { ...state, hint: refusal }, handled: true } : { ...same, write: true };
+    }
     // Стрелки съедаются и там, где отвечать нечем: иначе они листали бы
     // список, которого под панелью не видно.
     const arrow = key === 'ArrowUp' || key === 'ArrowDown';
@@ -327,11 +380,7 @@
       return { state, handled: eaten };
     }
 
-    if (frame.kind === 'review' && key === 'Enter') {
-      const refusal = annotateRefusal(frame);
-      if (refusal) return { state: { ...state, hint: refusal }, handled: true };
-      return { state: { ...state, reply: { text: '' }, hint: '' }, handled: true };
-    }
+    if (frame.kind === 'review' && key === 'Enter') return openReply(state);
     if (frame.kind !== 'choices') return { state, handled: eaten };
 
     const qs = questionsOf(frame);
@@ -344,17 +393,7 @@
     // Цифра — тот же вариант, что и буква: 1–9 это a–i (Стас 09.12).
     if (/^([a-z]|[1-9])$/i.test(key)) {
       const letter = /\d/.test(key) ? 'abcdefghi'[Number(key) - 1] : key.toLowerCase();
-      const q = qs.find(x => x.n === state.current);
-      if (!q || !(q.options || []).some(o => String(o.letter).toLowerCase() === letter)) {
-        return { state: { ...state, hint: `no option ${key.toLowerCase()} in question ${state.current ?? '-'}` }, handled: true };
-      }
-      // Повтор последнего выбора, когда отвечено всё, — отправка, как на доске.
-      const last = state.picks[state.picks.length - 1];
-      if (last && last.n === q.n && last.letter === letter && state.picks.length === qs.length) {
-        return onKey(state, 'Enter', notes);
-      }
-      const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
-      return { state: { ...state, picks, current: nextOpen(qs, picks, q.n), hint: '' }, handled: true };
+      return choose(state, letter, notes, key.toLowerCase());
     }
     if (key === 'Backspace') {
       if (!state.picks.length) return same;
@@ -376,7 +415,8 @@
   /**
    * Клик мышью — те же действия, что у клавиш: вариант (`q` + `letter`),
    * вопрос (`q`), пункт диалога (`option`), кнопка Send (`send`). Своей
-   * отправки у мыши нет, всё сходится в `onKey`.
+   * отправки у мыши нет. Клик по варианту идёт в `choose`, а не в `onKey`:
+   * там `q`, `w`, `e`, `r` — действия, а кликнутый вариант всегда выбирается.
    */
   function onClick(state, target, notes = []) {
     if (target.send) return onKey(state, 'Enter', notes);
@@ -384,7 +424,7 @@
     if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
     const at = { ...state, current: target.q, hint: '' };
-    return target.letter ? onKey(at, target.letter, notes) : { state: at, handled: true };
+    return target.letter ? choose(at, String(target.letter).toLowerCase(), notes) : { state: at, handled: true };
   }
 
   /**
@@ -624,16 +664,18 @@
   const KEYS_DIALOG = `digit or click choose · ${KEYS_ACT} · Tab next · Esc back`;
   const KEYS_NONE = 'Tab next · Esc back';
   const KEYS_NONE_SEEN = `${KEYS_ACT} · Tab next · Esc back`;
-  const KEYS_REVIEW = `${KEYS_ACT} · Tab next · Enter reply · Esc back`;
-  const KEYS_REPLY = 'Enter send · Shift+Enter new line · Esc cancel';
+  const keysReview = draft => `${KEYS_ACT} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc back`;
+  const KEYS_REPLY = 'Enter send · Shift+Enter new line · Tab next · Esc cancel';
 
-  /** Список комментариев под текстом хода: цитата коротко, комментарий, крестик. */
+  /** Список комментариев под текстом хода: цитата коротко (у своего ответа её нет), комментарий, правка, крестик. */
   function notesHtml(notes) {
     if (!notes.length) return '';
     const items = notes.map((n, i) => {
       const quote = String(n.quote).replace(/\s+/g, ' ');
       const short = quote.length > 60 ? `${quote.slice(0, 60)}…` : quote;
-      return `<div class="ans-ann"><div class="ans-anntext"><span class="ans-quote">${esc(short)}</span> - ${esc(n.comment)}</div>`
+      const cited = quote ? `<span class="ans-quote">${esc(short)}</span> - ` : '';
+      return `<div class="ans-ann"><div class="ans-anntext">${cited}${esc(n.comment)}</div>`
+        + `<button type="button" class="ans-edit" data-note="${i}" title="Edit comment" aria-label="Edit comment">✎</button>`
         + `<button type="button" class="ans-del" data-note="${i}" title="Delete comment" aria-label="Delete comment">×</button></div>`;
     });
     return `<div class="ans-anns">${items.join('')}</div>`;
@@ -679,8 +721,9 @@
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден.
       const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
       out.push(`<div class="ans-line">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
+      const own = f.notesOk === true ? ' · r reply' : '';
       const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
-      out.push(`<div class="ans-keys">${KEYS_CHOICES}${keys}</div>`);
+      out.push(`<div class="ans-keys">${KEYS_CHOICES}${own}${keys}</div>`);
     } else if (f.kind === 'dialog') {
       out.push(`<div class="ans-q current"><div class="ans-qtext">${esc(f.dialog?.question || '')}</div>`);
       for (const o of f.dialog?.options || []) out.push(`<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`);
@@ -696,7 +739,7 @@
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
       const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${esc(noteKey)} comment` : '';
-      out.push(`<div class="ans-keys">${replying ? KEYS_REPLY : KEYS_REVIEW}${keys}${replying ? count : ''}</div>`);
+      out.push(`<div class="ans-keys">${replying ? KEYS_REPLY : keysReview(state.draft)}${keys}${replying ? count : ''}</div>`);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
       out.push(`<div class="ans-keys">${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}</div>`);
@@ -711,6 +754,6 @@
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, pressBody, initialState, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
+  return { answersArmed, frameArgs, pressBody, initialState, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
     NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal };
 });

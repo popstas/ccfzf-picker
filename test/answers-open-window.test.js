@@ -92,6 +92,8 @@ function page(frame, { rows = [{ id: 's1', kind: 'session' }] } = {}) {
     answersBusy: false,
     answersDone: new Set(),
     answersNotes: new Map(),
+    answersPicks: new Map(),
+    answersReplies: new Map(),
     answersDraft: null,
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersReply: { value: '', hidden: true, focus: () => {} },

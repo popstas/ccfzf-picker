@@ -81,9 +81,9 @@ test('Enter в review открывает поле, цифры и буквы ка
   }
 });
 
-test('поле открыто: q, Tab, цифры, буквы и Shift+Enter — ввод, а не команды', () => {
+test('поле открыто: q, цифры, буквы и Shift+Enter — ввод, а не команды', () => {
   const st = opened('при');
-  for (const k of ['q', 'Tab', '1', 'a', { key: 'Enter', shift: true }, { key: 'Tab', shift: true }]) {
+  for (const k of ['q', '1', 'a', { key: 'Enter', shift: true }]) {
     const out = A.onKey(st, k);
     assert.strictEqual(out.handled, false, JSON.stringify(k));
     assert.strictEqual(out.seen, undefined, JSON.stringify(k));
@@ -201,7 +201,7 @@ test('render review: шапка, markdown с таблицей, подсказк�
   assert.ok(html.includes('sign-pdf'), html);
   assert.ok(html.includes('<strong>обе</strong>'), html);
   assert.ok(html.includes('class="md-table"'), html);
-  assert.ok(html.includes('q seen · w close · e window · Tab next · Enter reply · Esc back'), html);
+  assert.ok(html.includes('q seen · w close · e window · Tab next · Enter or r reply · Esc back'), html);
   assert.ok(html.includes('1 of 2 waiting'), html);
 });
 
@@ -228,8 +228,8 @@ test('render review: пустой text не даёт пустую панель',
 
 test('render review: при открытом поле подсказка про отправку и перенос', () => {
   const html = A.render(opened('x'), 0);
-  assert.ok(html.includes('Enter send · Shift+Enter new line · Esc cancel'), html);
-  assert.ok(!html.includes('q seen · w close · e window · Tab next · Enter reply · Esc back'), html);
+  assert.ok(html.includes('Enter send · Shift+Enter new line · Tab next · Esc cancel'), html);
+  assert.ok(!html.includes('q seen · w close · e window · Tab next · Enter or r reply · Esc back'), html);
 });
 
 test('render review: комментарии к выделенному под текстом', () => {

@@ -80,7 +80,8 @@
         #answers .ans-ann { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; color: var(--fg); }
         #answers .ans-anntext { flex: 1 1 auto; white-space: pre-wrap; overflow-wrap: anywhere; }
         #answers .ans-quote { background: var(--note-mark); }
-        #answers .ans-del { padding: 0 4px; font: inherit; line-height: 1; cursor: pointer; color: var(--fg-dim); background: none; border: 0; }
+        #answers .ans-edit, #answers .ans-del { padding: 0 4px; font: inherit; line-height: 1; cursor: pointer; color: var(--fg-dim); background: none; border: 0; }
+        #answers .ans-edit:hover { color: var(--fg-strong); }
         #answers .ans-del:hover { color: var(--danger); }
         /* Текст кадра `review` — его содержимое, а не хвост под вопросами. */
         #answers .ans-msg.ans-review { margin-top: 4px; padding-top: 0; border-top: 0; color: var(--fg); }
@@ -1230,9 +1231,13 @@
   // без них. Сбрасывается при показе режима и при выходе из него.
   const answersDone = new Set();
   let answersHtml = '';
-  // Комментарии по сессиям — в памяти страницы до отправки: Tab и выход из
-  // режима их не теряют. Черновик `{id, quote, at}` — открытое поле.
+  // Черновики по сессиям — в памяти страницы до отправки: скрытие пикера, Tab и
+  // выход из режима их не теряют. Комментарии (свой ответ — с пустой цитатой),
+  // выборы `{version, picks, current}` и текст поля ответа `review`.
   const answersNotes = new Map();
+  const answersPicks = new Map();
+  const answersReplies = new Map();
+  // Открытое поле комментария: `{id, quote, at}`, при правке — и `note`.
   let answersDraft = null;
   // Показано ли поле ответа `review`: перенос текста в узел и фокус — только на открытии.
   let replyShown = false;
@@ -3423,6 +3428,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // До прихода кадра на экране «Loading…» с ждущими прошлого: клавиши
     // ответа по нему ничего не шлют (ревью codex 06.12).
     if (answersState) answersState = window.PickerAnswers.loadingState(answersState.frame, id);
+    // Открытое поле ответа закрыть сразу: набранное в нём, пока грузится
+    // кадр, никуда не попало бы.
+    syncReplyBox();
     let next;
     try {
       const args = window.PickerAnswers.frameArgs(id, CONFIG.answersIncludeSeen);
@@ -3431,8 +3439,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       next = window.PickerAnswers.errorState(String(e));
     }
     if (seq !== answersSeq || !answersState) return;
-    answersState = next;
+    answersState = withDrafts(next);
     render();
+  }
+
+  /** Черновики сессии кадра поверх только что принятого состояния. */
+  function withDrafts(state) {
+    const id = state.frame?.id;
+    return window.PickerAnswers.restoreDraft(state, answersPicks.get(id), answersReplies.get(id));
   }
 
   /** Выйти из режима в обычный список (Esc) — префикс снимается. */
@@ -3518,7 +3532,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // До проверок ниже: напечатанное убирается и тогда, когда с кадра ушли.
       if (reply && reply.result === 'sent') {
         answersNotes.set(body.id, (answersNotes.get(body.id) || []).filter(n => !sentNotes.includes(n)));
+        answersReplies.delete(body.id);
       }
+      // Отказ и `unclear` выборы не трогают; `stale` — вопросы уже другие.
+      if (reply && (reply.result === 'sent' || reply.error === 'stale')) answersPicks.delete(body.id);
       // Пока шла отправка, человек мог уйти Tab'ом, Esc или закрыть пикер:
       // ответ по прошлому кадру не трогает текущий (onResult → late).
       if (!answersState) return;
@@ -3529,7 +3546,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         }
         return;
       }
-      answersState = out.state;
+      answersState = withDrafts(out.state);
       if (reply && (reply.result === 'refused' || reply.result === 'unclear')) showNotice(out.state.hint);
       if (out.go === 'close') {
         leaveAnswers();
@@ -3624,8 +3641,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return;
     }
-    answersDraft = { id: answersState.frame.id, quote, at };
-    const under = range.getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
+    openDraft({ id: answersState.frame.id, quote, at }, range);
+  }
+
+  /** Открыть поле комментария под `anchor` (узел или диапазон); пустая цитата — свой ответ. */
+  function openDraft(draft, anchor, text = '') {
+    answersDraft = draft;
+    answersBox.value = text;
+    const what = draft.quote ? 'Comment' : 'Reply';
+    answersBox.ariaLabel = draft.quote ? 'Comment on the selected text' : 'Your reply';
+    answersBox.placeholder = `${what} - Enter saves, Shift+Enter new line, Esc cancels`;
+    const under = anchor.getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
     answersBox.style.top = `${under + answersPanel.scrollTop + 4}px`;
     answersBox.hidden = false;
     answersBox.focus();
@@ -3633,19 +3659,37 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintNotes();
   }
 
+  /** `r` в кадре `choices`: свой ответ без цитаты, поле — под строкой ответа. */
+  function writeReply() {
+    openDraft({ id: answersState.frame.id, quote: '', at: 0 }, answersBody.querySelector('.ans-line'));
+  }
+
+  /** ✎ в строке комментария: то же поле с его текстом. */
+  function editNote(index, button) {
+    const note = notesNow()[index];
+    if (!note || sendingThis()) return;
+    openDraft({ id: answersState.frame.id, quote: note.quote, at: note.at, note }, button, note.comment);
+  }
+
   /**
-   * Закрыть поле. `save` — положить непустой комментарий в список: так оно
-   * закрывается и тогда, когда с кадра уводит хоткей или выход из режима, —
-   * набранное не теряется. Не перерисовывает: зовётся и из render.
+   * Закрыть поле. `save` — положить непустой комментарий в список (при правке —
+   * на место прежнего, пустой его удаляет): так оно закрывается и тогда, когда с
+   * кадра уводит хоткей или выход из режима, — набранное не теряется. Не
+   * перерисовывает: зовётся и из render.
    */
   function closeDraft(save) {
     if (!answersDraft) return;
-    const { id, quote, at } = answersDraft;
+    const { id, quote, at, note } = answersDraft;
     const comment = answersBox.value.trim();
     answersDraft = null;
     answersBox.value = '';
     answersBox.hidden = true;
-    if (save && comment) answersNotes.set(id, [...(answersNotes.get(id) || []), { quote, comment, at }]);
+    if (save && (comment || note)) {
+      const list = [...(answersNotes.get(id) || [])];
+      const i = note ? list.indexOf(note) : -1;
+      list.splice(i < 0 ? list.length : i, i < 0 ? 0 : 1, ...(comment ? [{ quote, comment, at }] : []));
+      answersNotes.set(id, list);
+    }
     window.getSelection().removeAllRanges();
     focusSearch();
   }
@@ -3796,8 +3840,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // не тот ответ, что печатается. Tab и Esc (`go`) работают.
     if (!out.go && sendingThis()) return;
     const changed = out.state !== answersState;
+    // Поле ответа здесь закрывает только Esc — это отмена, черновик убирается.
+    if (answersState.reply && !out.state.reply) answersReplies.delete(out.state.frame.id);
     answersState = out.state;
-    const id = (answersState.frame || {}).id;
+    const frame = answersState.frame || {};
+    const id = frame.id;
+    if (frame.kind === 'choices') {
+      answersPicks.set(id, { version: frame.version, picks: answersState.picks, current: answersState.current });
+    }
     // `q`: отметить просмотренной, затем переход по `go`. Ошибка отметки — в
     // статусную строку, переход делается всё равно.
     if (out.seen) {
@@ -3815,6 +3865,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
     // должен быть на виду. Клавиша, ничего не изменившая, чтение не сбивает.
     if (changed) answersPanel.querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
+    // После перерисовки: поле встаёт под свежую строку ответа.
+    if (out.write) writeReply();
   }
 
   /** Клик по варианту, вопросу или кнопке Send (`PickerAnswers.onClick`). */
@@ -3827,8 +3879,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.ans-del, .ans-send, .ans-opt, .ans-q');
+    const el = e.target.closest('.ans-edit, .ans-del, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
+    if (el.classList.contains('ans-edit')) {
+      editNote(Number(el.dataset.note), el);
+      return;
+    }
     if (el.classList.contains('ans-del')) {
       dropNote(Number(el.dataset.note));
       return;
@@ -3845,6 +3901,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       option: num(el.dataset.option),
     }, notesNow());
     if (out.handled) applyAnswers(out);
+  }
+
+  /** Набор в поле ответа `review` — в состояние и в черновик сессии. */
+  function typeReply() {
+    if (!answersState?.reply) return;
+    answersState = window.PickerAnswers.setReply(answersState, answersReply.value);
+    answersReplies.set(answersState.frame.id, answersReply.value);
   }
 
   /**
@@ -5809,9 +5872,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   });
 
   answersPanel.addEventListener('click', answersClick);
-  answersReply.addEventListener('input', () => {
-    if (answersState?.reply) answersState = window.PickerAnswers.setReply(answersState, answersReply.value);
-  });
+  answersReply.addEventListener('input', typeReply);
 
   list.addEventListener('click', (e) => {
     if (menuOpen) return;
