@@ -78,6 +78,7 @@ and a session opens in the terminal of your choice.
   Tab moves on and keeps what you typed).
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
+  `Alt+←/→` changes its width and `Alt+↑/↓` its height; the size is remembered.
 - **Configurable without editing files** — a settings window for hotkeys,
   columns, panel layout, window size and MQTT.
 - **Works with the window closed** — background polling keeps the list ready and
