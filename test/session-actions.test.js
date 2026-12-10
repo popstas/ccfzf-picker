@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   availableActions, prNumber, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
+  waitsForAnswer, countWaiting, waitingLabel,
 } = require('../frontend-src/session-actions');
 const { prBadgeHtml } = require('../frontend-src/session-glyph');
 const { normalizeConfig } = require('../frontend-src/config-shape');
@@ -753,4 +754,81 @@ test('canAnswerRow — готовая непросмотренная живая 
   assert.strictEqual(canAnswerRow({ ...ready, agentState: 'idle', agentEvent: 'stop' }), false);
   assert.strictEqual(canAnswerRow({ ...ready, agentState: 'active' }), false);
   assert.strictEqual(canAnswerRow({ ...ready, live: false, agentState: 'review' }), false);
+});
+
+// ── Строка «N sessions waiting» ─────────────────────────────────────────────
+// Считать надо то, что менеджер положит в `waiting` режима ответов
+// (dock/waiting.js в windows11-manager): число в строке и M в `[N of M]` — одно.
+
+/** Живая сессия с окном на этой машине, готовая и непросмотренная. */
+function waiting(extra) {
+  return {
+    id: 'a', live: true, window: {}, windowHost: '', headId: '',
+    agentState: 'review', agentSeen: false, ...extra,
+  };
+}
+const both = (row, opts = {}) => [true, false].map(includeSeen => waitsForAnswer(row, { ...opts, includeSeen }));
+
+test('waitingLabel — число и единственное число', () => {
+  assert.strictEqual(waitingLabel(1), '1 session waiting');
+  assert.strictEqual(waitingLabel(3), '3 sessions waiting');
+  assert.strictEqual(waitingLabel(21), '21 sessions waiting');
+});
+
+test('непросмотренные ждут при обеих настройках: review, idle после attention, вопрос', () => {
+  assert.deepStrictEqual(both(waiting()), [true, true]);
+  assert.deepStrictEqual(both(waiting({ agentState: 'idle', agentEvent: 'attention' })), [true, true]);
+  assert.deepStrictEqual(both(waiting({ agentAsks: true })), [true, true]);
+});
+
+test('includeSeen возвращает только просмотренные с вопросами', () => {
+  assert.deepStrictEqual(both(waiting({ agentSeen: true, agentAsks: true })), [true, false]);
+  assert.deepStrictEqual(both(waiting({ agentSeen: true, agentState: 'active', agentDialog: true })), [true, false]);
+  // Готовую без вопросов менеджер и с флагом не зовёт, когда на неё смотрели.
+  assert.deepStrictEqual(both(waiting({ agentSeen: true })), [false, false]);
+});
+
+test('без окна на этой машине сессия не ждёт: отвечать некуда', () => {
+  assert.deepStrictEqual(both(waiting({ window: null })), [false, false]);
+  assert.deepStrictEqual(both(waiting({ windowHost: 'other-box' })), [false, false]);
+});
+
+test('мёртвая, работающая и тихо простаивающая не ждут', () => {
+  assert.deepStrictEqual(both(waiting({ live: false })), [false, false]);
+  assert.deepStrictEqual(both(waiting({ agentState: 'active' })), [false, false]);
+  assert.deepStrictEqual(both(waiting({ agentState: 'idle', agentEvent: 'stop', agentAsks: true })), [false, false]);
+  assert.strictEqual(waitsForAnswer(null), false);
+});
+
+test('дети head и погашенные зовут только диалогом', () => {
+  const dimmed = new Set(['a']);
+  for (const [row, opts] of [[{ headId: 'boss' }, {}], [{}, { dimmed }]]) {
+    // Готовая и вопросы в тексте ответа — не зовут.
+    assert.deepStrictEqual(both(waiting(row), opts), [false, false]);
+    assert.deepStrictEqual(both(waiting({ ...row, agentAsks: true }), opts), [false, false]);
+    // Диалог держит агента — зовёт.
+    assert.deepStrictEqual(both(waiting({ ...row, agentState: 'question', agentDialog: true }), opts), [true, true]);
+    assert.deepStrictEqual(both(waiting({ ...row, agentState: 'active', agentDialog: true }), opts), [true, true]);
+  }
+});
+
+test('«непросмотрено», поставленное руками, сильнее детей и погашенных', () => {
+  const marked = waiting({ headId: 'boss', agentMarkedUnread: true });
+  assert.deepStrictEqual(both(marked, { dimmed: new Set(['a']) }), [true, true]);
+});
+
+test('countWaiting считает сессии, а не карточки: окон у сессии бывает несколько', () => {
+  const rows = [waiting(), waiting(), waiting({ id: 'b' }), waiting({ id: 'c', agentSeen: true })];
+  assert.strictEqual(countWaiting(rows, { includeSeen: true }), 2);
+  assert.strictEqual(countWaiting([], { includeSeen: true }), 0);
+});
+
+test('«непросмотрено» на простаивающей зовёт и без уведомления — как у менеджера', () => {
+  // canAnswerRow такую не берёт, а менеджер берёт: отметку ставят нарочно.
+  const marked = waiting({ agentState: 'idle', agentEvent: 'stop', agentMarkedUnread: true });
+  assert.deepStrictEqual(both(marked), [true, true]);
+  assert.deepStrictEqual(both({ ...marked, headId: 'boss' }), [true, true]);
+  // Работающей и мёртвой отметка не помогает.
+  assert.deepStrictEqual(both({ ...marked, agentState: 'active' }), [false, false]);
+  assert.deepStrictEqual(both({ ...marked, live: false }), [false, false]);
 });

@@ -30,7 +30,7 @@
    * делает то же, но редактором, который нашёл Rust (editor.rs).
    */
   const BUILTIN_ACTION_KEYS = {
-    new: 'n', terminal: 't', pr: 'g', unread: 'u', seen: 'd', attach: 'r', info: 'i',
+    new: 'n', terminal: 't', pr: 'g', unread: 'u', seen: 'd', info: 'i',
     comment: 'm', editor: 'o',
   };
 
@@ -77,7 +77,6 @@
     pr: 'Open PR',
     unread: 'Mark unread',
     seen: 'Mark seen',
-    attach: 'Copy reptyr command',
     info: 'Session info',
     comment: 'Edit comment',
     editor: 'Open in editor',
@@ -108,6 +107,10 @@
     // таблице, а не проверкой по месту в справочнике: пересказанное своими
     // словами условие разошлось бы с настоящим.
     { code: 'KeyS', label: 'Snapshots', needsTracker: true },
+    // Режим ответов на первой ждущей — то же, что клик по строке ждущих.
+    // Букву отдала переклейка (reptyr): она осталась пунктом `^K`. Признак —
+    // по той же причине, что `needsTracker`: на маке режима нет.
+    { code: 'KeyR', label: 'Waiting sessions', needsAnswers: true },
     // Переключает раскладку списка. Действием не является, но клавишу
     // занимает — отдать её настроенному действию значило бы, что встроенная
     // ветка перехватит первой, и действие молчит.

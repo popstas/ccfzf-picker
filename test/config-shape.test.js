@@ -89,6 +89,13 @@ test('встроенная клавиша окна выигрывает у на�
   assert.strictEqual(b.hotkey, 'Ctrl+Shift+I');
 });
 
+test('Ctrl+R занят входом в режим ответов и настроенному действию не достаётся', () => {
+  // Отдай его действию — и встроенная ветка съедала бы событие первой.
+  const [a] = normalizeConfig({ actions: [{ id: 'x', hotkey: 'Ctrl+R', argv: ['x'] }] }).actions;
+  assert.strictEqual(a.hotkey, '');
+  assert.strictEqual(a.parsedHotkey, null);
+});
+
 test('из двух действий на одной комбинации клавишу получает первое', () => {
   const c = normalizeConfig({
     actions: [

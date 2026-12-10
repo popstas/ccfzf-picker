@@ -911,3 +911,53 @@ test('перетаскивание типовой секции пишет клю
   // Секция из другой колонки (ключа в списке нет) — просто вставка.
   assert.deepStrictEqual(moveBlockKey(['past'], 'type:work', 0), ['live', 'past']);
 });
+
+// ── Строка «N sessions waiting» ─────────────────────────────────────────────
+
+const keysOf = o => buildSections(base(o)).map(s => s.key);
+
+test('строка ждущих — первой, без строк, заголовка и сворачивания', () => {
+  for (const layout of ['narrow', 'wide']) {
+    // Свёрнутость из ui.json её не берёт: сворачивать в одной строке нечего.
+    const [first] = buildSections(base({ layout, waitingCount: 3, collapsed: { waiting: true } }));
+    assert.strictEqual(first.key, 'waiting', layout);
+    assert.strictEqual(first.kind, 'waiting');
+    assert.strictEqual(first.count, 3);
+    assert.deepStrictEqual(first.rows, []);
+    assert.strictEqual(first.foldable, false);
+    assert.strictEqual(first.collapsed, false);
+    assert.strictEqual(first.column, layout === 'wide' ? 1 : undefined);
+  }
+});
+
+test('ждущих ноль — строки нет', () => {
+  assert.ok(!keysOf({ waitingCount: 0 }).includes('waiting'));
+  assert.ok(!keysOf({}).includes('waiting'));
+});
+
+test('под префиксом и под запросом строки ждущих нет: это панель списка сессий', () => {
+  for (const mode of ['history', 'projects', 'local', 'remote', 'snapshots']) {
+    assert.ok(!keysOf({ waitingCount: 3, mode }).includes('waiting'), mode);
+  }
+  assert.ok(!keysOf({ waitingCount: 3, query: 'user' }).includes('waiting'), 'под запросом');
+});
+
+test('панель waiting прячется, как остальные', () => {
+  assert.ok(!keysOf({ waitingCount: 3, hidden: { waiting: true } }).includes('waiting'));
+});
+
+test('порядок из ui.json, не знающий про waiting, оставляет её сверху', () => {
+  // Перетаскивали до появления панели: по общему правилу неназванная уехала
+  // бы под историю и проекты.
+  assert.deepStrictEqual(keysOf({ waitingCount: 1, layout: 'narrow', order: ['past', 'live'] }),
+    ['waiting', 'past', 'live', 'projects', 'snapshots']);
+  const wide = buildSections(base({ waitingCount: 1, order: [['past', 'live'], [], []] }));
+  assert.deepStrictEqual(wide.filter(s => s.column === 1).map(s => s.key), ['waiting', 'past', 'live']);
+});
+
+test('назначенное место waiting уважается', () => {
+  assert.deepStrictEqual(keysOf({ waitingCount: 1, layout: 'narrow', order: ['live', 'waiting'] }).slice(0, 2),
+    ['live', 'waiting']);
+  const wide = buildSections(base({ waitingCount: 1, order: [['live'], ['projects', 'waiting'], []] }));
+  assert.deepStrictEqual(wide.filter(s => s.column === 2).map(s => s.key), ['projects', 'waiting']);
+});

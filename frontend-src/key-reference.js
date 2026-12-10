@@ -70,8 +70,8 @@
    * Встроенные клавиши берутся из `BUILTIN_SHORTCUTS` и только оттуда:
    * переписанные здесь заново, они разошлись бы с обработчиком молча — окно
    * обещало бы клавишу, которую никто не слушает. По этой же причине условие
-   * показа `^S` приезжает в таблице признаком (`needsTracker`), а не
-   * пересказывается тут своими словами.
+   * показа `^S` и `^R` приезжает в таблице признаком (`needsTracker`,
+   * `needsAnswers`), а не пересказывается тут своими словами.
    *
    * Пустая секция не возвращается вовсе: заголовок без строк обещает то,
    * чего нет.
@@ -85,7 +85,8 @@
     // ключом, каким его метит markHotkeysTaken.
     const takenCwds = new Set(taken.map(e => (e || {}).cwd).filter(Boolean));
 
-    const shown = BUILTIN_SHORTCUTS.filter(s => !s.needsTracker || o.trackerHere === true);
+    const shown = BUILTIN_SHORTCUTS.filter(s => (!s.needsTracker || o.trackerHere === true)
+      && (!s.needsAnswers || o.answersHere === true));
     const sections = [
       {
         title: 'Session',

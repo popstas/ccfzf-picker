@@ -204,6 +204,11 @@
             min-height: 2em;
         }
         #list.blocks .block-rows { overflow-y: auto; min-height: 0; flex: 0 1 auto; }
+        /* Строка ждущих — по своей высоте, а сосед под ней остаётся во всю
+           колонку: без второго правила он стал бы «нижним блоком» с потолком
+           в половину. */
+        #list.blocks .block.waiting { flex: 0 0 auto; min-height: 0; }
+        #list.blocks .block.waiting:first-child + .block:last-child:not(.collapsed) { flex: 1 1 0; max-height: none; }
         /* Блок типов проекта (`type:*`, группировка по типу) — одна общая
            обёртка с одним скроллом во всю высоту колонки (Стас 22.11: «скролл
            должен быть один на все группы»). Каждой типовой секции своя доля
@@ -435,6 +440,13 @@
            мелкие прописные, что и у подписи группы, которой он пришёл на
            смену. Строкой он стал затем, чтобы секцию было чем свернуть, и
            подсветку выбора с наведением поэтому сохраняет: по ней и жмут. */
+        /* «N sessions waiting»: цвет ждущего вопроса, как у кружка строки. */
+        .waiting-line {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 8px 18px; cursor: pointer; color: var(--warn); font-weight: 600;
+        }
+        .waiting-line:hover { background: var(--row-hover); }
+        .waiting-key { color: var(--fg-dim); font-weight: 400; font-size: 11px; }
         .row.section { padding: 9px 18px 5px; }
         .row.section .name {
             font-size: 10px; letter-spacing: .08em;
@@ -1135,6 +1147,9 @@
 <script>
   let groups = [];
   let rows = [];
+  // Погашенные по набору, ушедшему менеджеру (sendWindowSets): их он ждущими
+  // не считает, и счёт строки ждущих — тоже.
+  let dimmedSent = new Set();
   let active = 0;
   // Сброс выбора просит render() поставить его на первую строку, которая не
   // заголовок секции. Заголовок — обычная строка списка, и первой строкой он
@@ -2392,7 +2407,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // блок обязан быть высотой в свой заголовок, где бы он ни стоял. Долю
     // колонки ему давать нельзя — она вся ушла бы в пустоту.
     const collapsedClass = section.collapsed ? ' collapsed' : '';
-    return `<div class="block${collapsedClass}" data-block="${escapeHtml(section.key)}">` +
+    const kindClass = section.kind === 'waiting' ? ' waiting' : '';
+    return `<div class="block${collapsedClass}${kindClass}" data-block="${escapeHtml(section.key)}">` +
       `<div class="block-rows"></div></div>`;
   }
 
@@ -2431,12 +2447,27 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * Строка «N sessions waiting». В `rows` не кладётся: стрелки и Enter её не
+   * видят — иначе Enter сразу после открытия окна уводил бы в режим ответов.
+   * Входы — клик и `^R`.
+   */
+  function waitingItem(section) {
+    return {
+      key: 'waiting',
+      html: `<div class="waiting-line" role="button" title="Answer the waiting sessions">` +
+        `<span>${escapeHtml(window.SessionActions.waitingLabel(section.count))}</span>` +
+        `<span class="waiting-key">^R</span></div>`,
+    };
+  }
+
+  /**
    * Элементы одной секции: её заголовок и, если она развёрнута, её строки.
    *
    * Свёрнутая секция отдаёт один заголовок — строки при этом остаются в
    * `section.rows` нетронутыми, потому что по ним считается счёт в подписи.
    */
   function itemsOfSection(section, nowSec) {
+    if (section.kind === 'waiting') return [waitingItem(section)];
     const from = rows.length;
     const items = [sectionItem(section)];
     if (section.collapsed) return items;
@@ -2463,6 +2494,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return items;
   }
 
+  /** Сколько сессий ждут ответа — по всем строкам ответа, до отсевов списка. */
+  function waitingNow() {
+    if (!answersHere() || !Array.isArray(lastState.sessions)) return 0;
+    return window.SessionActions.countWaiting(rowsOf(lastState),
+      { includeSeen: CONFIG.answersIncludeSeen, dimmed: dimmedSent });
+  }
+
   /** Секции текущего режима и раскладки. Один вызов на обе ветки render(). */
   function sectionsFor(mode, query) {
     // hide dimmed прячет и погашенные проекты, но только здесь, в секциях:
@@ -2478,6 +2516,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       groups, projects, snapshots: snapshotItemsFor(query),
       mode, query, trackerHere: trackerIsHere(),
       snapshotsUnavailable: snapshotsUnavailableHere(),
+      waitingCount: waitingNow(),
       layout: layoutName(), collapsed: collapsed[layoutName()],
       // Половинка своей раскладки, как и у collapsed: формы у них разные, и
       // выбирать нужную обязан тот, кто знает раскладку.
@@ -2501,6 +2540,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /**
+   * Узлы со своей прокруткой в широкой раскладке — по ключу секции. Каркас
+   * пересобирается и от появления строки ждущих, то есть на каждом переходе
+   * счёта через ноль, и без переноса прокрутки история прыгала бы наверх в
+   * такт работе агентов.
+   */
+  function blockScrollers() {
+    return new Map(Array.from(list.querySelectorAll('.block-rows, .block-stack'), el => [
+      `${el.className} ${(el.closest('.block') || el.querySelector('.block')).dataset.block}`, el]));
+  }
+
   function renderWide(sections, nowSec) {
     // Свёрнутость входит в отпечаток каркаса: от неё зависит класс блока.
     // Без неё секция, свёрнутая на своём же месте (то есть не сменившая
@@ -2513,7 +2563,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // в настройках при том же наборе секций — без неё в отпечатке колонка
     // осталась бы с прежним весом до первой перестановки.
     const shape = `${wideSplit}\n${sections.map(s => `${s.key}|${s.column}|${s.collapsed ? 1 : 0}`).join('\n')}`;
+    // Прокрутку вернуть можно только после того, как строки лягут в новые узлы.
+    let scrolled = [];
     if (shape !== blocksShape) {
+      scrolled = Array.from(blockScrollers(), ([key, el]) => [key, el.scrollTop]);
       // Колонки — flex-строка из flex-колонок, а не сетка. Сеткой это не
       // делается: колонка во всю высоту требует охватить все ряды, а
       // `grid-row: 1 / -1` считает `-1` по **явной** сетке, которой здесь нет —
@@ -2551,6 +2604,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       applyPlan(body, plan);
       renderedBlocks.set(section.key, { keys: plan.keys, html: plan.html });
     });
+    const scrollers = scrolled.length ? blockScrollers() : null;
+    for (const [key, top] of scrolled) {
+      const el = scrollers.get(key);
+      if (el) el.scrollTop = top;
+    }
   }
 
   /**
@@ -3160,6 +3218,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         if (!target.http && !CONFIG.mqtt.configured) sets.delete(key);
       }
     }
+    dimmedSent = new Set([...hideSets.values()].flatMap(set => set.body.sessions));
     cacheWarn.update(warnSets);
     taskbarHide.update(hideSets);
   }
@@ -3409,7 +3468,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /**
    * Показать режим ответов на сессии `id` или, без него, на первой
    * ждущей (порядок задаёт менеджер). Входы: хоткей (`picker-mode: answers`),
-   * кнопка «?» в строке, пункт `Answer` в `^K`, набранный `/a`.
+   * строка «N sessions waiting» и `^R`, кнопка «?» в строке, пункт `Answer` в
+   * `^K`, набранный `/a`.
    */
   function openAnswers(id) {
     // Заглушка до showMode: тот перерисовывает, и render без состояния
@@ -5817,6 +5877,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       showMode('snapshots');
       return;
     }
+    if (plainCtrl && e.code === 'KeyR') {
+      // Режим ответов на первой ждущей. preventDefault и там, где режима нет:
+      // иначе Ctrl+R перезагрузил бы страницу.
+      e.preventDefault();
+      if (answersHere()) openAnswers();
+      return;
+    }
     if (plainCtrl && e.code === 'KeyF') {
       // Режим окна — не префикс в строке поиска, в отличие от `^P` и `^S`: он
       // меняет раскладку, а не то, что показано, и потому живёт флагом и
@@ -5915,6 +5982,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Клик приходит следом за pointerup: без этого настоящее перетаскивание
     // заодно сворачивало бы секцию, которую только что перенесли.
     if (suppressClick) { suppressClick = false; return; }
+    if (e.target.closest('.waiting-line')) {
+      openAnswers();
+      return;
+    }
     const row = e.target.closest('.row');
     if (!row) return;
     active = Number(row.dataset.index);

@@ -90,6 +90,8 @@
   const LIVE_KEY = 'live';
   // Живые без окна при «only windowed» — `windowlessGroup` в session-groups.js.
   const NOWINDOW_KEY = 'nowindow';
+  // Строка «N sessions waiting» — панель без строк списка и без заголовка.
+  const WAITING_KEY = 'waiting';
 
   /**
    * Подзаголовок машины внутри склеенной секции чужих сессий.
@@ -326,6 +328,16 @@
       });
     }
 
+    // Строка ждущих — панель списка сессий: под префиксом и под запросом её
+    // нет, как и при нуле.
+    if (mode === 'sessions' && !String(query).trim() && o.waitingCount > 0) {
+      sections.unshift({
+        key: WAITING_KEY, label: 'Waiting sessions', kind: 'waiting',
+        rows: [], count: o.waitingCount, past: false,
+        ...(wide ? { column: COLUMN_LIVE } : {}),
+      });
+    }
+
     // Спрятанные панели уходят до всего остального: их нет на экране вовсе,
     // и ни счёта, ни заголовка от них не остаётся. Прятать — просьба сильнее
     // сворачивания, и потому она переживает непустой запрос: свернуть значит
@@ -355,8 +367,8 @@
     const foldable = mode === 'sessions' && !searching;
     const shaped = shown.map(section => ({
       ...section,
-      foldable,
-      collapsed: !foldable ? false
+      foldable: foldable && section.kind !== 'waiting',
+      collapsed: !foldable || section.kind === 'waiting' ? false
         : (typeof override[section.key] === 'boolean'
           ? override[section.key]
           : defaultCollapsed(section, wide ? 'wide' : 'narrow')),
@@ -539,8 +551,11 @@
    * времён, когда узкий список делил чужие машины по одной.
    */
   function applyNarrowOrder(sections, order) {
-    const keys = withFollowers(Array.isArray(order) ? order : []);
+    let keys = withFollowers(Array.isArray(order) ? order : []);
     if (!keys.length) return sections;
+    // Неназванная строка ждущих — сверху, а не в конце: в порядке,
+    // сохранённом до неё, её нет.
+    if (!keys.includes(WAITING_KEY)) keys = [WAITING_KEY, ...keys];
     return sections
       .map((section, at) => ({ section, at }))
       .sort((a, b) => (placeOf(keys, orderKeyOf(a.section)) - placeOf(keys, orderKeyOf(b.section)))
@@ -570,7 +585,8 @@
       return {
         section: col === -1 ? section : { ...section, column: col + 1 },
         at,
-        place: col === -1 ? UNPLACED : columns[col].indexOf(key),
+        // Неназванная строка ждущих — вверху своей колонки (см. узкую).
+        place: col !== -1 ? columns[col].indexOf(key) : key === WAITING_KEY ? -1 : UNPLACED,
         // Свёрнутая — в низ своей колонки, поверх любого назначенного места.
         // Свёрнутая секция это одна строка заголовка, а доля колонки ей
         // достаётся такая же, как развёрнутому соседу: измерено, свёрнутая
