@@ -54,15 +54,16 @@
 - Test: `test/session-actions.test.js`
 
 **Interfaces:**
-- Produces: `waitsForAnswer(row, includeSeen: boolean) -> boolean`, `waitingLabel(n: number) -> string`.
+- Produces: `waitsForAnswer(row, {includeSeen, dimmed: Set<id>}) -> boolean`, `countWaiting(rows, opts) -> number` (уникальные id), `waitingLabel(n: number) -> string`.
 
-- [ ] **Step 1: тесты**
+- [ ] **Step 1: тесты** (правило исправлено head 11.12 — спека, раздел «Строка ждущих»)
   - `waitingLabel(1) === '1 session waiting'`, `waitingLabel(3) === '3 sessions waiting'`, `waitingLabel(21) === '21 sessions waiting'`.
-  - `waitsForAnswer({live:true, agentState:'review', agentSeen:true}, true) === true`, то же с `false` → `false`.
-  - Строка с `agentAsks: true` — `true` при обоих флагах; не `live` — `false`; `idle` + `attention` + `agentSeen` — как `review`.
-  - `canAnswerRow` не меняется (его тесты остаются как есть).
+  - Просмотренная с вопросами — `true` только с `includeSeen`; просмотренная готовая без вопросов — `false` всегда.
+  - Без окна на этой машине, не `live` — `false`.
+  - Дети head и погашенные — только диалог; `agentMarkedUnread` сильнее.
+  - Две карточки одной сессии — одна. `canAnswerRow` не меняется (его тесты остаются как есть).
 - [ ] **Step 2:** `npm test` — красные.
-- [ ] **Step 3:** `waitsForAnswer` — `canAnswerRow(row)` или (при `includeSeen`) то же правило «готова» без условия `!agentSeen`.
+- [ ] **Step 3:** `waitsForAnswer` — `canAnswerRow(row) && (includeSeen || !row.agentSeen)` минус то, что отбрасывает менеджер (окно, дети, погашенные).
 - [ ] **Step 4:** `npm test` — зелёный. **Step 5:** коммит.
 
 ### Task A3: панель `waiting`
@@ -70,12 +71,12 @@
 **Files:**
 - Modify: `frontend-src/picker-panels.js` (`KNOWN_PANELS`, первой: `{ key: 'waiting', label: 'Waiting sessions' }`)
 - Modify: `frontend-src/picker-sections.js` (`buildSections`: секция `{ key: 'waiting', kind: 'waiting', count, rows: [] }` первой, в широкой — `column: COLUMN_NEAR`; `opts.waitingCount` — число, 0 или отсутствие → секции нет; только в режиме `sessions`)
-- Modify: `sessions.html` (рисунок секции `kind: 'waiting'` — одна строка без заголовка и сворачивания: `waitingLabel(n)` + подсказка `^R` справа; клик → `openAnswers()`; `waitingCount` считается из всех живых строк `waitsForAnswer(row, CONFIG.answersIncludeSeen)` и передаётся только при `answersHere()`); стиль — токены `theme.css`
+- Modify: `sessions.html` (рисунок секции `kind: 'waiting'` — одна строка без заголовка и сворачивания: `waitingLabel(n)` + подсказка `^R` справа; клик → `openAnswers()`; `waitingCount` считается `countWaiting` по всем строкам ответа до отсевов и передаётся только при `answersHere()`); стиль — токены `theme.css`
 - Modify: `docs/rules/layouts.md`, `docs/rules/answers-mode.md` (новый вход), `docs/rules/hotkeys-and-tray.md` (`Ctrl+R`), счёт в CLAUDE.md
 - Test: `test/picker-sections.test.js`, `test/picker-panels.test.js`
 
 **Interfaces:**
-- Consumes: `waitsForAnswer`, `waitingLabel` (A2).
+- Consumes: `countWaiting`, `waitingLabel` (A2).
 
 - [ ] **Step 1: тесты** — `buildSections({..., waitingCount: 3})` даёт первой секцию `waiting` с `count: 3`; `waitingCount: 0` и без него — секции нет; режим `history` с `waitingCount: 3` — нет; `hidden: {waiting: true}` (как прячутся остальные) — нет; `order`, где `waiting` после `live`, — уважается; широкая раскладка — `column` первой колонки; `KNOWN_PANELS` содержит `waiting`.
 - [ ] **Step 2:** `npm test` — красные. **Step 3:** реализация. **Step 4:** `npm test` — зелёный.

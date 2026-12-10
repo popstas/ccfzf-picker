@@ -407,5 +407,40 @@
     return ready && !row.agentSeen;
   }
 
-  return { prNumber, availableActions, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow };
+  /**
+   * Попадёт ли строка в `waiting` режима ответов — для счёта «N sessions
+   * waiting». Это правило менеджера (`dock/waiting.js` в windows11-manager) по
+   * тому, что уже есть в строке, чтобы число совпадало с `M` в `[N of M]`.
+   *
+   * `includeSeen` снимает «просмотрено» только у сессий с вопросами: готовую
+   * без вопросов просмотренной отсеивает уже `canAnswerRow`. Диалог зовёт
+   * всегда; остальное у детей head и погашенных (`dimmed` — id из набора,
+   * ушедшего менеджеру) не зовёт, пока не помечено «непросмотрено» руками.
+   * Тихий ход, не-WezTerm и экран диалога строке не видны — тут расхождение
+   * остаётся.
+   */
+  function waitsForAnswer(row, { includeSeen, dimmed } = {}) {
+    if (!canAnswerRow(row) || (row.agentSeen && !includeSeen)) return false;
+    // Печатают в окно на этой машине; без него отвечать некуда.
+    if (!row.window || row.windowHost) return false;
+    if (row.agentDialog === true || row.agentState === 'question') return true;
+    const unread = row.agentMarkedUnread === true;
+    const ready = row.agentState === 'review'
+      || (row.agentState === 'idle' && (unread || row.agentEvent === 'attention'));
+    return ready && (unread || !(row.headId || dimmed?.has(row.id)));
+  }
+
+  /** Сколько сессий ждут: по id, потому что у сессии бывает несколько карточек. */
+  function countWaiting(rows, opts) {
+    return new Set(rows.filter(r => waitsForAnswer(r, opts)).map(r => r.id)).size;
+  }
+
+  function waitingLabel(n) {
+    return `${n} session${n === 1 ? '' : 's'} waiting`;
+  }
+
+  return {
+    prNumber, availableActions, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
+    waitsForAnswer, countWaiting, waitingLabel,
+  };
 });
