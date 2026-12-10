@@ -1089,7 +1089,7 @@ test('Enter на заголовке секции переключает её, а
 // но и по смене сортировки. Тест вычитывает настоящий saveUi из страницы (тем
 // же приёмом, что renderProjects и choose выше) и проверяет, что сохранённый
 // объект правда двухосный и ось statusline из uiToggles никуда не делась.
-function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit) {
+function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit, pinMode) {
   const source = SESSIONS_HTML.match(/\n {2}function saveUi\(\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(source, 'saveUi не найден в sessions.html — тест сторожит не то');
   const calls = [];
@@ -1119,6 +1119,8 @@ function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit) {
     wideSplit: wideSplit || 'equal',
     // Девятый — размер текста панели ответов.
     answersZoom: 130,
+    // Десятый — pin окна; в файл попадает только `always`.
+    pin: pinMode || 'off',
   };
   vm.createContext(ctx);
   vm.runInContext(`${source[0]}\nsaveUi();`, ctx, { filename: 'sessions.html' });
@@ -1149,7 +1151,18 @@ test('saveUi пишет двухосный uiToggles, ось statusline не т�
     // Переключатель ширины не трогали — поровну.
     wideSplit: 'equal',
     answersZoom: 130,
+    pin: 'off',
   });
+});
+
+test('saveUi помнит pin always и не пишет once', () => {
+  // Десятый аргумент. Забудь его saveUi — и `always` слетал бы первой же
+  // сменой сортировки; пиши он once — и pin «до закрытия» пережил бы
+  // перезапуск.
+  const kept = saveUiWith({}, false, false, 'equal', 'always');
+  assert.strictEqual(kept[0].ui.pin, 'always');
+  const once = saveUiWith({}, false, false, 'equal', 'once');
+  assert.strictEqual(once[0].ui.pin, 'off');
 });
 
 test('saveUi запоминает и режим окна, а не только вид списка', () => {

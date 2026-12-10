@@ -1546,6 +1546,9 @@
   let wideSplit = 'equal';
   // Размер текста панели ответов, проценты (Ctrl+= / Ctrl+-).
   let answersZoom = 100;
+  // Pin окна: 'off' | 'once' | 'always' (`PIN_MODES`). Десятое поле ui.json —
+  // но в файл попадает только `always`.
+  let pin = 'off';
 
   /** Имя текущей раскладки: им же именуются половинки `collapsed`. */
   function layoutName() {
@@ -1973,7 +1976,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom) })
+    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin) })
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.

@@ -124,6 +124,19 @@
   }
 
   /**
+   * Позиции pin окна по кругу: выключен, до закрытия окна, всегда. Первое —
+   * умолчание. В файл из них попадает только `always`: `once` по смыслу живёт
+   * до гашения окна, и после перезапуска он обязан быть `off`.
+   */
+  const PIN_MODES = ['off', 'once', 'always'];
+
+  /** Следующая позиция pin; незнакомое считается `off`. */
+  function nextPin(mode) {
+    const i = PIN_MODES.indexOf(mode);
+    return PIN_MODES[(Math.max(i, 0) + 1) % PIN_MODES.length];
+  }
+
+  /**
    * Ключи секций из файла: строки, и каждая ровно один раз.
    *
    * Задвоенный ключ — это спор о том, где стоит секция, а не две секции:
@@ -216,6 +229,9 @@
       wideSplit: WIDE_SPLITS.includes(src.wideSplit) ? src.wideSplit : WIDE_SPLITS[0],
       // Девятое: размер текста панели ответов (Ctrl+= / Ctrl+-).
       answersZoom: normalizeZoom(src.answersZoom),
+      // Десятое: pin окна. Помнится только `always` — `once`, мусор и
+      // отсутствие поля читаются как `off`.
+      pin: src.pin === 'always' ? 'always' : 'off',
     };
   }
 
@@ -224,9 +240,9 @@
    * пишет — файл маленький и человекочитаемый, и заглянувший в него не должен
    * гадать, что из этого пикер и правда помнит.
    */
-  function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom) {
+  function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin) {
     return normalizeUiState(
-      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom },
+      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin },
       { toggles: toggles || {} });
   }
 
@@ -243,5 +259,5 @@
     return out;
   }
 
-  return { normalizeUiState, uiStateToSave, listColumns, normalizeZoom, WIDE_COLUMNS, WIDE_SPLITS };
+  return { normalizeUiState, uiStateToSave, listColumns, normalizeZoom, nextPin, PIN_MODES, WIDE_COLUMNS, WIDE_SPLITS };
 });
