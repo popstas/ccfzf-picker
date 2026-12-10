@@ -155,6 +155,68 @@ fn blur_hides(hide_on_blur: bool, pin: PinMode) -> bool {
     hide_on_blur && pin == PinMode::Off
 }
 
+/// Держать ли окно поверх всех. Запиненное — нет (решение Стаса 12.12):
+/// рядом с ним работают, и закрывать собой чужое окно оно не должно.
+/// Без pin — как всегда, `alwaysOnTop` из `tauri.conf.json`.
+fn on_top(pin: PinMode) -> bool {
+    pin == PinMode::Off
+}
+
+/// Поставить окну `alwaysOnTop` по текущему pin.
+///
+/// Topmost пикеру возвращает ещё одна дорога — `reassert_picker_on_top` в
+/// `scrim.rs` на Windows, — но только при показе подложки, а её при pin нет
+/// (`scrim_shown`). Поэтому при снятии pin на видимом окне эта функция
+/// обязана отработать **до** `apply_scrim`: подложка встаёт в полосу topmost
+/// и поднимает пикер над собой, а не-topmost пикер осел бы под ней.
+fn apply_on_top(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("picker") else { return };
+    if let Err(e) = window.set_always_on_top(on_top(pin_now(app))) {
+        ccfzf_log!("cannot change always-on-top of the picker: {e}");
+    }
+}
+
+/// Есть ли у окна фокус и когда оно его потеряло — по событиям `Focused`.
+///
+/// Свой учёт, а не `is_focused()`: на Windows tao считает фокус по
+/// `WM_SETFOCUS`/`WM_KILLFOCUS` верхнего окна, а клавиатурный фокус живёт в
+/// дочернем окне WebView2 — ответ там под вопросом. События же те самые, по
+/// которым годами гаснет blur, то есть проверены живьём.
+#[derive(Default)]
+struct PickerFocus(Mutex<(bool, Option<Instant>)>);
+
+/// Считать ли окно сфокусированным для хоткея вызова.
+///
+/// Фокус, потерянный в пределах `DEBOUNCE`, ещё свой: клик по иконке трея
+/// уводит его раньше, чем доходит до обработчика, и без этой поправки клик
+/// по трею поднимал бы запиненное окно, а не гасил. Тот же приём, что у
+/// `just_hidden` в `picker_toggle`.
+fn seen_focused(focused: bool, blurred_at: Option<Instant>, now: Instant) -> bool {
+    focused || blurred_at.is_some_and(|t| now.duration_since(t) < DEBOUNCE)
+}
+
+/// Что делает хоткей вызова (и клик по трею).
+#[derive(Debug, PartialEq, Eq)]
+enum Toggle {
+    Show,
+    Hide,
+    /// Поднять и дать фокус, не гася.
+    Raise,
+}
+
+/// Развилка хоткея вызова. Без pin — прежняя `picker_toggle`. Запиненное
+/// окно не поверх всех и может уйти под другие; видимое, но без фокуса, оно
+/// хоткеем поднимается (решение head 12.12), а сфокусированное — гаснет.
+fn toggle_action(visible: bool, just_hidden: bool, focused: bool, pin: PinMode) -> Toggle {
+    if picker_toggle(visible, just_hidden) {
+        Toggle::Show
+    } else if visible && pin != PinMode::Off && !focused {
+        Toggle::Raise
+    } else {
+        Toggle::Hide
+    }
+}
+
 /// Показывать ли окно по нажатию.
 ///
 /// `just_hidden` — окно погасло только что, в пределах `DEBOUNCE`. Без этой
@@ -223,6 +285,9 @@ fn hide_window(app: &tauri::AppHandle) {
     // моменту уже обязан быть в `off`. Снимай его на показе — и показ на миг
     // шёл бы со старым флагом: без подложки и без гашения по blur.
     store_pin(app, pin_after_hide(pin_now(app)));
+    // Снятый once — снова «поверх всех»; окно уже скрыто, следующий показ
+    // выйдет topmost.
+    apply_on_top(app);
     let _ = app.emit("picker-hidden", ());
     if let Some(state) = app.try_state::<LastHidden>() {
         *state.0.lock().unwrap() = Some(Instant::now());
@@ -317,10 +382,26 @@ fn toggle_window(app: &tauri::AppHandle, mode: Option<&str>) {
         .try_state::<LastHidden>()
         .and_then(|s| *s.0.lock().unwrap())
         .is_some_and(|t| Instant::now().duration_since(t) < DEBOUNCE);
-    if picker_toggle(window.is_visible().unwrap_or(false), just_hidden) {
-        show_picker(app, mode);
-    } else {
-        hide_window(app);
+    let focused = app
+        .try_state::<PickerFocus>()
+        .map(|s| {
+            let (focused, blurred_at) = *s.0.lock().unwrap();
+            seen_focused(focused, blurred_at, Instant::now())
+        })
+        .unwrap_or(true);
+    match toggle_action(window.is_visible().unwrap_or(false), just_hidden, focused, pin_now(app)) {
+        Toggle::Show => show_picker(app, mode),
+        Toggle::Hide => hide_window(app),
+        // Без режима — только фокус: строка поиска и выбор остаются, ради
+        // этого окно и держат запиненным. С режимом (проекты, история,
+        // ответы) — показ в режиме, как у пунктов-режимов трея на видимом
+        // окне (`show_in_mode`).
+        Toggle::Raise => match mode {
+            Some(_) => show_picker(app, mode),
+            None => {
+                let _ = window.set_focus();
+            }
+        },
     }
 }
 
@@ -1068,6 +1149,9 @@ fn set_pin(app: tauri::AppHandle, mode: String) -> Result<(), String> {
         .and_then(|w| w.is_visible().ok())
         .unwrap_or(false);
     store_pin(&app, pin_on_set(mode, visible));
+    // До подложки: см. `apply_on_top`. И на скрытом окне тоже — `always` с
+    // загрузки страницы обязан снять topmost до первого показа.
+    apply_on_top(&app);
     if visible {
         apply_scrim(&app, current_fullscreen(&app));
     }
@@ -4014,6 +4098,7 @@ fn main() {
             // Pin до первой просьбы страницы — выключен: `always` из `ui.json`
             // приезжает со страницы на её загрузке (`set_pin`).
             app.manage(Pin(AtomicU8::new(PinMode::Off as u8)));
+            app.manage(PickerFocus::default());
             // Доли экрана — тем же приёмом и по той же причине: их
             // переставляет `apply_config`, а читает `apply_picker_size`.
             app.manage(WindowScale(Mutex::new(picker_scale(&config))));
@@ -4040,8 +4125,17 @@ fn main() {
             if let Some(window) = app.get_webview_window("picker") {
                 let handle = app.handle().clone();
                 window.on_window_event(move |event| {
-                    if let tauri::WindowEvent::Focused(false) = event {
-                        if blur_hides(hide_on_blur_now(&handle), pin_now(&handle)) {
+                    if let tauri::WindowEvent::Focused(focused) = event {
+                        // Учёт фокуса для хоткея вызова — см. `PickerFocus`.
+                        // Замок отпущен до `hide_window`.
+                        if let Some(state) = handle.try_state::<PickerFocus>() {
+                            let mut f = state.0.lock().unwrap();
+                            f.0 = *focused;
+                            if !*focused {
+                                f.1 = Some(Instant::now());
+                            }
+                        }
+                        if !*focused && blur_hides(hide_on_blur_now(&handle), pin_now(&handle)) {
                             hide_window(&handle);
                         }
                     }
@@ -4739,6 +4833,45 @@ mod tests {
         assert!(scrim_shown(true, false));
         assert!(!scrim_shown(false, true));
         assert!(!scrim_shown(false, false));
+    }
+
+    /// Запиненное окно не поверх всех (решение Стаса 12.12): рядом с ним
+    /// работают, и закрывать собой чужое окно оно не должно.
+    #[test]
+    fn pinned_window_is_not_on_top() {
+        assert!(on_top(PinMode::Off));
+        assert!(!on_top(PinMode::Once));
+        assert!(!on_top(PinMode::Always));
+        // Сброс once при гашении возвращает окну «поверх всех».
+        assert!(on_top(pin_after_hide(PinMode::Once)));
+    }
+
+    /// Хоткей на видимом запиненном окне без фокуса поднимает его, а не
+    /// гасит: оно могло уйти под другие окна. На сфокусированном — гасит,
+    /// без pin — как всегда.
+    #[test]
+    fn toggle_raises_an_unfocused_pinned_window() {
+        use Toggle::*;
+        assert_eq!(toggle_action(true, false, false, PinMode::Once), Raise);
+        assert_eq!(toggle_action(true, false, false, PinMode::Always), Raise);
+        assert_eq!(toggle_action(true, false, true, PinMode::Always), Hide);
+        // Без pin фокус не спрашивается: окно поверх всех и так видно.
+        assert_eq!(toggle_action(true, false, false, PinMode::Off), Hide);
+        assert_eq!(toggle_action(false, false, false, PinMode::Always), Show);
+        // Только что погасшее не всплывает и не «поднимается».
+        assert_eq!(toggle_action(false, true, false, PinMode::Always), Hide);
+    }
+
+    /// Клик по иконке трея уводит фокус раньше, чем доходит до обработчика:
+    /// фокус, потерянный в пределах `DEBOUNCE`, считается ещё своим — иначе
+    /// клик по трею поднимал бы запиненное окно вместо гашения.
+    #[test]
+    fn focus_lost_just_now_still_counts() {
+        let now = Instant::now();
+        assert!(seen_focused(true, None, now));
+        assert!(!seen_focused(false, None, now));
+        assert!(seen_focused(false, Some(now - Duration::from_millis(100)), now));
+        assert!(!seen_focused(false, Some(now - DEBOUNCE - Duration::from_millis(1)), now));
     }
 
     /// Pin перекрывает `hideOnBlur`: окно не гаснет по потере фокуса, пока

@@ -32,9 +32,9 @@ test('hide_window снимает once раньше, чем шлёт picker-hidde
 });
 
 test('обработчик blur спрашивает pin', () => {
-  const handler = MAIN_RS.match(/WindowEvent::Focused\(false\) = event \{[\s\S]*?hide_window\(/);
-  assert.ok(handler, 'обработчик Focused(false) не найден');
-  assert.match(handler[0], /blur_hides\(hide_on_blur_now\(&handle\), pin_now\(&handle\)\)/);
+  const handler = MAIN_RS.match(/WindowEvent::Focused\(focused\) = event \{[\s\S]*?hide_window\(/);
+  assert.ok(handler, 'обработчик Focused не найден');
+  assert.match(handler[0], /if !\*focused && blur_hides\(hide_on_blur_now\(&handle\), pin_now\(&handle\)\)/);
 });
 
 test('apply_scrim спрашивает pin сам, а не полагается на вызывающих', () => {
@@ -46,4 +46,30 @@ test('set_pin зарегистрирована и на видимом окне �
   const body = fnBody('set_pin');
   assert.match(body, /pin_on_set\(mode, visible\)/);
   assert.match(body, /if visible \{\s*apply_scrim\(&app, current_fullscreen\(&app\)\)/);
+});
+
+test('alwaysOnTop следует за pin: set_pin и сброс once в hide_window', () => {
+  // Запиненное окно не поверх всех (Стас 12.12). Снимает и возвращает Rust:
+  // в set_pin — до подложки (при снятии pin подложка встаёт под пикер,
+  // который уже снова topmost), в hide_window — вместе со сбросом once.
+  const setPin = fnBody('set_pin');
+  assert.ok(setPin.indexOf('apply_on_top(') > 0, 'set_pin не трогает alwaysOnTop');
+  assert.ok(setPin.indexOf('apply_on_top(') < setPin.indexOf('apply_scrim('),
+    'alwaysOnTop после подложки — при снятии pin подложка легла бы поверх пикера');
+  const hide = fnBody('hide_window');
+  assert.ok(hide.indexOf('apply_on_top(') > hide.indexOf('pin_after_hide('),
+    'hide_window не возвращает alwaysOnTop после сброса once');
+  assert.match(fnBody('apply_on_top'), /set_always_on_top\(on_top\(pin_now\(app\)\)\)/);
+});
+
+test('хоткей решает по toggle_action и по своему учёту фокуса', () => {
+  const body = fnBody('toggle_window');
+  assert.match(body, /toggle_action\(/);
+  assert.match(body, /seen_focused\(/);
+  // Фокус ведёт обработчик событий окна — те же Focused, по которым гаснет
+  // blur, а не `is_focused()` tao: на Windows тот считает фокус по
+  // WM_SETFOCUS/WM_KILLFOCUS верхнего окна, а клавиатурный фокус живёт в
+  // дочернем окне WebView2.
+  assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) = event[\s\S]{0,400}?PickerFocus/);
+  assert.doesNotMatch(body, /is_focused\(/);
 });
