@@ -47,6 +47,8 @@ function page({ frame = review('s1', ['s1', 's2']), endReply = { ok: true } } = 
     answersEnding: false,
     answersDone: new Set(),
     answersNotes: new Map(),
+    answersPicks: new Map(),
+    answersReplies: new Map(),
     answersDraft: null,
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersReply: { value: '', hidden: true, focus: () => {} },

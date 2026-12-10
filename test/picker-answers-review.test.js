@@ -201,7 +201,7 @@ test('render review: шапка, markdown с таблицей, подсказк�
   assert.ok(html.includes('sign-pdf'), html);
   assert.ok(html.includes('<strong>обе</strong>'), html);
   assert.ok(html.includes('class="md-table"'), html);
-  assert.ok(html.includes('q seen · w close · e window · Tab next · Enter reply · Esc back'), html);
+  assert.ok(html.includes('q seen · w close · e window · Tab next · Enter or r reply · Esc back'), html);
   assert.ok(html.includes('1 of 2 waiting'), html);
 });
 
@@ -229,7 +229,7 @@ test('render review: пустой text не даёт пустую панель',
 test('render review: при открытом поле подсказка про отправку и перенос', () => {
   const html = A.render(opened('x'), 0);
   assert.ok(html.includes('Enter send · Shift+Enter new line · Esc cancel'), html);
-  assert.ok(!html.includes('q seen · w close · e window · Tab next · Enter reply · Esc back'), html);
+  assert.ok(!html.includes('q seen · w close · e window · Tab next · Enter or r reply · Esc back'), html);
 });
 
 test('render review: комментарии к выделенному под текстом', () => {

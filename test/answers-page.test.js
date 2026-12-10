@@ -35,6 +35,8 @@ function page(frame, selection = '') {
     answersBusy: false,
     answersDone: new Set(),
     answersNotes: new Map(),
+    answersPicks: new Map(),
+    answersReplies: new Map(),
     answersDraft: null,
     answersBox: { focus: () => {} },
     answersPanel: { querySelector: () => null },
@@ -166,6 +168,8 @@ function notePage(reply) {
     answersBusy: false,
     answersDone: new Set(),
     answersNotes: new Map([['s1', [NOTE]], ['s2', [NOTE]]]),
+    answersPicks: new Map(),
+    answersReplies: new Map(),
     answersDraft: null,
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersPanel: { querySelector: () => null },
@@ -181,7 +185,7 @@ function notePage(reply) {
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'dropNote',
-    'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
+    'withDrafts', 'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() { annotated++; }', ctx, { filename: 'sessions.html' });
   return { ctx, sent };
 }
@@ -205,14 +209,17 @@ test('отправленные комментарии убираются у св
   assert.strictEqual(ctx.answersNotes.get('s2').length, 1);
 });
 
-test('stale и отказ комментарии не трогают, а пары букв сбрасывают', async () => {
-  for (const reply of [{ error: 'stale', frame: { ...NOTED, version: 'v2' } }, { result: 'unclear', reason: 'x', frame: NOTED }]) {
+test('stale и отказ комментарии не трогают; пары букв сбрасывает только stale', async () => {
+  for (const [reply, picks] of [
+    [{ error: 'stale', frame: { ...NOTED, version: 'v2' } }, 0],
+    [{ result: 'unclear', reason: 'x', frame: NOTED }, 1],
+  ]) {
     const { ctx } = notePage(reply);
     ctx.answersKeydown(key('KeyA', 'a'));
     ctx.answersKeydown(key('Enter', 'Enter'));
     await flush();
     assert.strictEqual(ctx.answersNotes.get('s1').length, 1);
-    assert.strictEqual(ctx.answersState.picks.length, 0);
+    assert.strictEqual(ctx.answersState.picks.length, picks);
   }
 });
 
