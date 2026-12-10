@@ -81,6 +81,16 @@ test('r в review — то же, что Enter; в dialog, none и Loading мол
   assert.strictEqual(onKey(setReply(initialState(review()), 'о'), 'r').handled, false);
 });
 
+test('клик по варианту q, w, e, r выбирает его, а не делает действие клавиши', () => {
+  const options = ['q', 'w', 'e', 'r'].map(letter => ({ letter, text: letter }));
+  const st = initialState(choices('s1', 'v1', { questions: [{ n: 1, text: 'x', options }, { n: 2, text: 'y', options }] }));
+  for (const { letter } of options) {
+    const out = PickerAnswers.onClick(st, { q: 1, letter });
+    assert.deepStrictEqual(out.state.picks, [{ n: 1, letter }], letter);
+    for (const act of ['seen', 'end', 'go', 'write', 'send']) assert.strictEqual(out[act], undefined, `${letter}: ${act}`);
+  }
+});
+
 test('у строки комментария кнопка правки перед крестиком, свой ответ — без цитаты', () => {
   const html = render(initialState(choices()), 0, { notes: [{ quote: '', comment: 'свой' }], noteKey: 'Alt+Q' });
   assert.ok(/<button type="button" class="ans-edit" data-note="0" title="Edit comment" aria-label="Edit comment">✎<\/button><button[^>]*class="ans-del"/.test(html), html);

@@ -315,6 +315,22 @@
     return { state: { ...state, reply: { text: '' }, hint: '' }, handled: true };
   }
 
+  /** Выбрать вариант `letter` текущего вопроса; `typed` — что нажато, для подсказки. */
+  function choose(state, letter, notes, typed = letter) {
+    const qs = questionsOf(state.frame);
+    const q = qs.find(x => x.n === state.current);
+    if (!q || !(q.options || []).some(o => String(o.letter).toLowerCase() === letter)) {
+      return { state: { ...state, hint: `no option ${typed} in question ${state.current ?? '-'}` }, handled: true };
+    }
+    // Повтор последнего выбора, когда отвечено всё, — отправка, как на доске.
+    const last = state.picks[state.picks.length - 1];
+    if (last && last.n === q.n && last.letter === letter && state.picks.length === qs.length) {
+      return onKey(state, 'Enter', notes);
+    }
+    const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
+    return { state: { ...state, picks, current: nextOpen(qs, picks, q.n), hint: '' }, handled: true };
+  }
+
   function onKey(state, raw, notes = []) {
     const { key, shift, ctrl } = normKey(raw);
     const same = { state, handled: true };
@@ -374,17 +390,7 @@
     // Цифра — тот же вариант, что и буква: 1–9 это a–i (Стас 09.12).
     if (/^([a-z]|[1-9])$/i.test(key)) {
       const letter = /\d/.test(key) ? 'abcdefghi'[Number(key) - 1] : key.toLowerCase();
-      const q = qs.find(x => x.n === state.current);
-      if (!q || !(q.options || []).some(o => String(o.letter).toLowerCase() === letter)) {
-        return { state: { ...state, hint: `no option ${key.toLowerCase()} in question ${state.current ?? '-'}` }, handled: true };
-      }
-      // Повтор последнего выбора, когда отвечено всё, — отправка, как на доске.
-      const last = state.picks[state.picks.length - 1];
-      if (last && last.n === q.n && last.letter === letter && state.picks.length === qs.length) {
-        return onKey(state, 'Enter', notes);
-      }
-      const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
-      return { state: { ...state, picks, current: nextOpen(qs, picks, q.n), hint: '' }, handled: true };
+      return choose(state, letter, notes, key.toLowerCase());
     }
     if (key === 'Backspace') {
       if (!state.picks.length) return same;
@@ -406,7 +412,8 @@
   /**
    * Клик мышью — те же действия, что у клавиш: вариант (`q` + `letter`),
    * вопрос (`q`), пункт диалога (`option`), кнопка Send (`send`). Своей
-   * отправки у мыши нет, всё сходится в `onKey`.
+   * отправки у мыши нет. Клик по варианту идёт в `choose`, а не в `onKey`:
+   * там `q`, `w`, `e`, `r` — действия, а кликнутый вариант всегда выбирается.
    */
   function onClick(state, target, notes = []) {
     if (target.send) return onKey(state, 'Enter', notes);
@@ -414,7 +421,7 @@
     if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
     const at = { ...state, current: target.q, hint: '' };
-    return target.letter ? onKey(at, target.letter, notes) : { state: at, handled: true };
+    return target.letter ? choose(at, String(target.letter).toLowerCase(), notes) : { state: at, handled: true };
   }
 
   /**
