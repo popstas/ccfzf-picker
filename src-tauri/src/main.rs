@@ -659,9 +659,9 @@ fn center_axis(want: f64, scale: f64, area_pos: i32, area_len: u32) -> i32 {
 ///
 /// Зовётся и по скрытому окну — из `show_picker`, до самого показа: монитор
 /// называет приложение (`target_monitor`), а не окно, так что считать есть по
-/// чему. Второе место — `set_picker_size`, и вот оно уже только по показанному:
-/// просьба со страницы приходит и по скрытому, а ставить размер там нечему,
-/// см. `SizeRequest`.
+/// чему. `set_picker_size` и `resize_picker` зовут `place_picker` сами, по
+/// показанному окну и с его монитором (`current_monitor`): просьба со страницы
+/// приходит и по скрытому, а ставить размер там нечему, см. `SizeRequest`.
 fn apply_picker_size(
     app: &tauri::AppHandle,
     window: &tauri::WebviewWindow,
@@ -975,7 +975,11 @@ fn set_picker_size(app: tauri::AppHandle, fullscreen: bool, answers: bool) -> Re
     };
     match apply {
         Some(fullscreen) => {
-            let result = apply_picker_size(&app, &window, fullscreen, shown_scale(&app, fullscreen));
+            // Окно на экране — монитор его, а не `target_monitor`: тот с «Show on
+            // active display» спрашивает курсор, и `^F` или вход в режим ответов
+            // переносили бы окно на экран, где мышь.
+            let monitor = window.current_monitor().ok().flatten().or_else(|| target_monitor(&app, &window));
+            let result = place_picker(&window, monitor, fullscreen, shown_scale(&app, fullscreen));
             // Подложка пересчитывается тут же, а не ждёт следующего показа:
             // `^F` меняет раскладку у уже открытого окна, и без этого вызова
             // затемнение осталось бы от прежнего режима до следующего

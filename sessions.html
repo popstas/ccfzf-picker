@@ -3452,8 +3452,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return window.PickerAnswers.restoreDraft(state, answersPicks.get(id), answersReplies.get(id));
   }
 
-  /** Выйти из режима в обычный список (Esc) — префикс снимается. */
-  function leaveAnswers() {
+  /**
+   * Выйти из режима в обычный список (Esc) — префикс снимается.
+   *
+   * `hiding` — следом окно гаснет: раму списка тогда не просить, иначе окно
+   * сменило бы размер прямо перед гашением. Rust раму снимет на ближайшем
+   * показе (`show_picker`). Цена: если открытие из `openFromAnswers` упало и
+   * окно осталось, список до следующего показа стоит в раме ответов.
+   */
+  function leaveAnswers(hiding = false) {
+    if (hiding) answersFrame = false;
     search.value = '';
     onSearchInput();
     // Клик по панели уводит фокус из поиска, и набор после выхода пропадал бы.
@@ -3469,7 +3477,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const id = window.PickerAnswers.neighbour(frame, fromId, dir, answersDone);
     if (id) loadAnswers(id);
     else if (closeOnLast) {
-      leaveAnswers();
+      leaveAnswers(true);
       invoke('hide_picker');
     } else answersState = { ...answersState, hint: 'nobody else is waiting' };
   }
@@ -3552,7 +3560,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersState = withDrafts(out.state);
       if (reply && (reply.result === 'refused' || reply.result === 'unclear')) showNotice(out.state.hint);
       if (out.go === 'close') {
-        leaveAnswers();
+        leaveAnswers(true);
         invoke('hide_picker');
       } else if (out.go === 'next') {
         goToNeighbour(out.state.frame, body.id, 1);
@@ -3835,7 +3843,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function openFromAnswers(id) {
     // Сессия только из `waiting` менеджера строки не имеет — окно ищется по id.
     const row = answersRow(id);
-    leaveAnswers();
+    leaveAnswers(true);
     if (row) openSession(row);
     else focusSession({ id });
   }
