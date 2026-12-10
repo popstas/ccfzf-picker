@@ -140,7 +140,11 @@
     // было бы записать. Считает размер Rust (`wanted_size` в main.rs); здесь
     // ключ описан затем же, зачем и `hideOnBlur`, — чтобы форма конфига была в
     // одном месте и проверялась одним тестом.
-    pickerSize: { narrow: { width: 0, height: 0 }, wide: { width: 0, height: 0 } },
+    pickerSize: {
+      narrow: { width: 0, height: 0 },
+      wide: { width: 0, height: 0 },
+      answers: { width: 0, height: 0 },
+    },
     // Визуальное приглушение старых строк выключено, пока человек сам его не
     // попросил. Пороги остаются в конфиге и при выключенной галке.
     stale: { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 },
@@ -348,6 +352,7 @@
     return {
       narrow: { width: axis('narrow', 'width'), height: axis('narrow', 'height') },
       wide: { width: axis('wide', 'width'), height: axis('wide', 'height') },
+      answers: { width: axis('answers', 'width'), height: axis('answers', 'height') },
     };
   }
 

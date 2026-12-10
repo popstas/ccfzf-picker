@@ -269,6 +269,14 @@
         { id: 'pickerSize.wide.height', label: 'Wide mode height', type: 'size',
           options: SIZE_CHOICES,
           hint: 'Wide mode is the one Ctrl+F switches to.' },
+        // Своя рама режима ответов: Alt+стрелки в нём пишут эти поля, и без
+        // них autosave формы ничего не знал бы о половине `answers`.
+        { id: 'pickerSize.answers.width', label: 'Answers width', type: 'size',
+          options: SIZE_CHOICES },
+        { id: 'pickerSize.answers.height', label: 'Answers height', type: 'size',
+          options: SIZE_CHOICES,
+          hint: 'Answers mode size; Alt+arrows there change it. '
+            + 'Default keeps the size of the list it opens in.' },
         // После полей размера, не на отдельной странице: подложка отвечает
         // на тот же вопрос «каким видеть окно», что и сам размер. Ставит её
         // нативное окно (`scrim.rs`), а не страница — эти два поля решают

@@ -275,16 +275,21 @@ test('без ключа размер окна встроенный, а не ну
   // читаться как «как было». Ноль здесь и значит «встроенный размер» — не
   // «схлопнуть окно».
   const size = normalizeConfig({}).pickerSize;
-  assert.deepStrictEqual(size, { narrow: { width: 0, height: 0 }, wide: { width: 0, height: 0 } });
+  assert.deepStrictEqual(size, {
+    narrow: { width: 0, height: 0 },
+    wide: { width: 0, height: 0 },
+    answers: { width: 0, height: 0 },
+  });
 });
 
 test('доли экрана читаются по стороне и по раскладке', () => {
   const size = normalizeConfig({
-    pickerSize: { narrow: { height: 80 }, wide: { width: 95 } },
+    pickerSize: { narrow: { height: 80 }, wide: { width: 95 }, answers: { width: 60, height: 1400 } },
   }).pickerSize;
   assert.deepStrictEqual(size, {
     narrow: { width: 0, height: 80 },
     wide: { width: 95, height: 0 },
+    answers: { width: 60, height: 1400 },
   });
 });
 
