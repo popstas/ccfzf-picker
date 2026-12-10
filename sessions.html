@@ -5830,6 +5830,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (!e.shiftKey) tabToProject();
       return;
     }
+    // Alt+стрелки — размер широкого окна (`resize_picker`). Раньше простых
+    // стрелок: те на Alt не смотрят. preventDefault и в узком режиме: Alt+← в
+    // WebView2 — это «назад» по истории.
+    const resize = e.altKey && !(e.ctrlKey || e.metaKey || e.shiftKey)
+      && { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (resize) {
+      e.preventDefault();
+      if (fullscreen) {
+        invoke('resize_picker', { dx: resize[0], dy: resize[1] })
+          .catch((err) => { error = String(err); render(); });
+      }
+      return;
+    }
     if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
     // ←/→ уходят в навигацию только в широком режиме и только когда каретка
@@ -6229,7 +6242,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
     // Хоткеи и хост опроса Rust уже переставил сам; здесь остаётся то, что
     // читает страница, — терминал, пути, действия, caps.
-    await listen('config-changed', async () => {
+    await listen('config-changed', async (event) => {
+      // Размер окна читает только Rust, а на автоповторе Alt+стрелок
+      // перечитывать конфиг и значки по десять раз в секунду незачем.
+      if (event?.payload === 'pickerSize') return;
       try {
         CONFIG = window.ConfigShape.normalizeConfig(await invoke('load_config'));
       } catch (e) {

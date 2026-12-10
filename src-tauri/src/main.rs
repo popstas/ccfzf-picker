@@ -475,6 +475,20 @@ fn wanted_size(fullscreen: bool, scale: PickerScale, screen: Option<(f64, f64)>)
     )
 }
 
+/// Шаг Alt+стрелок, процентов экрана.
+const RESIZE_STEP: f64 = 5.0;
+
+/// Доля стороны после шага Alt+стрелки (`dir` — 1 или -1), целыми процентами.
+///
+/// `share` — названная доля; ноль и пиксели отсчётом не служат, тогда берётся
+/// фактическая сторона окна `actual`. Сверху — весь экран, снизу — узкое окно
+/// `narrow`; окно, уже меньшее его, порог не растягивает.
+fn resized_share(share: f64, actual: f64, narrow: f64, screen: f64, dir: i8) -> f64 {
+    let from = if (1.0..=100.0).contains(&share) { share } else { actual / screen * 100.0 };
+    let floor = (narrow / screen * 100.0).ceil().min(from.round()).clamp(1.0, 100.0);
+    (from + RESIZE_STEP * f64::from(dir)).round().clamp(floor, 100.0)
+}
+
 /// Размер окна настроек, зажатый по экрану.
 ///
 /// Монитор спрашивается у приложения, а не у окна: окна ещё нет вовсе, а у
@@ -604,7 +618,16 @@ fn apply_picker_size(
     fullscreen: bool,
     scale: PickerScale,
 ) -> Result<(), String> {
-    let monitor = target_monitor(app, window);
+    place_picker(window, target_monitor(app, window), fullscreen, scale)
+}
+
+/// Размер и место на названном мониторе — тело `apply_picker_size`.
+fn place_picker(
+    window: &tauri::WebviewWindow,
+    monitor: Option<tauri::window::Monitor>,
+    fullscreen: bool,
+    scale: PickerScale,
+) -> Result<(), String> {
     let (w, h) = wanted_size(
         fullscreen,
         scale,
@@ -873,6 +896,57 @@ fn set_picker_size(app: tauri::AppHandle, fullscreen: bool) -> Result<(), String
         }
         None => Ok(()),
     }
+}
+
+/// Alt+стрелки широкого режима: шаг размера по оси (`dx`, `dy` — -1, 0 или 1).
+///
+/// Доля пишется в `config.yaml`, иначе ближайший `show_picker` вернул бы прежний
+/// размер. Мимо `apply_config` намеренно: тот перерегистрирует глобальные
+/// клавиши, а эту команду зовёт автоповтор зажатой клавиши.
+#[tauri::command]
+fn resize_picker(app: tauri::AppHandle, dx: i8, dy: i8) -> Result<(), String> {
+    let Some(window) = app.get_webview_window("picker") else {
+        return Err("picker window is gone".into());
+    };
+    if !current_fullscreen(&app) || !window.is_visible().unwrap_or(false) {
+        return Ok(());
+    }
+    let fail = |e: tauri::Error| format!("cannot resize picker: {e}");
+    // Экран, на котором окно стоит, а не `target_monitor`: тот с «Show on active
+    // display» спрашивает курсор, и окно прыгало бы на соседний экран.
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| target_monitor(&app, &window));
+    let screen = monitor
+        .as_ref()
+        .and_then(monitor_logical_size)
+        .ok_or("cannot resize picker: screen size is unknown")?;
+    let actual = window
+        .inner_size()
+        .map_err(fail)?
+        .to_logical::<f64>(window.scale_factor().map_err(fail)?);
+    let mut scale = picker_scale_now(&app);
+    let narrow = wanted_size(false, scale, Some(screen));
+    let mut wide = serde_json::Map::new();
+    if dx != 0 {
+        scale.wide.0 = resized_share(scale.wide.0, actual.width, narrow.0, screen.0, dx.signum());
+        wide.insert("width".into(), (scale.wide.0 as u32).into());
+    }
+    if dy != 0 {
+        scale.wide.1 = resized_share(scale.wide.1, actual.height, narrow.1, screen.1, dy.signum());
+        wide.insert("height".into(), (scale.wide.1 as u32).into());
+    }
+    write_config(&config_path()?, &serde_json::json!({ "pickerSize": { "wide": wide } }))?;
+    if let Some(state) = app.try_state::<WindowScale>() {
+        *state.0.lock().unwrap() = scale;
+    }
+    let result = place_picker(&window, monitor, true, scale);
+    // Тело называет, что сменилось: окно настроек перечитывает форму только по
+    // нему, а странице пикера перечитывать нечего.
+    let _ = app.emit("config-changed", "pickerSize");
+    result
 }
 
 /// Иконка трея.
@@ -3674,7 +3748,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, app_version, set_picker_size, poll_now, spawn_detached, open_pr, load_seen, save_seen, load_config,
+            hide_picker, app_version, set_picker_size, resize_picker, poll_now, spawn_detached, open_pr, load_seen, save_seen, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
@@ -5516,6 +5590,50 @@ actions:
         let screen = (2560.0, 1440.0);
         let scale = PickerScale { narrow: (0.0, 80.0), wide: (0.0, 0.0) };
         assert_eq!(wanted_size(true, scale, Some(screen)), fit_to_screen(WIDE_SIZE, screen));
+    }
+
+    /// Названная доля — точка отсчёта шага; фактический размер её не
+    /// перебивает: на маке `set_size` асинхронный, и на автоповторе окно ещё
+    /// отвечало бы прежним.
+    #[test]
+    fn resize_step_starts_from_the_set_share() {
+        assert_eq!(resized_share(60.0, 999.0, 900.0, 2000.0, 1), 65.0);
+        assert_eq!(resized_share(60.0, 999.0, 900.0, 2000.0, -1), 55.0);
+    }
+
+    /// Доля не названа (встроенный размер или пиксели) — отсчёт от того, что на
+    /// экране, целыми процентами.
+    #[test]
+    fn resize_step_without_a_share_starts_from_the_window() {
+        assert_eq!(resized_share(0.0, 1400.0, 900.0, 2000.0, 1), 75.0);
+        assert_eq!(resized_share(1600.0, 1400.0, 900.0, 2000.0, -1), 65.0);
+        assert_eq!(resized_share(0.0, 1400.0, 900.0, 2560.0, 1), 60.0);
+    }
+
+    /// Сверху — весь экран, снизу — узкое окно (900 из 2000 это 45%).
+    #[test]
+    fn resize_step_stops_at_the_screen_and_the_narrow_window() {
+        assert_eq!(resized_share(98.0, 0.0, 900.0, 2000.0, 1), 100.0);
+        assert_eq!(resized_share(47.0, 0.0, 900.0, 2000.0, -1), 45.0);
+        assert_eq!(resized_share(45.0, 0.0, 900.0, 2000.0, -1), 45.0);
+        // Дробный порог округляется вверх: 900 из 1920 это 46,9%.
+        assert_eq!(resized_share(50.0, 0.0, 900.0, 1920.0, -1), 47.0);
+    }
+
+    /// Доля уже меньше узкого окна (набрана в настройках) — «уже» её не
+    /// растягивает до порога: клавиша не должна двигать окно против стрелки.
+    #[test]
+    fn resize_step_never_moves_against_the_arrow() {
+        assert_eq!(resized_share(30.0, 0.0, 900.0, 2000.0, -1), 30.0);
+        assert_eq!(resized_share(30.0, 0.0, 900.0, 2000.0, 1), 35.0);
+    }
+
+    /// Экран меньше узкого окна: порог выше 100%, и `clamp` с `min > max`
+    /// уронил бы приложение.
+    #[test]
+    fn resize_step_survives_a_screen_smaller_than_the_narrow_window() {
+        assert_eq!(resized_share(0.0, 900.0, 900.0, 800.0, -1), 100.0);
+        assert_eq!(resized_share(0.0, 900.0, 900.0, 800.0, 1), 100.0);
     }
 
     /// Зажимается каждая сторона своя: экран ниже желаемого, но шире, обязан

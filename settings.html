@@ -360,13 +360,15 @@
     if (field.type === 'size') {
       // Пять долей — радиокнопками, а не выпадашкой: список фиксирован
       // намеренно ("Четыре доли, а не десять" — теперь их пять — из
-      // settings-form.js), лишнего пункта под значение, которого в нём нет,
-      // сюда не дописывают. Значение вне списка — пиксели, вписанные вручную
-      // или подобранные раньше: как совпавшую радиокнопку его не показать
-      // (ни одна не совпадёт), и оно уходит в соседнее числовое поле — тот же
-      // мотив, что был у лишнего пункта выпадашки, только форма другая.
-      const known = field.options.some(o => o.value === value);
-      const radios = field.options.map(o => '<label class="size-choice">'
+      // settings-form.js). Доля вне списка (её пишут Alt+стрелки пикера или
+      // человек руками) получает свою радиокнопку: в поле «px» 70% читались бы
+      // семьюдесятью пикселями. Пиксели уходят в соседнее числовое поле.
+      const listed = field.options.some(o => o.value === value);
+      const options = !listed && value >= 1 && value <= 100
+        ? [...field.options, { value, label: `${value}%` }].sort((a, b) => a.value - b.value)
+        : field.options;
+      const known = options.some(o => o.value === value);
+      const radios = options.map(o => '<label class="size-choice">'
         + `<input type="radio" name="${esc(field.id)}" data-size="${esc(field.id)}" `
         + `value="${esc(o.value)}"${o.value === value ? ' checked' : ''}> ${esc(o.label)}</label>`).join('');
       // Пустое поле у известного значения — не только сохранённое пусто:
@@ -1504,6 +1506,21 @@
   }
   renderTabs();
   renderPage();
+  // Alt+стрелки пикера пишут `pickerSize.wide` мимо этого окна. Без
+  // перечитывания форма показывала бы старое, а отсутствовавшую при открытии
+  // высоту (показана как 65) следующий autosave записал бы поверх новой.
+  // Свои записи тоже шлют `config-changed`, но с пустым телом.
+  if (window.__TAURI__) {
+    await window.__TAURI__.event.listen('config-changed', async (event) => {
+      if (event.payload !== 'pickerSize') return;
+      config = await invoke('load_config') || {};
+      const reloaded = configToFields(config);
+      // Ещё не записанная правка человека остаётся поверх.
+      for (const key of dirtyFields) reloaded[key] = fields[key];
+      fields = reloaded;
+      renderPage();
+    });
+  }
   // Раньше отсюда уходил разовый persist() — писал показанные 65% в
   // config.yaml сразу при открытии окна, даже если человек ничего не тронул.
   // Ревью нашло это неверным трижды: комментарий-обоснование был фактической

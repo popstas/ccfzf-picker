@@ -1975,7 +1975,7 @@ test('иконки спрашиваются при старте и после с
   assert.ok(startMatch, 'тест сторожит не то');
   const startBody = startMatch[0];
   const configChangedMatch = startBody.match(
-    /await listen\('config-changed', async \(\) => \{[\s\S]*?\n {4}\}\);\n/,
+    /await listen\('config-changed', async \(event\) => \{[\s\S]*?\n {4}\}\);\n/,
   );
   assert.ok(configChangedMatch, 'тест сторожит не то');
   const blockStart = configChangedMatch.index;

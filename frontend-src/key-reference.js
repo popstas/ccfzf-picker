@@ -26,6 +26,8 @@
   const NAVIGATION = [
     { key: '↑ / ↓', label: 'Move between rows' },
     { key: '← / →', label: 'Move between blocks (wide view)' },
+    { key: 'Alt+← / Alt+→', label: 'Narrower / wider window (wide view)' },
+    { key: 'Alt+↑ / Alt+↓', label: 'Taller / shorter window (wide view)' },
     { key: 'Enter', label: 'Open the selected row' },
     // Одной строкой на два входа: дело у них одно, а «клавиша — что делает»
     // с двумя записями читалось бы как два разных умения. Про Ctrl+клик на
