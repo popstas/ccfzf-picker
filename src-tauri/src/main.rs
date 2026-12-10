@@ -542,14 +542,16 @@ fn resized_half(
 ) -> (f64, f64) {
     let floor = fit_to_screen(NARROW_SIZE, screen);
     if dx != 0 {
-        // Доля уже пола показывается полом (`wanted_size`): шаг от неё самой
-        // несколько нажатий Alt+→ не менял бы ничего на экране.
-        let share = if (1.0..=100.0).contains(&half.0) {
-            half.0.max((floor.0 / screen.0 * 100.0).ceil().min(100.0))
-        } else {
-            half.0
-        };
-        half.0 = resized_share(share, actual.0, floor.0, screen.0, RESIZE_MAX_WIDTH, dx.signum());
+        // Доля уже пола показывается полом (`wanted_size`). Alt+→ шагает от пола,
+        // иначе несколько нажатий не меняли бы ничего на экране; Alt+← долю не
+        // трогает: окно и так на полу, а 50%, подогнанные на широком мониторе,
+        // нажатие на высоком переписало бы в 84.
+        let floor_pct = (floor.0 / screen.0 * 100.0).ceil().min(100.0);
+        let below = (1.0..=100.0).contains(&half.0) && half.0 < floor_pct;
+        if !(below && dx < 0) {
+            let share = if below { floor_pct } else { half.0 };
+            half.0 = resized_share(share, actual.0, floor.0, screen.0, RESIZE_MAX_WIDTH, dx.signum());
+        }
     }
     if dy != 0 {
         half.1 = resized_share(half.1, actual.1, floor.1, screen.1, 100.0, dy.signum());
@@ -5776,11 +5778,17 @@ actions:
 
     /// Доля ширины уже пола: Alt+→ шагает от пола (84% экрана 1080), а не от
     /// названных 50%, — иначе несколько нажатий не меняли бы ничего на экране.
+    /// Alt+← долю не переписывает: окно и так на полу, а 50% подогнаны для
+    /// широкого монитора.
     #[test]
     fn width_step_starts_from_the_floor_shown() {
         let screen = (1080.0, 1920.0);
         assert_eq!(resized_half((50.0, 50.0), (900.0, 960.0), screen, (1, 0)), (89.0, 50.0));
-        assert_eq!(resized_half((50.0, 50.0), (900.0, 960.0), screen, (-1, 0)), (84.0, 50.0));
+        assert_eq!(resized_half((50.0, 50.0), (900.0, 960.0), screen, (-1, 0)), (50.0, 50.0));
+        assert_eq!(resized_half((50.0, 50.0), (900.0, 960.0), screen, (-1, -1)), (50.0, 45.0), "высота шагает");
+        // Доля выше пола уходит на пол и дальше стоит.
+        assert_eq!(resized_half((86.0, 50.0), (929.0, 960.0), screen, (-1, 0)), (84.0, 50.0));
+        assert_eq!(resized_half((84.0, 50.0), (907.0, 960.0), screen, (-1, 0)), (84.0, 50.0));
         assert_eq!(resized_half((50.0, 50.0), (900.0, 960.0), screen, (0, -1)), (50.0, 45.0), "высота пола не знает");
     }
 
