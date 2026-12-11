@@ -16,7 +16,7 @@ test('страницы перечисляют поля без повторов',
   const ids = PAGES.flatMap(p => p.fields.map(f => f.id));
   assert.deepStrictEqual([...new Set(ids)], ids);
   assert.deepStrictEqual(PAGES.map(p => p.id),
-    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'mqtt', 'paths', 'log']);
+    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'mqtt', 'paths', 'log']);
 });
 
 test('windowHost живёт на General, mqtt и pathMap — на своих вкладках', () => {
@@ -859,18 +859,26 @@ test('выключатели статуслайна без ключа показ
 });
 
 test('поведение после ответа выбирается из трёх, умолчание next', () => {
-  const page = PAGES.find(p => p.id === 'hotkeys');
+  const page = PAGES.find(p => p.id === 'answers');
   const field = page.fields.find(f => f.id === 'answersAfterSend');
-  assert.ok(field, 'поля answersAfterSend нет на вкладке Hotkeys');
+  assert.ok(field, 'поля answersAfterSend нет на вкладке Answers');
   assert.strictEqual(field.type, 'choice');
   assert.strictEqual(field.default, 'next');
   assert.deepStrictEqual(field.options.map(o => o.value), ['next', 'close', 'stay']);
 });
 
-test('просмотренные с вопросом: галка рядом с «After an answer is sent», умолчание включено', () => {
-  const page = PAGES.find(p => p.id === 'hotkeys');
-  const ids = page.fields.map(f => f.id);
-  assert.strictEqual(ids.indexOf('answersIncludeSeen'), ids.indexOf('answersAfterSend') + 1);
+test('вкладка Answers: четыре настройки режима ответов, в Hotkeys их нет', () => {
+  const ids = id => PAGES.find(p => p.id === id).fields.map(f => f.id);
+  const moved = ['answersAfterSend', 'answersIncludeSeen', 'answersLineHeight', 'answersParagraphSpacing'];
+  assert.deepStrictEqual(ids('answers'), moved);
+  assert.deepStrictEqual(ids('hotkeys').filter(id => moved.includes(id)), []);
+  // Клавиши режима остаются там, где все клавиши.
+  assert.ok(ids('hotkeys').includes('answersHotkey'));
+  assert.ok(ids('hotkeys').includes('annotateKey'));
+});
+
+test('просмотренные с вопросом: галка, умолчание включено', () => {
+  const page = PAGES.find(p => p.id === 'answers');
   const field = page.fields.find(f => f.id === 'answersIncludeSeen');
   assert.strictEqual(field.type, 'bool');
   assert.strictEqual(field.default, true);
@@ -906,10 +914,8 @@ test('annotateKey none не останавливает сохранение', ()
   assert.deepStrictEqual(problems.filter(p => /comment key/.test(p)), []);
 });
 
-test('межстрочный интервал: текстовое поле рядом с «Include already seen sessions»', () => {
-  const page = PAGES.find(p => p.id === 'hotkeys');
-  const ids = page.fields.map(f => f.id);
-  assert.strictEqual(ids.indexOf('answersLineHeight'), ids.indexOf('answersIncludeSeen') + 1);
+test('межстрочный интервал: текстовое поле', () => {
+  const page = PAGES.find(p => p.id === 'answers');
   const field = page.fields.find(f => f.id === 'answersLineHeight');
   assert.strictEqual(field.label, 'Review text line height');
   // Не `number`: числовой input браузера отдаёт пустоту на «1,4».
@@ -935,5 +941,29 @@ test('форма называет межстрочный интервал вне
   for (const good of [0.8, 3, '1,4', '1.5']) assert.deepStrictEqual(problems(good), [], String(good));
   for (const bad of [0.5, 4, 'abc', '', '1,4,5']) {
     assert.deepStrictEqual(problems(bad), ['answersLineHeight must be between 0.8 and 3'], String(bad));
+  }
+});
+
+test('отступ абзацев: текстовое поле с дробью, умолчание 1.2', () => {
+  const field = PAGES.find(p => p.id === 'answers').fields.find(f => f.id === 'answersParagraphSpacing');
+  assert.strictEqual(field.label, 'Paragraph spacing');
+  assert.strictEqual(field.type, 'text');
+  assert.strictEqual(field.decimal, true);
+  assert.strictEqual(field.default, require('../frontend-src/config-shape').DEFAULTS.answersParagraphSpacing);
+  const original = { sshHost: 'host', ...NO_PICKER_SIZE };
+  const fields = configToFields(original);
+  assert.strictEqual(fields.answersParagraphSpacing, 1.2);
+  assert.deepStrictEqual(fieldsToPatch(fields, original), {});
+  assert.deepStrictEqual(fieldsToPatch({ ...fields, answersParagraphSpacing: '0,5' }, original),
+    { answersParagraphSpacing: 0.5 });
+  assert.deepStrictEqual(fieldsToPatch({ ...fields, answersParagraphSpacing: '0' }, original),
+    { answersParagraphSpacing: 0 });
+});
+
+test('форма называет отступ абзацев вне 0…4', () => {
+  const problems = answersParagraphSpacing => validate({ sshHost: 'h', answersParagraphSpacing });
+  for (const good of [0, 4, '0,5', '1.2']) assert.deepStrictEqual(problems(good), [], String(good));
+  for (const bad of [5, -1, 'abc', '']) {
+    assert.deepStrictEqual(problems(bad), ['answersParagraphSpacing must be between 0 and 4'], String(bad));
   }
 });

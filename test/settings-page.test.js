@@ -825,7 +825,7 @@ test('вкладки называются по спеке и Integrations нет
   assert.deepStrictEqual(PAGES.map(p => p.title), [
     'General', 'Dim stale sessions', 'Context highlight', 'Auto-compact', 'Statusline', 'Window popup',
     'Columns', 'Layout panels',
-    'Hotkeys', 'MQTT', 'Paths', 'Log',
+    'Hotkeys', 'Answers', 'MQTT', 'Paths', 'Log',
   ]);
 });
 

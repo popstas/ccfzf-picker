@@ -637,3 +637,19 @@ test('answersLineHeight: всё иное — умолчание 1.5', () => {
     assert.strictEqual(normalizeConfig({ answersLineHeight: junk }).answersLineHeight, 1.5, String(junk));
   }
 });
+
+test('answersParagraphSpacing: число от 0 до 4, запятая читается точкой', () => {
+  const read = answersParagraphSpacing => normalizeConfig({ answersParagraphSpacing }).answersParagraphSpacing;
+  assert.strictEqual(read('0,5'), 0.5);
+  assert.strictEqual(read(0), 0);
+  assert.strictEqual(read('0'), 0);
+  assert.strictEqual(read(4), 4);
+});
+
+test('answersParagraphSpacing: всё иное — умолчание 1.2', () => {
+  assert.strictEqual(normalizeConfig(null).answersParagraphSpacing, 1.2);
+  // Пустое — не ноль: ноль здесь законное значение, и `Number('')` его бы дал.
+  for (const junk of [5, -1, 'abc', '', '  ', null, true]) {
+    assert.strictEqual(normalizeConfig({ answersParagraphSpacing: junk }).answersParagraphSpacing, 1.2, String(junk));
+  }
+});
