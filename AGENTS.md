@@ -15,6 +15,9 @@ cd src-tauri && cargo test    # оболочка
 --init` в уже склонированном каталоге) сборка не доходит до этой строчки —
 падает весь крейт, а не только местный источник.
 
+На маке Node стоит через nvm и в неинтерактивном ssh не подхватывается:
+тесты там гонять `zsh -lc 'source ~/.nvm/nvm.sh && npm test'`.
+
 `node --test test/` на этих версиях Node не работает — только `npm test`.
 Образец в нём (`node --test "test/**/*.test.js"`) назван явно не ради
 красоты: голый `node --test` ищет `*.test.*` по всему дереву и прихватывал
@@ -127,18 +130,18 @@ BRANCH=<ветка> ./data/scripts/deploy-mac.sh
 
 | Тема | Файл | Правил | О чём |
 |---|---|---|---|
-| Окна и передний план | [`docs/rules/windows-and-focus.md`](docs/rules/windows-and-focus.md) | 12 | кто видит окна, чьё это окно, кому отдаётся передний план, куда уходит просьба, pin окна против blur, подложки и «поверх всех», хоткей на запиненном окне |
+| Окна и передний план | [`docs/rules/windows-and-focus.md`](docs/rules/windows-and-focus.md) | 14 | кто видит окна, чьё это окно, кому отдаётся передний план, куда уходит просьба, pin окна против blur, подложки и «поверх всех», хоткей на запиненном окне |
 | Открытие сессий и проектов | [`docs/rules/opening-sessions.md`](docs/rules/opening-sessions.md) | 20 | что делает Enter, кто открывает — пикер или менеджер и по какому транспорту (http/mqtt/mqtts, риск незащищённого сервера, корни TLS), Claude Desktop, codex и «Open in Codex», курсор, редактор `^O` и SSH Remote в Zed |
 | Хоткеи, трей и меню `^K` | [`docs/rules/hotkeys-and-tray.md`](docs/rules/hotkeys-and-tray.md) | 14 | глобальные клавиши и `none` у всех клавиш, пауза на записи клавиши и повтор, проектные хоткеи, жесты мыши, пункты трея и строки, метка связи с брокером, пункт `Type` |
-| Строки списка | [`docs/rules/list-rows.md`](docs/rules/list-rows.md) | 26 | что и где рисуется в строке: иконка окна, имена, id, буква модели исполнителя и стоимость в углу, хоткеи, подпись head-сессии и режим иерархии, кружок ребёнка в тихом режиме звонка, значок git worktree, метка вопросов, метка выкатки, метка codex, задача вольта, ширины колонок, таймер кеша, возраст сжатых, сжатые строки детей |
-| Настройки и `ui.json` | [`docs/rules/settings-and-ui-state.md`](docs/rules/settings-and-ui-state.md) | 8 | десять полей `ui.json`, вкладка Answers, слияние `config.yaml`, создание окна, гашение пикера |
-| Терминалы | [`docs/rules/terminals.md`](docs/rules/terminals.md) | 8 | argv, пресеты, подстановки `{command}` и `{helper}`, iTerm2, папки, звук звонка WezTerm |
+| Строки списка | [`docs/rules/list-rows.md`](docs/rules/list-rows.md) | 27 | что и где рисуется в строке: иконка окна, имена, id, буква модели исполнителя и стоимость в углу, хоткеи, подпись head-сессии и режим иерархии, кружок ребёнка в тихом режиме звонка, значок git worktree, метка вопросов, метка выкатки, метка codex, задача вольта, ширины колонок, таймер кеша, возраст сжатых, сжатые строки детей |
+| Настройки и `ui.json` | [`docs/rules/settings-and-ui-state.md`](docs/rules/settings-and-ui-state.md) | 9 | десять полей `ui.json`, вкладка Answers, слияние `config.yaml`, создание окна, гашение пикера |
+| Терминалы | [`docs/rules/terminals.md`](docs/rules/terminals.md) | 10 | argv, пресеты, подстановки `{command}` и `{helper}`, iTerm2, папки, звук звонка WezTerm |
 | Источники состояния | [`docs/rules/state-sources.md`](docs/rules/state-sources.md) | 14 | откуда берётся список, местный и ssh-источник, состояние агента, бэкофф, условный опрос, сигнал трекера, простой машины, таймер автокомпакта, захваты выкатки, usage лимитов Claude |
-| Фильтры и режимы | [`docs/rules/filtering.md`](docs/rules/filtering.md) | 9 | `onlyLive`, `onlyWindow`, `showAll`, `showDesktop`, `hideStale`, `hideDimmedWindows`, префиксы и что их перебивает, `/p <проект> <промпт>` |
+| Фильтры и режимы | [`docs/rules/filtering.md`](docs/rules/filtering.md) | 10 | `onlyLive`, `onlyWindow`, `showAll`, `showDesktop`, `hideStale`, `hideDimmedWindows`, префиксы и что их перебивает, `/p <проект> <промпт>` |
 | Секции и раскладки | [`docs/rules/layouts.md`](docs/rules/layouts.md) | 9 | `buildSections`, узкий и широкий список, перетаскивание, блок типов проекта, размер окна, рама режима ответов, невидимая рамка окна, плитка, раскладка группы head, строка ждущих |
-| Снимки раскладки | [`docs/rules/snapshots.md`](docs/rules/snapshots.md) | 3 | откуда приезжают, как сгруппированы, кто их восстанавливает, почему пустая секция не пропадает |
+| Снимки раскладки | [`docs/rules/snapshots.md`](docs/rules/snapshots.md) | 5 | откуда приезжают, как сгруппированы, кто их восстанавливает, почему пустая секция не пропадает |
 | Режим ответов | [`docs/rules/answers-mode.md`](docs/rules/answers-mode.md) | 28 | кто строит кадр и печатает, почему loopback и порт своего трекера, разбор ответа (409, 404, unclear), правило кнопки «?» и `Answer`, хоткей `Alt+Win+F10`, ждущие по `waiting` менеджера, перевод причин, цифры и мышь, интервал строк, отступ абзацев, markdown последнего комментария, комментарии к выделенному (`notes`, подсветка, `annotateKey`), черновики до отправки, `r` — свой ответ, правка комментария, размер текста, кадр `review` и поле ответа, `q` «просмотрено» и на последней, `w` закрыть сессию, шапка как строка списка, «?» у готовых, Alt+стрелки — размер рамы, счёт строки ждущих |
-| Выкатка в подробностях | [`docs/rules/deploy.md`](docs/rules/deploy.md) | 5 | что собирает скрипт и почему не `cargo tauri build`, `rerun-if-changed` у `build.rs`, профиль `release` под выкатку, отвергнутые рычаги скорости сборки, `LNK1104` |
+| Выкатка в подробностях | [`docs/rules/deploy.md`](docs/rules/deploy.md) | 7 | что собирает скрипт и почему не `cargo tauri build`, `rerun-if-changed` у `build.rs`, профиль `release` под выкатку, отвергнутые рычаги скорости сборки, `LNK1104` |
 | Релиз | [`docs/rules/release.md`](docs/rules/release.md) | 4 | тег и workflow, версия в трёх файлах, сабмодуль в CI, рычаги размера в `CARGO_PROFILE_RELEASE_*`, замеры, NSIS, маковская сборка без подписи, homebrew-каска |
 | Тема | [`docs/rules/theme.md`](docs/rules/theme.md) | 4 | токены палитры в `theme.css`, исключение `--deploy`, `system` как снятый атрибут, тема окна настроек до загрузки, знак GitHub по теме |
 | Иконки и хоткеи | [`docs/rules/icons-and-hotkeys.md`](docs/rules/icons-and-hotkeys.md) | 5 | `icon.ico`, что правится руками в `src-tauri/icons/`, умолчание хоткея, отказ регистрации, `HOME` на Windows |
