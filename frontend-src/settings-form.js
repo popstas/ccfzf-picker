@@ -56,11 +56,12 @@
   ];
 
   /**
-   * Выборы границ ширины ответов: `SIZE_CHOICES` плюс «No limit» сразу после
-   * Default. Границу «нет» в конфиге пишут как 1 (min) и 100 (max) — долей, а
-   * поле пикселей числа 1-100 не принимает вовсе, так что без своей радиокнопки
-   * снять границу из окна настроек было бы нечем. У max «No limit» заменяет
-   * `100%`: это то же значение.
+   * Выбор нижней границы ширины ответов: `SIZE_CHOICES` плюс «No limit» сразу
+   * после Default. Её умолчание — 1080 пикселей, а «нет» в конфиге пишут как
+   * 1 (долей), и поле пикселей числа 1-100 не принимает вовсе, так что без
+   * своей радиокнопки снять границу из окна настроек было бы нечем. У верхней
+   * границы своей кнопки нет: её Default и есть «границы нет», а `100%` —
+   * обычная доля.
    */
   const BOUND_CHOICES = limit => [
     SIZE_CHOICES[0],
@@ -282,26 +283,6 @@
         { id: 'pickerSize.wide.height', label: 'Wide mode height', type: 'size',
           options: SIZE_CHOICES,
           hint: 'Wide mode is the one Ctrl+F switches to.' },
-        // Своя рама режима ответов: Alt+стрелки в нём пишут эти поля, и без
-        // них autosave формы ничего не знал бы о половине `answers`.
-        { id: 'pickerSize.answers.width', label: 'Answers width', type: 'size',
-          options: SIZE_CHOICES,
-          hint: 'Answers mode width; Alt+Left/Right there change it. '
-            + 'The result is kept between the min and max width below.' },
-        // Границы ширины: Default у обеих — 1080 точек (Rust, `picker_scale`);
-        // `No limit` (1 у min, 100 у max) — «границы нет». Тот же `size`, что у сторон.
-        { id: 'pickerSize.answers.minWidth', label: 'Answers min width', type: 'size',
-          options: BOUND_CHOICES(1) },
-        { id: 'pickerSize.answers.maxWidth', label: 'Answers max width', type: 'size',
-          options: BOUND_CHOICES(100),
-          hint: 'Keeps answers mode from being too narrow or too wide. '
-            + 'Default of both is 1080 px, so the width is fixed there. '
-            + 'To go narrower than 1080, lower the min too: it wins over a smaller max. '
-            + 'No limit removes a limit; equal limits fix the width anywhere.' },
-        { id: 'pickerSize.answers.height', label: 'Answers height', type: 'size',
-          options: SIZE_CHOICES,
-          hint: 'Answers mode height; Alt+Up/Down there change it. '
-            + 'Default keeps the height of the list it opens in.' },
         // После полей размера, не на отдельной странице: подложка отвечает
         // на тот же вопрос «каким видеть окно», что и сам размер. Ставит её
         // нативное окно (`scrim.rs`), а не страница — эти два поля решают
@@ -369,12 +350,35 @@
           hint: 'Right click opens the tray menu and cannot be reassigned.' },
       ],
     },
-    // Как ведёт себя и выглядит режим ответов (решение Стаса 12.12). Клавиши
-    // режима остаются в Hotkeys, размер его рамы — в Window popup.
+    // Как ведёт себя и выглядит режим ответов (решение Стаса 12.12), включая
+    // размер его рамы (11.12 — переехал сюда из Window popup). Клавиши режима
+    // остаются в Hotkeys.
     {
       id: 'answers',
       title: 'Answers',
       fields: [
+        // Своя рама режима ответов (решение Стаса 11.12: размер — на Answers).
+        // Alt+стрелки в нём пишут эти поля, и без них autosave формы ничего не
+        // знал бы о половине `answers`.
+        { id: 'pickerSize.answers.width', label: 'Answers width', type: 'size',
+          options: SIZE_CHOICES,
+          hint: 'Answers mode width; Default is 1080 px (the whole screen if it is narrower). '
+            + 'Alt+Left/Right there change it. '
+            + 'The result is kept between the min and max width below.' },
+        // Границы ширины (Rust, `picker_scale`): у min Default — 1080 точек, а
+        // `No limit` (1) — «границы нет»; у max Default — «границы нет».
+        { id: 'pickerSize.answers.minWidth', label: 'Answers min width', type: 'size',
+          options: BOUND_CHOICES(1),
+          hint: 'Default is 1080 px: answers mode is never narrower. No limit removes the minimum.' },
+        { id: 'pickerSize.answers.maxWidth', label: 'Answers max width', type: 'size',
+          options: SIZE_CHOICES,
+          hint: 'Default is no limit: Alt+Left/Right can widen answers mode. '
+            + 'A max below the min does nothing, the min wins: '
+            + 'to go narrower than 1080 px, lower the min too.' },
+        { id: 'pickerSize.answers.height', label: 'Answers height', type: 'size',
+          options: SIZE_CHOICES,
+          hint: 'Answers mode height; Alt+Up/Down there change it. '
+            + 'Default keeps the height of the list it opens in.' },
         { id: 'answersAfterSend', label: 'After an answer is sent', type: 'choice',
           default: 'next', options: ANSWERS_AFTER_SEND },
         { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
