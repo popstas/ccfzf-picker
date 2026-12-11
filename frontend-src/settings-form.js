@@ -56,6 +56,19 @@
   ];
 
   /**
+   * Выборы границ ширины ответов: `SIZE_CHOICES` плюс «No limit» сразу после
+   * Default. Границу «нет» в конфиге пишут как 1 (min) и 100 (max) — долей, а
+   * поле пикселей числа 1-100 не принимает вовсе, так что без своей радиокнопки
+   * снять границу из окна настроек было бы нечем. У max «No limit» заменяет
+   * `100%`: это то же значение.
+   */
+  const BOUND_CHOICES = limit => [
+    SIZE_CHOICES[0],
+    { value: limit, label: 'No limit' },
+    ...SIZE_CHOICES.slice(1).filter(o => o.value !== limit),
+  ];
+
+  /**
    * Что умеет клик по иконке трея.
    *
    * Вторая половина таблицы `TRAY_CLICK_ACTIONS` из `src-tauri/src/main.rs`:
@@ -272,11 +285,23 @@
         // Своя рама режима ответов: Alt+стрелки в нём пишут эти поля, и без
         // них autosave формы ничего не знал бы о половине `answers`.
         { id: 'pickerSize.answers.width', label: 'Answers width', type: 'size',
-          options: SIZE_CHOICES },
+          options: SIZE_CHOICES,
+          hint: 'Answers mode width; Alt+Left/Right there change it. '
+            + 'The result is kept between the min and max width below.' },
+        // Границы ширины: Default у обеих — 1080 точек (Rust, `picker_scale`);
+        // `No limit` (1 у min, 100 у max) — «границы нет». Тот же `size`, что у сторон.
+        { id: 'pickerSize.answers.minWidth', label: 'Answers min width', type: 'size',
+          options: BOUND_CHOICES(1) },
+        { id: 'pickerSize.answers.maxWidth', label: 'Answers max width', type: 'size',
+          options: BOUND_CHOICES(100),
+          hint: 'Keeps answers mode from being too narrow or too wide. '
+            + 'Default of both is 1080 px, so the width is fixed there. '
+            + 'To go narrower than 1080, lower the min too: it wins over a smaller max. '
+            + 'No limit removes a limit; equal limits fix the width anywhere.' },
         { id: 'pickerSize.answers.height', label: 'Answers height', type: 'size',
           options: SIZE_CHOICES,
-          hint: 'Answers mode size; Alt+arrows there change it. '
-            + 'Default keeps the size of the list it opens in.' },
+          hint: 'Answers mode height; Alt+Up/Down there change it. '
+            + 'Default keeps the height of the list it opens in.' },
         // После полей размера, не на отдельной странице: подложка отвечает
         // на тот же вопрос «каким видеть окно», что и сам размер. Ставит её
         // нативное окно (`scrim.rs`), а не страница — эти два поля решают

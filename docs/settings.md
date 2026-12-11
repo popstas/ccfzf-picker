@@ -15,8 +15,12 @@ a Mac). Tabs on the left, the page on the right.
   radio button (the built-in size, identical on any screen), a share of the
   screen, or your own pixel count in the field next to it. On a large monitor,
   `80% of screen` for the narrow list's height fits noticeably more sessions.
-  A third pair, `Answers`, sizes answers mode; `Default` there keeps the size of
-  the list it opens in. Alt+arrows write the wide pair in wide view and the
+  A third pair, `Answers`, sizes answers mode; `Default` of its height keeps the
+  height of the list it opens in. Its width is held between `Answers min width`
+  and `Answers max width`, both `Default` = 1080 px, so by default the answers
+  window is 1080 px wide (at most 90% of the screen, so 972 px on a 1080 px one); equal limits fix the width anywhere,
+  `No limit` removes a limit. To go narrower than 1080, lower the min too: it
+  wins over a smaller max. Alt+arrows write the wide pair in wide view and the
   answers pair in answers mode, so an open settings window shows the new value.
   Also here: dimming the desktop behind the picker, with a separate checkbox per
   layout.
