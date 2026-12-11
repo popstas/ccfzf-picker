@@ -227,7 +227,7 @@ comments**, keeping the previous version as `config.yaml.bak`.
 - [docs/stack.md](docs/stack.md) — Rust, Node, Python and shell in each part of the stack (ru)
 - [docs/window-layouts.md](docs/window-layouts.md) — asking the tracker to tile or cascade (ru)
 - [docs/TODO.md](docs/TODO.md) — what is deferred, and why (ru)
-- [CLAUDE.md](CLAUDE.md) — build rules and the bugs already paid for (ru)
+- [AGENTS.md](AGENTS.md) — build rules and the bugs already paid for (ru)
 
 ## Related
 

@@ -351,7 +351,7 @@ panels пишет `~/.config/ccfzf-picker/ui.json`, остальных —
 
 ## Документы
 
-- [CLAUDE.md](CLAUDE.md) — как собирать и какие правила уже оплачены багами.
+- [AGENTS.md](AGENTS.md) — как собирать и какие правила уже оплачены багами.
 - [docs/stack.md](docs/stack.md) — Rust, Node, Python и shell в каждой части стека.
 - [docs/TODO.md](docs/TODO.md) — что отложено и почему.
 - [docs/window-layouts.md](docs/window-layouts.md) — как просить оконный трекер
