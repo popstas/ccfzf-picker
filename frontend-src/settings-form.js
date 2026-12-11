@@ -272,11 +272,22 @@
         // Своя рама режима ответов: Alt+стрелки в нём пишут эти поля, и без
         // них autosave формы ничего не знал бы о половине `answers`.
         { id: 'pickerSize.answers.width', label: 'Answers width', type: 'size',
+          options: SIZE_CHOICES,
+          hint: 'Answers mode width; Alt+Left/Right there change it. '
+            + 'The result is kept between the min and max width below.' },
+        // Границы ширины: Default у обеих — 1080 точек (Rust, `picker_scale`);
+        // 1% и 100% — «границы нет». Тот же `size`, что у сторон.
+        { id: 'pickerSize.answers.minWidth', label: 'Answers min width', type: 'size',
           options: SIZE_CHOICES },
+        { id: 'pickerSize.answers.maxWidth', label: 'Answers max width', type: 'size',
+          options: SIZE_CHOICES,
+          hint: 'Keeps answers mode from being too narrow or too wide. '
+            + 'Default of both is 1080 px, so the width is fixed there; '
+            + 'equal limits fix it anywhere. 1% and 100% remove a limit.' },
         { id: 'pickerSize.answers.height', label: 'Answers height', type: 'size',
           options: SIZE_CHOICES,
-          hint: 'Answers mode size; Alt+arrows there change it. '
-            + 'Default keeps the size of the list it opens in.' },
+          hint: 'Answers mode height; Alt+Up/Down there change it. '
+            + 'Default keeps the height of the list it opens in.' },
         // После полей размера, не на отдельной странице: подложка отвечает
         // на тот же вопрос «каким видеть окно», что и сам размер. Ставит её
         // нативное окно (`scrim.rs`), а не страница — эти два поля решают

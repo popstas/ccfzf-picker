@@ -291,8 +291,20 @@ test('без ключа размер окна встроенный, а не ну
   assert.deepStrictEqual(size, {
     narrow: { width: 0, height: 0 },
     wide: { width: 0, height: 0 },
-    answers: { width: 0, height: 0 },
+    answers: { width: 0, height: 0, minWidth: 0, maxWidth: 0 },
   });
+});
+
+test('границы ширины ответов: тот же формат, что у сторон, и Default остаётся нулём', () => {
+  // 1080 подставляет Rust (`picker_scale`); здесь ноль форма показывает Default.
+  const read = (minWidth, maxWidth) =>
+    normalizeConfig({ pickerSize: { answers: { minWidth, maxWidth } } }).pickerSize.answers;
+  assert.deepStrictEqual(read(undefined, undefined), { width: 0, height: 0, minWidth: 0, maxWidth: 0 });
+  assert.deepStrictEqual(read(1, 100), { width: 0, height: 0, minWidth: 1, maxWidth: 100 });
+  assert.deepStrictEqual(read(900, 1400), { width: 0, height: 0, minWidth: 900, maxWidth: 1400 });
+  for (const junk of ['x', -5, 100.5, 0.5, null, NaN]) {
+    assert.deepStrictEqual(read(junk, junk), { width: 0, height: 0, minWidth: 0, maxWidth: 0 }, String(junk));
+  }
 });
 
 test('доли экрана читаются по стороне и по раскладке', () => {
@@ -302,7 +314,7 @@ test('доли экрана читаются по стороне и по рас�
   assert.deepStrictEqual(size, {
     narrow: { width: 0, height: 80 },
     wide: { width: 95, height: 0 },
-    answers: { width: 60, height: 1400 },
+    answers: { width: 60, height: 1400, minWidth: 0, maxWidth: 0 },
   });
 });
 

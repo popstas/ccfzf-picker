@@ -347,6 +347,37 @@ test('размер окна ходит по кругу числом, а не с�
   assert.deepStrictEqual(patch, { pickerSize: { wide: { width: 95 } } });
 });
 
+// Границы ширины ответов — те же поля `size`, что и стороны, рядом с шириной.
+test('Answers min/max width — поля размера рядом с шириной, подсказка называет 1080', () => {
+  const fields = PAGES.find(p => p.id === 'window').fields;
+  const ids = fields.map(f => f.id);
+  const at = ids.indexOf('pickerSize.answers.width');
+  assert.strictEqual(ids[at + 1], 'pickerSize.answers.minWidth');
+  assert.strictEqual(ids[at + 2], 'pickerSize.answers.maxWidth');
+  const byId = id => fields.find(f => f.id === id);
+  assert.strictEqual(byId('pickerSize.answers.minWidth').label, 'Answers min width');
+  assert.strictEqual(byId('pickerSize.answers.maxWidth').label, 'Answers max width');
+  for (const id of ['minWidth', 'maxWidth']) assert.strictEqual(byId(`pickerSize.answers.${id}`).type, 'size');
+  assert.match(byId('pickerSize.answers.maxWidth').hint, /1080 px/);
+  // Прежняя подсказка «Default keeps the size…» для ширины стала неверной.
+  assert.doesNotMatch(byId('pickerSize.answers.width').hint, /Default keeps/);
+});
+
+// Открытие настроек без этих ключей не должно давать лишний патч, а набранное
+// ложится числом и только в свой ключ.
+test('границы ширины ответов: нет ключей — нет патча, правка — патч числом', () => {
+  // Высоты узкого и широкого режима без ключей показываются 65 — это не про границы.
+  const config = NO_PICKER_SIZE;
+  const fields = configToFields(config);
+  assert.strictEqual(fields['pickerSize.answers.minWidth'], 0);
+  assert.strictEqual(fields['pickerSize.answers.maxWidth'], 0);
+  assert.deepStrictEqual(fieldsToPatch({ ...fields, 'pickerSize.answers.minWidth': '0' }, config), {});
+  assert.deepStrictEqual(
+    fieldsToPatch({ ...fields, 'pickerSize.answers.minWidth': '1', 'pickerSize.answers.maxWidth': '1400' }, config),
+    { pickerSize: { answers: { minWidth: 1, maxWidth: 1400 } } });
+  assert.deepStrictEqual(validate({ ...fields, 'pickerSize.answers.maxWidth': 100.5 }, {}).length, 1);
+});
+
 test('SIZE_CHOICES содержит 100', () => {
   const field = PAGES.flatMap(p => p.fields).find(f => f.id === 'pickerSize.narrow.height');
   assert.strictEqual(field.type, 'size');

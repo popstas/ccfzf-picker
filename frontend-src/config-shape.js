@@ -149,7 +149,9 @@
     pickerSize: {
       narrow: { width: 0, height: 0 },
       wide: { width: 0, height: 0 },
-      answers: { width: 0, height: 0 },
+      // Границы ширины рамы ответов: тот же формат; Default (ноль) — 1080
+      // точек, их подставляет Rust (`picker_scale`), здесь он остаётся нулём.
+      answers: { width: 0, height: 0, minWidth: 0, maxWidth: 0 },
     },
     // Визуальное приглушение старых строк выключено, пока человек сам его не
     // попросил. Пороги остаются в конфиге и при выключенной галке.
@@ -365,7 +367,10 @@
     return {
       narrow: { width: axis('narrow', 'width'), height: axis('narrow', 'height') },
       wide: { width: axis('wide', 'width'), height: axis('wide', 'height') },
-      answers: { width: axis('answers', 'width'), height: axis('answers', 'height') },
+      answers: {
+        width: axis('answers', 'width'), height: axis('answers', 'height'),
+        minWidth: axis('answers', 'minWidth'), maxWidth: axis('answers', 'maxWidth'),
+      },
     };
   }
 

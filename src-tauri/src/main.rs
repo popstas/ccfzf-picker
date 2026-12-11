@@ -532,7 +532,17 @@ struct PickerScale {
     wide: (f64, f64),
     /// Рама режима ответов: ноль по стороне — сторона текущей раскладки (`^F`).
     answers: (f64, f64),
+    /// Границы ширины рамы ответов (`pickerSize.answers.minWidth/maxWidth`),
+    /// того же формата, что и стороны. Ноль здесь — «границы нет»: умолчание
+    /// 1080 подставляет `picker_scale`, а не `wanted_size`, иначе тесты с
+    /// `..Default::default()` сменили бы смысл.
+    answers_min: f64,
+    answers_max: f64,
 }
+
+/// Умолчание обеих границ ширины рамы ответов, точек: ширина рамы по
+/// умолчанию фиксирована. «Без границы» человек пишет как 1 и 100.
+const ANSWERS_WIDTH_DEFAULT: f64 = 1080.0;
 
 /// Одна сторона из конфига.
 ///
@@ -588,7 +598,21 @@ fn picker_scale(config: &serde_json::Value) -> PickerScale {
             scale_axis(node.and_then(|v| v.get("height")), &format!("{half}.height")),
         )
     };
-    PickerScale { narrow: axes("narrow"), wide: axes("wide"), answers: axes("answers") }
+    // Ноль и мусор у границы — Default, 1080 точек (`scale_axis` их не различает).
+    let bound = |key: &str| {
+        let node = config.get("pickerSize").and_then(|v| v.get("answers")).and_then(|v| v.get(key));
+        match scale_axis(node, &format!("answers.{key}")) {
+            v if v > 0.0 => v,
+            _ => ANSWERS_WIDTH_DEFAULT,
+        }
+    };
+    PickerScale {
+        narrow: axes("narrow"),
+        wide: axes("wide"),
+        answers: axes("answers"),
+        answers_min: bound("minWidth"),
+        answers_max: bound("maxWidth"),
+    }
 }
 
 /// Желаемый размер окна под режим списка.
@@ -621,6 +645,11 @@ fn picker_scale(config: &serde_json::Value) -> PickerScale {
 /// шире экрана) — слово Стаса 10.12: 50%, подогнанные на широком мониторе, на
 /// высоком давали окно уже списка. В конфиге остаются проценты, пол — только
 /// здесь. `narrow` и высоты пол не трогает.
+///
+/// **Границы ширины рамы ответов** (`answers_min`, `answers_max`) применяются
+/// к итоговой ширине всегда, и когда `answers.width` — ноль, а ширина пришла от
+/// раскладки; после пола. Пиксели зажимает `fit_axis` (90% экрана), min > max —
+/// побеждает min, как в CSS. Список (`answers == false`) границы не трогают.
 fn wanted_size(
     fullscreen: bool,
     answers: bool,
@@ -666,6 +695,16 @@ fn wanted_size(
     let mut width = axis(fitted.0, val.0, screen.0);
     if floored && val.0 > 0.0 && val.0 <= 100.0 && screen.0 > 0.0 {
         width = width.max(NARROW_SIZE.0).min(screen.0);
+    }
+    if answers {
+        // Ноль — границы нет; `axis` с нулём вернул бы `fitted`, а он тут не нужен.
+        let bound = |v: f64| (v > 0.0).then(|| axis(0.0, v, screen.0));
+        if let Some(max) = bound(scale.answers_max) {
+            width = width.min(max);
+        }
+        if let Some(min) = bound(scale.answers_min) {
+            width = width.max(min);
+        }
     }
     (width, axis(fitted.1, val.1, screen.1))
 }
@@ -717,6 +756,33 @@ fn resized_half(
         half.1 = resized_share(half.1, actual.1, floor.1, screen.1, 100.0, dy.signum());
     }
     half
+}
+
+/// Alt+←/→ и Alt+↑/↓ в режиме ответов: половина `answers` после шага.
+///
+/// Границы ширины держат показанную ширину, и шаг, который её не меняет,
+/// `answers.width` не переписывает: иначе при min = max клавиша молча уводила
+/// бы число до 99. Названная доля за границей отсчётом не служит — шаг идёт от
+/// показанной ширины окна, иначе первые нажатия были бы холостыми. Высота — как
+/// у `resized_half`.
+fn resized_answers(
+    scale: PickerScale,
+    fullscreen: bool,
+    actual: (f64, f64),
+    screen: (f64, f64),
+    step: (i8, i8),
+) -> (f64, f64) {
+    let shown = |s: PickerScale| wanted_size(fullscreen, true, s, Some(screen)).0;
+    let free = PickerScale { answers_min: 0.0, answers_max: 0.0, ..scale };
+    let mut half = scale.answers;
+    if step.0 != 0 && (shown(scale) - shown(free)).abs() > 0.5 {
+        half.0 = 0.0;
+    }
+    let mut next = resized_half(half, actual, screen, step);
+    if step.0 != 0 && (shown(PickerScale { answers: next, ..scale }) - shown(scale)).abs() < 0.5 {
+        next.0 = scale.answers.0;
+    }
+    next
 }
 
 /// Размер окна настроек, зажатый по экрану.
@@ -1225,14 +1291,23 @@ fn resize_picker(app: tauri::AppHandle, dx: i8, dy: i8) -> Result<(), String> {
         .map_err(fail)?
         .to_logical::<f64>(window.scale_factor().map_err(fail)?);
     let mut scale = picker_scale_now(&app);
-    let (key, half) = if answers { ("answers", &mut scale.answers) } else { ("wide", &mut scale.wide) };
-    *half = resized_half(*half, (actual.width, actual.height), screen, (dx, dy));
+    let step = (dx, dy);
+    let size = (actual.width, actual.height);
+    let before = if answers { scale.answers } else { scale.wide };
+    let next = if answers {
+        resized_answers(scale, fullscreen, size, screen, step)
+    } else {
+        resized_half(before, size, screen, step)
+    };
+    let key = if answers { "answers" } else { "wide" };
+    if answers { scale.answers = next } else { scale.wide = next }
     let mut sides = serde_json::Map::new();
-    if dx != 0 {
-        sides.insert("width".into(), (half.0 as u32).into());
+    // Ширину, которую шаг не сдвинул (границы её держат), в конфиг не пишем.
+    if dx != 0 && next.0 != before.0 {
+        sides.insert("width".into(), (next.0 as u32).into());
     }
     if dy != 0 {
-        sides.insert("height".into(), (half.1 as u32).into());
+        sides.insert("height".into(), (next.1 as u32).into());
     }
     let mut halves = serde_json::Map::new();
     halves.insert(key.into(), sides.into());
@@ -5859,12 +5934,17 @@ actions:
         assert!(h < screen.1, "высота {h} не оставила полосы на экране {screen:?}");
     }
 
+    /// Размеры пустого конфига: сторон нет, границы ширины ответов — по 1080.
+    fn built_in_scale() -> PickerScale {
+        PickerScale { answers_min: ANSWERS_WIDTH_DEFAULT, answers_max: ANSWERS_WIDTH_DEFAULT, ..Default::default() }
+    }
+
     /// Пустой конфиг — встроенные размеры, и это умолчание. Ключа `pickerSize`
     /// у большинства нет вовсе, и он не должен ничего менять.
     #[test]
     fn empty_config_keeps_the_built_in_size() {
-        assert_eq!(picker_scale(&serde_json::json!({})), PickerScale::default());
-        assert_eq!(picker_scale(&serde_json::Value::Null), PickerScale::default());
+        assert_eq!(picker_scale(&serde_json::json!({})), built_in_scale());
+        assert_eq!(picker_scale(&serde_json::Value::Null), built_in_scale());
     }
 
     /// Ноль — это и есть «взять встроенный размер», и пишет его окно настроек:
@@ -5872,7 +5952,7 @@ actions:
     #[test]
     fn zero_means_the_built_in_size() {
         let conf = serde_json::json!({"pickerSize": {"narrow": {"width": 0, "height": 0}}});
-        assert_eq!(picker_scale(&conf), PickerScale::default());
+        assert_eq!(picker_scale(&conf), built_in_scale());
     }
 
     /// Испорченное и вышедшее из диапазона откатывается на встроенное, а не
@@ -5944,7 +6024,8 @@ actions:
             "narrow": {"height": 80},
             "wide": {"width": 95},
         }});
-        assert_eq!(picker_scale(&conf), PickerScale { narrow: (0.0, 80.0), wide: (95.0, 0.0), ..Default::default() });
+        let bounds = PickerScale { answers_min: ANSWERS_WIDTH_DEFAULT, answers_max: ANSWERS_WIDTH_DEFAULT, ..Default::default() };
+        assert_eq!(picker_scale(&conf), PickerScale { narrow: (0.0, 80.0), wide: (95.0, 0.0), ..bounds });
     }
 
     /// Названная доля считается от экрана, и считается по стороне: доля высоты
@@ -6043,7 +6124,7 @@ actions:
     #[test]
     fn answers_size_overrides_the_current_layout_side_by_side() {
         let screen = Some((2000.0, 1000.0));
-        let scale = PickerScale { narrow: (0.0, 80.0), wide: (95.0, 90.0), answers: (60.0, 0.0) };
+        let scale = PickerScale { narrow: (0.0, 80.0), wide: (95.0, 90.0), answers: (60.0, 0.0), ..Default::default() };
         assert_eq!(wanted_size(true, true, scale, screen), (1200.0, 900.0));
         assert_eq!(wanted_size(false, true, scale, screen), (1200.0, 800.0));
         // Ноль по обеим сторонам — рама раскладки как есть.
@@ -6092,6 +6173,118 @@ actions:
         // answers без ширины в узкой раме — ширина узкой, без пола.
         let no_width = PickerScale { answers: (0.0, 50.0), ..scale };
         assert_eq!(wanted_size(false, true, no_width, screen).0, 540.0);
+    }
+
+    /// Умолчание границ — 1080 пикселей: ширина рамы ответов фиксирована при
+    /// любой ширине от раскладки (900 узкая, 1400 широкая) и любой названной доле.
+    #[test]
+    fn answers_width_is_fixed_at_1080_by_default() {
+        let screen = Some((2560.0, 1440.0));
+        for width in [0.0, 49.0, 95.0] {
+            for fullscreen in [false, true] {
+                let scale = PickerScale { answers: (width, 0.0), ..built_in_scale() };
+                assert_eq!(wanted_size(fullscreen, true, scale, screen).0, 1080.0, "width {width}, wide {fullscreen}");
+            }
+        }
+    }
+
+    /// Пиксельная граница зажимается `fit_axis`, как любые пиксели: на экране
+    /// 1080 точек окно выходит 972 (90%).
+    #[test]
+    fn answers_pixel_bound_is_clamped_by_the_screen() {
+        let scale = PickerScale { answers: (0.0, 0.0), ..built_in_scale() };
+        assert_eq!(wanted_size(false, true, scale, Some((1080.0, 1920.0))).0, 972.0);
+    }
+
+    /// 1% и 100% снимают границы: ширина прежняя — от раскладки или доли.
+    #[test]
+    fn answers_bounds_one_and_hundred_mean_no_bound() {
+        let free = PickerScale { answers_min: 1.0, answers_max: 100.0, ..Default::default() };
+        let screen = Some((2560.0, 1440.0));
+        assert_eq!(wanted_size(false, true, free, screen).0, 900.0);
+        assert_eq!(wanted_size(true, true, free, screen).0, 1400.0);
+        let share = PickerScale { answers: (95.0, 0.0), ..free };
+        assert_eq!(wanted_size(true, true, share, screen).0, 2432.0);
+    }
+
+    /// Границы разные: ширина идёт между ними, и от раскладки, и по доле.
+    #[test]
+    fn answers_width_moves_between_the_bounds() {
+        let scale = PickerScale { answers_min: 1000.0, answers_max: 1500.0, ..Default::default() };
+        let screen = Some((2560.0, 1440.0));
+        assert_eq!(wanted_size(false, true, scale, screen).0, 1000.0, "узкая 900 подтянута к min");
+        assert_eq!(wanted_size(true, true, scale, screen).0, 1400.0, "широкая 1400 внутри");
+        let wide = PickerScale { answers: (80.0, 0.0), ..scale };
+        assert_eq!(wanted_size(true, true, wide, screen).0, 1500.0, "доля 2048 сжата до max");
+        // Границы задаются и долей экрана: 50% от 2560 — 1280.
+        let share = PickerScale { answers_min: 50.0, answers_max: 50.0, ..Default::default() };
+        assert_eq!(wanted_size(true, true, share, screen).0, 1280.0);
+    }
+
+    /// min > max — побеждает min, как в CSS; `clamp` тут паниковал бы.
+    #[test]
+    fn answers_min_wins_over_max() {
+        let scale = PickerScale { answers_min: 1500.0, answers_max: 1000.0, ..Default::default() };
+        assert_eq!(wanted_size(true, true, scale, Some((2560.0, 1440.0))).0, 1500.0);
+    }
+
+    /// Границы — про раму ответов: список (`answers == false`) не меняется
+    /// вовсе, в узкой и в широкой раскладке.
+    #[test]
+    fn answers_bounds_do_not_touch_the_list() {
+        let screen = Some((2560.0, 1440.0));
+        let bounded = built_in_scale();
+        let plain = PickerScale::default();
+        for fullscreen in [false, true] {
+            assert_eq!(wanted_size(fullscreen, false, bounded, screen), wanted_size(fullscreen, false, plain, screen));
+        }
+    }
+
+    /// Границы читаются из конфига тем же `scale_axis`; ноль и мусор — 1080.
+    #[test]
+    fn answers_bounds_are_read_from_the_config() {
+        let conf = serde_json::json!({"pickerSize": {"answers": {"minWidth": 60, "maxWidth": 1400}}});
+        let got = picker_scale(&conf);
+        assert_eq!((got.answers_min, got.answers_max), (60.0, 1400.0));
+        for junk in [serde_json::json!(0), serde_json::json!("x"), serde_json::json!(100.5), serde_json::json!(-5)] {
+            let conf = serde_json::json!({"pickerSize": {"answers": {"minWidth": junk, "maxWidth": junk}}});
+            let got = picker_scale(&conf);
+            assert_eq!((got.answers_min, got.answers_max), (1080.0, 1080.0), "{junk}");
+        }
+    }
+
+    /// Alt+→ при min = max (умолчание) ничего не меняет: шаг не сдвинул бы
+    /// показанную ширину, и число в конфиг не уходит — иначе клавиша молча
+    /// довела бы его до 99.
+    #[test]
+    fn alt_arrows_leave_a_pinned_answers_width_alone() {
+        let screen = (2560.0, 1440.0);
+        let actual = (1080.0, 900.0);
+        for width in [0.0, 49.0] {
+            let scale = PickerScale { answers: (width, 0.0), ..built_in_scale() };
+            for dx in [-1, 1] {
+                assert_eq!(resized_answers(scale, true, actual, screen, (dx, 0)).0, width, "width {width}, dx {dx}");
+            }
+        }
+    }
+
+    /// Границы раздвинуты — шаг меняет ширину с первого нажатия, даже когда
+    /// названная доля лежит за границей и её отсчёт ничего не сдвинул бы.
+    #[test]
+    fn alt_arrows_step_from_the_first_press_when_the_bounds_are_wide() {
+        let screen = (2560.0, 1440.0);
+        // Доля 70% (1792) за max 1500: окно 1500, шаг от показанной ширины.
+        let scale = PickerScale { answers: (70.0, 0.0), answers_min: 1000.0, answers_max: 1500.0, ..Default::default() };
+        let left = resized_answers(scale, true, (1500.0, 900.0), screen, (-1, 0)).0;
+        assert_eq!(left, 54.0, "от 1500/2560 = 59% минус шаг");
+        // Вправо упирается в max — ничего не пишется.
+        assert_eq!(resized_answers(scale, true, (1500.0, 900.0), screen, (1, 0)).0, 70.0);
+        // Названной доли нет, ширина от раскладки подтянута min до 1000: шаг от неё.
+        let none = PickerScale { answers: (0.0, 0.0), answers_min: 1000.0, answers_max: 1500.0, ..Default::default() };
+        let right = resized_answers(none, false, (1000.0, 640.0), screen, (1, 0)).0;
+        assert_eq!(right, 44.0, "1000/2560 = 39% плюс шаг, и это уже 1126 в границах");
+        // Высота работает как раньше.
+        assert_eq!(resized_answers(none, true, (1000.0, 720.0), screen, (0, 1)).1, 55.0);
     }
 
     /// `pickerSize.answers` читается тем же правилом, что и две другие половины.
