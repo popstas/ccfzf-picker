@@ -66,13 +66,13 @@ a Mac). Tabs on the left, the page on the right.
   the windows. The right button opens the tray menu and cannot be rebound.
 - **Answers** — how answers mode behaves and reads. First its window size:
   width and height, like the Window popup ones. `Default` of the height keeps
-  the height of the list it opens in. The width is held between `Answers min
-  width` and `Answers max width`, both `Default` = 1080 px, so by default the
-  answers window is 1080 px wide (at most 90% of the screen, so 972 px on a
-  1080 px one); equal limits fix the width anywhere, `No limit` removes a
-  limit. To go narrower than 1080, lower the min too: it wins over a smaller
-  max. **After an answer is
-  sent**: go to the next waiting session, close the picker, or stay. **Include
+  the height of the list it opens in. `Default` of the width is 1080 px: the
+  whole screen on a 1080 px one, the same 1080 px on a wide monitor, where
+  Alt+Left/Right widen it from the first press. The width is held between
+  `Answers min width` (`Default` = 1080 px, `No limit` removes it) and
+  `Answers max width` (`Default` = no limit). A max below the min does
+  nothing, the min wins: to go narrower than 1080, lower the min too.
+  **After an answer is sent**: go to the next waiting session, close the picker, or stay. **Include
   already seen sessions** (on by default): answers mode also offers sessions
   whose questions you have already looked at. **Review text line height** (1.5;
   from 0.8 to 3) and **Paragraph spacing** (1.2; from 0 to 4, in em, twice as
