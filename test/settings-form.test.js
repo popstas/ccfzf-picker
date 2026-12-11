@@ -378,6 +378,36 @@ test('границы ширины ответов: нет ключей — нет
   assert.deepStrictEqual(validate({ ...fields, 'pickerSize.answers.maxWidth': 100.5 }, {}).length, 1);
 });
 
+// Границу из окна настроек снимает радиокнопка `No limit`: поле px чисел 1-100
+// не принимает, и без неё снять её было бы нечем.
+test('No limit у границ ширины ответов: патч 1 у min и 100 у max, и кнопка отмечена после перечитывания', () => {
+  const fields = PAGES.find(p => p.id === 'window').fields;
+  const byId = id => fields.find(f => f.id === id);
+  const noLimit = id => byId(id).options.filter(o => o.label === 'No limit');
+  assert.deepStrictEqual(noLimit('pickerSize.answers.minWidth'), [{ value: 1, label: 'No limit' }]);
+  assert.deepStrictEqual(noLimit('pickerSize.answers.maxWidth'), [{ value: 100, label: 'No limit' }]);
+  // Сразу после Default; `100%` у max заменён, а у остальных полей список прежний.
+  assert.deepStrictEqual(byId('pickerSize.answers.minWidth').options.slice(0, 2).map(o => o.value), [0, 1]);
+  assert.ok(!byId('pickerSize.answers.maxWidth').options.some(o => o.label === '100%'));
+  assert.ok(byId('pickerSize.answers.minWidth').options.some(o => o.label === '100%'));
+  assert.ok(!byId('pickerSize.answers.width').options.some(o => o.label === 'No limit'));
+  assert.ok(!byId('pickerSize.answers.height').options.some(o => o.label === 'No limit'));
+
+  const config = NO_PICKER_SIZE;
+  const base = configToFields(config);
+  const patch = fieldsToPatch(
+    { ...base, 'pickerSize.answers.minWidth': '1', 'pickerSize.answers.maxWidth': '100' }, config);
+  assert.deepStrictEqual(patch, { pickerSize: { answers: { minWidth: 1, maxWidth: 100 } } });
+
+  // Перечитали конфиг с записанным — отмечена именно эта кнопка.
+  const saved = { ...config, pickerSize: { ...config.pickerSize, answers: { minWidth: 1, maxWidth: 100 } } };
+  const again = configToFields(saved);
+  const checked = id => byId(id).options.find(o => o.value === again[id]).label;
+  assert.strictEqual(checked('pickerSize.answers.minWidth'), 'No limit');
+  assert.strictEqual(checked('pickerSize.answers.maxWidth'), 'No limit');
+  assert.deepStrictEqual(fieldsToPatch(again, saved), {}, 'перечитанная форма патча не даёт');
+});
+
 test('SIZE_CHOICES содержит 100', () => {
   const field = PAGES.flatMap(p => p.fields).find(f => f.id === 'pickerSize.narrow.height');
   assert.strictEqual(field.type, 'size');

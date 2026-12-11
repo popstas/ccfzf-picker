@@ -19,7 +19,8 @@ a Mac). Tabs on the left, the page on the right.
   height of the list it opens in. Its width is held between `Answers min width`
   and `Answers max width`, both `Default` = 1080 px, so by default the answers
   window is 1080 px wide whatever the screen; equal limits fix the width anywhere,
-  `1%` and `100%` remove a limit. Alt+arrows write the wide pair in wide view and the
+  `No limit` removes a limit. To go narrower than 1080, lower the min too: it
+  wins over a smaller max. Alt+arrows write the wide pair in wide view and the
   answers pair in answers mode, so an open settings window shows the new value.
   Also here: dimming the desktop behind the picker, with a separate checkbox per
   layout.
