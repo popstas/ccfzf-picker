@@ -289,7 +289,7 @@
           hint: 'Answers mode width; Alt+Left/Right there change it. '
             + 'The result is kept between the min and max width below.' },
         // Границы ширины: Default у обеих — 1080 точек (Rust, `picker_scale`);
-        // 1% и 100% — «границы нет». Тот же `size`, что у сторон.
+        // `No limit` (1 у min, 100 у max) — «границы нет». Тот же `size`, что у сторон.
         { id: 'pickerSize.answers.minWidth', label: 'Answers min width', type: 'size',
           options: BOUND_CHOICES(1) },
         { id: 'pickerSize.answers.maxWidth', label: 'Answers max width', type: 'size',
