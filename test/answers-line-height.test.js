@@ -1,5 +1,5 @@
-// Настройка `answersLineHeight` на странице: переменная на #answers и одно
-// правило, которое читают оба кадра — review и choices.
+// Настройки `answersLineHeight` и `answersParagraphSpacing` на странице:
+// переменные на #answers и правила, которые читают оба кадра — review и choices.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -8,21 +8,21 @@ const vm = require('node:vm');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
-test('значение из конфига ставится переменной на панель ответов', () => {
-  const source = SESSIONS_HTML.match(/\n {2}function applyAnswersLineHeight\(\)[\s\S]*?\n {2}\}\n/);
-  assert.ok(source, 'applyAnswersLineHeight не найдена в sessions.html');
+test('значения из конфига ставятся переменными на панель ответов', () => {
+  const source = SESSIONS_HTML.match(/\n {2}function applyAnswersSpacing\(\)[\s\S]*?\n {2}\}\n/);
+  assert.ok(source, 'applyAnswersSpacing не найдена в sessions.html');
   const calls = [];
   const ctx = {
-    CONFIG: { answersLineHeight: 1.2 },
+    CONFIG: { answersLineHeight: 1.2, answersParagraphSpacing: 0.5 },
     answersPanel: { style: { setProperty: (key, value) => calls.push([key, value]) } },
   };
   vm.createContext(ctx);
-  vm.runInContext(`${source[0]}\napplyAnswersLineHeight();`, ctx);
-  assert.deepStrictEqual(calls, [['--ans-line-height', '1.2']]);
+  vm.runInContext(`${source[0]}\napplyAnswersSpacing();`, ctx);
+  assert.deepStrictEqual(calls, [['--ans-line-height', '1.2'], ['--ans-par-space', '0.5em']]);
 });
 
 test('ставится и с загрузки, и на config-changed', () => {
-  const calls = SESSIONS_HTML.match(/^\s*applyAnswersLineHeight\(\);$/gm) || [];
+  const calls = SESSIONS_HTML.match(/^\s*applyAnswersSpacing\(\);$/gm) || [];
   const themes = SESSIONS_HTML.match(/^\s*applyTheme\(\);$/gm) || [];
   assert.strictEqual(calls.length, themes.length);
 });
@@ -36,4 +36,18 @@ test('переменную читают вопрос с вариантами, т
     ['#answers .ans-edit, #answers .ans-del',
       'padding: 0 4px; font: inherit; line-height: 1; cursor: pointer; color: var(--fg-dim); background: none; border: 0;'],
   ]);
+});
+
+test('отступ абзацев берут абзац, блок кода и таблица, заголовок — двойной сверху', () => {
+  const margin = selector => {
+    const found = SESSIONS_HTML.split('\n').filter(l => l.trim().startsWith(`${selector} {`));
+    assert.strictEqual(found.length, 1, selector);
+    return found[0].match(/margin: ([^;]+);/)[1];
+  };
+  for (const block of ['p', 'pre', '.md-table']) {
+    assert.strictEqual(margin(`#answers .ans-msg ${block}`), 'var(--ans-par-space) 0', block);
+  }
+  assert.strictEqual(margin('#answers .ans-msg .md-h'), 'calc(2 * var(--ans-par-space)) 0 4px');
+  // Списки настройка не трогает.
+  assert.strictEqual(margin('#answers .ans-msg .md-li'), '2px 0');
 });

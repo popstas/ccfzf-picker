@@ -324,16 +324,6 @@
         // Не глобальная: слушает её само окно в режиме ответов.
         { id: 'annotateKey', label: 'Comment on selected text in answers', type: 'hotkey',
           hint: 'Works inside the picker only: select text in answers mode and press it.' },
-        // Рядом с клавишей по тому же правилу, что действие проектных клавиш:
-        // действие принадлежит тому, чем его вызывают.
-        { id: 'answersAfterSend', label: 'After an answer is sent', type: 'choice',
-          default: 'next', options: ANSWERS_AFTER_SEND },
-        { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
-          default: true,
-          hint: 'Answers mode also offers sessions whose questions you have already looked at.' },
-        { id: 'answersLineHeight', label: 'Review text line height', type: 'text',
-          decimal: true, default: 1.5,
-          hint: 'Line spacing of the text in answers mode: a number from 0.8 to 3.' },
         // Действие проектных клавиш стоит здесь, а не рядом с «Enter on a
         // project» на General, по тому же правилу, по какому здесь же живут
         // жесты мыши: действие принадлежит тому, чем его вызывают. Сами
@@ -352,6 +342,25 @@
         { id: 'trayMiddleClickAction', label: 'Middle click on the tray icon', type: 'choice',
           default: 'tile', options: TRAY_ACTIONS,
           hint: 'Right click opens the tray menu and cannot be reassigned.' },
+      ],
+    },
+    // Как ведёт себя и выглядит режим ответов (решение Стаса 12.12). Клавиши
+    // режима остаются в Hotkeys, размер его рамы — в Window popup.
+    {
+      id: 'answers',
+      title: 'Answers',
+      fields: [
+        { id: 'answersAfterSend', label: 'After an answer is sent', type: 'choice',
+          default: 'next', options: ANSWERS_AFTER_SEND },
+        { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
+          default: true,
+          hint: 'Answers mode also offers sessions whose questions you have already looked at.' },
+        { id: 'answersLineHeight', label: 'Review text line height', type: 'text',
+          decimal: true, default: 1.5,
+          hint: 'Line spacing of the text in answers mode: a number from 0.8 to 3.' },
+        { id: 'answersParagraphSpacing', label: 'Paragraph spacing', type: 'text',
+          decimal: true, default: 1.2,
+          hint: 'Space between paragraphs in em, from 0 to 4. Headings get twice as much above.' },
       ],
     },
     {
@@ -751,6 +760,8 @@
     validNumber('stale.opacity', 0.1, 1, 'must be between 0.1 and 1.0');
     validNumber('answersLineHeight', 0.8, 3, 'must be between 0.8 and 3',
       decimal(fields.answersLineHeight));
+    validNumber('answersParagraphSpacing', 0, 4, 'must be between 0 and 4',
+      decimal(fields.answersParagraphSpacing));
     const LEVELS = ['contextLevels.bright', 'contextLevels.warn', 'contextLevels.hot'];
     for (const id of LEVELS) validNumber(id, 0, 100, 'must be between 0 and 100');
     // Целое: служба windows11-manager принимает только целые минуты 0…59, а

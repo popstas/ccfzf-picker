@@ -61,21 +61,24 @@
         /* Ctrl+= / Ctrl+-: растут вопросы, варианты и текст хода, но не окно. */
         #answers .ans-q { font-size: calc(var(--ans-zoom, 1) * 1em); }
         #answers .ans-msg { font-size: calc(var(--ans-zoom, 1) * 13px); }
-        #answers .ans-msg p { margin: 8px 0; }
-        #answers .ans-msg .md-h { margin: 12px 0 4px; color: var(--fg-strong); font-weight: 600; }
+        /* Отступы между блоками — настройка `answersParagraphSpacing`. */
+        #answers .ans-msg p { margin: var(--ans-par-space) 0; }
+        #answers .ans-msg .md-h { margin: calc(2 * var(--ans-par-space)) 0 4px; color: var(--fg-strong); font-weight: 600; }
         #answers .ans-msg strong { color: var(--fg); }
         #answers .ans-msg .md-li { display: flex; gap: 6px; margin: 2px 0; }
         #answers .ans-msg .md-d1 { margin-left: 16px; }
         #answers .ans-msg .md-d2 { margin-left: 32px; }
         #answers .ans-msg .md-d3 { margin-left: 48px; }
         #answers .ans-msg code { font-family: monospace; color: var(--fg-strong); background: var(--surface); }
-        #answers .ans-msg pre { margin: 8px 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; }
+        #answers .ans-msg pre { margin: var(--ans-par-space) 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; }
         #answers .ans-msg .md-link { text-decoration: underline; }
         /* Широкая таблица прокручивается вбок внутри обёртки; перенос в ячейках вернуть — только здесь. */
-        #answers .ans-msg .md-table { margin: 8px 0; overflow-x: auto; }
+        #answers .ans-msg .md-table { margin: var(--ans-par-space) 0; overflow-x: auto; }
         #answers .ans-msg table { border-collapse: collapse; }
         #answers .ans-msg th, #answers .ans-msg td { padding: 3px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: normal; }
         #answers .ans-msg th { color: var(--fg-strong); background: var(--surface); }
+        /* Первый блок отделять не от чего: над текстом отступ настройка не растит. */
+        #answers .ans-msg > :is(p, pre, .md-table, .md-h):first-child { margin-top: 8px; }
         /* Комментарии к выделенному: подсветка, список и поле под цитатой. */
         #answers ::highlight(ans-note) { background-color: var(--note-mark); }
         #answers .ans-anns { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--border); font-size: calc(var(--ans-zoom, 1) * 13px); }
@@ -1629,9 +1632,10 @@ let commentRow = null;
     list.style.setProperty('--stale-opacity', String(CONFIG.stale.opacity));
   }
 
-  /** Межстрочный интервал текста режима ответов (`answersLineHeight`). */
-  function applyAnswersLineHeight() {
+  /** Интервалы текста режима ответов: между строками и между абзацами. */
+  function applyAnswersSpacing() {
     answersPanel.style.setProperty('--ans-line-height', String(CONFIG.answersLineHeight));
+    answersPanel.style.setProperty('--ans-par-space', `${CONFIG.answersParagraphSpacing}em`);
   }
 
   /**
@@ -6255,7 +6259,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       error = String(e);
     }
     applyStaleOpacity();
-    applyAnswersLineHeight();
+    applyAnswersSpacing();
     applyTheme();
     applyStatusline();
 
@@ -6418,7 +6422,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         error = String(e);
       }
       applyStaleOpacity();
-      applyAnswersLineHeight();
+      applyAnswersSpacing();
       applyTheme();
       applyStatusline();
       // regroup() иконок не читает — их читает только renderMenu; список не

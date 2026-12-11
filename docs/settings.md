@@ -60,13 +60,17 @@ a Mac). Tabs on the left, the page on the right.
   hotkey (which asks the window tracker to lay this machine's windows out in the
   order of the list — see [window-layouts.md](window-layouts.md)), the history
   hotkey, the answers-mode hotkey (`Alt+Win+F10`, Windows only; `Off` turns it
-  off) with **After an answer is sent** — go to the next waiting session, close
-  the picker, or stay — and **Include already seen sessions** (on by default):
-  answers mode also offers sessions whose questions you have already looked
-  at — and the per-project hotkeys. A combination is not typed as text: click the field and
+  off), the key that comments on selected text there, and the per-project
+  hotkeys. A combination is not typed as text: click the field and
   press the keys; `Clear` restores the built-in default. Also here: what a click
   and a middle click on the tray icon do — show the list, show projects, or tile
   the windows. The right button opens the tray menu and cannot be rebound.
+- **Answers** — how answers mode behaves and reads. **After an answer is
+  sent**: go to the next waiting session, close the picker, or stay. **Include
+  already seen sessions** (on by default): answers mode also offers sessions
+  whose questions you have already looked at. **Review text line height** (1.5;
+  from 0.8 to 3) and **Paragraph spacing** (1.2; from 0 to 4, in em, twice as
+  much above headings) — a comma works as the decimal point.
 - **MQTT** — the broker that carries window raising, layout snapshots and
   opening a session on the machine with the window tracker. The broker field
   takes a bare host name or an address: `mqtts://host:8883` connects over TLS,
