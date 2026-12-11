@@ -349,7 +349,7 @@ test('размер окна ходит по кругу числом, а не с�
 
 // Границы ширины ответов — те же поля `size`, что и стороны, рядом с шириной.
 test('Answers min/max width — поля размера рядом с шириной, подсказка называет 1080', () => {
-  const fields = PAGES.find(p => p.id === 'window').fields;
+  const fields = PAGES.find(p => p.id === 'answers').fields;
   const ids = fields.map(f => f.id);
   const at = ids.indexOf('pickerSize.answers.width');
   assert.strictEqual(ids[at + 1], 'pickerSize.answers.minWidth');
@@ -361,6 +361,18 @@ test('Answers min/max width — поля размера рядом с ширин
   assert.match(byId('pickerSize.answers.maxWidth').hint, /1080 px/);
   // Прежняя подсказка «Default keeps the size…» для ширины стала неверной.
   assert.doesNotMatch(byId('pickerSize.answers.width').hint, /Default keeps/);
+});
+
+// Размер рамы ответов — на вкладке Answers первыми полями (решение Стаса
+// 11.12), а на Window popup его больше нет: второй id сломал бы форму.
+test('pickerSize.answers.* — первые четыре поля вкладки Answers и ни одного на Window popup', () => {
+  const ids = id => PAGES.find(p => p.id === id).fields.map(f => f.id);
+  assert.deepStrictEqual(ids('answers').slice(0, 4), [
+    'pickerSize.answers.width', 'pickerSize.answers.minWidth',
+    'pickerSize.answers.maxWidth', 'pickerSize.answers.height']);
+  assert.deepStrictEqual(ids('window').filter(i => i.startsWith('pickerSize.answers.')), []);
+  const all = PAGES.flatMap(p => p.fields.map(f => f.id));
+  assert.strictEqual(new Set(all).size, all.length, 'id полей не повторяются');
 });
 
 // Открытие настроек без этих ключей не должно давать лишний патч, а набранное
@@ -381,7 +393,7 @@ test('границы ширины ответов: нет ключей — нет
 // Границу из окна настроек снимает радиокнопка `No limit`: поле px чисел 1-100
 // не принимает, и без неё снять её было бы нечем.
 test('No limit у границ ширины ответов: патч 1 у min и 100 у max, и кнопка отмечена после перечитывания', () => {
-  const fields = PAGES.find(p => p.id === 'window').fields;
+  const fields = PAGES.find(p => p.id === 'answers').fields;
   const byId = id => fields.find(f => f.id === id);
   const noLimit = id => byId(id).options.filter(o => o.label === 'No limit');
   assert.deepStrictEqual(noLimit('pickerSize.answers.minWidth'), [{ value: 1, label: 'No limit' }]);
@@ -931,7 +943,8 @@ test('поведение после ответа выбирается из тр�
 test('вкладка Answers: четыре настройки режима ответов, в Hotkeys их нет', () => {
   const ids = id => PAGES.find(p => p.id === id).fields.map(f => f.id);
   const moved = ['answersAfterSend', 'answersIncludeSeen', 'answersLineHeight', 'answersParagraphSpacing'];
-  assert.deepStrictEqual(ids('answers'), moved);
+  // Четыре поля рамы идут первыми (11.12), за ними — настройки поведения.
+  assert.deepStrictEqual(ids('answers').slice(4), moved);
   assert.deepStrictEqual(ids('hotkeys').filter(id => moved.includes(id)), []);
   // Клавиши режима остаются там, где все клавиши.
   assert.ok(ids('hotkeys').includes('answersHotkey'));
