@@ -59,9 +59,6 @@ BRANCH=<ветка> ./data/scripts/deploy-mac.sh
 не уедет вовсе. После выкатки сказать, чего на машинах ещё нет: коммит, легший
 после запуска скрипта, на экране не окажется.
 
-Остальное о выкатке — что собирает скрипт, профиль `release`, замеры и `LNK1104` —
-в [`docs/rules/deploy.md`](docs/rules/deploy.md).
-
 ## Ревью
 
 **Ревьюер (codex и любой другой) до ревью читает [`docs/rules/review.md`](docs/rules/review.md)**:
@@ -142,7 +139,7 @@ BRANCH=<ветка> ./data/scripts/deploy-mac.sh
 | Снимки раскладки | [`docs/rules/snapshots.md`](docs/rules/snapshots.md) | 3 | откуда приезжают, как сгруппированы, кто их восстанавливает, почему пустая секция не пропадает |
 | Режим ответов | [`docs/rules/answers-mode.md`](docs/rules/answers-mode.md) | 28 | кто строит кадр и печатает, почему loopback и порт своего трекера, разбор ответа (409, 404, unclear), правило кнопки «?» и `Answer`, хоткей `Alt+Win+F10`, ждущие по `waiting` менеджера, перевод причин, цифры и мышь, интервал строк, отступ абзацев, markdown последнего комментария, комментарии к выделенному (`notes`, подсветка, `annotateKey`), черновики до отправки, `r` — свой ответ, правка комментария, размер текста, кадр `review` и поле ответа, `q` «просмотрено» и на последней, `w` закрыть сессию, шапка как строка списка, «?» у готовых, Alt+стрелки — размер рамы, счёт строки ждущих |
 | Выкатка в подробностях | [`docs/rules/deploy.md`](docs/rules/deploy.md) | 5 | что собирает скрипт и почему не `cargo tauri build`, `rerun-if-changed` у `build.rs`, профиль `release` под выкатку, отвергнутые рычаги скорости сборки, `LNK1104` |
-| Релиз | [`docs/rules/release.md`](docs/rules/release.md) | 6 | тег и workflow, версия в трёх файлах, сабмодуль в CI, рычаги размера в `CARGO_PROFILE_RELEASE_*`, замеры, NSIS, маковская сборка без подписи, homebrew-каска |
+| Релиз | [`docs/rules/release.md`](docs/rules/release.md) | 4 | тег и workflow, версия в трёх файлах, сабмодуль в CI, рычаги размера в `CARGO_PROFILE_RELEASE_*`, замеры, NSIS, маковская сборка без подписи, homebrew-каска |
 | Тема | [`docs/rules/theme.md`](docs/rules/theme.md) | 4 | токены палитры в `theme.css`, исключение `--deploy`, `system` как снятый атрибут, тема окна настроек до загрузки, знак GitHub по теме |
 | Иконки и хоткеи | [`docs/rules/icons-and-hotkeys.md`](docs/rules/icons-and-hotkeys.md) | 5 | `icon.ico`, что правится руками в `src-tauri/icons/`, умолчание хоткея, отказ регистрации, `HOME` на Windows |
 | Ревью | [`docs/rules/review.md`](docs/rules/review.md) | — | бриф ревьюера: что за проект, настоящие поломки, радиус, планка severity, что не дефект, что держать в синхроне |
