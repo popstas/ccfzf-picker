@@ -72,7 +72,10 @@ function endOf(script, { sessions = [], projectOpenAction = 'focus' } = {}) {
     // транспорта, которую здесь уже решает замоканная chooseProjectOpenAction.
     managerReachable: () => true,
     focusSession: (row) => { calls.push(`focusSession:${row.id}`); return Promise.resolve(); },
-    newSession: (cwd) => { calls.push(`newSession:${cwd}`); return Promise.resolve(); },
+    newSession: (cwd, source, prompt, model) => {
+      calls.push(model ? `newSession:${cwd}:${model}` : `newSession:${cwd}`);
+      return Promise.resolve();
+    },
     newSessionHere: () => { calls.push('newSessionHere'); return Promise.resolve(); },
     invoke: (cmd) => { calls.push(cmd); return Promise.resolve(); },
     render: () => {},
@@ -117,6 +120,18 @@ test('хоткей с action: new окна не ищет — ключи у дв�
     { sessions: [OPEN], projectOpenAction: 'focus' },
   );
   assert.deepStrictEqual(calls, [`newSession:${CWD}`], calls.join(', '));
+});
+
+// Пара с Shift (`projectHotkeyShiftModel`): менеджера на машине нет, и модель
+// обязана доехать до местной newSession — молча открыть модель по умолчанию
+// нельзя. Даже при `focus` у человека в конфиге: Rust уже привёл действие к
+// `new`, но и страница модель не теряет.
+test('хоткей с моделью доводит её до newSession', async () => {
+  const calls = await endOf(
+    `result = openProjectHotkey({ cwd: ${JSON.stringify(CWD)}, action: 'new', model: 'sonnet' });`,
+    { sessions: [OPEN] },
+  );
+  assert.deepStrictEqual(calls, [`newSession:${CWD}:sonnet`], calls.join(', '));
 });
 
 // Самое тихое расхождение из возможных: вторая копия развилки живёт и молчит,

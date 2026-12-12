@@ -238,7 +238,9 @@
   }
 
   /**
-   * Куда ведёт нажатый проектный хоткей: `{cwd, action, source}` или `null`.
+   * Куда ведёт нажатый проектный хоткей: `{cwd, action, source, model}` или
+   * `null`. `model` — из пары с Shift (`projectHotkeyShiftModel`), пустая
+   * строка — модель по умолчанию.
    *
    * Тело события `project-hotkey` приезжает из Rust: `projectHotkeyAction`
    * читает он — клавишу жмут при скрытом пикере, где webview усыплён целиком,
@@ -266,6 +268,7 @@
       cwd,
       action: object ? String(object.action || '') : '',
       source: row ? String(row.source || '') : '',
+      model: object ? String(object.model || '').trim() : '',
     };
   }
 

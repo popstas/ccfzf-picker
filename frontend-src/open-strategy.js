@@ -329,7 +329,20 @@
   }
 
   /**
-   * Новая сессия; с `prompt` — с первым промптом.
+   * Образец имени модели — тот же, что у менеджера и у Rust
+   * (`valid_model` в `project_hotkeys.rs`): модель встаёт в командную строку, и
+   * всё, что не прошло, — отказ, а не обрезок.
+   */
+  const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+  /** Почему модель не уедет — или пустая строка. Пустая модель — не проблема. */
+  function modelProblem(model) {
+    const text = String(model == null ? '' : model).trim();
+    return !text || MODEL_PATTERN.test(text) ? '' : `Not a model name: ${text}`;
+  }
+
+  /**
+   * Новая сессия; с `prompt` — с первым промптом, с `model` — на этой модели.
    *
    * Промпт — позиционный аргумент claude после `--`, и до него он едет
    * base64-ом, раскодируясь уже внутри `$SHELL -ic` на той стороне. Прямо
@@ -340,16 +353,23 @@
    *
    * Промпт длиннее `PROMPT_MAX_BYTES` — отказ всей команды (пустая строка),
    * как и путь с `;`: сессия с обрезком промпта хуже, чем никакой.
+   *
+   * Негодная модель — тоже отказ всей команды: молча открыть модель по
+   * умолчанию там, где человек просил другую, хуже, чем не открыть. `--model`
+   * стоит до хвоста `--`, после которого claude читает позиционный промпт.
    */
-  function newSessionCommand(cwd, taken, prompt) {
+  function newSessionCommand(cwd, taken, prompt, model) {
     const path = String(cwd == null ? '' : cwd).replace(/\/+$/, '');
     if (pathProblem(path)) return '';
+    if (modelProblem(model)) return '';
     const name = newSessionName(path, taken);
     const text = String(prompt == null ? '' : prompt).trim();
-    if (!text) return inDir(path, `claude -n ${q(name)}`);
+    const picked = String(model == null ? '' : model).trim();
+    const head = `claude -n ${q(name)}${picked ? ` --model ${q(picked)}` : ''}`;
+    if (!text) return inDir(path, head);
     if (promptProblem(text)) return '';
     const tail = ` -- "$(printf %s ${toBase64(text)} | base64 --decode)"`;
-    return inDir(path, `claude -n ${q(name)}${tail}`);
+    return inDir(path, `${head}${tail}`);
   }
 
   /**
@@ -555,7 +575,7 @@
   // рано или поздно разойдётся с первым.
   return {
     q, inDir, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand,
-    takeoverPrefix, newSessionCommand, newSessionName, terminalCommand, codexNewCommand, terminalArgv, toBase64, pathProblem,
+    takeoverPrefix, newSessionCommand, modelProblem, newSessionName, terminalCommand, codexNewCommand, terminalArgv, toBase64, pathProblem,
     promptProblem, PROMPT_MAX_BYTES,
     commandParts, LOCAL_SOURCE,
     HELPER_PLACEHOLDER, COMMAND_B64_PLACEHOLDER,

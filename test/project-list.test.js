@@ -333,7 +333,7 @@ test('нажатие называет каталог, действие и ист
   });
   assert.deepStrictEqual(
     projectHotkeyTarget({ cwd: '/home/user/projects/ccfzf', action: 'focus' }, rows),
-    { cwd: '/home/user/projects/ccfzf', action: 'focus', source: 'local' },
+    { cwd: '/home/user/projects/ccfzf', action: 'focus', source: 'local', model: '' },
   );
 });
 
@@ -343,8 +343,14 @@ test('каталога нет среди строк — источник пус�
   // как «бери sshHost из конфига» — так же, как у любой строки без метки.
   assert.deepStrictEqual(
     projectHotkeyTarget({ cwd: '/home/user/projects/new', action: 'new' }, []),
-    { cwd: '/home/user/projects/new', action: 'new', source: '' },
+    { cwd: '/home/user/projects/new', action: 'new', source: '', model: '' },
   );
+});
+
+test('модель из события доезжает до цели, без неё — пустая строка', () => {
+  assert.strictEqual(projectHotkeyTarget({ cwd: '/p/api', action: 'new', model: 'sonnet' }, []).model, 'sonnet');
+  assert.strictEqual(projectHotkeyTarget({ cwd: '/p/api', action: 'new' }, []).model, '');
+  assert.strictEqual(projectHotkeyTarget('/p/api', []).model, '');
 });
 
 test('пустой каталог — не цель', () => {
@@ -359,7 +365,7 @@ test('прежнее тело — просто строка с каталого�
   // команду. Неизвестное действие читается так же.
   assert.deepStrictEqual(
     projectHotkeyTarget('/home/user/projects/ccfzf', []),
-    { cwd: '/home/user/projects/ccfzf', action: '', source: '' },
+    { cwd: '/home/user/projects/ccfzf', action: '', source: '', model: '' },
   );
 });
 
@@ -390,7 +396,7 @@ test('открывает он тем же, чем открывает Enter на 
   // проекта. Своей развилки у хоткея быть не должно: она уже разъезжалась —
   // окно искал он один, а Enter на машине без менеджера шёл прямиком в
   // newSession.
-  assert.match(body, /openProjectHere\(target\.cwd, target\.source, target\.action\)/, body);
+  assert.match(body, /openProjectHere\(target\.cwd, target\.source, target\.action, target\.model\)/, body);
   assert.doesNotMatch(body, /ProjectList\.projectFocusRow\(/, body);
   const shared = SESSIONS_HTML.match(/\n {2}async function openProjectHere\([\s\S]*?\n {2}\}\n/);
   assert.ok(shared, 'openProjectHere не найдена в sessions.html');
@@ -401,7 +407,7 @@ test('открывает он тем же, чем открывает Enter на 
   assert.match(shared[0], /focusSession\(/, shared[0]);
   // Терминал — общей newSession: второй сборки argv терминала на странице
   // быть не должно, на этой мине уже подорвался newSession с самодельным argv.
-  assert.match(shared[0], /newSession\(cwd, source\)/, shared[0]);
+  assert.match(shared[0], /newSession\(cwd, source, '', model\)/, shared[0]);
 });
 
 // Решение владельца 16.11.2026: у строки проекта иконка — та, что трекер
