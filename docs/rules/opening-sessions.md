@@ -659,3 +659,13 @@
   выбирает ccfzf, поэтому имени пикер не считает и не занимает, в отличие от
   `^N`. Гашение пикера до просьбы и всплеск опроса — как у соседей
   (`test/hide-before-request.test.js`, `every_branch_that_ends_in_a_terminal_starts_a_burst`).
+- **«Open in Antigravity» — зеркало «Open in Codex» для `agy`.** Пункт `^K`
+  (`agyNewAction` в `session-actions.js`) — новый `agy` в каталоге строки на
+  ssh-источнике (`isSshRow`), показывается у проектов, сессий Claude и сессий
+  Codex (решение Стаса 12.12, 3a). Дорогу выбирает `chooseProjectOpenAction`:
+  на машине менеджера — `agy_new_mqtt`, топик `<base>/windows/claude-agy-new`
+  или http `/claude-wt/agy-new`, тело `{cwd, cursor?, noAutoplace?}`; без
+  менеджера пикер открывает терминал сам через `agyNewCommand` (`ccfzf
+  --agy-new <cwd> --kiosk`). Гашение пикера до просьбы и всплеск опроса — те же
+  сторожа (`test/hide-before-request.test.js`, `test/no-autoplace.test.js`,
+  `test/agy-open.test.js`).

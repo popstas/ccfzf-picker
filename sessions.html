@@ -5504,6 +5504,37 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * «Open in Antigravity» — новый `agy` в каталоге строки, без контекста.
+   *
+   * Зеркало `codexNewHere`: на машине менеджера уходит `agy_new_mqtt`
+   * (`claude-agy-new`, тело `{cwd, cursor?, noAutoplace?}`), иначе терминал
+   * открывает сам пикер через `openTerminalHere(..., agyNewCommand)`.
+   * Гасится до просьбы — то же правило, что у `codexNewHere`.
+   */
+  async function agyNewHere(row, opts = {}) {
+    const dir = window.OpenTransport.rowProjectDir(row);
+    if (!dir) return;
+    const action = window.OpenTransport.chooseProjectOpenAction(
+      row, openManagerHere(), CONFIG.windowHost, managerReachable(),
+    );
+    if (action !== 'manager') return openTerminalHere(row, window.OpenStrategy.agyNewCommand);
+    await invoke('hide_picker');
+    try {
+      await invoke('agy_new_mqtt', {
+        cwd: dir, base: managerBase(), http: managerHttpHere(),
+        noAutoplace: opts.noAutoplace === true,
+      });
+    } catch (e) {
+      error = /404|unsupported/.test(String(e))
+        ? `The manager cannot open Antigravity yet — update windows11-manager: ${e}`
+        : String(e);
+      render();
+      return;
+    }
+    error = '';
+  }
+
+  /**
    * Enter на строке проекта: попросить менеджера открыть проект.
    *
    * Развилку «поднять окно этого каталога или завести сессию» принимает он:
@@ -5751,6 +5782,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (id === 'codex-new') {
       codexNewHere(row);
+      return;
+    }
+    if (id === 'agy-new') {
+      agyNewHere(row);
       return;
     }
     // «Continue in Codex» — ровно то, что делает Enter на закрытом codex, и

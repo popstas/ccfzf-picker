@@ -251,6 +251,16 @@
   }
 
   /**
+   * Новый Antigravity CLI (`agy`) в каталоге — пункт «Open in Antigravity»
+   * там, где менеджера нет. Зеркало `codexNewCommand`: `ccfzf --agy-new <dir> --kiosk`.
+   */
+  function agyNewCommand(cwd) {
+    const path = String(cwd == null ? '' : cwd).replace(/\/+$/, '');
+    if (!path || pathProblem(path)) return '';
+    return inDir(path, `ccfzf --agy-new ${q(path)} --kiosk`);
+  }
+
+  /**
    * Просто шелл в каталоге строки — без агента.
    *
    * Через ту же `inDir`, что и все остальные запуски: пункт «Open terminal»
@@ -575,7 +585,7 @@
   // рано или поздно разойдётся с первым.
   return {
     q, inDir, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand,
-    takeoverPrefix, newSessionCommand, modelProblem, newSessionName, terminalCommand, codexNewCommand, terminalArgv, toBase64, pathProblem,
+    takeoverPrefix, newSessionCommand, modelProblem, newSessionName, terminalCommand, codexNewCommand, agyNewCommand, terminalArgv, toBase64, pathProblem,
     promptProblem, PROMPT_MAX_BYTES,
     commandParts, LOCAL_SOURCE,
     HELPER_PLACEHOLDER, COMMAND_B64_PLACEHOLDER,

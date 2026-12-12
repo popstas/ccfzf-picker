@@ -44,6 +44,19 @@
     return { id: 'codex-new', label: 'Open in Codex' };
   }
 
+  /**
+   * Пункт «Open in Antigravity» — новый `agy` в каталоге строки, без контекста.
+   *
+   * Только у строк с ssh-источника (`isSshRow`): `agy` и `ccfzf --agy-new`
+   * живут на машине агрегатора, у местного источника их нет. Показывается у
+   * проектов, сессий Claude и сессий Codex (решение Стаса 12.12, 3a).
+   */
+  function agyNewAction(row) {
+    const r = row || {};
+    if (!r.cwd || !transportApi.isSshRow(r)) return null;
+    return { id: 'agy-new', label: 'Open in Antigravity' };
+  }
+
   // Номер PR берётся у отрисовщика строки, а не разбирается здесь вторым
   // регэкспом. Два разбора одной ссылки разъезжаются молча: строка показала бы
   // бейдж «↗ #3» там, где меню не даёт пункта, или наоборот. Заодно это
@@ -190,6 +203,8 @@
       // пункта своя, по источнику, и шелл здесь не нужен вовсе.
       const codexNew = codexNewAction(row);
       if (codexNew) forProject.push(codexNew);
+      const agyNew = agyNewAction(row);
+      if (agyNew) forProject.push(agyNew);
       forProject.push(...folderActions());
       forProject.push(...projectTypeActions(row, opts));
       return forProject;
@@ -339,6 +354,9 @@
     // Codex в каталоге сессии Claude — рядом с соседями по каталогу.
     const codexNew = codexNewAction(row);
     if (codexNew) actions.push(codexNew);
+    // Antigravity (`agy`) в каталоге любой ssh-сессии — рядом с Open in Codex.
+    const agyNew = agyNewAction(row);
+    if (agyNew) actions.push(agyNew);
     // У закрытого codex на этом месте — продолжение. Это исключение из правила
     // «открытие висит на Enter, в меню его нет», заказанное дизайном: пункт
     // называет то, что сделает Enter, и стоит там, где у сессии Claude стоит

@@ -64,6 +64,10 @@ const PLACE_TOPIC: &str = "/claude-place";
 /// менеджер запускает здесь `ccfzf --codex-new <cwd> --kiosk`, а не
 /// `--session`. Тело то же, что у http-пути `/claude-wt/codex-new`.
 const CODEX_NEW_TOPIC: &str = "/claude-codex-new";
+/// Просьба открыть новый Antigravity CLI (`agy`) в каталоге — пункт
+/// «Open in Antigravity» в `^K`. Зеркало `CODEX_NEW_TOPIC`: менеджер запускает
+/// `ccfzf --agy-new <cwd> --kiosk`. Тело то же, что у `/claude-wt/agy-new`.
+const AGY_NEW_TOPIC: &str = "/claude-agy-new";
 
 /// Раскладки, которые понимает приёмник (`parse_arrange` в `mwm-core`).
 /// Незнакомую он отбрасывает молча — расставить окна наугад хуже, чем не
@@ -540,6 +544,17 @@ pub(crate) fn codex_new_payload(cwd: &str, place: Placement) -> String {
     serde_json::Value::Object(body).to_string()
 }
 
+/// Попросить менеджер открыть новый Antigravity CLI (`agy`) в каталоге `cwd`.
+pub fn agy_new(broker: &Broker, base: &str, cwd: &str, place: Placement) -> Result<(), String> {
+    publish(broker, base, AGY_NEW_TOPIC, &agy_new_payload(cwd, place))
+}
+
+/// Тело просьбы о новом `agy`: `{cwd, cursor?, noAutoplace?}`.
+/// То же тело, что у `codex_new_payload` — одно на оба транспорта.
+pub(crate) fn agy_new_payload(cwd: &str, place: Placement) -> String {
+    codex_new_payload(cwd, place)
+}
+
 /// Попросить новую сессию с первым промптом (`/p <проект> <промпт>`).
 ///
 /// Своё действие `terminal-prompt`, а не поле `prompt` у `terminal-new`, по
@@ -781,10 +796,10 @@ fn publish(broker: &Broker, base: &str, tail: &str, payload: &str) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::{
-        broker_from_config, codex_new_payload, group_payload, open_new_payload, open_payload, open_project_payload,
+        broker_from_config, agy_new_payload, codex_new_payload, group_payload, open_new_payload, open_payload, open_project_payload,
         open_prompt_payload, place_payload, project_type_body,
         resolve_base, restore_payload, terminal_name, topic_of, unread_bases, Placement,
-        CODEX_NEW_TOPIC, FOCUS_TOPIC,
+        AGY_NEW_TOPIC, CODEX_NEW_TOPIC, FOCUS_TOPIC,
         OPEN_TOPIC, PLACE_TOPIC, RESTORE_TOPIC, SEEN_TOPIC, UNREAD_TOPIC,
     };
 
@@ -1310,6 +1325,17 @@ mod tests {
             r#"{"cursor":{"x":10,"y":20},"cwd":"/p/site","noAutoplace":true}"#
         );
         assert_eq!(CODEX_NEW_TOPIC, "/claude-codex-new");
+    }
+
+    #[test]
+    fn agy_new_body_is_cwd_and_placement() {
+        assert_eq!(agy_new_payload("/p/site", NOWHERE), r#"{"cwd":"/p/site"}"#);
+        let here = pinned(10.0, 20.0);
+        assert_eq!(
+            agy_new_payload("/p/site", here),
+            r#"{"cursor":{"x":10,"y":20},"cwd":"/p/site","noAutoplace":true}"#
+        );
+        assert_eq!(AGY_NEW_TOPIC, "/claude-agy-new");
     }
 
     #[test]

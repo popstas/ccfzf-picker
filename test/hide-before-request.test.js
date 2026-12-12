@@ -98,6 +98,8 @@ const BRANCHES = [
   ['newSessionHere', 'new_session_mqtt'],
   // «Open in Codex» кончается новым окном codex у менеджера — то же правило.
   ['codexNewHere', 'codex_new_mqtt'],
+  // «Open in Antigravity» кончается новым окном agy у менеджера — то же правило.
+  ['agyNewHere', 'agy_new_mqtt'],
   ['openViaManager', 'open_session_mqtt'],
   // Пятая ветка: разложенные окна трекер выводит на передний план
   // (macos-windows-manager v0.4.0), то есть кончается она окном — и правило

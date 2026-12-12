@@ -74,6 +74,8 @@ const BRANCHES = [
   ['newSessionHere', 'new_session_mqtt'],
   // «Open in Codex» — тоже новое окно терминала у менеджера.
   ['codexNewHere', 'codex_new_mqtt'],
+  // «Open in Antigravity» — тоже новое окно терминала у менеджера.
+  ['agyNewHere', 'agy_new_mqtt'],
 ];
 
 for (const [fn, command] of BRANCHES) {
