@@ -53,6 +53,7 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersReply: { value: '', hidden: true, focus: () => {} },
     answersPanel: { querySelector: () => null },
+    shownQuestions: () => ctx.answersPanel,
     answersZoom: 100,
     lastState: { sessions: [] },
     rowsOf: () => [{ id: 's1' }],

@@ -223,7 +223,7 @@ test('^R — вход в режим ответов, а переклейка ос
   assert.deepStrictEqual(menuKeys([{ id: 'attach', label: 'Copy reptyr command' }]), ['']);
   const entry = BUILTIN_SHORTCUTS.find(s => s.code === 'KeyR');
   assert.ok(entry, 'KeyR выпала из таблицы');
-  assert.strictEqual(entry.label, 'Waiting sessions');
+  assert.strictEqual(entry.label, 'Waiting sessions, refresh in answers');
   assert.strictEqual(entry.action, undefined, '^R — режим, а не действие строки');
   assert.strictEqual(entry.needsAnswers, true);
 });

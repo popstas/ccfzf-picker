@@ -49,6 +49,8 @@
         #answers .ans-keys { margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
         #answers .ans-reason { color: var(--fg-muted); margin: 10px 0; }
         #answers .ans-hint { margin-top: 6px; color: var(--warn); }
+        /* Повтор вопросов под длинным текстом: отступ и граница, как у текста хода. */
+        #answers .ans-again { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); }
         #answers .ans-q[data-q], #answers .ans-opt[data-option] { cursor: pointer; }
         #answers .ans-opt[data-letter]:hover, #answers .ans-opt[data-option]:hover { background: var(--row-hover); }
         #answers .ans-opt.picked:hover { background: var(--row-active); }
@@ -1626,6 +1628,9 @@ let commentRow = null;
   const answersBody = document.getElementById('answers-body');
   const answersBox = document.getElementById('ans-box');
   const answersReply = document.getElementById('ans-reply');
+  // Размер окна и Ctrl+= меняют, нужен ли повтор вопросов под текстом хода.
+  new ResizeObserver(() => syncAgain()).observe(answersPanel);
+  new ResizeObserver(() => syncAgain()).observe(answersBody);
 
   /** Передать одно нормализованное значение всем stale-строкам через CSS. */
   function applyStaleOpacity() {
@@ -3548,6 +3553,41 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   }
 
+  /**
+   * `^R` внутри режима: перечитать кадр той же сессии на месте. Не `openAnswers`
+   * (он сбросил бы `answersDone` и увёл на первую ждущую) и не `loadAnswers`
+   * (его «Loading…» гасит клавиши и прокрутку). Прежний кадр остаётся, печатать
+   * по нему безопасно: менеджер сверяет `version`. Приехавший кадр отбрасывается,
+   * если за время запроса открыли поле, ушёл ответ или закрытие, сменили сессию.
+   */
+  async function refreshAnswers() {
+    if (answersBusy || answersEnding) return;
+    const seq = ++answersSeq;
+    const was = answersState.frame || {};
+    answersState = { ...answersState, hint: 'refreshing…' };
+    render();
+    let next;
+    let failure = null;
+    try {
+      const args = window.PickerAnswers.frameArgs(was.id || null, CONFIG.answersIncludeSeen);
+      next = window.PickerAnswers.initialState(await invoke('answers_frame', args));
+    } catch (e) {
+      failure = String(e);
+    }
+    if (seq !== answersSeq || !answersState) return;
+    // Свой «refreshing…» снимается, чужую подсказку (`sending…`, `closing…`) не трогаем.
+    const ours = answersState.hint === 'refreshing…';
+    if (failure !== null || answersDraft || answersState.reply || answersBusy || answersEnding) {
+      if (ours) answersState = { ...answersState, hint: failure || '' };
+      render();
+      return;
+    }
+    answersState = withDrafts(next);
+    render();
+    // Новая версия — вопросы другие, читать с начала; та же — прокрутка на месте.
+    if (next.frame?.id !== was.id || next.frame?.version !== was.version) answersPanel.scrollTop = 0;
+  }
+
   /** Черновики сессии кадра поверх только что принятого состояния. */
   function withDrafts(state) {
     const id = state.frame?.id;
@@ -3772,9 +3812,37 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintNotes();
   }
 
-  /** `r` в кадре `choices`: свой ответ без цитаты, поле — под строкой ответа. */
+  /** `r` в кадре `choices`: свой ответ без цитаты, поле — под строкой ответа той копии, что на экране. */
   function writeReply() {
-    openDraft({ id: answersState.frame.id, quote: '', at: 0 }, answersBody.querySelector('.ans-line'));
+    openDraft({ id: answersState.frame.id, quote: '', at: 0 }, shownQuestions().querySelector('.ans-line'));
+  }
+
+  /**
+   * Повтор вопросов (`.ans-again`) нужен, только если к его началу верх верхних
+   * вопросов уже ушёл за край панели; помещается — лишний. Рисуется видимым и
+   * прячется после замера: спрятанный при каждой перерисовке укоротил бы панель,
+   * и браузер сдвинул бы прокрутку вверх.
+   */
+  function syncAgain() {
+    const again = answersBody.querySelector('.ans-again');
+    const first = answersBody.querySelector('.ans-q');
+    if (!again || !first) return;
+    again.hidden = false;
+    again.hidden = again.offsetTop - answersPanel.clientHeight <= first.offsetTop;
+  }
+
+  /**
+   * Копия вопросов, с которой работают выбор и поле ответа: повтор — если он не
+   * спрятан, верхние вопросы уже прокручены за край, а его начало на экране;
+   * иначе верхние (тело панели).
+   */
+  function shownQuestions() {
+    const again = answersBody.querySelector('.ans-again');
+    const first = answersBody.querySelector('.ans-q');
+    if (!again || again.hidden || !first) return answersBody;
+    const seen = first.offsetTop < answersPanel.scrollTop
+      && again.offsetTop < answersPanel.scrollTop + answersPanel.clientHeight;
+    return seen ? again : answersBody;
   }
 
   /** ✎ в строке комментария: то же поле с его текстом. */
@@ -3895,6 +3963,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Alt+стрелки — размер рамы ответов, и автоповтор им нужен: ветка ниже
     // гасит его у всех клавиш. Пропускаются в основную ветку keydown.
     if (window.ActionHotkey.resizeOfEvent(e)) return false;
+    // `^R` — обновить кадр на месте; по `e.code`, раскладка не важна. Общая
+    // ветка `^R` ниже ушла бы в `openAnswers` и сбросила разобранных.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyR') {
+      e.preventDefault();
+      if (!e.repeat) refreshAnswers();
+      return true;
+    }
     // Раньше разбора ответа: Alt+Q не должен пройти ни буквой, ни мимо.
     // В `dialog` и `none` клавиша не наша: назначенный ею `^C` обязан копировать.
     const { matchesHotkey: isKey, parseAnnotateKey } = window.ActionHotkey;
@@ -3980,7 +4055,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
     // должен быть на виду. Клавиша, ничего не изменившая, чтение не сбивает.
-    if (changed) answersPanel.querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
+    if (changed) shownQuestions().querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
     // После перерисовки: поле встаёт под свежую строку ответа.
     if (out.write) writeReply();
   }
@@ -4066,6 +4141,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBody.innerHTML = html;
       answersHtml = html;
     }
+    syncAgain();
     // После перерисовки прежние диапазоны указывают в снятые узлы.
     paintNotes();
     syncReplyBox();
