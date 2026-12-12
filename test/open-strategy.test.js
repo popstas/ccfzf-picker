@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const {
-  q, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand, newSessionCommand,
+  q, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand, newSessionCommand, modelProblem,
   newSessionName, terminalCommand, commandParts, LOCAL_SOURCE, pathProblem, takeoverPrefix,
 } = require('../frontend-src/open-strategy');
 const childProcess = require('node:child_process');
@@ -474,6 +474,31 @@ test('Enter на сессии из каталога с `;` говорит чел
 test('свободное имя остаётся без суффикса', () => {
   const cmd = newSessionCommand('/home/user/projects/api', ['другая']);
   assert.match(cmd, /claude -n '\\''api'\\''/);
+});
+
+test('модель встаёт после имени, каждая кавычка дважды — как у имени', () => {
+  assert.match(newSessionCommand('/p/api', [], '', 'sonnet'), /claude -n '\\''api'\\'' --model '\\''sonnet'\\''/);
+  const cmd = newSessionCommand('/p/api', [], '', 'claude-sonnet-5-5');
+  assert.ok(!cmd.includes(';'), cmd);
+});
+
+test('без модели команда прежняя, слово в слово', () => {
+  assert.strictEqual(newSessionCommand('/p/api', [], '', ''), newSessionCommand('/p/api', []));
+  assert.strictEqual(newSessionCommand('/p/api', [], '', '  '), newSessionCommand('/p/api', []));
+});
+
+test('модель идёт перед хвостом промпта и вместе с ним', () => {
+  const cmd = newSessionCommand('/p/api', [], 'hi', 'sonnet');
+  assert.match(cmd, /--model '\\''sonnet'\\'' -- "\$\(printf %s /, cmd);
+});
+
+test('негодная модель — отказ всей команды, а не сессия на модели по умолчанию', () => {
+  for (const bad of ['sonnet; rm', '$(x)', "a'b", '--resume', 'a b', 'sonnet[1m]']) {
+    assert.strictEqual(newSessionCommand('/p/api', [], '', bad), '', bad);
+    assert.notStrictEqual(modelProblem(bad), '', bad);
+  }
+  assert.strictEqual(modelProblem('sonnet'), '');
+  assert.strictEqual(modelProblem(''), '');
 });
 
 test('без списка занятых поведение прежнее', () => {

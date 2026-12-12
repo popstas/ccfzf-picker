@@ -5364,16 +5364,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * проектного хоткея строки нет вовсе (только каталог), и там source не
    * передаётся — commandParts откатывается на CONFIG.sshHost сам.
    */
-  async function newSession(cwd, source, prompt) {
+  async function newSession(cwd, source, prompt, model) {
     if (!cwd || noSources()) return false;
     const taken = takenSessionNames();
     // Пустая команда — отказ OpenStrategy, а не поломка: путь с `;` Windows
     // Terminal порежет на панели ещё до шелла, а промпт сверх предела не
     // уедет целиком. Сказать об этом обязательно — иначе кнопка молча ничего
     // не делает.
-    const remote = window.OpenStrategy.newSessionCommand(cwd, taken, prompt);
+    const remote = window.OpenStrategy.newSessionCommand(cwd, taken, prompt, model);
     if (!remote) {
-      error = window.OpenStrategy.promptProblem(prompt)
+      error = window.OpenStrategy.modelProblem(model)
+        || window.OpenStrategy.promptProblem(prompt)
         || window.OpenStrategy.pathProblem(cwd);
       render();
       return false;
@@ -5672,7 +5673,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   async function openProjectHotkey(payload) {
     const target = window.ProjectList.projectHotkeyTarget(payload, projectRows);
     if (!target) return;
-    return openProjectHere(target.cwd, target.source, target.action);
+    return openProjectHere(target.cwd, target.source, target.action, target.model);
   }
 
   /**
@@ -5696,14 +5697,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * окна она может не увидеть — тогда откроется второе. Спросить свежее
    * неоткуда: опрос — это ssh, а мы стоим в обработчике клавиши.
    */
-  async function openProjectHere(cwd, source, action) {
-    if (action === 'focus') {
+  async function openProjectHere(cwd, source, action, model) {
+    // С моделью — всегда новая сессия: у открытой модель уже своя. Rust и так
+    // приводит такое действие к `new`, страница не полагается на это молча.
+    if (action === 'focus' && !model) {
       const open = window.ProjectList.projectFocusRow(
         { cwd }, lastSessions, lastState, CONFIG.windowHost,
       );
       if (open) return focusSession(open);
     }
-    return newSession(cwd, source);
+    return newSession(cwd, source, '', model);
   }
 
   /**

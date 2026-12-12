@@ -2059,7 +2059,7 @@ async fn new_session_mqtt(
     let result = match transport_for(&endpoint) {
         Transport::Http => tauri::async_runtime::spawn_blocking(move || match prompt {
             Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, place),
-            None => manager_http::open_new(&endpoint, &cwd, &name, place),
+            None => manager_http::open_new(&endpoint, &cwd, &name, "", place),
         })
         .await
         .map_err(|e| format!("new_session_mqtt task failed: {e}"))?,
@@ -2071,7 +2071,7 @@ async fn new_session_mqtt(
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
             tauri::async_runtime::spawn_blocking(move || match prompt {
                 Some(prompt) => mqtt::open_prompt(&broker, &base, &cwd, &name, &prompt, place),
-                None => mqtt::open_new(&broker, &base, &cwd, &name, place),
+                None => mqtt::open_new(&broker, &base, &cwd, &name, "", place),
             })
             .await
             .map_err(|e| format!("new_session_mqtt task failed: {e}"))?

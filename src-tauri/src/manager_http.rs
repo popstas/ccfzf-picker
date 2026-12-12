@@ -185,12 +185,13 @@ pub fn open_new(
     endpoint: &str,
     cwd: &str,
     name: &str,
+    model: &str,
     place: Placement,
 ) -> Result<(), String> {
     post(
         endpoint,
         "/claude-session-open",
-        open_new_payload(cwd, name, place),
+        open_new_payload(cwd, name, model, place),
     )
 }
 
@@ -397,7 +398,7 @@ mod tests {
             ("/claude-wt/session-seen", seen("bad", "id")),
             ("/claude-wt/session-open", open("bad", "id", "cwd", placement)),
             ("/claude-wt/session-open", open_project("bad", "cwd", placement)),
-            ("/claude-wt/session-open", open_new("bad", "cwd", "name", placement)),
+            ("/claude-wt/session-open", open_new("bad", "cwd", "name", "", placement)),
             ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", placement)),
             ("/claude-wt/snapshot-restore", restore("bad", "id", &[])),
             ("/claude-wt/place", place("bad", "tile", &[])),

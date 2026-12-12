@@ -158,14 +158,21 @@
    * пути сводятся к одному и тому же набору записей, что и разбирает эта
    * функция.
    *
-   * Помечается строка по каталогу, а не по комбинации. У внутреннего
+   * Помечается строка по каталогу и её собственной клавише, а не по одной
+   * комбинации. У внутреннего
    * столкновения комбинация общая: два проекта названы на один Ctrl+F11,
    * первый её получил, второй нет. Пометка по комбинации перечеркнула бы
    * обоих — и того, у кого клавиша как раз работает.
    */
   function markHotkeysTaken(rows, taken) {
-    const set = new Set(takenEntries(taken).map(e => e.cwd).filter(Boolean));
-    for (const row of rows) row.hotkeyTaken = set.has(row.cwd);
+    const lost = takenEntries(taken).filter(e => e.cwd);
+    for (const row of rows) {
+      // Клавиша записи, если названа, обязана совпасть с клавишей строки: у
+      // проекта их две — своя и пара с Shift (`projectHotkeyShiftModel`), —
+      // и отказ по паре не перечёркивает основную. Запись без клавиши
+      // помечает по одному каталогу, как прежде.
+      row.hotkeyTaken = lost.some(e => e.cwd === row.cwd && (!e.hotkey || e.hotkey === row.hotkey));
+    }
     return rows;
   }
 
@@ -231,7 +238,9 @@
   }
 
   /**
-   * Куда ведёт нажатый проектный хоткей: `{cwd, action, source}` или `null`.
+   * Куда ведёт нажатый проектный хоткей: `{cwd, action, source, model}` или
+   * `null`. `model` — из пары с Shift (`projectHotkeyShiftModel`), пустая
+   * строка — модель по умолчанию.
    *
    * Тело события `project-hotkey` приезжает из Rust: `projectHotkeyAction`
    * читает он — клавишу жмут при скрытом пикере, где webview усыплён целиком,
@@ -259,6 +268,7 @@
       cwd,
       action: object ? String(object.action || '') : '',
       source: row ? String(row.source || '') : '',
+      model: object ? String(object.model || '').trim() : '',
     };
   }
 

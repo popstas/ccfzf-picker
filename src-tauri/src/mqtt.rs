@@ -493,18 +493,22 @@ pub fn open_new(
     base: &str,
     cwd: &str,
     name: &str,
+    model: &str,
     place: Placement,
 ) -> Result<(), String> {
-    publish(broker, base, OPEN_TOPIC, &open_new_payload(cwd, name, place))
+    publish(broker, base, OPEN_TOPIC, &open_new_payload(cwd, name, model, place))
 }
 
-/// Тело просьбы о новой сессии: действие, каталог и имя.
+/// Тело просьбы о новой сессии: действие, каталог, имя и, если есть, модель.
 ///
 /// Имя обязательно и пустым не бывает: без него приёмник взял бы basename
 /// каталога — то самое имя, которое уже занято открытой сессией. Пустую строку
 /// сюда класть нельзя по тому же правилу, по которому её нет в `open_payload`:
-/// ключ без значения — это тело, которое врёт о том, что знает.
-pub(crate) fn open_new_payload(cwd: &str, name: &str, place: Placement) -> String {
+/// ключ без значения — это тело, которое врёт о том, что знает. Это же верно
+/// для `model`: без неё ключа нет, и тело знак в знак прежнее. Образец модели
+/// проверяет вызывающий (`project_hotkeys::shift_model`), а менеджер проверяет
+/// его ещё раз — http на 9722 без авторизации.
+pub(crate) fn open_new_payload(cwd: &str, name: &str, model: &str, place: Placement) -> String {
     let mut body = serde_json::Map::new();
     body.insert(
         "action".to_string(),
@@ -512,6 +516,7 @@ pub(crate) fn open_new_payload(cwd: &str, name: &str, place: Placement) -> Strin
     );
     body.insert("cwd".to_string(), serde_json::Value::String(cwd.to_string()));
     body.insert("name".to_string(), serde_json::Value::String(name.to_string()));
+    put_if_set(&mut body, "model", model);
     put_placement(&mut body, place);
     serde_json::Value::Object(body).to_string()
 }
@@ -1055,7 +1060,7 @@ mod tests {
             for body in [
                 open_payload("s1", "/p/site", NOWHERE),
                 open_project_payload("/p/site", NOWHERE),
-                open_new_payload("/p/site", "site-2", NOWHERE),
+                open_new_payload("/p/site", "site-2", "", NOWHERE),
             ] {
                 let v: serde_json::Value = serde_json::from_str(&body).unwrap();
                 assert!(v.get("terminal").is_none(), "{file}: имя терминала уехало менеджеру: {body}");
@@ -1109,7 +1114,7 @@ mod tests {
             r#"{"action":"terminal","cwd":"/p/site"}"#
         );
         assert_eq!(
-            open_new_payload("/p/site", "site-2", NOWHERE),
+            open_new_payload("/p/site", "site-2", "", NOWHERE),
             r#"{"action":"terminal-new","cwd":"/p/site","name":"site-2"}"#
         );
     }
@@ -1166,7 +1171,7 @@ mod tests {
             r#"{"action":"terminal","cursor":{"x":-1920,"y":12},"cwd":"/p/site"}"#
         );
         assert_eq!(
-            open_new_payload("/p/site", "site-2", at(0.0, 0.0)),
+            open_new_payload("/p/site", "site-2", "", at(0.0, 0.0)),
             r#"{"action":"terminal-new","cursor":{"x":0,"y":0},"cwd":"/p/site","name":"site-2"}"#
         );
     }
@@ -1190,7 +1195,7 @@ mod tests {
         let point = at(10.0, 20.0);
         assert!(open_payload("s1", "/p/site", point).contains(r#""cursor""#));
         assert!(open_project_payload("/p/site", point).contains(r#""cursor""#));
-        assert!(open_new_payload("/p/site", "site-2", point).contains(r#""cursor""#));
+        assert!(open_new_payload("/p/site", "site-2", "", point).contains(r#""cursor""#));
     }
 
     // Выключенная галка не должна отличаться от пикера прежней версии ни одним
@@ -1199,7 +1204,7 @@ mod tests {
     fn no_cursor_means_no_key() {
         assert!(!open_payload("s1", "/p/site", NOWHERE).contains("cursor"));
         assert!(!open_project_payload("/p/site", NOWHERE).contains("cursor"));
-        assert!(!open_new_payload("/p/site", "s-2", NOWHERE).contains("cursor"));
+        assert!(!open_new_payload("/p/site", "s-2", "", NOWHERE).contains("cursor"));
     }
 
     // Ctrl на строке списка: окно встаёт под курсором и остаётся там. Ключ
@@ -1214,7 +1219,7 @@ mod tests {
         );
         assert!(open_project_payload("/p/site", pinned(10.0, 20.0)).contains(r#""noAutoplace":true"#));
         assert!(
-            open_new_payload("/p/site", "site-2", pinned(10.0, 20.0))
+            open_new_payload("/p/site", "site-2", "", pinned(10.0, 20.0))
                 .contains(r#""noAutoplace":true"#)
         );
     }
@@ -1227,7 +1232,7 @@ mod tests {
         assert!(!open_payload("s1", "/p/site", NOWHERE).contains("noAutoplace"));
         assert!(!open_payload("s1", "/p/site", at(10.0, 20.0)).contains("noAutoplace"));
         assert!(!open_project_payload("/p/site", at(10.0, 20.0)).contains("noAutoplace"));
-        assert!(!open_new_payload("/p/site", "s-2", at(10.0, 20.0)).contains("noAutoplace"));
+        assert!(!open_new_payload("/p/site", "s-2", "", at(10.0, 20.0)).contains("noAutoplace"));
     }
 
     // Имя считается от `terminal.file` в конфиге — по имени файла без каталога:
@@ -1310,8 +1315,20 @@ mod tests {
     #[test]
     fn open_new_body_names_the_session() {
         assert_eq!(
-            open_new_payload("/p/site", "site-2", NOWHERE),
+            open_new_payload("/p/site", "site-2", "", NOWHERE),
             r#"{"action":"terminal-new","cwd":"/p/site","name":"site-2"}"#
+        );
+    }
+
+    // Модель — необязательное поле: без неё тело знак в знак прежнее (менеджер
+    // прежней версии незнакомый ключ выбросил бы молча, но и пустой ключ ему
+    // ни к чему), с ней ключ `model` стоит после имени.
+    #[test]
+    fn open_new_body_carries_a_model_only_when_there_is_one() {
+        assert!(!open_new_payload("/p", "s-2", "", NOWHERE).contains("model"));
+        assert_eq!(
+            open_new_payload("/p/site", "site-2", "sonnet", NOWHERE),
+            r#"{"action":"terminal-new","cwd":"/p/site","model":"sonnet","name":"site-2"}"#
         );
     }
 

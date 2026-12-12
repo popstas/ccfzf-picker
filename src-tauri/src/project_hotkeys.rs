@@ -6,13 +6,71 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Проект с хоткеем — ровно то, что читателю нужно от ответа.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Project {
     pub cwd: String,
     pub hotkey: String,
+    /// Модель новой сессии: пусто — по умолчанию. Заполняет только
+    /// `with_shift_pairs` у пар с Shift; из ответа агрегатора и из кэша
+    /// приходит пустой, поэтому отпечаток и `hotkeys.json` её не знают.
+    pub model: String,
+}
+
+/// Подходит ли имя модели: тот же образец, что у менеджера
+/// (`^[A-Za-z0-9][A-Za-z0-9._-]*$`). Модель встаёт в командную строку, а http
+/// менеджера на 9722 без авторизации, поэтому всё прочее — отказ, а не обрезок.
+fn valid_model(model: &str) -> bool {
+    let mut chars = model.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+/// Модель пар с Shift из конфига пикера: `projectHotkeyShiftModel`.
+///
+/// Пусто — пар нет. Негодное значение — тоже нет пар, но вслух: молча открыть
+/// модель по умолчанию на клавише, обещавшей другую, хуже, чем не повесить её.
+pub fn shift_model(config: &serde_json::Value) -> String {
+    let Some(raw) = config.get("projectHotkeyShiftModel").and_then(|v| v.as_str()) else {
+        return String::new();
+    };
+    let model = raw.trim();
+    if model.is_empty() {
+        return String::new();
+    }
+    if !valid_model(model) {
+        ccfzf_log!("projectHotkeyShiftModel {model:?} is not a model name, no Shift pairs");
+        return String::new();
+    }
+    model.to_string()
+}
+
+/// Список с парами: к каждой клавише добавляется та же с Shift и моделью.
+///
+/// Пары стоят после всех основных: `plan` решает столкновения «первый по
+/// порядку», и основная клавиша другого проекта главнее чужой пары. У клавиши,
+/// где Shift уже есть, и у неразобранной пары нет — спрашивается разобранный
+/// `Shortcut`, а не строка: `Shift` пишут по-разному. Зовётся только перед
+/// `plan`: отпечаток, кэш и `wanted` считаются по списку без пар.
+pub fn with_shift_pairs(wanted: &[Project], model: &str) -> Vec<Project> {
+    let mut all = wanted.to_vec();
+    if model.is_empty() {
+        return all;
+    }
+    for project in wanted {
+        let Ok(shortcut) = Shortcut::from_str(&project.hotkey) else { continue };
+        if shortcut.mods.contains(Modifiers::SHIFT) {
+            continue;
+        }
+        all.push(Project {
+            cwd: project.cwd.clone(),
+            hotkey: format!("Shift+{}", project.hotkey),
+            model: model.to_string(),
+        });
+    }
+    all
 }
 
 /// Приводит имя машины к виду, пригодному для сравнения: обрезает пробелы по
@@ -73,6 +131,7 @@ fn hotkeys_of(state: &serde_json::Value) -> Vec<Project> {
         out.push(Project {
             cwd: cwd.to_string(),
             hotkey: hotkey.trim().to_string(),
+            model: String::new(),
         });
     }
     sort_by_cwd(&mut out);
@@ -424,7 +483,7 @@ pub fn from_cache(value: &serde_json::Value) -> Vec<Project> {
         if cwd.is_empty() || hotkey.is_empty() {
             continue;
         }
-        out.push(Project { cwd: cwd.to_string(), hotkey: hotkey.to_string() });
+        out.push(Project { cwd: cwd.to_string(), hotkey: hotkey.to_string(), model: String::new() });
     }
     // Тем же порядком, что и ответ: разойдись они, первый же ответ после
     // старта не совпал бы с отпечатком повешенного с диска списка и перевесил
@@ -462,13 +521,32 @@ pub fn press_allowed(last: Option<Instant>, now: Instant, window: Duration) -> b
 }
 
 /// Записать нажатие, если дребезг его пропускает.
-fn take_press(reg: &Registered, cwd: &str, now: Instant) -> bool {
+///
+/// Ключ — каталог вместе с моделью: `Ctrl+F12` и сразу `Ctrl+Shift+F12` — две
+/// просьбы, и вторую дребезг глушить не должен.
+fn take_press(reg: &Registered, cwd: &str, model: &str, now: Instant) -> bool {
+    let key = format!("{cwd}\u{0}{model}");
     let mut presses = reg.presses.lock().unwrap();
-    if !press_allowed(presses.get(cwd).copied(), now, PRESS_DEBOUNCE) {
+    if !press_allowed(presses.get(&key).copied(), now, PRESS_DEBOUNCE) {
         return false;
     }
-    presses.insert(cwd.to_string(), now);
+    presses.insert(key, now);
     true
+}
+
+/// Что делает нажатие: с моделью — всегда новая сессия, мимо
+/// `projectHotkeyAction`: у открытой сессии модель уже своя.
+fn press_action<'a>(configured: &'a str, model: &str) -> &'a str {
+    if model.is_empty() { configured } else { "new" }
+}
+
+/// Тело события `project-hotkey` для страницы; `model` только непустой.
+fn hotkey_event(cwd: &str, action: &str, model: &str) -> serde_json::Value {
+    let mut body = serde_json::json!({ "cwd": cwd, "action": action });
+    if !model.is_empty() {
+        body["model"] = serde_json::Value::String(model.to_string());
+    }
+    body
 }
 
 /// Транспорт для просьбы нажатия — или отказ, если дороги нет вовсе.
@@ -511,14 +589,14 @@ fn open_route(endpoint: &str, broker_configured: bool) -> Option<crate::Transpor
 ///
 /// Живёт в этом файле, а не в `main.rs`: она про нажатие хоткея, а не про
 /// пикер вообще, и читается вместе с тем, кто её вешает.
-pub fn press(app: &tauri::AppHandle, cwd: &str) {
+pub fn press(app: &tauri::AppHandle, cwd: &str, model: &str) {
     // `try_state` здесь ради отсутствия паники, а не ради ветки без него:
     // `apply` начинается с `let Some(reg) = app.try_state::<Registered>()
     // else { return }`, то есть без состояния ни один хоткей не повешен, а
     // `press` зовётся только из повешенного on_shortcut — сюда без `reg` не
     // попасть.
     if let Some(reg) = app.try_state::<Registered>() {
-        if !take_press(&reg, cwd, Instant::now()) {
+        if !take_press(&reg, cwd, model, Instant::now()) {
             return;
         }
     }
@@ -553,7 +631,7 @@ pub fn press(app: &tauri::AppHandle, cwd: &str) {
     //
     // Считается до развилки транспорта: обеим дорогам нужно одно и то же
     // решение, и второй его экземпляр на странице разошёлся бы с этим.
-    let action = crate::project_open_action(&raw, "projectHotkeyAction", "new");
+    let action = press_action(crate::project_open_action(&raw, "projectHotkeyAction", "new"), model);
     let broker = crate::mqtt::broker_from_config(&raw);
     let own = raw
         .get("windowHost")
@@ -585,10 +663,7 @@ pub fn press(app: &tauri::AppHandle, cwd: &str) {
                 "no road to this machine's manager"
             }
         );
-        let _ = app.emit(
-            "project-hotkey",
-            serde_json::json!({ "cwd": cwd, "action": action }),
-        );
+        let _ = app.emit("project-hotkey", hotkey_event(cwd, action, model));
         return;
     }
     let transport = route.expect("route.is_none() checked above");
@@ -604,6 +679,7 @@ pub fn press(app: &tauri::AppHandle, cwd: &str) {
     // по замыслу, как у фокуса и восстановления: приёмник отчитывается в свой
     // журнал, а не нам.
     let cwd = cwd.to_string();
+    let model = model.to_string();
     // Ответа агрегатора здесь нет — только конфиг, поэтому просимый адрес
     // всегда пуст, и `resolve_base` откатывается на базу из конфига.
     let base = crate::mqtt::resolve_base(&broker, "");
@@ -636,6 +712,12 @@ pub fn press(app: &tauri::AppHandle, cwd: &str) {
             String::new()
         }
     };
+    // С моделью имя обязано быть: подъём открытого окна вместо сессии на другой
+    // модели — ровно то, что обещала не делать клавиша.
+    if name.is_empty() && !model.is_empty() {
+        ccfzf_log!("cannot name a session for {cwd}, not opening it on model {model}");
+        return;
+    }
     // Клон уходит в поток: сам `app` дальше этой функции не идёт, а
     // `spawn_blocking` требует `'static` — ссылку туда не занести.
     let app_handle = app.clone();
@@ -653,14 +735,14 @@ pub fn press(app: &tauri::AppHandle, cwd: &str) {
                 if name.is_empty() {
                     crate::manager_http::open_project(&endpoint, &cwd, place)
                 } else {
-                    crate::manager_http::open_new(&endpoint, &cwd, &name, place)
+                    crate::manager_http::open_new(&endpoint, &cwd, &name, &model, place)
                 }
             }
             crate::Transport::Mqtt => {
                 if name.is_empty() {
                     crate::mqtt::open_project(&broker, &base, &cwd, place)
                 } else {
-                    crate::mqtt::open_new(&broker, &base, &cwd, &name, place)
+                    crate::mqtt::open_new(&broker, &base, &cwd, &name, &model, place)
                 }
             }
         };
@@ -784,8 +866,9 @@ pub fn apply(app: &tauri::AppHandle, wanted: Vec<Project>) {
 /// прямо с главного потока, и `run_main_thread!` под собственным мьютексом
 /// ждал бы там сам себя.
 fn apply_once(app: &tauri::AppHandle, reg: &Registered, wanted: Vec<Project>) {
-    let reserved = crate::picker_hotkey(&crate::load_config().unwrap_or(serde_json::Value::Null)).map(|h| h.0);
-    let (ok, taken) = plan(&wanted, reserved.as_ref());
+    let config = crate::load_config().unwrap_or(serde_json::Value::Null);
+    let reserved = crate::picker_hotkey(&config).map(|h| h.0);
+    let (ok, taken) = plan(&with_shift_pairs(&wanted, &shift_model(&config)), reserved.as_ref());
 
     let (previous, was_fingerprint, was_taken) = {
         let mut guard = reg.state.lock().unwrap();
@@ -804,11 +887,12 @@ fn apply_once(app: &tauri::AppHandle, reg: &Registered, wanted: Vec<Project>) {
     for (project, shortcut) in ok {
         let handle = app.clone();
         let cwd = project.cwd.clone();
+        let model = project.model.clone();
         let hooked = app
             .global_shortcut()
             .on_shortcut(shortcut, move |_app, _sc, event| {
                 if event.state() == ShortcutState::Pressed {
-                    press(&handle, &cwd);
+                    press(&handle, &cwd, &model);
                 }
             });
         match hooked {
@@ -947,7 +1031,7 @@ mod tests {
     /// тот, что висел до паузы.
     #[test]
     fn suspended_apply_keeps_wanted_without_plugin() {
-        let list = vec![Project { cwd: "/p".into(), hotkey: "Ctrl+F11".into() }];
+        let list = vec![Project { cwd: "/p".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
         let mut state = RegisteredState::default();
         assert!(hold_while_suspended(&mut state, true, list.clone()).is_none());
         assert_eq!(reapply_list(&state), list);
@@ -991,7 +1075,7 @@ mod tests {
         let s = state("tracker-host", serde_json::json!([{"path": "/p/one", "hotkey": "Ctrl+F11"}]));
         assert_eq!(
             wanted_from_state(&s, "TRACKER-HOST"),
-            Some(vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }])
+            Some(vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }])
         );
     }
 
@@ -1002,7 +1086,7 @@ mod tests {
         let s = state("TRACKER-HOST", serde_json::json!([{"path": "/p/one", "hotkey": "Ctrl+F11"}]));
         assert_eq!(
             wanted_from_state(&s, "tracker-host"),
-            Some(vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }])
+            Some(vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }])
         );
     }
 
@@ -1013,7 +1097,7 @@ mod tests {
         let s = state("tracker-host", serde_json::json!([{"path": "/p/one", "hotkey": "Ctrl+F11"}]));
         assert_eq!(
             wanted_from_state(&s, "  tracker-host  "),
-            Some(vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }])
+            Some(vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }])
         );
     }
 
@@ -1049,7 +1133,7 @@ mod tests {
         });
         assert_eq!(
             wanted_from_state(&s, "mac"),
-            Some(vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }])
+            Some(vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }])
         );
     }
 
@@ -1142,8 +1226,8 @@ mod tests {
         assert_eq!(
             wanted_from_state(&s, "tracker-host"),
             Some(vec![
-                Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() },
-                Project { cwd: "/p/two".into(), hotkey: "Ctrl+F12".into() },
+                Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() },
+                Project { cwd: "/p/two".into(), hotkey: "Ctrl+F12".into(), model: String::new() },
             ])
         );
     }
@@ -1218,7 +1302,7 @@ mod tests {
     /// вор давно ушёл.
     #[test]
     fn a_taken_key_is_tried_again_on_every_answer() {
-        let wanted = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }];
+        let wanted = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
         let settled = RegisteredState {
             fingerprint: fingerprint(&wanted),
             wanted: wanted.clone(),
@@ -1243,7 +1327,7 @@ mod tests {
     /// нажатие, попавшее в разрыв между снятием и повторной регистрацией.
     #[test]
     fn a_deterministic_taken_reason_is_not_tried_again() {
-        let wanted = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }];
+        let wanted = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
 
         for reason in [TakenReason::Duplicate, TakenReason::Reserved, TakenReason::Unparsable] {
             let complaining = RegisteredState {
@@ -1265,8 +1349,8 @@ mod tests {
 
     #[test]
     fn a_changed_list_is_applied_even_without_complaints() {
-        let old = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }];
-        let new = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F12".into() }];
+        let old = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
+        let new = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F12".into(), model: String::new() }];
         let state = RegisteredState {
             fingerprint: fingerprint(&old),
             wanted: old,
@@ -1285,13 +1369,13 @@ mod tests {
     #[test]
     fn a_second_apply_leaves_a_note_instead_of_waiting() {
         let work = Mutex::new(Work::default());
-        let first = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }];
-        let second = vec![Project { cwd: "/p/two".into(), hotkey: "Ctrl+F12".into() }];
+        let first = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
+        let second = vec![Project { cwd: "/p/two".into(), hotkey: "Ctrl+F12".into(), model: String::new() }];
         assert_eq!(claim(&work, first.clone()), Some(first), "свободно — берём сами");
         assert_eq!(claim(&work, second.clone()), None, "занято — отдаём заявкой");
         assert_eq!(finish(&work), Some(second), "заявку подбирает тот, кто работал");
         assert_eq!(finish(&work), None, "заявок больше нет — место свободно");
-        let third = vec![Project { cwd: "/p/three".into(), hotkey: "Ctrl+F9".into() }];
+        let third = vec![Project { cwd: "/p/three".into(), hotkey: "Ctrl+F9".into(), model: String::new() }];
         assert_eq!(claim(&work, third.clone()), Some(third), "после finish место свободно");
     }
 
@@ -1301,8 +1385,8 @@ mod tests {
     fn only_the_latest_note_survives() {
         let work = Mutex::new(Work::default());
         assert!(claim(&work, vec![]).is_some());
-        let older = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }];
-        let newer = vec![Project { cwd: "/p/two".into(), hotkey: "Ctrl+F12".into() }];
+        let older = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
+        let newer = vec![Project { cwd: "/p/two".into(), hotkey: "Ctrl+F12".into(), model: String::new() }];
         assert_eq!(claim(&work, older), None);
         assert_eq!(claim(&work, newer.clone()), None);
         assert_eq!(finish(&work), Some(newer));
@@ -1313,15 +1397,15 @@ mod tests {
     /// шестьдесят раз в минуту.
     #[test]
     fn the_same_list_has_the_same_fingerprint() {
-        let a = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }];
-        let b = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }];
+        let a = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
+        let b = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
         assert_eq!(fingerprint(&a), fingerprint(&b));
     }
 
     #[test]
     fn a_changed_key_changes_the_fingerprint() {
-        let a = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }];
-        let b = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F12".into() }];
+        let a = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
+        let b = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F12".into(), model: String::new() }];
         assert_ne!(fingerprint(&a), fingerprint(&b));
         assert_ne!(fingerprint(&a), fingerprint(&[]));
     }
@@ -1343,9 +1427,9 @@ mod tests {
     fn the_picker_key_wins_and_the_first_project_wins() {
         let picker = Shortcut::from_str("Super+F10").unwrap();
         let wanted = vec![
-            Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() },
-            Project { cwd: "/p/two".into(), hotkey: "Ctrl+F11".into() },
-            Project { cwd: "/p/three".into(), hotkey: "Super+F10".into() },
+            Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() },
+            Project { cwd: "/p/two".into(), hotkey: "Ctrl+F11".into(), model: String::new() },
+            Project { cwd: "/p/three".into(), hotkey: "Super+F10".into(), model: String::new() },
         ];
         let (ok, taken) = plan(&wanted, Some(&picker));
         assert_eq!(ok.iter().map(|(p, _)| p.cwd.as_str()).collect::<Vec<_>>(), vec!["/p/one"]);
@@ -1359,8 +1443,8 @@ mod tests {
     #[test]
     fn an_unparsable_key_costs_only_itself() {
         let wanted = vec![
-            Project { cwd: "/p/one".into(), hotkey: "не хоткей".into() },
-            Project { cwd: "/p/two".into(), hotkey: "Ctrl+F12".into() },
+            Project { cwd: "/p/one".into(), hotkey: "не хоткей".into(), model: String::new() },
+            Project { cwd: "/p/two".into(), hotkey: "Ctrl+F12".into(), model: String::new() },
         ];
         let (ok, taken) = plan(&wanted, None);
         assert_eq!(ok.iter().map(|(p, _)| p.cwd.as_str()).collect::<Vec<_>>(), vec!["/p/two"]);
@@ -1378,8 +1462,8 @@ mod tests {
     #[test]
     fn the_report_names_the_directory_that_lost() {
         let wanted = vec![
-            Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() },
-            Project { cwd: "/p/two".into(), hotkey: "Ctrl+F11".into() },
+            Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() },
+            Project { cwd: "/p/two".into(), hotkey: "Ctrl+F11".into(), model: String::new() },
         ];
         let (_, taken) = plan(&wanted, None);
         let json = taken_json(&taken);
@@ -1394,7 +1478,7 @@ mod tests {
     /// бы без клавиш и молча.
     #[test]
     fn the_cache_survives_a_round_trip() {
-        let list = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() }];
+        let list = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() }];
         let stored = to_cache(&list);
         assert_eq!(from_cache(&stored), list);
         assert_eq!(from_cache(&serde_json::json!({})), Vec::<Project>::new());
@@ -1407,8 +1491,8 @@ mod tests {
     /// `hotkeys.json` и из предупреждения молча — второй раз подряд.
     #[test]
     fn reapply_list_keeps_the_loser_of_a_collision_that_live_would_drop() {
-        let winner = Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into() };
-        let loser = Project { cwd: "/p/two".into(), hotkey: "Ctrl+F11".into() };
+        let winner = Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new() };
+        let loser = Project { cwd: "/p/two".into(), hotkey: "Ctrl+F11".into(), model: String::new() };
         let shortcut = Shortcut::from_str("Ctrl+F11").unwrap();
         let state = RegisteredState {
             live: vec![(winner.clone(), shortcut)],
@@ -1465,9 +1549,99 @@ mod tests {
     fn projects_do_not_silence_each_other() {
         let reg = Registered::default();
         let now = Instant::now();
-        assert!(take_press(&reg, "/p/one", now));
-        assert!(take_press(&reg, "/p/two", now));
-        assert!(!take_press(&reg, "/p/one", now));
+        assert!(take_press(&reg, "/p/one", "", now));
+        assert!(take_press(&reg, "/p/two", "", now));
+        assert!(!take_press(&reg, "/p/one", "", now));
+    }
+
+    /// Модель — часть ключа дребезга: `Ctrl+F12` и сразу `Ctrl+Shift+F12` —
+    /// две разные просьбы, и вторую глушить нельзя. Повтор той же пары
+    /// глушится как прежде.
+    #[test]
+    fn the_model_pair_has_its_own_debounce() {
+        let reg = Registered::default();
+        let now = Instant::now();
+        assert!(take_press(&reg, "/p/one", "", now));
+        assert!(take_press(&reg, "/p/one", "sonnet", now));
+        assert!(!take_press(&reg, "/p/one", "sonnet", now));
+        assert!(!take_press(&reg, "/p/one", "", now));
+    }
+
+    fn p(cwd: &str, hotkey: &str) -> Project {
+        Project { cwd: cwd.into(), hotkey: hotkey.into(), model: String::new() }
+    }
+
+    /// Ключ конфига проходит тот же образец, что и у менеджера: http на 9722 без
+    /// авторизации, а модель встаёт в командную строку, — всё, что не прошло,
+    /// значит «пары нет», а не «пара с обрезком».
+    #[test]
+    fn the_shift_model_comes_from_config_by_the_pattern() {
+        use serde_json::json;
+        assert_eq!(shift_model(&json!({})), "");
+        assert_eq!(shift_model(&json!({"projectHotkeyShiftModel": " sonnet "})), "sonnet");
+        assert_eq!(shift_model(&json!({"projectHotkeyShiftModel": "claude-sonnet-5-5"})), "claude-sonnet-5-5");
+        assert_eq!(shift_model(&json!({"projectHotkeyShiftModel": ""})), "");
+        assert_eq!(shift_model(&json!({"projectHotkeyShiftModel": 7})), "");
+        for bad in ["sonnet; rm", "$(x)", "a'b", "--resume", "a b", "sonnet[1m]", ".x"] {
+            assert_eq!(shift_model(&json!({"projectHotkeyShiftModel": bad})), "", "{bad}");
+        }
+    }
+
+    /// Пары стоят после всех основных; у клавиши с Shift и у неразобранной пары
+    /// нет; без модели список прежний.
+    #[test]
+    fn shift_pairs_follow_the_main_keys() {
+        let base = [p("/a", "Ctrl+F11"), p("/b", "Ctrl+Shift+F9"), p("/c", "мусор")];
+        let all = with_shift_pairs(&base, "sonnet");
+        assert_eq!(all.len(), 4);
+        assert_eq!(&all[..3], &base[..]);
+        assert_eq!(
+            (all[3].cwd.as_str(), all[3].hotkey.as_str(), all[3].model.as_str()),
+            ("/a", "Shift+Ctrl+F11", "sonnet")
+        );
+        assert_eq!(with_shift_pairs(&base, ""), base.to_vec());
+    }
+
+    /// Основная клавиша другого проекта главнее чужой пары: пара проигрывает
+    /// и называется в отказе под своей комбинацией, основная живёт.
+    #[test]
+    fn a_main_key_beats_somebody_elses_pair() {
+        let (ok, taken) = plan(
+            &with_shift_pairs(&[p("/a", "Ctrl+F11"), p("/b", "Ctrl+Shift+F11")], "sonnet"),
+            None,
+        );
+        assert_eq!(ok.len(), 2);
+        assert_eq!(ok.iter().map(|(p, _)| p.model.as_str()).collect::<Vec<_>>(), ["", ""]);
+        assert_eq!(taken.len(), 1);
+        assert_eq!(
+            (taken[0].cwd.as_str(), taken[0].hotkey.as_str(), taken[0].reason),
+            ("/a", "Shift+Ctrl+F11", TakenReason::Duplicate)
+        );
+    }
+
+    /// Пара — комбинация, которую «Shift+Ctrl+F11» и «Ctrl+Shift+F11» пишут
+    /// одинаково разобранной: сравниваются `Shortcut`, не строки.
+    #[test]
+    fn the_pair_is_the_same_key_however_it_is_spelled() {
+        let (ok, _) = plan(&with_shift_pairs(&[p("/a", "Ctrl+F11")], "sonnet"), None);
+        assert_eq!(ok[1].1, Shortcut::from_str("Ctrl+Shift+F11").unwrap());
+    }
+
+    /// Тело события страницы: `model` только непустой, действие с моделью —
+    /// всегда `new`, мимо `projectHotkeyAction`.
+    #[test]
+    fn the_page_event_carries_a_model_only_when_there_is_one() {
+        assert_eq!(press_action("focus", "sonnet"), "new");
+        assert_eq!(press_action("focus", ""), "focus");
+        assert_eq!(press_action("new", ""), "new");
+        assert_eq!(
+            hotkey_event("/p", "new", ""),
+            serde_json::json!({"cwd": "/p", "action": "new"})
+        );
+        assert_eq!(
+            hotkey_event("/p", "new", "sonnet"),
+            serde_json::json!({"cwd": "/p", "action": "new", "model": "sonnet"})
+        );
     }
 
     /// Мак теперь называет себя в конфиге — иначе подъём окна не с чем

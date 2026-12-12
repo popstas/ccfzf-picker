@@ -1,6 +1,6 @@
 # next
 
-# future
+# backlog
 
 - [ ] **`unreadAt` в macos-windows-manager.** Половина отметки «непросмотрено»
   на маке не сделана (мак недоступен с конца октября 2026, решение Стаса
@@ -81,10 +81,6 @@
   появление окна, плюс чтение курсора (`CGEvent::mouse_location`). Галка
   `openOnActiveDisplay` в пикере уже есть и на маке сегодня не делает ничего —
   об этом сказано в её подписи.
-
-# minor
-
-# simplify 05.12
 
 Найдено при /simplify 05.12 (coord co-simplify), вне рефакторинга, не чинилось:
 - [ ] **`state_memo.rs:142` держит lock весь ssh-вызов.** В `memo.lock().unwrap().absorb(source, fetch(None))` guard берётся раньше аргумента: второй круг `fetch_with` (ветка Refetch) держит блокировку memo весь ssh-вызов, до ~10 с; doc-комментарий (122-124) говорит обратное. Дедлока нет (замыкание в `poller.rs:168` memo не блокирует), но опрос и `fresh_state` (автокомпакт, раскладка группы) ждут друг друга. Репро: в тест `fetch_with_shlyot_klyuch_i_povtoryaet_bez_nego` добавить `assert!(memo.try_lock().is_ok())` в замыкание - упадёт на втором круге. Починка: `let reply = fetch(None);` до `lock()`, как на первом круге.

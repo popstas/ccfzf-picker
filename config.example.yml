@@ -103,6 +103,13 @@ trayMiddleClickAction: tile
 projectOpenAction: new
 projectHotkeyAction: new
 
+# Пара с Shift у каждой проектной клавиши: Ctrl+F12 открывает сессию как всегда,
+# а Ctrl+Shift+F12 — новую сессию того же проекта на этой модели (при любом
+# projectHotkeyAction: у открытой сессии модель уже своя). Нет ключа или пусто —
+# пар нет. Имя модели — буквы, цифры, `.`, `_`, `-`; прочее — пар нет, и жалоба
+# в журнале. Клавиша, где Shift уже есть, пары не получает.
+# projectHotkeyShiftModel: sonnet
+
 # Чем открывать сессию. file — путь к бинарю терминала, args — его аргументы
 # до `ssh`. На Windows это обычно wt.exe с пустым args.
 terminal:
