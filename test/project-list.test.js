@@ -172,6 +172,26 @@ test('markHotkeysTaken помечает строку проигравшего, �
   assert.deepStrictEqual(rows.map(r => r.hotkeyTaken), [false, true, false]);
 });
 
+// У проекта две клавиши — своя и пара с Shift (`projectHotkeyShiftModel`).
+// Пару отобрал сосед по системе — основная жива, и строку перечёркивать нельзя;
+// а вот в статуслайне названа именно пара, а не клавиша строки.
+test('отказ по паре с Shift не перечёркивает основную клавишу строки', () => {
+  const rows = [{ cwd: '/p/one', hotkey: 'Ctrl+F11' }];
+  const taken = [{ cwd: '/p/one', hotkey: 'Shift+Ctrl+F11', reason: 'system' }];
+  markHotkeysTaken(rows, taken);
+  assert.strictEqual(rows[0].hotkeyTaken, false);
+  assert.match(hotkeysTakenMessage(taken), /^Shift\+Ctrl\+F11 is taken by another app$/);
+});
+
+test('отказ по основной клавише по-прежнему перечёркивает строку, а запись без клавиши — по каталогу', () => {
+  const rows = [{ cwd: '/p/one', hotkey: 'Ctrl+F11' }, { cwd: '/p/two', hotkey: 'Ctrl+F12' }];
+  markHotkeysTaken(rows, [
+    { cwd: '/p/one', hotkey: 'Ctrl+F11', reason: 'system' },
+    { cwd: '/p/two', reason: 'system' },
+  ]);
+  assert.deepStrictEqual(rows.map(r => r.hotkeyTaken), [true, true]);
+});
+
 test('markHotkeysTaken на пустом списке занятых снимает пометку со всех', () => {
   const rows = [{ cwd: '/p/one', hotkey: 'Ctrl+F11', hotkeyTaken: true }];
   markHotkeysTaken(rows, []);
