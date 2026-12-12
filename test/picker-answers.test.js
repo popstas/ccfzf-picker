@@ -741,3 +741,36 @@ test('причины отправки от менеджера переведен
     'WezTerm не запустился, ничего не отправлено',
   ]) assert.doesNotMatch(PA.reasonText(reason), /[а-яё]/i, reason);
 });
+
+// Повтор вопросов под длинным текстом хода: `.ans-again`.
+const AGAIN_RE = /<div class="ans-again">([\s\S]*)<\/div>$/;
+const againOf = html => (html.match(AGAIN_RE) || [])[1];
+
+test('render choices с message: один .ans-again последним, после текста и комментариев, с теми же вопросами и Send', () => {
+  const st = A.onKey(A.initialState(choicesFrame({ message: 'Длинный текст' })), 'b').state;
+  const html = A.render({ ...st, hint: 'подсказка' }, 0, { notes: [{ quote: 'q', comment: 'c', at: 0 }] });
+  assert.strictEqual(html.split('class="ans-again"').length - 1, 1);
+  assert.ok(html.indexOf('ans-again') > html.indexOf('ans-msg'));
+  assert.ok(html.indexOf('ans-again') > html.indexOf('ans-anns'));
+  const again = againOf(html);
+  assert.ok(again, 'повтор стоит последним узлом');
+  assert.ok(again.includes('data-q="1"') && again.includes('data-letter="b"'));
+  assert.ok(again.includes('class="ans-line"') && again.includes('ans-send'));
+  assert.ok(!again.includes('ans-keys'), 'строки клавиш в повторе нет');
+  assert.ok(again.endsWith('<div class="ans-hint">подсказка</div>'), 'hint в повторе последний');
+  // Выбранный вариант отмечен в обеих копиях.
+  assert.strictEqual(html.split('ans-opt picked').length - 1, 2);
+});
+
+test('render dialog с message: в .ans-again пункты с data-option', () => {
+  const html = A.render(A.initialState(dialogFrame({ message: 'Текст' })), 0);
+  assert.ok(againOf(html).includes('data-option="2"'));
+});
+
+test('render: без message, с пустым, в review и none повтора нет', () => {
+  for (const message of [undefined, '', '  \n']) {
+    assert.ok(!A.render(A.initialState(choicesFrame({ message })), 0).includes('ans-again'), String(message));
+  }
+  assert.ok(!A.render(A.initialState({ kind: 'review', id: 's1', version: 'r', text: 'x', message: 'x', waiting: [] }), 0).includes('ans-again'));
+  assert.ok(!A.render(A.initialState({ kind: 'none', reason: 'x', waiting: [], message: 'x' }), 0).includes('ans-again'));
+});

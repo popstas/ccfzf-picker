@@ -697,13 +697,17 @@
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
     const out = [`<div class="ans-head">${head.join('')}</div>`];
+    // Вопросы и строка ответа одной строкой: она идёт на своё место и вторично
+    // под текстом хода (`.ans-again`), чтобы длинный текст не заставлял листать вверх.
+    let ask = '';
 
     if (f.kind === 'choices') {
+      const parts = [];
       const picked = new Map(state.picks.map(p => [p.n, p.letter]));
       if (f.textMissing) out.push('<div class="ans-note">text not parsed</div>');
       for (const q of questionsOf(f)) {
         const cls = q.n === state.current ? 'ans-q current' : 'ans-q';
-        out.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : esc(q.text)}</div>`);
+        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : esc(q.text)}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
           // Агент часто сам пишет «(рекомендую)», «— рекомендую», «(recommended)»
@@ -713,21 +717,24 @@
           const said = /реком|recommend/i.test(String(o.text || ''));
           const rec = !said && q.recommended && String(q.recommended).toLowerCase() === String(o.letter).toLowerCase()
             ? ' <span class="ans-rec">(recommended)</span>' : '';
-          out.push(`<div class="ans-opt${isPick ? ' picked' : ''}" data-q="${esc(q.n)}" data-letter="${esc(o.letter)}">${esc(o.letter)}) ${o.text == null ? '' : esc(o.text)}${rec}</div>`);
+          parts.push(`<div class="ans-opt${isPick ? ' picked' : ''}" data-q="${esc(q.n)}" data-letter="${esc(o.letter)}">${esc(o.letter)}) ${o.text == null ? '' : esc(o.text)}${rec}</div>`);
         }
-        out.push('</div>');
+        parts.push('</div>');
       }
       const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || '_'}`).join(' ');
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден.
       const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
-      out.push(`<div class="ans-line">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
+      parts.push(`<div class="ans-line">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
+      ask = parts.join('');
+      out.push(ask);
       const own = f.notesOk === true ? ' · r reply' : '';
       const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
       out.push(`<div class="ans-keys">${KEYS_CHOICES}${own}${keys}</div>`);
     } else if (f.kind === 'dialog') {
-      out.push(`<div class="ans-q current"><div class="ans-qtext">${esc(f.dialog?.question || '')}</div>`);
-      for (const o of f.dialog?.options || []) out.push(`<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`);
-      out.push('</div>');
+      ask = `<div class="ans-q current"><div class="ans-qtext">${esc(f.dialog?.question || '')}</div>`
+        + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`).join('')
+        + '</div>';
+      out.push(ask);
       out.push(`<div class="ans-keys">${KEYS_DIALOG}</div>`);
     } else if (f.kind === 'review') {
       // Текст — содержимое кадра, а не хвост под вопросами: сверху, до подсказки.
@@ -744,13 +751,16 @@
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
       out.push(`<div class="ans-keys">${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}</div>`);
     }
-    if (state.hint) out.push(`<div class="ans-hint">${esc(state.hint)}</div>`);
+    const hint = state.hint ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
+    out.push(hint);
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
     // вытолкнул бы вопросы и подсказку из окна.
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
       out.push(`<div class="ans-msg">${markdown(f.message)}</div>`);
     }
     if (f.kind === 'choices' || f.kind === 'review') out.push(notesHtml(notes));
+    // Последним: страница прячет повтор, пока начало вопросов ещё на виду.
+    if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}${hint}</div>`);
     return out.join('');
   }
 

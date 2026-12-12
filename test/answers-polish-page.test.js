@@ -53,6 +53,7 @@ function page({ frame = review('s1', ['s1', 's2']), endReply = { ok: true } } = 
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersReply: { value: '', hidden: true, focus: () => {} },
     answersPanel: { querySelector: () => null },
+    shownQuestions: () => ctx.answersPanel,
     answersZoom: 100,
     lastState: { sessions: [] },
     rowsOf: () => [],

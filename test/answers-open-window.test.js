@@ -98,6 +98,7 @@ function page(frame, { rows = [{ id: 's1', kind: 'session' }] } = {}) {
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersReply: { value: '', hidden: true, focus: () => {} },
     answersPanel: { querySelector: () => null },
+    shownQuestions: () => ctx.answersPanel,
     answersZoom: 100,
     lastState: { sessions: rows },
     rowsOf: () => rows,
