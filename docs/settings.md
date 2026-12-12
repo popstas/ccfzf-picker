@@ -60,7 +60,10 @@ a Mac). Tabs on the left, the page on the right.
   order of the list — see [window-layouts.md](window-layouts.md)), the history
   hotkey, the answers-mode hotkey (`Alt+Win+F10`, Windows only; `Off` turns it
   off), the key that comments on selected text there, and the per-project
-  hotkeys. A combination is not typed as text: click the field and
+  hotkeys. Each per-project hotkey also gets a `Shift` twin that opens a new
+  session on the model named by `projectHotkeyShiftModel` (e.g. `sonnet`); that
+  key is set only in `config.yaml`, there is no field for it here, and without it
+  there are no twins. A combination is not typed as text: click the field and
   press the keys; `Clear` restores the built-in default. Also here: what a click
   and a middle click on the tray icon do — show the list, show projects, or tile
   the windows. The right button opens the tray menu and cannot be rebound.

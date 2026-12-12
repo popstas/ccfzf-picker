@@ -7,8 +7,9 @@
   named by subheadings (`mac`, `macbook`) and ordered by freshness.
 - **Projects** — on the right: a favourite star, the session count and how many
   of them are live (`125 · 1●`), a per-project hotkey (`Ctrl+F11` opens a
-  terminal in the project directory, bypassing the picker) and how long ago it
-  was last worked on. The circle on the left distinguishes three states: green —
+  terminal in the project directory, bypassing the picker; with
+  `projectHotkeyShiftModel` set, the same key with `Shift` opens a new session
+  on that model) and how long ago it was last worked on. The circle on the left distinguishes three states: green —
   there are live sessions, grey — there were, transparent — there never were
   any. Projects with live sessions come first, then the rest; each half is
   ordered by freshness.
@@ -105,7 +106,10 @@ of the current question and moves on, `↑` / `↓` move between questions,
 `Backspace` undoes the last pick, `Enter` sends (`1a 2b`). The mouse does the
 same: click an option, a question or **Send**; double-clicking an option picks
 it and, once every question is answered, sends. In an AskUserQuestion dialog a
-digit or a click picks the option at once. `Tab` / `Shift+Tab`
+digit or a click picks the option at once. `Ctrl+R` refreshes the open
+answer in place: picks and scroll stay if the questions have not changed.
+When the agent's last message is too long to fit on screen, the questions are
+repeated below it, so you can answer without scrolling back up. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` goes back to the list. What
 happens after sending is a setting (`answersAfterSend`). Waiting sessions go
 oldest first; those whose questions you have already looked at are included
