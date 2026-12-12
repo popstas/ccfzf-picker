@@ -38,6 +38,7 @@ function page(frame, selection = '') {
     answersPicks: new Map(),
     answersReplies: new Map(),
     answersDraft: null,
+    answersLastOpt: null,
     answersBox: { focus: () => {} },
     answersPanel: { querySelector: () => null },
     shownQuestions: () => ctx.answersPanel,
@@ -47,7 +48,7 @@ function page(frame, selection = '') {
     render: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'answersClick'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'answersClick', 'answersMouseDown'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, sent };
 }
 
@@ -80,6 +81,97 @@ test('второй клик двойного и протяжка по текст
   const drag = page(DIALOG, 'выделенный текст');
   drag.ctx.answersClick(click('ans-opt', { option: '2' }));
   assert.deepStrictEqual(drag.sent, []);
+});
+
+const TWO = {
+  kind: 'choices', id: 's1', version: 'v1', waiting: [],
+  questions: [
+    { n: 1, text: 'q1', options: [{ letter: 'a', text: 'x' }, { letter: 'b', text: 'y' }] },
+    { n: 2, text: 'q2', options: [{ letter: 'a', text: 'x' }, { letter: 'b', text: 'y' }] },
+  ],
+};
+
+/** Пара кликов двойного: detail 1, затем 2 по тому же варианту. */
+function dbl(ctx, dataset) {
+  ctx.answersClick(click('ans-opt', dataset, 1));
+  ctx.answersClick(click('ans-opt', dataset, 2));
+}
+
+test('двойной клик по варианту единственного вопроса отправляет один раз', () => {
+  const { ctx, sent } = page(CHOICES);
+  dbl(ctx, { q: '1', letter: 'b' });
+  assert.deepStrictEqual(sent, [{ id: 's1', version: 'v1', picks: [{ n: 1, letter: 'b' }] }]);
+});
+
+test('двойной клик отправляет, только когда отвечены все вопросы', () => {
+  const second = page(TWO);
+  second.ctx.answersClick(click('ans-opt', { q: '1', letter: 'a' }));
+  dbl(second.ctx, { q: '2', letter: 'b' });
+  assert.deepStrictEqual(second.sent, [{ id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }, { n: 2, letter: 'b' }] }]);
+  // Второй вопрос пуст — двойной клик по первому только выбирает.
+  const first = page(TWO);
+  dbl(first.ctx, { q: '1', letter: 'a' });
+  assert.deepStrictEqual(first.sent, []);
+  assert.deepStrictEqual(first.ctx.answersState.picks, [{ n: 1, letter: 'a' }]);
+});
+
+test('второй клик по другому варианту, кадру или после отправки первым не отвечает', () => {
+  // Другой вариант: первый клик лишь выбрал b, второй пришёлся на a.
+  const other = page(CHOICES);
+  other.ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }, 1));
+  other.ctx.answersClick(click('ans-opt', { q: '1', letter: 'a' }, 2));
+  assert.deepStrictEqual(other.sent, []);
+  assert.strictEqual(other.ctx.answersState.picks[0].letter, 'b');
+  // Сменился кадр между кликами: id или version.
+  for (const next of [{ ...CHOICES, id: 's2' }, { ...CHOICES, version: 'v2' }]) {
+    const moved = page(CHOICES);
+    moved.ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }, 1));
+    moved.ctx.answersState = PickerAnswers.initialState(next);
+    moved.ctx.answersState = PickerAnswers.onKey(moved.ctx.answersState, 'b').state;
+    moved.ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }, 2));
+    assert.deepStrictEqual(moved.sent, []);
+  }
+  // Первый клик сам отправил (повтор последней пары): второй уже не наш.
+  const done = page(CHOICES);
+  done.ctx.answersState = PickerAnswers.onKey(done.ctx.answersState, 'b').state;
+  dbl(done.ctx, { q: '1', letter: 'b' });
+  assert.strictEqual(done.sent.length, 1);
+});
+
+test('третий клик и второй без первого не отвечают, диалог — как раньше', () => {
+  const triple = page(CHOICES);
+  triple.ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }, 1));
+  triple.ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }, 3));
+  assert.deepStrictEqual(triple.sent, []);
+  const lone = page(CHOICES);
+  lone.ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }, 2));
+  assert.deepStrictEqual(lone.sent, []);
+  assert.deepStrictEqual(lone.ctx.answersState.picks, []);
+  // Диалог: первый клик отправил, второй отброшен.
+  const dialog = page(DIALOG);
+  dbl(dialog.ctx, { option: '2' });
+  assert.strictEqual(dialog.sent.length, 1);
+});
+
+test('двойной клик с выделенным словом отвечает: выделение гасится на mousedown', () => {
+  const { ctx, sent } = page(CHOICES, 'слово');
+  ctx.answersLastOpt = { id: 's1', version: 'v1', key: '1:b:', sent: false };
+  ctx.answersState = PickerAnswers.onKey(ctx.answersState, 'b').state;
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }, 2));
+  assert.strictEqual(sent.length, 1);
+});
+
+test('mousedown двойного по варианту гасит выделение слова, одиночный и чужой — нет', () => {
+  const { ctx } = page(CHOICES);
+  const down = (cls, detail) => {
+    let prevented = 0;
+    ctx.answersMouseDown({ detail, preventDefault: () => prevented++, target: { closest: sel => (sel === '.ans-opt' && cls === 'ans-opt' ? {} : null) } });
+    return prevented;
+  };
+  assert.strictEqual(down('ans-opt', 2), 1);
+  assert.strictEqual(down('ans-opt', 3), 1);
+  assert.strictEqual(down('ans-opt', 1), 0);
+  assert.strictEqual(down('ans-msg', 2), 0);
 });
 
 test('выделенный в комментарии текст не глушит кнопку Send', () => {
@@ -174,6 +266,7 @@ function notePage(reply) {
     answersPicks: new Map(),
     answersReplies: new Map(),
     answersDraft: null,
+    answersLastOpt: null,
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersPanel: { querySelector: () => null },
     shownQuestions: () => ctx.answersPanel,

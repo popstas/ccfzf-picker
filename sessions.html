@@ -1274,6 +1274,10 @@
   const answersReplies = new Map();
   // Открытое поле комментария: `{id, quote, at}`, при правке — и `note`.
   let answersDraft = null;
+  // Последний одиночный клик по варианту: `{id, version, key, sent}`. Второй клик
+  // двойного отвечает, только если пришёлся на тот же вариант того же кадра и
+  // первый сам ничего не отправил.
+  let answersLastOpt = null;
   // Показано ли поле ответа `review`: перенос текста в узел и фокус — только на открытии.
   let replyShown = false;
   // Клавиши, которые не встали: записи `{cwd, hotkey, reason}`. Приезжает от
@@ -4060,11 +4064,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (out.write) writeReply();
   }
 
+  /**
+   * Двойное нажатие по варианту слово под курсором не выделяет: выделение
+   * нужно только для комментария, а двойной клик здесь — выбор и отправка.
+   * Одиночное нажатие и протяжка не трогаются, текст вопроса и `message` — тоже.
+   */
+  function answersMouseDown(e) {
+    if (e.detail > 1 && e.target.closest('.ans-opt')) e.preventDefault();
+  }
+
   /** Клик по варианту, вопросу или кнопке Send (`PickerAnswers.onClick`). */
   function answersClick(e) {
-    // Второй клик двойного не отвечает: после отправки под курсором уже
-    // следующий вопрос диалога.
-    if (!answersState || e.detail > 1) return;
+    // Третий и дальше не отвечают никогда. Второй клик двойного отвечает только
+    // по варианту, который выбрал первый (см. ниже): после отправки под
+    // курсором уже следующий вопрос диалога или другая сессия.
+    if (!answersState || e.detail > 2) return;
+    const second = e.detail === 2;
+    const prev = answersLastOpt;
+    answersLastOpt = null;
     // Пока открыто поле, мышь не отвечает: Send ушёл бы без набираемого.
     if (answersDraft) {
       answersBox.focus();
@@ -4072,6 +4089,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     const el = e.target.closest('.ans-edit, .ans-del, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
+    const frame = answersState.frame || {};
+    const key = [el.dataset.q, el.dataset.letter, el.dataset.option].join(':');
+    const opt = el.classList.contains('ans-opt');
+    // Диалог первым кликом отправляет, второй ему не нужен.
+    if (second && !(opt && frame.kind === 'choices' && prev && !prev.sent
+      && prev.id === frame.id && prev.version === frame.version && prev.key === key)) return;
     if (el.classList.contains('ans-edit')) {
       editNote(Number(el.dataset.note), el);
       return;
@@ -4083,7 +4106,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const send = el.classList.contains('ans-send');
     // Протяжка по тексту — выделение, а не выбор. Кнопки это не касается: клик
     // по ней выделения не снимает, и выделенный комментарий глушил бы Send.
-    if (!send && String(window.getSelection())) return;
+    // Второй клик двойного слово выделил бы сам, если бы mousedown не погасил.
+    if (!send && !second && String(window.getSelection())) return;
     const num = v => (v === undefined ? undefined : Number(v));
     const out = window.PickerAnswers.onClick(answersState, {
       send,
@@ -4091,6 +4115,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       letter: el.dataset.letter,
       option: num(el.dataset.option),
     }, notesNow());
+    if (opt && !second) answersLastOpt = { id: frame.id, version: frame.version, key, sent: !!out.send };
     if (out.handled) applyAnswers(out);
   }
 
@@ -6116,6 +6141,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintProjectDim();
   });
 
+  answersPanel.addEventListener('mousedown', answersMouseDown);
   answersPanel.addEventListener('click', answersClick);
   answersReply.addEventListener('input', typeReply);
 
