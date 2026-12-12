@@ -43,7 +43,7 @@ test('условная клавиша исчезает вместе с усло�
 
 test('^R обещается только там, где есть режим ответов', () => {
   const win = buildKeyReference({ trackerHere: false, answersHere: true });
-  assert.strictEqual(findKey(win, '^R')?.label, 'Waiting sessions');
+  assert.strictEqual(findKey(win, '^R')?.label, 'Waiting sessions, refresh in answers');
   // На маке режима нет — и клавиши в справочнике нет, даже при живом трекере.
   assert.strictEqual(findKey(buildKeyReference({ trackerHere: true }), '^R'), undefined);
 });

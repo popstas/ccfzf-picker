@@ -3548,6 +3548,41 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   }
 
+  /**
+   * `^R` внутри режима: перечитать кадр той же сессии на месте. Не `openAnswers`
+   * (он сбросил бы `answersDone` и увёл на первую ждущую) и не `loadAnswers`
+   * (его «Loading…» гасит клавиши и прокрутку). Прежний кадр остаётся, печатать
+   * по нему безопасно: менеджер сверяет `version`. Приехавший кадр отбрасывается,
+   * если за время запроса открыли поле, ушёл ответ или закрытие, сменили сессию.
+   */
+  async function refreshAnswers() {
+    if (answersBusy || answersEnding) return;
+    const seq = ++answersSeq;
+    const was = answersState.frame || {};
+    answersState = { ...answersState, hint: 'refreshing…' };
+    render();
+    let next;
+    let failure = null;
+    try {
+      const args = window.PickerAnswers.frameArgs(was.id || null, CONFIG.answersIncludeSeen);
+      next = window.PickerAnswers.initialState(await invoke('answers_frame', args));
+    } catch (e) {
+      failure = String(e);
+    }
+    if (seq !== answersSeq || !answersState) return;
+    // Свой «refreshing…» снимается, чужую подсказку (`sending…`, `closing…`) не трогаем.
+    const ours = answersState.hint === 'refreshing…';
+    if (failure !== null || answersDraft || answersState.reply || answersBusy || answersEnding) {
+      if (ours) answersState = { ...answersState, hint: failure || '' };
+      render();
+      return;
+    }
+    answersState = withDrafts(next);
+    render();
+    // Новая версия — вопросы другие, читать с начала; та же — прокрутка на месте.
+    if (next.frame?.id !== was.id || next.frame?.version !== was.version) answersPanel.scrollTop = 0;
+  }
+
   /** Черновики сессии кадра поверх только что принятого состояния. */
   function withDrafts(state) {
     const id = state.frame?.id;
@@ -3895,6 +3930,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Alt+стрелки — размер рамы ответов, и автоповтор им нужен: ветка ниже
     // гасит его у всех клавиш. Пропускаются в основную ветку keydown.
     if (window.ActionHotkey.resizeOfEvent(e)) return false;
+    // `^R` — обновить кадр на месте; по `e.code`, раскладка не важна. Общая
+    // ветка `^R` ниже ушла бы в `openAnswers` и сбросила разобранных.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyR') {
+      e.preventDefault();
+      if (!e.repeat) refreshAnswers();
+      return true;
+    }
     // Раньше разбора ответа: Alt+Q не должен пройти ни буквой, ни мимо.
     // В `dialog` и `none` клавиша не наша: назначенный ею `^C` обязан копировать.
     const { matchesHotkey: isKey, parseAnnotateKey } = window.ActionHotkey;

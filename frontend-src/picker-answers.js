@@ -659,7 +659,7 @@
   }
 
   // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
-  const KEYS_ACT = 'q seen · w close · e window';
+  const KEYS_ACT = 'q seen · w close · e window · ^R refresh';
   const KEYS_CHOICES = `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · ${KEYS_ACT} · Tab next · Esc back`;
   const KEYS_DIALOG = `digit or click choose · ${KEYS_ACT} · Tab next · Esc back`;
   const KEYS_NONE = 'Tab next · Esc back';
