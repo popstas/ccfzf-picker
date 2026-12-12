@@ -103,7 +103,8 @@ search line. The panel shows the questions and options in full, with the
 agent's last message below them: a digit (`1`–`9`) or a letter picks an option
 of the current question and moves on, `↑` / `↓` move between questions,
 `Backspace` undoes the last pick, `Enter` sends (`1a 2b`). The mouse does the
-same: click an option, a question or **Send**. In an AskUserQuestion dialog a
+same: click an option, a question or **Send**; double-clicking an option picks
+it and, once every question is answered, sends. In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` goes back to the list. What
 happens after sending is a setting (`answersAfterSend`). Waiting sessions go
