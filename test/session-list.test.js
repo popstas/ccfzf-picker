@@ -926,3 +926,18 @@ test('сумма дерева читается с самой строки --stat
     assert.strictEqual(treeCostOf(s), null);
   }
 });
+
+test('строка несёт токены контекста и долю до автокомпакта, мусор — нулём', () => {
+  const rowOf = agent => buildSessionList({ sessions: [state({ agent })], seen: {} })[0];
+  const row = rowOf({ contextPct: 5, contextTokens: 54316, compactPct: 14 });
+  assert.strictEqual(row.agentContextTokens, 54316);
+  assert.strictEqual(row.agentCompactPct, 14);
+  // Старый ccfzf полей не пишет.
+  assert.strictEqual(rowOf({ contextPct: 5 }).agentContextTokens, 0);
+  assert.strictEqual(rowOf({ contextPct: 5 }).agentCompactPct, 0);
+  for (const junk of ['5', -1, null, NaN]) {
+    const bad = rowOf({ contextTokens: junk, compactPct: junk });
+    assert.strictEqual(bad.agentContextTokens, 0, String(junk));
+    assert.strictEqual(bad.agentCompactPct, 0, String(junk));
+  }
+});

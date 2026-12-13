@@ -30,8 +30,11 @@ a Mac). Tabs on the left, the page on the right.
   keeps its button, and the service brings the buttons back on its own if the
   picker goes quiet. It replaces the `hideDimmedFromTaskbar` option of
   `config.yaml`: if that is `true`, the checkbox starts out on.
-- **Context highlight** — the context-share thresholds of the `usage` column
-  (light text, yellow, red), and how many minutes before the prompt cache
+- **Context highlight** — how the `usage` column shows context (`contextUnit`:
+  tokens like `243k`, or percent), the token thresholds of its colour (light
+  text from 150k, yellow 200k, red 300k — the same for every agent), the
+  percent thresholds (15 / 20 / 30) used only for sessions without a token
+  count (an older ccfzf), and how many minutes before the prompt cache
   expires the taskbar button of the session window starts blinking yellow
   (`cacheWarnMinutes`, 10 by default, `0` turns it off). The blinking is drawn
   by windows11-manager, so it reaches only WezTerm windows on a machine running

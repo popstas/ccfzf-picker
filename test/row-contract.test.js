@@ -191,7 +191,7 @@ test('сессия без записи агента рисуется пусто,
   assert.strictEqual(Glyph.stateText(row), '');
   assert.strictEqual(Glyph.stateHtml(row, true), '<div class="state"></div>');
   assert.strictEqual(Glyph.usageHtml(row, { showCost: true, showContext: true }),
-    '<div class="usage"><span class="ctx">0%</span></div>');
+    '<div class="usage"><span class="ctx">0k</span></div>');
   assert.strictEqual(Glyph.costHtml(row), '<span class="cost">$0</span>');
   // А вот возраст пустым быть не обязан, и это единственное отличие от
   // остальных колонок: деньги и состояние знает только хук, а время последней

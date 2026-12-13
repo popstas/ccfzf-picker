@@ -161,7 +161,12 @@
     // светлый шрифт, жёлтый, красный. Ноль выключает ступень. Те же числа —
     // `CONTEXT_LEVELS` в session-glyph.js: страница без конфига (тесты, первая
     // отрисовка) красит так же, как с пустым config.yaml.
-    contextLevels: { bright: 15, warn: 30, hot: 40 },
+    contextLevels: { bright: 15, warn: 20, hot: 30 },
+    // Основные пороги — в тысячах токенов (`CONTEXT_TOKEN_LEVELS` в
+    // session-glyph.js), и единица цифры: `tokens` (243k) или `percent` (24%).
+    // Цвет от единицы не зависит.
+    contextTokenLevels: { bright: 150, warn: 200, hot: 300 },
+    contextUnit: 'tokens',
     // За сколько минут до конца кеша промпта кнопка окна сессии мигает жёлтым
     // (мигает служба windows11-manager, набор шлёт пикер). Ноль выключает.
     // Умолчание — решение Стаса 21.11.2026.
@@ -260,6 +265,7 @@
   // подписями. Третий читатель тех же слов — `theme_script` в `main.rs`:
   // атрибут страницы он ставит сам, до загрузки страницы.
   const THEMES = ['system', 'dark', 'light'];
+  const CONTEXT_UNITS = ['tokens', 'percent'];
 
   /**
    * Конфиг с проставленными умолчаниями.
@@ -411,17 +417,15 @@
    * `normalizeStale`: опечатка в одном не сбрасывает остальные. Допустимо
    * 0–100; ноль значит «ступени нет», всё прочее — умолчание.
    */
-  function normalizeContextLevels(raw) {
+  function normalizeContextLevels(raw, defaults = DEFAULTS.contextLevels, max = 100) {
     const src = raw && typeof raw === 'object' ? raw : {};
-    const percent = (value, fallback) => {
+    const bounded = (value, fallback) => {
       const number = typeof value === 'number' ? value
         : typeof value === 'string' && value.trim() ? Number(value) : NaN;
-      return Number.isFinite(number) && number >= 0 && number <= 100 ? number : fallback;
+      return Number.isFinite(number) && number >= 0 && number <= max ? number : fallback;
     };
     const out = {};
-    for (const key of Object.keys(DEFAULTS.contextLevels)) {
-      out[key] = percent(src[key], DEFAULTS.contextLevels[key]);
-    }
+    for (const key of Object.keys(defaults)) out[key] = bounded(src[key], defaults[key]);
     return out;
   }
 
@@ -537,6 +541,10 @@
       pickerSize: normalizePickerSize(src.pickerSize),
       stale: normalizeStale(src.stale),
       contextLevels: normalizeContextLevels(src.contextLevels),
+      // Тысячи токенов; потолок — 10M токенов.
+      contextTokenLevels: normalizeContextLevels(
+        src.contextTokenLevels, DEFAULTS.contextTokenLevels, 10000),
+      contextUnit: choice(src.contextUnit, CONTEXT_UNITS, DEFAULTS.contextUnit),
       cacheWarnMinutes: normalizeCacheWarnMinutes(src.cacheWarnMinutes),
       autoCompact: normalizeAutoCompact(src.autoCompact),
       statusline: normalizeStatusline(src.statusline),

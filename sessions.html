@@ -800,7 +800,7 @@
            «обрати внимание», и это свой токен `--attention`, а не `--warn`:
            янтарь `--warn` стоит у таймера кеша в той же колонке, и рядом
            две цифры путались. Красный — «скоро начнёт забывать начало».
-           Пороги — `contextLevels` в config.yaml. */
+           Пороги — `contextTokenLevels` (запасные проценты — `contextLevels`) в config.yaml. */
         .usage .ctx.bright { color: var(--fg); }
         .usage .ctx.warn { color: var(--attention); }
         .usage .ctx.hot { color: var(--danger); }
@@ -2385,7 +2385,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // ставит никто — хоткей есть у каталога, а не у разговора, — и колонка
       // была рядом пустых `div` у каждой строки списка. У проекта он теперь
       // подпись в строке имени, а не колонка.
-      usageHtml(session, { ...toggles, contextLevels: CONFIG.contextLevels }, nowSec) +
+      usageHtml(session, {
+        ...toggles, contextLevels: CONFIG.contextLevels,
+        contextTokenLevels: CONFIG.contextTokenLevels, contextUnit: CONFIG.contextUnit,
+      }, nowSec) +
       promptsHtml(session, toggles.showPrompts) +
       ageHtml(session, nowSec) +
       `</div></div>`;
