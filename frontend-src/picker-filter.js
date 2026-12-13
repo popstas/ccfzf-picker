@@ -104,7 +104,7 @@
       // разом всю историю.
       .map(g => ({ ...g, sessions: g.sessions.filter(s =>
         matchesText(
-          `${s.label} ${searchableCwd(s.cwd)} ${s.windowTitle ?? ''} ${s.comment ?? ''} ${s.zellij ?? ''} ${s.head ? `head:${s.head}` : ''} ${s.task?.text ?? ''} ${s.worktree ? searchableCwd(s.projectCwd) : ''} ${s.vendor === 'codex' ? 'codex' : ''}`, q)
+          `${s.label} ${searchableCwd(s.cwd)} ${s.windowTitle ?? ''} ${s.comment ?? ''} ${s.zellij ?? ''} ${s.head ? `head:${s.head}` : ''} ${s.task?.text ?? ''} ${s.worktree ? searchableCwd(s.projectCwd) : ''} ${s.vendor === 'codex' ? 'codex' : s.vendor === 'agy' ? 'agy antigravity' : ''}`, q)
         || matchesId(s.id, q)) }))
       .filter(g => g.sessions.length > 0);
   }

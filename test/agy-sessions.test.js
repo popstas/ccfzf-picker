@@ -1,0 +1,105 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { validateState } = require('../frontend-src/state-shape');
+const { buildSessionList, isAgyRow, isExternalVendorRow } = require('../frontend-src/session-list');
+const Glyph = require('../frontend-src/session-glyph');
+const { filterSessions } = require('../frontend-src/picker-filter');
+const {
+  chooseOpenStrategy, buildOpenCommand, resumeCommand, inDir, q,
+} = require('../frontend-src/open-strategy');
+const { canOpenRemote } = require('../frontend-src/open-transport');
+const { availableActions, reopenableRows } = require('../frontend-src/session-actions');
+
+const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+
+const agyRow = (extra = {}) => ({
+  kind: 'interactive',
+  id: '79f7a294-9a12-41cb-8a0c-cdf78582e273',
+  label: 'agy-adopt',
+  cwd: '/home/user/projects/x',
+  source: 'remote-host',
+  vendor: 'agy',
+  live: false,
+  ...extra,
+});
+
+const ids = (row, opts) => availableActions(row, {}, opts).map(a => a.id);
+
+test('предикаты isAgyRow / isExternalVendorRow и validateState для vendor: agy', () => {
+  assert.strictEqual(isAgyRow({ vendor: 'agy' }), true);
+  assert.strictEqual(isAgyRow({ vendor: 'codex' }), false);
+  assert.strictEqual(isExternalVendorRow({ vendor: 'agy' }), true);
+  assert.strictEqual(isExternalVendorRow({ vendor: 'codex' }), true);
+  assert.strictEqual(isExternalVendorRow({ vendor: '' }), false);
+
+  const state = {
+    generated: 1000,
+    sessions: [{
+      id: '79f7a294-9a12-41cb-8a0c-cdf78582e273',
+      cwd: '/home/user/x',
+      title: 'agy-adopt',
+      mtime: 1000,
+      live: true,
+      kind: 'interactive',
+      vendor: 'agy',
+      agent: { state: 'active' },
+    }],
+  };
+  assert.deepStrictEqual(validateState(state), []);
+  const rows = buildSessionList(state, '');
+  assert.strictEqual(rows[0].vendor, 'agy');
+});
+
+test('метка вендора в строке и поиск по agy / antigravity', () => {
+  assert.strictEqual(
+    Glyph.vendorNameHtml(agyRow()),
+    '<span class="vname" title="Antigravity session">agy</span>',
+  );
+  const groups = [{ key: 'live', sessions: [agyRow(), agyRow({ id: 'c1', label: 'claude-one', vendor: '' })] }];
+  assert.strictEqual(filterSessions(groups, 'agy')[0].sessions.length, 1);
+  assert.strictEqual(filterSessions(groups, 'antigravity')[0].sessions.length, 1);
+  assert.strictEqual(filterSessions(groups, 'antigravity')[0].sessions[0].vendor, 'agy');
+});
+
+test('стратегия открытия, resumeCommand и canOpenRemote для agy', () => {
+  assert.strictEqual(chooseOpenStrategy(agyRow(), { reptyr: true }, {}), 'resume');
+  assert.strictEqual(chooseOpenStrategy(agyRow({ live: true, pid: 42 }), { reptyr: true }, {}), 'none');
+  assert.strictEqual(chooseOpenStrategy(agyRow({ live: true, window: {} }), {}, { canFocus: true }), 'focus');
+
+  assert.strictEqual(
+    resumeCommand('/home/user/x', '79f7a294-9a12-41cb-8a0c-cdf78582e273', 'agy'),
+    inDir('/home/user/x', `ccfzf --session ${q('79f7a294-9a12-41cb-8a0c-cdf78582e273')} --kiosk`),
+  );
+
+  // Нет takeover/reptyr и нет голого Windows claude --resume
+  assert.strictEqual(buildOpenCommand(agyRow({ live: true, pid: 42 }), 'takeover', { terminal: { file: 'kitty', args: [] } }), null);
+  assert.strictEqual(buildOpenCommand(agyRow({ source: 'local' }), 'resume', { os: 'windows', terminal: { file: 'wt.exe', args: [] } }), null);
+
+  // Живой agy без окна — нельзя open-remote; с окном — можно
+  const mgr = { host: 'win-host' };
+  assert.strictEqual(canOpenRemote(agyRow({ live: true, window: null }), mgr, 'mac-host', true), false);
+  assert.strictEqual(canOpenRemote(agyRow({ live: true, window: { host: 'win-host' } }), mgr, 'mac-host', true), true);
+});
+
+test('меню ^K для agy: Continue in Antigravity у закрытой, без Open in Antigravity и без перехвата', () => {
+  const closed = availableActions(agyRow(), {});
+  assert.ok(!closed.some(a => a.id === 'agy-new'));
+  assert.deepStrictEqual(closed.find(a => a.id === 'agy-continue'), { id: 'agy-continue', label: 'Continue in Antigravity' });
+
+  const live = agyRow({ live: true, pid: 42, disconnected: true, agentUpdated: 1 });
+  const liveIds = availableActions(live, { autoCompact: { enabled: true } }).map(a => a.id);
+  for (const forbidden of ['agy-new', 'agy-continue', 'reopen', 'attach', 'auto-compact']) {
+    assert.ok(!liveIds.includes(forbidden), `не должно быть ${forbidden} в ${liveIds.join(',')}`);
+  }
+  assert.deepStrictEqual(reopenableRows([live], {}), []);
+
+  const src = SESSIONS_HTML.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/);
+  assert.ok(src && src[0].includes("id === 'agy-continue'"), 'agy-continue не разобран в runAction');
+  assert.ok(
+    SESSIONS_HTML.includes("isAgyRow(row) ? 'Antigravity' : 'Codex'") && SESSIONS_HTML.includes('window not found'),
+    'нет текста отказа для живого agy без окна',
+  );
+});

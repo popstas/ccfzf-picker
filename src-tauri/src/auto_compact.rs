@@ -195,7 +195,7 @@ impl Memory {
             // `/compact` — команда Claude Code, а `claude-wt` доставил бы её в
             // окно codex обычным вводом. Явно, а не по отсутствию `cacheAt`:
             // ccfzf может начать отдавать его и у codex (решение coord 02.12).
-            if session.get("vendor").and_then(|v| v.as_str()) == Some("codex") {
+            if matches!(session.get("vendor").and_then(|v| v.as_str()), Some("codex" | "agy")) {
                 continue;
             }
             let agent = session.get("agent");
@@ -581,6 +581,7 @@ mod tests {
     #[test]
     fn codex_ne_kandidat() {
         assert!(plan(vec![session(json!({"vendor": "codex"}))]).is_empty());
+        assert!(plan(vec![session(json!({"vendor": "agy"}))]).is_empty());
         assert!(sent(&plan(vec![session(json!({"vendor": "claude"}))])));
         assert!(sent(&plan(vec![session(json!({}))])));
     }

@@ -164,7 +164,7 @@
     // продолжается `resume`, а команду ему собирает `resumeCommand` по
     // вендору. tmux и zellij ниже codex не касаются: обёртка claude-wt
     // открывает его своим окном, и полей этих у его строки нет.
-    if (listApi.isCodexRow(row)) return row.live ? 'none' : 'resume';
+    if (listApi.isExternalVendorRow(row)) return row.live ? 'none' : 'resume';
     if (row.tmux || row.zellij) return 'attach';
     // Ни переносить, ни перехватывать нечего без pid: живой сессию мог назвать
     // и эвристический разбор /proc, который процесс так и не нашёл.
@@ -231,7 +231,7 @@
    */
   function resumeCommand(cwd, id, vendor) {
     if (pathProblem(cwd)) return '';
-    if (vendor === 'codex') return inDir(cwd, `ccfzf --session ${q(id)} --kiosk`);
+    if (vendor === 'codex' || vendor === 'agy') return inDir(cwd, `ccfzf --session ${q(id)} --kiosk`);
     return inDir(cwd, `claude --resume ${q(id)}`);
   }
 
@@ -458,7 +458,7 @@
     // Перехват codex не собирается, даже навязанный (`openSession` с
     // `reopen` ставит takeover мимо chooseOpenStrategy): у codex его нет
     // вовсе, а `resumeCommand` в хвосте takeover поднял бы Claude.
-    if (listApi.isCodexRow(row) && (strategy === 'takeover' || strategy === 'reptyr')) return null;
+    if (listApi.isExternalVendorRow(row) && (strategy === 'takeover' || strategy === 'reptyr')) return null;
     // Источник — у строки; sshHost остаётся откатом для строк, которым
     // источник не проставлен (старый ответ, тесты соседних функций).
     const source = String((row || {}).source || '') || String(sshHost || '');
@@ -473,7 +473,7 @@
     if ((opts || {}).os === 'windows' && source === LOCAL_SOURCE && strategy === 'resume') {
       // Codex на своей машине под Windows продолжать нечем: шины claude-wt и
       // ccfzf-обёртки здесь нет, а голый `claude --resume` поднял бы Claude.
-      if (listApi.isCodexRow(row)) return null;
+      if (listApi.isExternalVendorRow(row)) return null;
       const bare = terminalArgv(terminal, ['claude', '--resume', row.id], opts);
       return bare === null ? null : { argv: bare, destructive: false, cwd: row.cwd };
     }

@@ -4516,7 +4516,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // процесс codex на той же сессии, перехвата у codex нет (решение coord
     // 02.12). Ничего не запускаем — только говорим, почему.
     if (action === 'none') {
-      error = `Codex window not found: "${sessionName(row)}" is running, and its window cannot be raised from here`;
+      const who = window.SessionList.isAgyRow(row) ? 'Antigravity' : 'Codex';
+      error = `${who} window not found: "${sessionName(row)}" is running, and its window cannot be raised from here`;
       render();
       return;
     }
@@ -5791,7 +5792,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // «Continue in Codex» — ровно то, что делает Enter на закрытом codex, и
     // той же openSession: стратегию, дорогу (менеджер или терминал) и отметку
     // «посмотрел» второй раз здесь не пишем.
-    if (id === 'codex-continue') {
+    if (id === 'codex-continue' || id === 'agy-continue') {
       openSession(row);
       return;
     }

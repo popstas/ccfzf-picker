@@ -138,6 +138,16 @@
     return (row || {}).vendor === 'codex';
   }
 
+  /** Antigravity CLI (`agy`) сессия: строка `ccfzf --state` с `vendor: "agy"`. */
+  function isAgyRow(row) {
+    return (row || {}).vendor === 'agy';
+  }
+
+  /** Внешний вендор (не Claude): codex или agy — общие границы стратегии и меню. */
+  function isExternalVendorRow(row) {
+    return isCodexRow(row) || isAgyRow(row);
+  }
+
   /**
    * Знает ли строка свою долю контекста.
    *
@@ -650,7 +660,7 @@
   }
 
   return {
-    buildSessionList, inDesktopApp, isCodexRow, knowsContext, treeCostOf, windowIconOf,
+    buildSessionList, inDesktopApp, isCodexRow, isAgyRow, isExternalVendorRow, knowsContext, treeCostOf, windowIconOf,
     TREE_COST_LOWER_BOUND,
   };
 });

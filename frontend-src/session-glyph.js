@@ -1110,8 +1110,9 @@
    * многоточие. Живость не спрашивается — вендор у закрытой сессии тот же.
    */
   function vendorNameHtml(session) {
-    if (!listApi.isCodexRow(session)) return '';
-    return '<span class="vname" title="Codex session">codex</span>';
+    if (listApi.isCodexRow(session)) return '<span class="vname" title="Codex session">codex</span>';
+    if (listApi.isAgyRow(session)) return '<span class="vname" title="Antigravity session">agy</span>';
+    return '';
   }
 
   /**

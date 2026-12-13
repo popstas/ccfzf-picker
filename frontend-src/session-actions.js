@@ -53,7 +53,7 @@
    */
   function agyNewAction(row) {
     const r = row || {};
-    if (!r.cwd || !transportApi.isSshRow(r)) return null;
+    if (!r.cwd || !transportApi.isSshRow(r) || listApi.isAgyRow(r)) return null;
     return { id: 'agy-new', label: 'Open in Antigravity' };
   }
 
@@ -291,7 +291,7 @@
     // (где поднимать). На Windows у своей строки и у сессии приложения пункта
     // нет по тем же причинам, что у переклейки ниже.
     if (row && row.live && row.disconnected === true && Number(row.pid) > 0 && row.cwd
-      && !winLocal && !transportApi.isDesktopRow(row) && !listApi.isCodexRow(row)) {
+      && !winLocal && !transportApi.isDesktopRow(row) && !listApi.isExternalVendorRow(row)) {
       actions.push({ id: 'reopen', label: 'Reopen session' });
     }
     // Переклейка предлагается только там, где ей есть за что тянуть: живая
@@ -312,7 +312,7 @@
     // с настоящим pid процесса codex: это граница между вендорами, и `^K` её
     // держит так же, как Enter (chooseOpenStrategy) и Reopen выше.
     if (row && row.live && !transportApi.isDesktopRow(row) && !winLocal
-      && !listApi.isCodexRow(row) && openApi.buildAttachCommand(row)) {
+      && !listApi.isExternalVendorRow(row) && openApi.buildAttachCommand(row)) {
       actions.push({ id: 'attach', label: 'Copy reptyr command' });
     }
     // Сессию приложения Enter возвращает в приложение (`chooseEnterAction`),
@@ -365,6 +365,9 @@
     if (row && listApi.isCodexRow(row) && !row.live && row.id && row.cwd && !winLocal) {
       actions.push({ id: 'codex-continue', label: 'Continue in Codex' });
     }
+    if (row && listApi.isAgyRow(row) && !row.live && row.id && row.cwd && !winLocal) {
+      actions.push({ id: 'agy-continue', label: 'Continue in Antigravity' });
+    }
     // Комментарий — у любой строки с настоящим id: он про сессию, а не про её
     // окно, живость или каталог. Живёт общим списком на машине агрегатора, и
     // потому же не спрашивает ни pathMap, ни трекера.
@@ -386,7 +389,7 @@
     // Codex — тоже нет: таймер шлёт `/compact` через claude-wt, а это команда
     // Claude Code.
     if (row && row.id && row.live && !winLocal && row.source !== 'local'
-      && !listApi.isCodexRow(row) && (cfg.autoCompact || {}).enabled === true) {
+      && !listApi.isExternalVendorRow(row) && (cfg.autoCompact || {}).enabled === true) {
       actions.push({
         id: 'auto-compact',
         label: row.autoCompact === false ? 'Auto-compact: off' : 'Auto-compact: on',

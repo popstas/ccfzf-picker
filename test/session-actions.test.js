@@ -437,6 +437,7 @@ test('каждый встроенный пункт меню обработан �
     ...availableActions({ ...rich, source: 'remote-host' }),
     ...availableActions({ kind: 'project', id: '/p', cwd: '/p', source: 'remote-host' }),
     ...availableActions({ ...rich, live: false, vendor: 'codex', source: 'remote-host' }),
+    ...availableActions({ ...rich, live: false, vendor: 'agy', source: 'remote-host' }),
     // Этот пункт availableActions не отдаёт вовсе — его добавляет страница
     // (`actionsFor`), когда окно можно открыть на машине трекера.
     { id: 'open-remote' },

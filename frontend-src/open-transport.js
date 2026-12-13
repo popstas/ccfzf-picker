@@ -105,7 +105,7 @@
     // `ccfzf --session`, то есть второй процесс на той же сессии — ровно то,
     // что стратегия `none` запрещает Enter (решение coord 02.12). С окном
     // пункт остаётся: менеджер найдёт слот и поднимет окно.
-    if (listApi.isCodexRow(row) && row.live && !row.window) return false;
+    if (listApi.isExternalVendorRow(row) && row.live && !row.window) return false;
     if (!manager || !manager.host) return false;
     if (!managerReachable) return false;
     return chooseOpenTransport(manager, configHost, managerReachable) === 'local';
