@@ -398,14 +398,20 @@
   // ничего не значит — она такая у любой сессии после пары ходов, и красить её
   // значило бы красить весь список. С пятнадцати процентов цифра просто
   // светлеет до цвета имени: ещё не тревога, но строку уже видно среди
-  // тусклых соседей. С тридцати — жёлтый, «обрати внимание»; за сорока
+  // тусклых соседей. С двадцати — жёлтый, «обрати внимание»; с тридцати
   // начинают выпадать ранние куски разговора, и лучше узнать об этом из
   // списка, чем из ответа, который забыл, о чём шла речь.
   //
-  // Правит их человек ключом `contextLevels` в config.yaml (форма —
+  // Проценты — запасные: у сессии, чей ccfzf не прислал токены, красят по
+  // ним. Правит их человек ключом `contextLevels` в config.yaml (форма —
   // вкладка Context в настройках); нормализует config-shape.js, умолчания
   // там те же — сверяет session-glyph.test.js. Ноль выключает ступень.
-  const CONTEXT_LEVELS = Object.freeze({ bright: 15, warn: 30, hot: 40 });
+  const CONTEXT_LEVELS = Object.freeze({ bright: 15, warn: 20, hot: 30 });
+
+  // Основные пороги — в тысячах токенов, одни на всех агентов: у claude,
+  // codex и agy окна разные, и один и тот же процент значил разное. Ключ
+  // `contextTokenLevels`, умолчания те же в config-shape.js.
+  const CONTEXT_TOKEN_LEVELS = Object.freeze({ bright: 150, warn: 200, hot: 300 });
 
   // Сверху вниз: побеждает самая тревожная ступень из достигнутых. Порядок
   // порогов поэтому не обязателен для корректности — жёлтый ниже светлого
@@ -484,6 +490,7 @@
    */
   function usageHtml(session, {
     showContext = true, showCache = true, contextLevels = CONTEXT_LEVELS,
+    contextTokenLevels = CONTEXT_TOKEN_LEVELS, contextUnit = 'tokens',
   } = {}, nowSec = Date.now() / 1000) {
     // Обе величины выключены — колонки нет вовсе; см. stateHtml о том, почему
     // выключенный чекбокс не оставляет за собой пустой элемент. Стоимость
@@ -491,13 +498,21 @@
     // `$N` осталась бы пустым div у каждой строки.
     if (!showContext && !showCache) return '';
     const pct = Number.isFinite(session?.agentContextPct) ? session.agentContextPct : 0;
+    const tokens = listApi.wholeCount(session?.agentContextTokens);
     const parts = [];
-    const level = contextLevel(pct, contextLevels);
+    // Цвет по токенам, когда они есть, — в обоих режимах: единица меняет
+    // цифру, а не тревогу. Нет токенов (старый ccfzf) — по проценту.
+    const level = tokens
+      ? contextLevel(tokens / 1000, contextTokenLevels)
+      : contextLevel(pct, contextLevels);
+    // Режим токенов без токенов проценты не прячет: «0k» у сессии с долей
+    // 24% врал бы. Ноль в обоих полях печатается в единицах режима.
+    const text = contextUnit === 'percent' || (!tokens && pct) ? `${pct}%` : listApi.formatTokens(tokens);
     // Доли контекста бывает и не вовсе — у сессии приложения и у строки с
     // машины без хуков. Правило про это одно на строку и карточку и живёт в
     // session-list.js: два места об одном факте разошлись бы молча.
     const knowsContext = showContext && listApi.knowsContext(session);
-    if (knowsContext) parts.push(`<span class="ctx${level ? ` ${level}` : ''}">${pct}%</span>`);
+    if (knowsContext) parts.push(`<span class="ctx${level ? ` ${level}` : ''}">${text}</span>`);
     // Таймер кеша — вторым: по контексту решают «не пора ли заново», по
     // кешу — «не пора ли вернуться», и читаются они рядом.
     const left = showCache ? cacheRemainingSec(session, nowSec) : null;
@@ -1292,7 +1307,7 @@
 
   return {
     needsAttention, quietUnseen, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
-    sessionIdHtml, sessionName, hotkeyHtml, CONTEXT_LEVELS, contextLevel, usageHtml, costHtml,
+    sessionIdHtml, sessionName, hotkeyHtml, CONTEXT_LEVELS, CONTEXT_TOKEN_LEVELS, contextLevel, formatTokens: listApi.formatTokens, usageHtml, costHtml,
     cacheRemainingSec, cacheLevel, cacheText, windowHtml, windowHostHtml,
     todoHtml, todoText, projectCountHtml, projectCountText, projectColumnWidths, ageText,
     TERMINAL_GLYPHS, terminalOf,

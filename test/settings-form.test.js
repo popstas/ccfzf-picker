@@ -801,23 +801,53 @@ test('пороги контекста: умолчания формы совпа�
   // Три места знают одни и те же числа: форма (умолчание поля), нормализация
   // конфига и отрисовка без конфига. Разойдись они — пустой config.yaml
   // красил бы не так, как обещает открытая вкладка настроек.
-  const { CONTEXT_LEVELS } = require('../frontend-src/session-glyph.js');
+  const { CONTEXT_LEVELS, CONTEXT_TOKEN_LEVELS } = require('../frontend-src/session-glyph.js');
   const fields = configToFields({});
-  const normalized = normalizeConfig({}).contextLevels;
-  assert.deepStrictEqual(normalized, { bright: 15, warn: 30, hot: 40 });
-  assert.deepStrictEqual({ ...CONTEXT_LEVELS }, normalized);
-  for (const key of Object.keys(normalized)) {
-    assert.strictEqual(fields[`contextLevels.${key}`], normalized[key], key);
+  const config = normalizeConfig({});
+  assert.deepStrictEqual(config.contextLevels, { bright: 15, warn: 20, hot: 30 });
+  assert.deepStrictEqual(config.contextTokenLevels, { bright: 150, warn: 200, hot: 300 });
+  assert.strictEqual(config.contextUnit, 'tokens');
+  assert.deepStrictEqual({ ...CONTEXT_LEVELS }, config.contextLevels);
+  assert.deepStrictEqual({ ...CONTEXT_TOKEN_LEVELS }, config.contextTokenLevels);
+  for (const key of Object.keys(config.contextLevels)) {
+    assert.strictEqual(fields[`contextLevels.${key}`], config.contextLevels[key], key);
+    assert.strictEqual(fields[`contextTokenLevels.${key}`], config.contextTokenLevels[key], key);
   }
+  assert.strictEqual(fields.contextUnit, 'tokens');
+});
+
+test('contextUnit и contextTokenLevels: мусор откатывается на умолчание по одному', () => {
+  const config = normalizeConfig({
+    contextUnit: 'bytes', contextTokenLevels: { bright: 'x', warn: 250, hot: -5 },
+  });
+  assert.strictEqual(config.contextUnit, 'tokens');
+  assert.deepStrictEqual(config.contextTokenLevels, { bright: 150, warn: 250, hot: 300 });
+  assert.strictEqual(normalizeConfig({ contextUnit: ' Percent ' }).contextUnit, 'percent');
 });
 
 test('пороги контекста уезжают точечным патчем', () => {
-  const original = { contextLevels: { bright: 15, warn: 30, hot: 40 }, ...NO_PICKER_SIZE };
+  const original = { contextLevels: { bright: 15, warn: 20, hot: 30 }, ...NO_PICKER_SIZE };
   const fields = configToFields(original);
   assert.deepStrictEqual(
     fieldsToPatch({ ...fields, 'contextLevels.bright': '20' }, original),
     { contextLevels: { bright: 20 } },
   );
+});
+
+test('пороги контекста в токенах уезжают патчем, проверка ступеней действует на оба набора', () => {
+  const original = { contextTokenLevels: { bright: 150, warn: 200, hot: 300 }, ...NO_PICKER_SIZE };
+  const fields = configToFields(original);
+  assert.deepStrictEqual(
+    fieldsToPatch({ ...fields, 'contextTokenLevels.warn': '250', contextUnit: 'percent' }, original),
+    { contextTokenLevels: { warn: 250 }, contextUnit: 'percent' },
+  );
+  const base = { ...configToFields({}), sshHost: 'host' };
+  const has = (patch, word) => validate({ ...base, ...patch }).some(p => p.includes(word));
+  assert.ok(!validate(base).some(p => p.startsWith('contextTokenLevels')));
+  assert.ok(has({ 'contextTokenLevels.warn': '100' }, 'contextTokenLevels.warn must be higher'));
+  assert.ok(has({ 'contextTokenLevels.hot': '-1' }, 'contextTokenLevels.hot must be between'));
+  assert.ok(!validate({ ...base, 'contextTokenLevels.bright': '0' })
+    .some(p => p.startsWith('contextTokenLevels')));
 });
 
 test('пороги контекста: вне 0–100 и не по возрастанию — отказ, ноль выключает', () => {
@@ -827,11 +857,11 @@ test('пороги контекста: вне 0–100 и не по возрас�
   assert.ok(has({ 'contextLevels.hot': '120' }, 'contextLevels.hot must be between'));
   assert.ok(has({ 'contextLevels.bright': '-1' }, 'contextLevels.bright must be between'));
   assert.ok(has({ 'contextLevels.warn': '10' }, 'contextLevels.warn must be higher'));
-  assert.ok(has({ 'contextLevels.hot': '30' }, 'contextLevels.hot must be higher'));
+  assert.ok(has({ 'contextLevels.hot': '20' }, 'contextLevels.hot must be higher'));
   // Выключенная ступень в сравнении не участвует: 0 у светлой — не «ниже нуля».
   assert.ok(!validate({ ...base, 'contextLevels.bright': '0' })
     .some(p => p.startsWith('contextLevels')));
-  assert.ok(!validate({ ...base, 'contextLevels.warn': '0', 'contextLevels.bright': '35' })
+  assert.ok(!validate({ ...base, 'contextLevels.warn': '0', 'contextLevels.bright': '25' })
     .some(p => p.startsWith('contextLevels')));
 });
 

@@ -196,3 +196,14 @@ test('без захвата строки deploy в карточке нет', () 
     assert.ok(!buildSessionInfoRows({ ...session, deploy }, 3460).some(r => r.label === 'deploy'));
   }
 });
+
+test('карточка: токены и доля до автокомпакта, без доли — одни токены, без токенов — проценты', () => {
+  const ctx = row => buildSessionInfoRows({ entrypoint: 'cli', ...row }, 1785870000)
+    .find(r => r.label === 'context').value;
+  assert.strictEqual(ctx({ agentContextTokens: 243000, agentCompactPct: 61, agentContextPct: 24 }),
+    '243k · 61% to auto-compact');
+  assert.strictEqual(ctx({ agentContextTokens: 243000, agentCompactPct: 0, agentContextPct: 24 }), '243k');
+  assert.strictEqual(ctx({ agentContextPct: 24 }), '24%');
+  // Мусор в полях — ноль: токенов нет, остаются проценты.
+  assert.strictEqual(ctx({ agentContextTokens: '5', agentCompactPct: -1, agentContextPct: 24 }), '24%');
+});

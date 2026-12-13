@@ -172,6 +172,24 @@
   }
 
   /**
+   * Целое ≥ 0 из поля агрегатора; всё прочее (строка, минус, null, NaN) — 0.
+   * Ноль у обоих полей и значит «не знаем»: старый ccfzf их не пишет, а
+   * мусор в записи не должен показаться числом на экране.
+   */
+  function wholeCount(value) {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+  }
+
+  /**
+   * Токены короткой записью: `243k`, от 999 500 — `1.2M`, ноль — `0k`.
+   * Граница миллиона не 1000k: 999 500 округлилось бы в «1000k».
+   */
+  function formatTokens(n) {
+    const count = wholeCount(n);
+    return count >= 999500 ? `${(count / 1e6).toFixed(1)}M` : `${Math.round(count / 1000)}k`;
+  }
+
+  /**
    * Задача вольта из поля `task` агрегатора: {text, done, vault, more} или null.
    *
    * Белый список, как у остальных полей ответа: агрегатор — отдельная
@@ -574,6 +592,10 @@
           // нет, и колонка usage рисуется как прежде.
           treeCost: treeCostOf(s),
           agentContextPct: (agent || {}).contextPct || 0,
+          // Токены контекста и доля до автокомпакта (ccfzf пишет оба поля;
+          // старый — нет, и тогда оба нули: потребитель идёт по проценту).
+          agentContextTokens: wholeCount((agent || {}).contextTokens),
+          agentCompactPct: wholeCount((agent || {}).compactPct),
           // Время последнего ответа ассистента — от него идёт таймер кеша
           // промпта. Находит его агрегатор в хвосте транскрипта (`cacheAt` в
           // ccfzf), и ключа нет, когда в хвосте такого ответа нет. Ноль здесь
@@ -660,7 +682,7 @@
   }
 
   return {
-    buildSessionList, inDesktopApp, isCodexRow, isAgyRow, isExternalVendorRow, knowsContext, treeCostOf, windowIconOf,
+    buildSessionList, inDesktopApp, isCodexRow, isAgyRow, isExternalVendorRow, knowsContext, wholeCount, formatTokens, treeCostOf, windowIconOf,
     TREE_COST_LOWER_BOUND,
   };
 });

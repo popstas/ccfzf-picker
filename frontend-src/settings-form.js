@@ -111,6 +111,11 @@
    * сверяет их вместе с подписями `test/theme.test.js`. `system` стоит
    * первым не по алфавиту, а потому что это умолчание.
    */
+  const CONTEXT_UNITS = [
+    { value: 'tokens', label: 'Tokens (243k)' },
+    { value: 'percent', label: 'Percent (24%)' },
+  ];
+
   const THEMES = [
     { value: 'system', label: 'As system' },
     { value: 'dark', label: 'Dark' },
@@ -217,10 +222,18 @@
       id: 'context',
       title: 'Context highlight',
       fields: [
+        { id: 'contextUnit', label: 'Show context as', type: 'choice', default: 'tokens',
+          options: CONTEXT_UNITS,
+          hint: 'The colour follows tokens either way.' },
+        { id: 'contextTokenLevels.bright', label: 'Light text from, k tokens', type: 'number',
+          default: 150, hint: 'Context in thousands of tokens. 0 turns the step off.' },
+        { id: 'contextTokenLevels.warn', label: 'Yellow from, k tokens', type: 'number', default: 200 },
+        { id: 'contextTokenLevels.hot', label: 'Red from, k tokens', type: 'number', default: 300,
+          hint: 'Each step must be higher than the one before it.' },
         { id: 'contextLevels.bright', label: 'Light text from, %', type: 'number', default: 15,
-          hint: 'Context used, percent of the window. 0 turns the step off.' },
-        { id: 'contextLevels.warn', label: 'Yellow from, %', type: 'number', default: 30 },
-        { id: 'contextLevels.hot', label: 'Red from, %', type: 'number', default: 40,
+          hint: 'Only for sessions without a token count (an older ccfzf). Percent of the window.' },
+        { id: 'contextLevels.warn', label: 'Yellow from, %', type: 'number', default: 20 },
+        { id: 'contextLevels.hot', label: 'Red from, %', type: 'number', default: 30,
           hint: 'Each step must be higher than the one before it.' },
         // Не порог контекста, а соседний вопрос той же колонки usage — таймер
         // кеша. Своей вкладки на одно поле не заводим.
@@ -792,7 +805,9 @@
     validNumber('answersParagraphSpacing', 0, 4, 'must be between 0 and 4',
       decimal(fields.answersParagraphSpacing));
     const LEVELS = ['contextLevels.bright', 'contextLevels.warn', 'contextLevels.hot'];
+    const TOKEN_LEVELS = ['contextTokenLevels.bright', 'contextTokenLevels.warn', 'contextTokenLevels.hot'];
     for (const id of LEVELS) validNumber(id, 0, 100, 'must be between 0 and 100');
+    for (const id of TOKEN_LEVELS) validNumber(id, 0, 10000, 'must be between 0 and 10000');
     // Целое: служба windows11-manager принимает только целые минуты 0…59, а
     // дробь, пропущенная формой, молча обернулась бы умолчанием.
     validNumber('cacheWarnMinutes', 0, 59, 'must be from 0 to 59');
@@ -805,13 +820,15 @@
     // берёт самую тревожную из достигнутых), но младшая тогда не показалась
     // бы никогда — а человек, ставивший её, ждёт обратного. Выключенные
     // (ноль) в сравнении не участвуют.
-    const set = LEVELS
-      .filter(id => fields[id] !== undefined)
-      .map(id => ({ id, value: Number(fields[id]) }))
-      .filter(l => Number.isFinite(l.value) && l.value > 0);
-    for (let i = 1; i < set.length; i++) {
-      if (set[i].value <= set[i - 1].value) {
-        problems.push(`${set[i].id} must be higher than ${set[i - 1].id}`);
+    for (const ids of [LEVELS, TOKEN_LEVELS]) {
+      const set = ids
+        .filter(id => fields[id] !== undefined)
+        .map(id => ({ id, value: Number(fields[id]) }))
+        .filter(l => Number.isFinite(l.value) && l.value > 0);
+      for (let i = 1; i < set.length; i++) {
+        if (set[i].value <= set[i - 1].value) {
+          problems.push(`${set[i].id} must be higher than ${set[i - 1].id}`);
+        }
       }
     }
     // Размер: 0 (Default), 1–100 (доля экрана) или ≥101 (пиксели) — тот же

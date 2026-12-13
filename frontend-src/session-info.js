@@ -12,6 +12,18 @@
   }
 })(typeof self !== 'undefined' ? self : this, function (SessionGlyph, desktopApi) {
   /**
+   * Контекст: `243k · 61% to auto-compact`; доли до автокомпакта нет — одни
+   * токены; токенов нет (старый ccfzf) — процент, как раньше.
+   */
+  function contextCell(s) {
+    const tokens = desktopApi.wholeCount(s.agentContextTokens);
+    if (!tokens) return `${s.agentContextPct || 0}%`;
+    const compact = desktopApi.wholeCount(s.agentCompactPct);
+    return compact ? `${desktopApi.formatTokens(tokens)} · ${compact}% to auto-compact`
+      : desktopApi.formatTokens(tokens);
+  }
+
+  /**
    * Отметка времени — часы плюс возраст: «14:32 · 5m» или «14:32 · 31s».
    *
    * Формат совпадает с тем, что показывает правая колонка списка, благодаря
@@ -73,7 +85,7 @@
       // клетка здесь выпадает из карточки целиком (см. фильтр ниже), и это то
       // же решение, что и в строке списка: показанный ноль был бы
       // единственным числом карточки, которое врёт.
-      ['context', desktopApi.knowsContext(s) ? `${s.agentContextPct || 0}%` : ''],
+      ['context', desktopApi.knowsContext(s) ? contextCell(s) : ''],
       // Остаток кеша промпта — тем же текстом, что и в строке списка. Нет
       // таймера там — нет и здесь: пустая клетка выпадает фильтром ниже.
       ['cache', cacheCell(s, nowSec)],

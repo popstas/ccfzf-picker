@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const {
   escapeHtml, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
-  sessionIdHtml, sessionName, hotkeyHtml, contextLevel, usageHtml, costHtml,
+  sessionIdHtml, sessionName, hotkeyHtml, contextLevel, usageHtml, costHtml, formatTokens,
   shortPath, rowTitle, titleAttr, windowHostHtml, windowHtml,
   prNumber, prBadgeHtml, wordSet, hidesProject, projectLine, todoHtml, docsBadgeHtml, promptsHtml, commentHtml,
   todoText, projectCountHtml, projectCountText, projectColumnWidths,
@@ -295,15 +295,15 @@ test('ageHtml shows the running turn, not the seconds since the last tool call',
   );
 });
 
-test('contextLevel brightens at fifteen, warns at thirty and turns hot at forty', () => {
-  // Границы включающие: ровно 30 — это уже предупреждение, а не последняя
+test('contextLevel brightens at fifteen, warns at twenty and turns hot at thirty', () => {
+  // Границы включающие: ровно 20 — это уже предупреждение, а не последняя
   // спокойная строка.
   assert.strictEqual(contextLevel(14), '');
   assert.strictEqual(contextLevel(15), 'bright');
-  assert.strictEqual(contextLevel(29), 'bright');
-  assert.strictEqual(contextLevel(30), 'warn');
-  assert.strictEqual(contextLevel(39), 'warn');
-  assert.strictEqual(contextLevel(40), 'hot');
+  assert.strictEqual(contextLevel(19), 'bright');
+  assert.strictEqual(contextLevel(20), 'warn');
+  assert.strictEqual(contextLevel(29), 'warn');
+  assert.strictEqual(contextLevel(30), 'hot');
 });
 
 test('contextLevel берёт пороги из конфига, ноль выключает ступень', () => {
@@ -316,7 +316,7 @@ test('contextLevel берёт пороги из конфига, ноль вык�
 });
 
 test('usageHtml красит контекст по порогам из опций', () => {
-  assert.ok(usageHtml({ agentContextPct: 20, agentCostUsd: 1 }).includes('class="ctx bright"'));
+  assert.ok(usageHtml({ agentContextPct: 17, agentCostUsd: 1 }).includes('class="ctx bright"'));
   assert.ok(usageHtml({ agentContextPct: 20, agentCostUsd: 1 },
     { contextLevels: { bright: 25, warn: 30, hot: 40 } }).includes('<span class="ctx">20%</span>'));
 });
@@ -334,9 +334,9 @@ test('usageHtml печатает ноль, а не прячет его', () => {
   // глаз это читалось как поломка отрисовки: у соседей цифры есть, тут пусто.
   // Различить «ноль» и «неизвестно» всё равно нечем, и «0%» честнее пустоты.
   assert.strictEqual(usageHtml({ agentContextPct: 0, agentCostUsd: 2 }),
-    '<div class="usage"><span class="ctx">0%</span></div>');
-  assert.strictEqual(usageHtml({}), '<div class="usage"><span class="ctx">0%</span></div>');
-  assert.strictEqual(usageHtml(undefined), '<div class="usage"><span class="ctx">0%</span></div>');
+    '<div class="usage"><span class="ctx">0k</span></div>');
+  assert.strictEqual(usageHtml({}), '<div class="usage"><span class="ctx">0k</span></div>');
+  assert.strictEqual(usageHtml(undefined), '<div class="usage"><span class="ctx">0k</span></div>');
   // Тот же ноль — у стоимости в углу.
   assert.strictEqual(costHtml({}), '<span class="cost">$0</span>');
   assert.strictEqual(costHtml(undefined), '<span class="cost">$0</span>');
@@ -345,7 +345,7 @@ test('usageHtml печатает ноль, а не прячет его', () => {
 test('выключенный чекбокс по-прежнему убирает свою величину', () => {
   const noCost = usageHtml({ agentCostUsd: 0, agentContextPct: 0 }, { showCost: false });
   assert.doesNotMatch(noCost, /\$/);
-  assert.match(noCost, /0%/);
+  assert.match(noCost, /0k/);
   assert.strictEqual(costHtml({ agentCostUsd: 2 }, false), '');
   assert.strictEqual(usageHtml({}, { showContext: false, showCache: false }), '');
 });
@@ -1110,12 +1110,12 @@ test('у сессии Claude Desktop доля контекста не показ
 });
 
 test('у терминальной строки доля контекста остаётся нулём, а не пустотой', () => {
-  // Правило про «0% честнее пустоты» не тронуто: там отличить «нет данных» от
-  // «данных ноль» по-прежнему нечем.
+  // Правило про «ноль честнее пустоты» не тронуто: там отличить «нет данных»
+  // от «данных ноль» по-прежнему нечем. Ноль — в единицах режима, `0k`.
   const cli = { entrypoint: 'cli', agentCostUsd: 0, agentContextPct: 0 };
   assert.strictEqual(
     usageHtml(cli, { showCost: true, showContext: true }),
-    '<div class="usage"><span class="ctx">0%</span></div>',
+    '<div class="usage"><span class="ctx">0k</span></div>',
   );
 });
 
@@ -1547,4 +1547,54 @@ test('округление суммы не прячет потраченное',
   assert.match(costHtml(headRow({ treeCostUsd: 0.4 })), /Σ<\/span>\$1</);
   assert.match(costHtml(headRow({ treeCostUsd: 0 })), /Σ<\/span>\$0</);
   assert.match(costHtml(headRow({ treeCostUsd: 27.5 })), /Σ<\/span>\$28</);
+});
+
+test('usageHtml: токены печатаются как 243k, ступень берётся по токенам', () => {
+  const row = { agentContextTokens: 243000, agentContextPct: 24 };
+  assert.strictEqual(usageHtml(row), '<div class="usage"><span class="ctx warn">243k</span></div>');
+  // Режим процентов меняет цифру, а не цвет: ступень та же.
+  assert.strictEqual(usageHtml(row, { contextUnit: 'percent' }),
+    '<div class="usage"><span class="ctx warn">24%</span></div>');
+});
+
+test('usageHtml: ступени по токенам включающие, пороги в тысячах', () => {
+  const level = n => /class="ctx ?(\w*)"/.exec(usageHtml({ agentContextTokens: n }))[1];
+  assert.strictEqual(level(149999), '');
+  assert.strictEqual(level(150000), 'bright');
+  assert.strictEqual(level(199999), 'bright');
+  assert.strictEqual(level(200000), 'warn');
+  assert.strictEqual(level(300000), 'hot');
+  // Свои пороги из конфига.
+  assert.ok(usageHtml({ agentContextTokens: 120000 },
+    { contextTokenLevels: { bright: 50, warn: 100, hot: 500 } }).includes('class="ctx warn"'));
+  // Ноль выключает ступень.
+  assert.ok(usageHtml({ agentContextTokens: 900000 },
+    { contextTokenLevels: { bright: 0, warn: 0, hot: 0 } }).includes('<span class="ctx">'));
+});
+
+test('usageHtml: без токенов (старый ccfzf) — проценты и прежние пороги', () => {
+  assert.strictEqual(usageHtml({ agentContextPct: 20 }),
+    '<div class="usage"><span class="ctx warn">20%</span></div>');
+  // Режим токенов без числа токенов проценты не прячет: «0k» у сессии со
+  // стопроцентной долей врал бы.
+  assert.ok(usageHtml({ agentContextPct: 20 }, { contextUnit: 'tokens' }).includes('>20%<'));
+  // Нет ни того, ни другого: ноль в единицах режима.
+  assert.strictEqual(usageHtml({}), '<div class="usage"><span class="ctx">0k</span></div>');
+  assert.strictEqual(usageHtml({}, { contextUnit: 'percent' }),
+    '<div class="usage"><span class="ctx">0%</span></div>');
+});
+
+test('usageHtml: мусор в токенах читается нулём', () => {
+  for (const junk of ['5', -1, null, NaN, undefined, {}]) {
+    assert.strictEqual(usageHtml({ agentContextTokens: junk, agentContextPct: 20 }),
+      '<div class="usage"><span class="ctx warn">20%</span></div>', String(junk));
+  }
+});
+
+test('formatTokens: тысячи, от 999 500 — миллионы, ноль — 0k', () => {
+  assert.strictEqual(formatTokens(0), '0k');
+  assert.strictEqual(formatTokens(243000), '243k');
+  assert.strictEqual(formatTokens(999499), '999k');
+  assert.strictEqual(formatTokens(999500), '1.0M');
+  assert.strictEqual(formatTokens(1200000), '1.2M');
 });
