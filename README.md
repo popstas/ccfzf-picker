@@ -35,6 +35,10 @@ and a session opens in the terminal of your choice.
   `^K` → **Open in Codex** starts a new codex in the folder of a project or a
   Claude session, **Continue in Codex** resumes a closed codex. Rows from the
   ssh host only; needs `ccfzf` and `claude-wt` there.
+- **Open in Antigravity** — `^K` → **Open in Antigravity** starts a new `agy`
+  in the folder of a project, a Claude session or a Codex session. Rows from
+  the ssh host only; needs `ccfzf` and `agy` there. The `agy` sessions
+  themselves are not listed yet.
 - **Reopen disconnected sessions** — a session whose ssh link died while the
   agent lived on (the laptop slept, the network dropped) gets a hollow circle.
   `^K` → **Reopen session**, or **Reopen disconnected sessions** in the tray menu,
