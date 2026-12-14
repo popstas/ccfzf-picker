@@ -103,3 +103,48 @@ test('меню ^K для agy: Continue in Antigravity у закрытой, бе�
     'нет текста отказа для живого agy без окна',
   );
 });
+
+// --- Mark seen / Mark unread (решение Стаса 14.12.2026) ---
+
+test('Mark seen / Mark unread: строка agy получает пункты от времени журнала', () => {
+  const markIds = (row) => availableActions(row).map(a => a.id).filter(id => id === 'seen' || id === 'unread');
+  const build = ({ agent, seen = {}, unread = {} }) => {
+    const sess = { id: 'sid-agy', cwd: '/p', title: 't', mtime: 400, live: false, kind: 'interactive', vendor: 'agy' };
+    if (agent) sess.agent = agent;
+    return buildSessionList({ seen, unread, sessions: [sess] })[0];
+  };
+  const agent = (extra) => ({ state: 'review', updated: 500, source: 'agy', ...extra });
+
+  const cases = [
+    // [название, вход, agentUpdated, пункты]
+    ['новый ход непросмотрен', { agent: agent() }, 500, ['seen']],
+    ['взгляд после хода', { agent: agent(), seen: { 'sid-agy': 500 } }, 500, ['unread']],
+    ['новый ход после взгляда', { agent: agent({ updated: 501 }), seen: { 'sid-agy': 500 } }, 501, ['seen']],
+    ['явное unread новее взгляда', { agent: agent(), seen: { 'sid-agy': 500 }, unread: { 'sid-agy': 600 } }, 500, ['seen']],
+    ['updated 0 — пустая сессия', { agent: agent({ updated: 0 }) }, 0, []],
+    ['нет agent — только журнал участников', {}, 0, []],
+  ];
+  for (const [name, input, updated, items] of cases) {
+    const row = build(input);
+    assert.strictEqual(row.agentUpdated, updated, name + ': agentUpdated');
+    assert.deepStrictEqual(markIds(row), items, name + ': пункты');
+  }
+});
+
+test('Mark seen: запись из хвоста транскрипта Claude по-прежнему без пунктов', () => {
+  const row = buildSessionList({ seen: {}, sessions: [{
+    id: 'sid-t', cwd: '/p', title: 't', mtime: 400, live: false, kind: 'interactive',
+    agent: { state: 'review', updated: 500, source: 'transcript' },
+  }] })[0];
+  assert.strictEqual(row.agentUpdated, 0);
+  assert.deepStrictEqual(availableActions(row).map(a => a.id).filter(id => id === 'seen' || id === 'unread'), []);
+});
+
+test('Mark seen: agy с файлом хука (без source) сохраняет пункты', () => {
+  const row = buildSessionList({ seen: {}, sessions: [{
+    id: 'sid-hook', cwd: '/p', title: 't', mtime: 400, live: false, kind: 'interactive', vendor: 'agy',
+    agent: { state: 'review', updated: 500 },
+  }] })[0];
+  assert.strictEqual(row.agentUpdated, 500);
+  assert.deepStrictEqual(availableActions(row).map(a => a.id).filter(id => id === 'seen' || id === 'unread'), ['seen']);
+});
