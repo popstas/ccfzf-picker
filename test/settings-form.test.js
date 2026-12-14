@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const { normalizeConfig } = require('../frontend-src/config-shape');
 const { PAGES, configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+const { modelProblem } = require('../frontend-src/open-strategy');
 
 // Обе высоты присутствуют явно и нейтральны (0 — Default): без этого
 // `configToFields` подставила бы отсутствующим ключам 65 (см. тесты про
@@ -1072,5 +1073,57 @@ test('форма называет отступ абзацев вне 0…4', () 
   for (const good of [0, 4, '0,5', '1.2']) assert.deepStrictEqual(problems(good), [], String(good));
   for (const bad of [5, -1, 'abc', '']) {
     assert.deepStrictEqual(problems(bad), ['answersParagraphSpacing must be between 0 and 4'], String(bad));
+  }
+});
+
+// ── модель пары с Shift (`projectHotkeyShiftModel`) ────────────────────────
+test('модель пары с Shift стоит сразу после действия проектной клавиши, текстом', () => {
+  const page = PAGES.find(p => p.id === 'hotkeys');
+  const ids = page.fields.map(f => f.id);
+  const at = ids.indexOf('projectHotkeyAction');
+  assert.ok(at >= 0);
+  assert.strictEqual(ids[at + 1], 'projectHotkeyShiftModel');
+  const field = page.fields[at + 1];
+  assert.strictEqual(field.type, 'text');
+  assert.strictEqual(field.label, 'Model for Shift + per-project hotkey');
+  // Не `hotkey`: по типу `GLOBAL_HOTKEYS` отбирает комбинации для проверок.
+  assert.ok(!page.fields.filter(f => f.type === 'hotkey').some(f => f.id === 'projectHotkeyShiftModel'));
+});
+
+test('модель пары с Shift: нет ключа — нет патча, правка — патч строкой', () => {
+  const original = { ...NO_PICKER_SIZE };
+  const same = configToFields(original);
+  assert.strictEqual('projectHotkeyShiftModel' in fieldsToPatch(same, original), false);
+  const patch = fieldsToPatch({ ...same, projectHotkeyShiftModel: 'sonnet' }, original);
+  assert.strictEqual(patch.projectHotkeyShiftModel, 'sonnet');
+});
+
+test('модель пары с Shift: стёртое поле уезжает пустой строкой и снимает пары', () => {
+  const original = { ...NO_PICKER_SIZE, projectHotkeyShiftModel: 'sonnet' };
+  // Страница кормит форму сырым `load_config`, а не `normalizeConfig`: записи
+  // в config-shape.js полю не нужно, пикер сам его не читает.
+  const fields = configToFields(original);
+  assert.strictEqual(fields.projectHotkeyShiftModel, 'sonnet');
+  const patch = fieldsToPatch({ ...fields, projectHotkeyShiftModel: '' }, original);
+  // `shift_model` в Rust на пустой строке отдаёт пусто — пар нет.
+  assert.deepStrictEqual(patch, { projectHotkeyShiftModel: '' });
+});
+
+test('модель пары с Shift: негодное имя — отказ сохранения, годное и пустое проходят', () => {
+  const problems = model => validate({ sshHost: 'h', projectHotkeyShiftModel: model });
+  for (const good of ['', '  ', 'sonnet', ' sonnet ', 'claude-sonnet-5-5', 'opus-4.1_x']) {
+    assert.deepStrictEqual(problems(good), [], JSON.stringify(good));
+  }
+  for (const bad of ['sonnet; rm', '$(x)', "a'b", '--resume', 'a b', 'sonnet[1m]', '-x', '.x']) {
+    assert.deepStrictEqual(problems(bad), [`projectHotkeyShiftModel is not a model name: ${bad.trim()}`], bad);
+  }
+});
+
+test('образец имени модели в форме совпадает с open-strategy', () => {
+  // Окно настроек open-strategy.js не грузит, и образец в форме — копия:
+  // разойдись они, форма пускала бы то, что команда пикера потом отвергнет.
+  for (const m of ['sonnet', 'claude-sonnet-5-5', 'a.b_c', '', ' ', 'sonnet; rm', '$(x)', "a'b", '--resume', 'a b', 'sonnet[1m]', '-x', '.x', '_x', 'ёж']) {
+    const form = validate({ sshHost: 'h', projectHotkeyShiftModel: m }).length === 0;
+    assert.strictEqual(form, modelProblem(m) === '', JSON.stringify(m));
   }
 });
