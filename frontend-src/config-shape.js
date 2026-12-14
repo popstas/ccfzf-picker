@@ -54,6 +54,10 @@
     // смотрели (решение Стаса 07.12 — по умолчанию да). Ждущих отбирает
     // менеджер, пикер только просит его флагом `includeSeen`.
     answersIncludeSeen: true,
+    // Esc в режиме ответов, открытом глобальным хоткеем, гасит пикер, а не
+    // уводит в список сессий (решение Стаса 15.12 — по умолчанию да). У входов
+    // не с хоткея Esc ведёт в список всегда.
+    answersHotkeyEscCloses: true,
     // Межстрочный интервал текста в режиме ответов: любое число 0.8…3
     // (решение Стаса 12.12). Второй читатель тех же границ — окно настроек.
     answersLineHeight: 1.5,
@@ -508,6 +512,8 @@
         ? src.answersAfterSend : DEFAULTS.answersAfterSend,
       answersIncludeSeen: typeof src.answersIncludeSeen === 'boolean'
         ? src.answersIncludeSeen : DEFAULTS.answersIncludeSeen,
+      answersHotkeyEscCloses: typeof src.answersHotkeyEscCloses === 'boolean'
+        ? src.answersHotkeyEscCloses : DEFAULTS.answersHotkeyEscCloses,
       answersLineHeight: decimalIn(src.answersLineHeight, 0.8, 3, DEFAULTS.answersLineHeight),
       answersParagraphSpacing: decimalIn(src.answersParagraphSpacing, 0, 4, DEFAULTS.answersParagraphSpacing),
       terminal: src.terminal && typeof src.terminal === 'object' && src.terminal.file

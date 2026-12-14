@@ -137,6 +137,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
     answersState: initialState(frames.s1),
+    answersByHotkey: false,
     answersSeq: 0,
     answersBusy: false,
     answersDone: new Set(),

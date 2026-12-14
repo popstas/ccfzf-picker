@@ -1256,6 +1256,10 @@
   // вернётся прошлый кадр. Флаг отправки держит одну за раз — второй Enter
   // напечатал бы ответ дважды.
   let answersState = null;
+  // Режим открыт глобальным хоткеем (`picker-mode: answers`): Esc тогда гасит
+  // пикер, а не уводит в список — при `answersHotkeyEscCloses`. Любой другой вход
+  // признак снимает, выход из режима тоже: на следующий показ он не переезжает.
+  let answersByHotkey = false;
   let answersSeq = 0;
   let answersBusy = false;
   // Идёт закрытие сессии по `w` (до ~15 с): второе `w` команды не шлёт.
@@ -2735,6 +2739,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersState) {
       closeDraft(true);
       answersState = null;
+      answersByHotkey = false;
       answersDone.clear();
       answersSeq++;
       answersHtml = '';
@@ -3523,9 +3528,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Показать режим ответов на сессии `id` или, без него, на первой
    * ждущей (порядок задаёт менеджер). Входы: хоткей (`picker-mode: answers`),
    * строка «N sessions waiting» и `^R`, кнопка «?» в строке, пункт `Answer` в
-   * `^K`, набранный `/a`.
+   * `^K`, набранный `/a`. `byHotkey` — только у хоткея: от него зависит Esc.
    */
-  function openAnswers(id) {
+  function openAnswers(id, { byHotkey = false } = {}) {
+    answersByHotkey = byHotkey;
     // Заглушка до showMode: тот перерисовывает, и render без состояния
     // спросил бы кадр второй раз — уже без id.
     answersState = window.PickerAnswers.errorState('Loading…');
@@ -3610,6 +3616,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * окно осталось, список до следующего показа стоит в раме ответов.
    */
   function leaveAnswers(hiding = false) {
+    answersByHotkey = false;
     if (hiding) answersFrame = false;
     search.value = '';
     onSearchInput();
@@ -4057,7 +4064,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     else if (out.go === 'next' || out.go === 'prev') {
       goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1, { closeOnLast: !!out.seen });
     }
-    else if (out.go === 'back') { leaveAnswers(); return; }
+    else if (out.go === 'back') {
+      // Открыто хоткеем — Esc гасит пикер, как `q` на последней; иначе в список.
+      const hide = answersByHotkey && CONFIG.answersHotkeyEscCloses;
+      leaveAnswers(hide);
+      if (hide) invoke('hide_picker');
+      return;
+    }
     else if (out.go === 'open') { openFromAnswers(id); return; }
     render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
@@ -6481,7 +6494,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     await listen('picker-mode', (event) => {
       // Хоткей ответов: режим на первой ждущей — кадр спрашивается
       // заново на каждый показ, прошлый мог устареть, пока окно было скрыто.
-      if (event.payload === 'answers') openAnswers(null);
+      if (event.payload === 'answers') openAnswers(null, { byHotkey: true });
       else showMode(event.payload);
     });
 
