@@ -351,6 +351,12 @@
         { id: 'projectHotkeyAction', label: 'Per-project hotkey', type: 'choice',
           default: 'new', options: PROJECT_OPEN_ACTIONS,
           hint: 'The keys themselves come from the window manager config.' },
+        // Текстом, а не списком: ключ принимает и полные имена вроде
+        // `claude-sonnet-5-5`. Типа `hotkey` у поля нет намеренно —
+        // `GLOBAL_HOTKEYS` отбирает по типу, а это не комбинация клавиш.
+        { id: 'projectHotkeyShiftModel', label: 'Model for Shift + per-project hotkey', type: 'text',
+          hint: 'E.g. sonnet. Shift + a project key opens a new session on this model. '
+            + 'Empty — no such keys.' },
         // Мышь стоит рядом с клавишами намеренно: вкладка отвечает на вопрос
         // «чем вызвать пикер», и клик по иконке — тот же вопрос. Полями типа
         // `hotkey` они при этом не являются, и `GLOBAL_HOTKEYS` отбирает
@@ -731,8 +737,19 @@
     return host !== '' && !/[\s/@?#:[\]]/.test(host);
   }
 
+  // Образец имени модели — копия `MODEL_PATTERN` из open-strategy.js и
+  // `valid_model` из project_hotkeys.rs: окно настроек open-strategy.js не
+  // грузит. Сверяет копии тест «образец имени модели совпадает с open-strategy».
+  const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
   function validate(fields, defaults = {}) {
     const problems = [];
+    // Rust на негодном имени молча, строкой в журнал, снимает пары с Shift,
+    // и клавиша просто перестаёт работать, — сказать об этом надо здесь.
+    const shiftModel = String(fields.projectHotkeyShiftModel == null ? '' : fields.projectHotkeyShiftModel).trim();
+    if (shiftModel && !MODEL_PATTERN.test(shiftModel)) {
+      problems.push(`projectHotkeyShiftModel is not a model name: ${shiftModel}`);
+    }
     if (!String(fields.sshHost || '').trim() && !fields.localSource) {
       // Текст дословно тот же, что и в poller.rs и sessions.html, —
       // намеренно: разная формулировка одной и той же беды читалась бы как

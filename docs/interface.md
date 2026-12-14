@@ -8,7 +8,7 @@
 - **Projects** — on the right: a favourite star, the session count and how many
   of them are live (`125 · 1●`), a per-project hotkey (`Ctrl+F11` opens a
   terminal in the project directory, bypassing the picker; with
-  `projectHotkeyShiftModel` set, the same key with `Shift` opens a new session
+  a model set in Settings → Hotkeys (`projectHotkeyShiftModel`), the same key with `Shift` opens a new session
   on that model) and how long ago it was last worked on. The circle on the left distinguishes three states: green —
   there are live sessions, grey — there were, transparent — there never were
   any. Projects with live sessions come first, then the rest; each half is
