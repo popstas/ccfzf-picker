@@ -32,6 +32,7 @@ function page(frame, selection = '') {
   const ctx = {
     window: { PickerAnswers, getSelection: () => selection },
     answersState: PickerAnswers.initialState(frame),
+    answersByHotkey: false,
     answersBusy: false,
     answersDone: new Set(),
     answersNotes: new Map(),

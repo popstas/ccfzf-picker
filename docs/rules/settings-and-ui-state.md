@@ -110,7 +110,7 @@
   ведёт себя и читается: четыре поля рамы `pickerSize.answers` (`width`,
   `minWidth`, `maxWidth`, `height` — первыми, одной группой, чтобы рама
   правилась в одном месте), затем `answersAfterSend`, `answersIncludeSeen`,
-  `answersLineHeight`, `answersParagraphSpacing`. `answersHotkey` и
+  `answersHotkeyEscCloses`, `answersLineHeight`, `answersParagraphSpacing`. `answersHotkey` и
   `annotateKey` остаются в Hotkeys — там ищут все клавиши и там же
   сверяются их столкновения. Окно настроек перечитывает форму по
   `config-changed` с телом `pickerSize` целиком, на любой открытой вкладке, —

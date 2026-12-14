@@ -403,6 +403,10 @@
         { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
           default: true,
           hint: 'Answers mode also offers sessions whose questions you have already looked at.' },
+        { id: 'answersHotkeyEscCloses', label: 'Esc closes the picker when opened by hotkey', type: 'bool',
+          default: true,
+          hint: 'Esc in answers mode opened by its global hotkey hides the picker '
+            + 'instead of going back to the session list.' },
         { id: 'answersLineHeight', label: 'Review text line height', type: 'text',
           decimal: true, default: 1.5,
           hint: 'Line spacing of the text in answers mode: a number from 0.8 to 3.' },

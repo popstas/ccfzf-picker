@@ -110,7 +110,9 @@ digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
 When the agent's last message is too long to fit on screen, the questions are
 repeated below it, so you can answer without scrolling back up. `Tab` / `Shift+Tab`
-go to the next / previous waiting session, `Esc` goes back to the list. What
+go to the next / previous waiting session, `Esc` goes back to the list — or hides
+the picker when the mode was opened by its global hotkey (setting
+`answersHotkeyEscCloses`, on by default). What
 happens after sending is a setting (`answersAfterSend`). Waiting sessions go
 oldest first; those whose questions you have already looked at are included
 unless `answersIncludeSeen` is off. The frame and the typing are done by windows11-manager on this machine; without its http address
