@@ -325,3 +325,39 @@ test('Claude: меню живой сессии — прежнее плюс Open 
 test('Claude: метки вендора в строке нет, глиф Claude Desktop на месте', () => {
   assert.strictEqual(Glyph.vendorNameHtml(claudeRow({ entrypoint: 'claude-desktop' })), '');
 });
+
+// --- Mark seen / Mark unread (решение Стаса 14.12.2026) ---
+
+test('Mark seen / Mark unread: строка codex получает пункты от времени журнала', () => {
+  const markIds = (row) => availableActions(row).map(a => a.id).filter(id => id === 'seen' || id === 'unread');
+  const build = ({ agent, seen = {}, unread = {} }) => {
+    const sess = { id: 'sid-codex', cwd: '/p', title: 't', mtime: 400, live: false, kind: 'interactive', vendor: 'codex' };
+    if (agent) sess.agent = agent;
+    return buildSessionList({ seen, unread, sessions: [sess] })[0];
+  };
+  const agent = (extra) => ({ state: 'review', updated: 500, source: 'codex', ...extra });
+
+  const cases = [
+    // [название, вход, agentUpdated, пункты]
+    ['новый ход непросмотрен', { agent: agent() }, 500, ['seen']],
+    ['взгляд после хода', { agent: agent(), seen: { 'sid-codex': 500 } }, 500, ['unread']],
+    ['новый ход после взгляда', { agent: agent({ updated: 501 }), seen: { 'sid-codex': 500 } }, 501, ['seen']],
+    ['явное unread новее взгляда', { agent: agent(), seen: { 'sid-codex': 500 }, unread: { 'sid-codex': 600 } }, 500, ['seen']],
+    ['updated 0 — пустая сессия', { agent: agent({ updated: 0 }) }, 0, []],
+    ['нет agent — только журнал участников', {}, 0, []],
+  ];
+  for (const [name, input, updated, items] of cases) {
+    const row = build(input);
+    assert.strictEqual(row.agentUpdated, updated, name + ': agentUpdated');
+    assert.deepStrictEqual(markIds(row), items, name + ': пункты');
+  }
+});
+
+test('Mark seen: запись из хвоста транскрипта Claude по-прежнему без пунктов', () => {
+  const row = buildSessionList({ seen: {}, sessions: [{
+    id: 'sid-t', cwd: '/p', title: 't', mtime: 400, live: false, kind: 'interactive',
+    agent: { state: 'review', updated: 500, source: 'transcript' },
+  }] })[0];
+  assert.strictEqual(row.agentUpdated, 0);
+  assert.deepStrictEqual(availableActions(row).map(a => a.id).filter(id => id === 'seen' || id === 'unread'), []);
+});
