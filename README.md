@@ -37,8 +37,10 @@ and a session opens in the terminal of your choice.
   ssh host only; needs `ccfzf` and `claude-wt` there.
 - **Open in Antigravity** — `^K` → **Open in Antigravity** starts a new `agy`
   in the folder of a project, a Claude session or a Codex session. Rows from
-  the ssh host only; needs `ccfzf` and `agy` there. The `agy` sessions
-  themselves are not listed yet.
+  the ssh host only; needs `ccfzf` and `agy` there. The `agy` sessions are
+  listed with an `agy` mark after the name: Enter raises a running one's window
+  and resumes a closed one (**Continue in Antigravity** in `^K`); a running
+  `agy` without a window here is left alone.
 - **Reopen disconnected sessions** — a session whose ssh link died while the
   agent lived on (the laptop slept, the network dropped) gets a hollow circle.
   `^K` → **Reopen session**, or **Reopen disconnected sessions** in the tray menu,
