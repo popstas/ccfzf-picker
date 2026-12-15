@@ -81,7 +81,11 @@ a Mac). Tabs on the left, the page on the right.
   nothing, the min wins: to go narrower than 1080, lower the min too.
   **After an answer is sent**: go to the next waiting session, close the picker, or stay. **Include
   already seen sessions** (on by default): answers mode also offers sessions
-  whose questions you have already looked at. **Review text line height** (1.5;
+  whose questions you have already looked at. **Esc closes the picker when
+  opened by hotkey** (`answersHotkeyEscCloses`, on by default): in answers mode
+  opened by its global hotkey Esc hides the picker instead of going back to the
+  session list; any other way in (`^R`, `?`, `^K` → Answer, `/a`) still goes
+  back to the list. **Review text line height** (1.5;
   from 0.8 to 3) and **Paragraph spacing** (1.2; from 0 to 4, in em, twice as
   much above headings) — a comma works as the decimal point.
 - **MQTT** — the broker that carries window raising, layout snapshots and

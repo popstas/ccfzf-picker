@@ -72,7 +72,9 @@ and a session opens in the terminal of your choice.
   press `Alt+Q` to comment on it, or `r` to write a reply of your own: both are
   sent along with the answer, or on their own, and `✎` edits them. Whatever you
   picked or typed stays until it is sent, even if you switch away (not across a
-  restart of the picker). `Ctrl+=` / `Ctrl+-` change the text size of this panel. Needs
+  restart of the picker). `Esc` goes back to the list, or hides the picker when
+  the mode was opened by its hotkey (a setting on the Answers tab).
+  `Ctrl+=` / `Ctrl+-` change the text size of this panel. Needs
   windows11-manager on the same machine.
 - **Review finished sessions in one place** (Windows) — a session that finished
   a turn without questions shows up in answers mode with the full text of its last
