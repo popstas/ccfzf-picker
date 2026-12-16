@@ -31,8 +31,18 @@ test('у каждого встроенного пункта есть свой з
     // общая ветка сессии не отдаёт вовсе, и без отдельного спроса он приехал
     // бы в меню без значка.
     ...availableActions({ kind: 'snapshot', id: 'snap-1' }),
-  ].map(a => a.id);
+    // Строки с ssh-источника: `codex-new`/`agy-new` у удалённых сессий и
+    // `codex-continue`/`agy-continue` у закрытых codex/agy. Поле `id` у двух
+    // последних нужно для `*-continue`, а `comment` живёт на запасном глифе —
+    // исключаем только его, чтобы не расширять область сторожа мимо значков.
+    ...availableActions({ ...row, source: 'remote-host' }),
+    ...availableActions({ ...row, id: 's-codex', live: false, vendor: 'codex', source: 'remote-host' }),
+    ...availableActions({ ...row, id: 's-agy', live: false, vendor: 'agy', source: 'remote-host' }),
+  ].map(a => a.id).filter(id => id !== 'comment');
   assert.ok(ids.length > 1, 'availableActions вернул слишком мало — тест сторожит не то');
+  for (const required of ['codex-new', 'agy-new', 'codex-continue', 'agy-continue']) {
+    assert.ok(ids.includes(required), `в выборке сторожа пропал ${required} — тест сторожит не то`);
+  }
   // `open-remote` availableActions не отдаёт вовсе — этот пункт добавляет
   // страница (окно уже открыто на этой машине), а не сборка списка действий.
   // Дописан руками, потому и особый.
@@ -52,6 +62,38 @@ test('у pr значок GitHub, а не глиф', () => {
   assert.strictEqual(icon.kind, 'img', 'pr должен приезжать картинкой');
   assert.ok(icon.src.startsWith('data:image/svg+xml'), 'картинка pr вшита в страницу');
   assert.ok(icon.src.includes('viewBox'), 'в data-URI должен лежать разобранный svg');
+});
+
+test('у codex-new и codex-continue значок OpenAI под тему', () => {
+  for (const id of ['codex-new', 'codex-continue']) {
+    const dark = actionIcon({ id }, {}, 'dark');
+    const light = actionIcon({ id }, {}, 'light');
+    assert.strictEqual(dark.kind, 'img', `${id} (dark) должен приезжать картинкой`);
+    assert.strictEqual(light.kind, 'img', `${id} (light) должен приезжать картинкой`);
+    for (const [theme, icon] of [['dark', dark], ['light', light]]) {
+      assert.ok(icon.src.startsWith('data:image/svg+xml;utf8,'), `${id} (${theme}): вшитый utf8 data-URI`);
+      assert.ok(icon.src.includes('viewBox'), `${id} (${theme}): svg с viewBox`);
+    }
+    assert.notStrictEqual(dark.src, light.src, `${id}: тёмная и светлая заливки должны отличаться`);
+    assert.ok(decodeURIComponent(dark.src).includes('#e6edf3'), `${id}: тёмная заливка #e6edf3`);
+    assert.ok(decodeURIComponent(light.src).includes('#1f2328'), `${id}: светлая заливка #1f2328`);
+  }
+});
+
+test('у agy-new и agy-continue цветной значок Antigravity', () => {
+  for (const id of ['agy-new', 'agy-continue']) {
+    for (const theme of ['dark', 'light']) {
+      const icon = actionIcon({ id }, {}, theme);
+      assert.strictEqual(icon.kind, 'img', `${id} (${theme}) должен приезжать картинкой`);
+      assert.ok(icon.src.startsWith('data:image/svg+xml;utf8,'), `${id} (${theme}): вшитый utf8 data-URI`);
+      const svg = decodeURIComponent(icon.src);
+      assert.ok(svg.includes('viewBox'), `${id} (${theme}): svg с viewBox`);
+      assert.ok(svg.includes('linearGradient'), `${id} (${theme}): svg с градиентом`);
+      for (const color of ['#3186FF', '#00B95C', '#F4B400', '#EA4335']) {
+        assert.ok(svg.includes(color), `${id} (${theme}): цвет градиента ${color}`);
+      }
+    }
+  }
 });
 
 test('иконка пункта редактора — с найденного Rust файла', () => {

@@ -890,6 +890,10 @@
            специфичность у правил равная. */
         .action-row:hover { background: var(--row-hover); }
         .action-row.active { background: var(--row-active); }
+        /* Разделитель вокруг блока Type: цвет токеном, без сырых литералов. */
+        .action-sep {
+            height: 1px; margin: 4px 0; background: var(--border);
+        }
         /* Слот значка. Ширина фиксированная и одинаковая у всех строк, включая
            глифовые: без неё подпись на строке без иконки съезжает влево, и
            меню читается как два списка в одном окне.
@@ -5248,12 +5252,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } else {
       actionsEmpty.style.display = 'none';
       menuKeysShown = window.ActionHotkey.menuKeys(menuActions);
-      actionsList.innerHTML = menuActions.map((action, index) => {
+      actionsList.innerHTML = window.SessionActions.menuEntries(menuActions).map((entry) => {
+        if (entry.kind === 'separator') return '<div class="action-sep" role="separator"></div>';
+        const action = entry.action;
         // Клавиша справа. В открытом меню пункт запускается голой буквой, и
         // подписана она так же — без `^`: Ctrl здесь не нажимают. Комбинация
         // из конфига остаётся запасной подписью для пунктов без буквы, а
         // `^N` для списка по-прежнему честен — он в справочнике F1.
-        const letter = menuKeysShown[index];
+        const letter = menuKeysShown[entry.index];
         const shown = letter || formatHotkey(action.hotkey || '');
         const hotkey = shown ? `<span class="action-hotkey">${escapeHtml(shown)}</span>` : '';
         // Значок: картинка приложения, если Rust её отдал, иначе глиф.
@@ -5263,7 +5269,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         const iconHtml = icon.kind === 'img'
           ? `<span class="action-icon"><img src="${escapeHtml(icon.src)}" alt=""></span>`
           : `<span class="action-icon${icon.cls ? ` ${icon.cls}` : ''}">${escapeHtml(icon.text)}</span>`;
-        return `<div class="action-row${index === 0 ? ' active' : ''}" data-index="${index}" role="menuitem">` +
+        return `<div class="action-row${entry.index === 0 ? ' active' : ''}" data-index="${entry.index}" role="menuitem">` +
           `${iconHtml}<span class="action-label">${escapeHtml(action.label)}</span>${hotkey}</div>`;
       }).join('');
     }
