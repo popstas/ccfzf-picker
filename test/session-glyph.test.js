@@ -7,7 +7,9 @@ const {
   prNumber, prBadgeHtml, wordSet, hidesProject, projectLine, todoHtml, docsBadgeHtml, promptsHtml, commentHtml,
   todoText, projectCountHtml, projectCountText, projectColumnWidths,
   cacheRemainingSec, cacheLevel, cacheText,
+  subagentModelShort, visibleSubagents, subagentRowHtml, subagentMoreHtml,
 } = require('../frontend-src/session-glyph');
+const { INDENT_PX } = require('../frontend-src/session-tree');
 
 test('shortPath collapses the agent home directory, and survives a missing path', () => {
   // The list shows it too, not just the tooltip, so the rule lives in one place.
@@ -1597,4 +1599,70 @@ test('formatTokens: тысячи, от 999 500 — миллионы, ноль �
   assert.strictEqual(formatTokens(999499), '999k');
   assert.strictEqual(formatTokens(999500), '1.0M');
   assert.strictEqual(formatTokens(1200000), '1.2M');
+});
+
+function sub(extra) {
+  return Object.assign({
+    id: 'a1', description: 'Source <check>', agentType: 'general-purpose', model: 'claude-opus-5-5',
+    state: 'active', status: '', costUsd: 4.48,
+  }, extra || {});
+}
+
+test('модель субагента коротко', () => {
+  assert.strictEqual(subagentModelShort('claude-opus-5-5'), 'opus');
+  assert.strictEqual(subagentModelShort('claude-sonnet-5-5[1m]'), 'sonnet');
+  assert.strictEqual(subagentModelShort('claude-haiku-4-5-20251001'), 'haiku');
+  assert.strictEqual(subagentModelShort('claude-3-5-sonnet-20241022'), 'sonnet');
+  assert.strictEqual(subagentModelShort('opus'), 'opus');
+  assert.strictEqual(subagentModelShort(''), '');
+  assert.strictEqual(subagentModelShort(undefined), '');
+});
+
+test('видны последние восемь субагентов, остальное счётом', () => {
+  const list = Array.from({ length: 11 }, (_, i) => ({ id: `a${i}` }));
+  const got = visibleSubagents(list);
+  assert.deepStrictEqual(got.shown.map(x => x.id), list.slice(3).map(x => x.id));
+  assert.strictEqual(got.more, 3);
+  assert.deepStrictEqual(visibleSubagents(list.slice(0, 8)), { shown: list.slice(0, 8), more: 0 });
+  assert.deepStrictEqual(visibleSubagents(undefined), { shown: [], more: 0 });
+});
+
+test('строка субагента: описание, модель, деньги со знаком ≈', () => {
+  const html = subagentRowHtml(sub(), { parentIndex: 5, depth: 1, showCost: true });
+  assert.ok(html.includes('class="subagent-row running"'), html);
+  // Не `.row`: paint() подсвечивает строки по номеру позиции среди `.row`.
+  assert.ok(!/class="row[ "]/.test(html), html);
+  assert.ok(html.includes('data-index="5"'), html);
+  assert.ok(html.includes('Source &lt;check&gt;'), html);
+  assert.ok(!html.includes('<check>'), html);
+  assert.ok(html.includes('<span class="sub-model">opus</span>'), html);
+  assert.ok(html.includes('≈$4.48'), html);
+  assert.ok(html.includes(`margin-left: ${2 * INDENT_PX}px`), html);
+  assert.ok(html.includes(
+    'title="Subagent · general-purpose · claude-opus-5-5 · running · ≈$4.48 (estimate from token prices)"'), html);
+});
+
+test('законченный субагент приглушён и называет не-completed статус', () => {
+  const done = subagentRowHtml(sub({ state: 'done' }), { parentIndex: 0, depth: 0, showCost: true });
+  assert.ok(done.includes('class="subagent-row done"'), done);
+  assert.ok(!done.includes('sub-status'), done);
+  const failed = subagentRowHtml(sub({ state: 'done', status: 'failed' }),
+    { parentIndex: 0, depth: 0, showCost: true });
+  assert.ok(failed.includes('<span class="sub-status">failed</span>'), failed);
+});
+
+test('без денег и с выключенной стоимостью числа у субагента нет', () => {
+  const opts = { parentIndex: 0, depth: 0, showCost: true };
+  assert.ok(!subagentRowHtml(sub({ costUsd: null }), opts).includes('≈'));
+  assert.ok(!subagentRowHtml(sub(), { ...opts, showCost: false }).includes('≈'));
+  // Модель без денег остаётся: строку без цены показываем как есть.
+  assert.ok(subagentRowHtml(sub({ costUsd: null }), opts).includes('>opus<'));
+});
+
+test('строка «ещё N» субагентов ведёт в родителя', () => {
+  const html = subagentMoreHtml(3, { parentIndex: 5, depth: 0 });
+  assert.ok(html.includes('+3 more'), html);
+  assert.ok(html.includes('data-index="5"'), html);
+  assert.ok(html.includes('class="subagent-row more"'), html);
+  assert.ok(html.includes(`margin-left: ${INDENT_PX}px`), html);
 });

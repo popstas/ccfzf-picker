@@ -287,6 +287,31 @@
     return out;
   }
 
+  /**
+   * Субагенты хода — вложенное поле `subagents` записи `--state`, только у живой
+   * сессии Claude Code. Отдельными сессиями они не становятся нигде: деньги их
+   * уже внутри стоимости родителя и ни в какие суммы здесь не идут. Поле пишет
+   * чужой репозиторий, поэтому просеивается по типу, а запись без строкового
+   * `id` выпадает — по нему строится ключ строки.
+   */
+  function subagentsOf(list) {
+    if (!Array.isArray(list)) return [];
+    const text = v => (typeof v === 'string' ? v.trim() : '');
+    return list
+      .filter(a => a && typeof a === 'object' && text(a.id))
+      .map(a => ({
+        id: text(a.id),
+        description: text(a.description),
+        agentType: text(a.agentType),
+        model: text(a.model),
+        // Всё, что не `done`, — работает: другого конца агрегатор не называет.
+        state: a.state === 'done' ? 'done' : 'active',
+        status: text(a.status),
+        // `null`, а не ноль: модели нет в таблице цен — числа нет вовсе.
+        costUsd: Number.isFinite(a.costUsd) && a.costUsd > 0 ? a.costUsd : null,
+      }));
+  }
+
   function buildSessionList({ sessions, seen, unread, state, configHost, icons: givenIcons } = {}) {
     const list = Array.isArray(sessions) ? sessions : [];
     const byId = {};
@@ -429,6 +454,8 @@
           // метка модели решает, кому она положена (modelNameHtml). Строго
           // `true`: старый агрегатор поля не знает, и угадывать тогда нельзя.
           leaf: s.leaf === true,
+          // Строки под этой в списке (subagentItems в sessions.html).
+          subagents: subagentsOf(s.subagents),
           // Клиент, которым сессию открывали в последний раз: `cli` у
           // терминального, `claude-desktop` у приложения. Приезжает полем
           // ответа агрегатора, а тот берёт его из транскрипта — больше этой

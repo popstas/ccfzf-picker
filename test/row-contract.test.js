@@ -2082,6 +2082,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   // разошлась бы с настоящим правилом молча.
   const source = pageFunctions(
     'markToggleId(row)', 'rowKey(session)', "sessionNameHtml(session, depth, tail = '')", 'sessionItem(session, nowSec)', 'subheadItem(row)',
+    'subagentItems(session, index, depth)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
@@ -2118,7 +2119,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     trackerIsHere: () => false,
     snapshotsUnavailableHere: () => ({ count: 'no data', note: 'No data.' }),
     waitingNow: () => 0,
-    collapsed: { narrow: { past: false }, wide: {} },
+    collapsed: { narrow: { past: false, ...(extra.collapsed || {}) }, wide: {} },
     order: { narrow: [], wide: [] },
     hidden: { narrow: {}, wide: {} },
     // Своя машина — только когда тест её назвал: остальные тесты стоят на
@@ -2166,6 +2167,9 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     todoHtml: Glyph.todoHtml,
     promptsHtml: Glyph.promptsHtml,
     ageHtml: Glyph.ageHtml,
+    visibleSubagents: Glyph.visibleSubagents,
+    subagentRowHtml: Glyph.subagentRowHtml,
+    subagentMoreHtml: Glyph.subagentMoreHtml,
     query: query || '',
     nowSec: NOW,
   };
@@ -2550,6 +2554,9 @@ test('renderWide: номер строки в разметке совпадает
     blocksShape: `equal\n${SECTIONS.map(s => `${s.key}|${s.column}|${s.collapsed ? 1 : 0}`).join('\n')}`,
     renderedBlocks: new Map(),
     blockBodies: new Map(SECTIONS.map(s => [s.key, { children: [] }])),
+    // Субагентов у этих строк нет — их порядок сторожат тесты ниже по файлу.
+    subagentItems: () => [],
+    tree: false,
     applyPlan: () => {},
     sessionItem: stubItem,
     projectItem: stubItem,
@@ -3503,4 +3510,153 @@ test('compact children: у ребёнка head нет ответа, проект
   assert.doesNotMatch(html(on, 'lead'), / compact|<span class="cwd">/);
   const off = renderSessionRows(state, '', { ...flags, compactChildren: false }).items;
   assert.doesNotMatch(html(off, 'executor'), / compact|<span class="cwd">/);
+});
+
+// ── Субагенты — строки под родителем, только для информации ─────────────────
+
+const SUBS = [
+  { id: 'a1', description: 'Zebra scan', model: 'claude-opus-5-5', state: 'done', costUsd: 4.48 },
+  { id: 'a2', description: 'Yak check', model: 'claude-sonnet-5-5', state: 'active' },
+];
+
+/** Семья из headFamily, где у head есть субагенты. */
+function familyWithSubagents(subagents = SUBS, extra = {}) {
+  const state = headFamily();
+  state.sessions[0] = aggregatorSession({ id: HEAD_ID, title: 'lead', mtime: 300, subagents, ...extra });
+  return state;
+}
+
+// Строки сессий и субагентов в порядке списка, без заголовков секций.
+const listKeys = items => items.map(i => i.key).filter(k => /^sa?:/.test(k));
+const subItems = items => items.filter(i => i.key.startsWith('sa:'));
+
+test('строки субагентов идут сразу под родителем и до детей дерева', () => {
+  const { items, rows } = renderSessionRows(familyWithSubagents(), '', null, null, true);
+  const lead = `s:${HEAD_ID}`;
+  assert.deepStrictEqual(listKeys(items), [
+    lead, `sa:${lead}:a1`, `sa:${lead}:a2`,
+    's:aaaa0000-0000-4000-8000-000000000003', 's:aaaa0000-0000-4000-8000-000000000002',
+  ]);
+  // Стрелки, хоткеи и действия ходят по `rows` — субагентов там нет.
+  assert.deepStrictEqual(rows.filter(r => r.id).map(r => r.title), ['lead', 'zz-child', 'mid']);
+  // `data-index` — номер строки родителя, отступ — уровнем глубже него.
+  const parent = rows.findIndex(r => r.id === HEAD_ID);
+  for (const item of subItems(items)) {
+    assert.ok(item.html.includes(`data-index="${parent}"`), item.html);
+    assert.ok(item.html.includes('style="margin-left: 20px"'), item.html);
+  }
+});
+
+test('субагенты ребёнка дерева стоят уровнем глубже самого ребёнка', () => {
+  const state = headFamily();
+  state.sessions[2] = aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000003', title: 'zz-child',
+    mtime: 200, head: 'lead', headId: HEAD_ID, subagents: SUBS });
+  const { items } = renderSessionRows(state, '', null, null, true);
+  assert.ok(subItems(items)[0].html.includes('style="margin-left: 40px"'), subItems(items)[0].html);
+});
+
+test('строки субагентов есть и без режима иерархии, а галка cost снимает их деньги', () => {
+  const { items } = renderSessionRows(familyWithSubagents());
+  const lead = `s:${HEAD_ID}`;
+  assert.deepStrictEqual(listKeys(items).slice(0, 3), [lead, `sa:${lead}:a1`, `sa:${lead}:a2`]);
+  assert.ok(subItems(items)[0].html.includes('style="margin-left: 20px"'));
+  assert.ok(subItems(items)[0].html.includes('≈$4.48'));
+  const off = renderSessionRows(familyWithSubagents(), '', { showCost: false });
+  assert.ok(!subItems(off.items)[0].html.includes('≈$'), subItems(off.items)[0].html);
+});
+
+test('строки субагентов идут один раз после последней карточки родителя', () => {
+  const windows = ['win-host', 'mac-host'].map(host => ({ title: 'lead', host, lastSeen: 2, focusedAt: 2 }));
+  const { items, rows } = renderSessionRows(familyWithSubagents(SUBS, { windows }));
+  const keys = listKeys(items);
+  const cards = keys.filter(k => k.startsWith(`s:${HEAD_ID}`));
+  assert.strictEqual(cards.length, 2, `ждали две карточки: ${keys}`);
+  assert.strictEqual(subItems(items).length, 2, `субагенты задвоились: ${keys}`);
+  const last = keys.indexOf(cards[1]);
+  assert.deepStrictEqual(keys.slice(last + 1, last + 3), [`sa:${cards[1]}:a1`, `sa:${cards[1]}:a2`]);
+  const index = Number(subItems(items)[0].html.match(/data-index="(\d+)"/)[1]);
+  assert.strictEqual(rows[index].id, HEAD_ID);
+});
+
+test('субагенты сверх восьми уходят в строку «ещё N» под показанными', () => {
+  const many = Array.from({ length: 10 }, (_, i) => ({ id: `a${i}`, description: `task ${i}` }));
+  const { items } = renderSessionRows(familyWithSubagents(many));
+  const keys = subItems(items).map(i => i.key.split(':').pop());
+  assert.deepStrictEqual(keys, ['a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'more']);
+  assert.ok(subItems(items).at(-1).html.includes('+2 more'));
+});
+
+test('субагент не ищется по описанию, а с найденным родителем виден', () => {
+  assert.deepStrictEqual(listKeys(renderSessionRows(familyWithSubagents(), 'Zebra').items), []);
+  assert.strictEqual(subItems(renderSessionRows(familyWithSubagents(), 'lead').items).length, 2);
+});
+
+test('свёрнутая секция прячет субагентов вместе с родителем', () => {
+  const open = renderSessionRows(familyWithSubagents(), '', null, null, true);
+  const section = open.rows.find(r => r.id === HEAD_ID).panel;
+  const closed = renderSessionRows(familyWithSubagents(), '', null, null, true,
+    { collapsed: { [section]: true } });
+  assert.deepStrictEqual(listKeys(closed.items), []);
+});
+
+// Обработчик списка, вычитанный из страницы, по имени события. `node` — строка
+// субагента: она отвечает только на селектор, который её называет.
+function onSubagentRow(event, ctxExtra, flags = {}) {
+  const source = SESSIONS_HTML.match(
+    new RegExp(`\\n {2}list\\.addEventListener\\('${event}',[\\s\\S]*?\\n {2}\\}\\);\\n`),
+  );
+  assert.ok(source, `обработчик ${event} не найден в sessions.html — тест сторожит не то`);
+  const calls = [];
+  const node = { dataset: { index: '4' } };
+  const ctx = {
+    menuOpen: false,
+    suppressClick: false,
+    active: 0,
+    rows: [],
+    paint: () => calls.push('paint'),
+    openMenu: () => calls.push('openMenu'),
+    openAnswers: () => calls.push('openAnswers'),
+    choose: () => calls.push('choose'),
+    runAction: (row, id) => calls.push(`runAction:${id}`),
+    markToggleId: () => 'mark-seen',
+    window: { OpenTransport: { noAutoplaceWanted: () => false } },
+    list: { addEventListener: (name, fn) => { ctx.handler = fn; } },
+    ...ctxExtra,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(source[0], ctx, { filename: 'sessions.html' });
+  ctx.handler({
+    ...flags,
+    preventDefault: () => calls.push('preventDefault'),
+    target: { closest: sel => (sel.split(',').map(x => x.trim()).includes('.subagent-row') ? node : null) },
+  });
+  return { calls, active: ctx.active };
+}
+
+test('клик по строке субагента — тот же выбор, что у родителя', () => {
+  assert.deepStrictEqual(onSubagentRow('click'), { calls: ['choose'], active: 4 });
+  const shifted = onSubagentRow('click', {}, { shiftKey: true });
+  assert.deepStrictEqual(shifted, { calls: ['runAction:mark-seen'], active: 4 });
+});
+
+test('правый клик по строке субагента меню не открывает', () => {
+  assert.deepStrictEqual(onSubagentRow('contextmenu'), { calls: ['preventDefault'], active: 0 });
+});
+
+test('гашение по проекту гасит строки субагентов вместе с родителем', () => {
+  const toggled = node => {
+    node.classList = { toggle: (name, on) => { node[name] = on; } };
+    return node;
+  };
+  const parents = [toggled({}), toggled({})];
+  const subs = [toggled({ dataset: { index: '1' } }), toggled({ dataset: { index: '0' } })];
+  const ctx = {
+    rows: [], active: 0, hoverProjectCwd: '', toggles: {}, HEADER_KINDS: new Set(),
+    window: { ProjectDim: { dimCwd: () => '/x', dimsForHover: () => [false, true] } },
+    list: { querySelectorAll: sel => (sel === '.row' ? parents : subs) },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${pageFunctions('paintProjectDim()')}
+    paintProjectDim();`, ctx, { filename: 'sessions.html' });
+  assert.deepStrictEqual(subs.map(n => n['dim-other']), [true, false]);
 });
