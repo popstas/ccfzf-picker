@@ -196,7 +196,7 @@ fn seen_focused(focused: bool, blurred_at: Option<Instant>, now: Instant) -> boo
 }
 
 /// Что делает хоткей вызова (и клик по трею).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Toggle {
     Show,
     Hide,
@@ -336,6 +336,36 @@ fn toggle_answers(app: &tauri::AppHandle) {
     toggle_window(app, Some(ANSWERS_MODE));
 }
 
+/// Окно, бывшее передним в момент нажатия хоткея ответов, — до ближайшего
+/// кадра (`answers_frame` с `active`). Сессию по нему находит менеджер.
+pub struct AnswersForeground(pub Mutex<Option<isize>>);
+
+/// Что из переднего окна запомнить: только нажатие, дающее показ. Гасящее
+/// приходит при открытом пикере, и передний там он сам.
+fn remember_foreground(toggle: Toggle, hwnd: Option<isize>) -> Option<isize> {
+    if toggle == Toggle::Hide { None } else { hwnd }
+}
+
+/// Переднее окно системы, кроме своих: пикер, настройки и подложка сессиями не
+/// бывают. Спрашивается раз на нажатие, без фонового опроса.
+#[cfg(windows)]
+fn foreground_hwnd() -> Option<isize> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.0.is_null() {
+        return None;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    (pid != std::process::id()).then_some(hwnd.0 as isize)
+}
+
+/// Менеджера вне Windows нет, и хоткея ответов тоже.
+#[cfg(not(windows))]
+fn foreground_hwnd() -> Option<isize> {
+    None
+}
+
 /// Показать пикер в названном режиме — без переключения.
 ///
 /// Так ведут себя все четыре пункта-режима в трее, и это не то же, что хоткей.
@@ -389,7 +419,14 @@ fn toggle_window(app: &tauri::AppHandle, mode: Option<&str>) {
             seen_focused(focused, blurred_at, Instant::now())
         })
         .unwrap_or(true);
-    match toggle_action(window.is_visible().unwrap_or(false), just_hidden, focused, pin_now(app)) {
+    let action = toggle_action(window.is_visible().unwrap_or(false), just_hidden, focused, pin_now(app));
+    // Переднее окно читается до показа: после `show()` впереди уже сам пикер.
+    if mode == Some(ANSWERS_MODE) {
+        if let Some(state) = app.try_state::<AnswersForeground>() {
+            *state.0.lock().unwrap() = remember_foreground(action, foreground_hwnd());
+        }
+    }
+    match action {
         Toggle::Show => show_picker(app, mode),
         Toggle::Hide => hide_window(app),
         // Без режима — только фокус: строка поиска и выбор остаются, ради
@@ -4161,6 +4198,7 @@ fn main() {
         .manage(LastToggle(Mutex::new(None)))
         .manage(LastHidden(Mutex::new(None)))
         .manage(PickerSelection(Mutex::new(None)))
+        .manage(AnswersForeground(Mutex::new(None)))
         .plugin(tauri_plugin_shell::init())
         // Без общего with_handler: он зовётся на каждый зарегистрированный
         // хоткей, и одна ветка внутри него разбирала бы, чей это был. Здесь у
@@ -6550,6 +6588,16 @@ actions:
         let mut req = SizeRequest::default();
         req.asked(true, false, false);
         assert_eq!(req.fullscreen, true, "показ режима не съедает");
+    }
+
+    /// Хоткей, гасящий окно, переднее окно не запоминает: при открытом пикере
+    /// впереди он сам, и кадр не должен уйти с его `hwnd` на следующий показ.
+    #[test]
+    fn hide_does_not_keep_foreground() {
+        assert_eq!(remember_foreground(Toggle::Hide, Some(4242)), None);
+        assert_eq!(remember_foreground(Toggle::Show, Some(4242)), Some(4242));
+        assert_eq!(remember_foreground(Toggle::Raise, Some(4242)), Some(4242));
+        assert_eq!(remember_foreground(Toggle::Show, None), None);
     }
 
     /// Режим ответов страница называет той же просьбой, что и раскладку: и
