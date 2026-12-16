@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  availableActions, prNumber, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
+  availableActions, menuEntries, prNumber, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
   waitsForAnswer, countWaiting, waitingLabel,
 } = require('../frontend-src/session-actions');
 const { prBadgeHtml } = require('../frontend-src/session-glyph');
@@ -832,4 +832,92 @@ test('«непросмотрено» на простаивающей зовёт 
   // Работающей и мёртвой отметка не помогает.
   assert.deepStrictEqual(both({ ...marked, agentState: 'active' }), [false, false]);
   assert.deepStrictEqual(both({ ...marked, live: false }), [false, false]);
+});
+
+// ── Порядок Codex/Antigravity и разделители блока Type ───────────────────────
+
+test('Open in Codex и Open in Antigravity стоят сразу после действий папки, до Open PR / plan / spec', () => {
+  const claude = {
+    kind: 'interactive', id: 's1', cwd: '/home/user/x', projectCwd: '/home/user/x',
+    source: 'remote-host', live: true, pid: 42,
+    pr_url: 'https://github.com/o/r/pull/7',
+    plan: 'docs/plan.md', spec: 'docs/spec.md',
+    agentUpdated: 1, agentSeen: true,
+  };
+  const claudeIds = availableActions(claude, CONFIGURED, TYPES).map(a => a.id);
+  assert.deepStrictEqual(
+    claudeIds.slice(0, 7),
+    ['editor', 'explorer', 'codex-new', 'agy-new', 'pr', 'plan', 'spec'],
+    `ssh Claude: ${claudeIds.join(',')}`,
+  );
+
+  // Закрытый codex: вместо codex-new стоит codex-continue, рядом с agy-new — до PR.
+  const closedCodex = { ...claude, live: false, vendor: 'codex' };
+  const codexIds = availableActions(closedCodex, CONFIGURED, TYPES).map(a => a.id);
+  assert.deepStrictEqual(
+    codexIds.slice(0, 5),
+    ['editor', 'explorer', 'agy-new', 'codex-continue', 'pr'],
+    `ssh закрытый codex: ${codexIds.join(',')}`,
+  );
+
+  // Закрытый agy: вместо agy-new стоит agy-continue, рядом с codex-new — до PR.
+  const closedAgy = { ...claude, live: false, vendor: 'agy' };
+  const agyIds = availableActions(closedAgy, CONFIGURED, TYPES).map(a => a.id);
+  assert.deepStrictEqual(
+    agyIds.slice(0, 5),
+    ['editor', 'explorer', 'codex-new', 'agy-continue', 'pr'],
+    `ssh закрытый agy: ${agyIds.join(',')}`,
+  );
+
+  // Строка проекта: действия папки перед codex-new / agy-new, чтобы блок Open совпадал с сессией.
+  const project = { kind: 'project', id: '/home/user/x', cwd: '/home/user/x', source: 'remote-host' };
+  const projectIds = availableActions(project, CONFIGURED, TYPES).map(a => a.id);
+  assert.deepStrictEqual(
+    projectIds.slice(0, 6),
+    ['new', 'terminal', 'editor', 'explorer', 'codex-new', 'agy-new'],
+    `ssh project: ${projectIds.join(',')}`,
+  );
+});
+
+test('menuEntries отделяет блок Type разделителями без ведущих и хвостовых линий', () => {
+  const act = id => ({ id, label: id });
+  const shape = entries => entries.map(e => (e.kind === 'separator' ? '---' : `${e.index}:${e.action.id}`));
+
+  // Сессия: блок Type в середине — разделители сверху и снизу, индексы совпадают с исходным массивом.
+  const mid = [act('editor'), act('unread'), act('type:work'), act('type:home'), act('type:none'), act('new'), act('info')];
+  assert.deepStrictEqual(shape(menuEntries(mid)), [
+    '0:editor', '1:unread', '---', '2:type:work', '3:type:home', '4:type:none', '---', '5:new', '6:info',
+  ]);
+
+  // Проект: блок Type в конце — ровно один разделитель сверху, без хвостового.
+  const tail = [act('new'), act('terminal'), act('type:work'), act('type:home')];
+  assert.deepStrictEqual(shape(menuEntries(tail)), [
+    '0:new', '1:terminal', '---', '2:type:work', '3:type:home',
+  ]);
+
+  // Блок Type в самом начале: без ведущего разделителя; с пунктами после — разделитель снизу.
+  assert.deepStrictEqual(shape(menuEntries([act('type:work'), act('type:home')])), [
+    '0:type:work', '1:type:home',
+  ]);
+  assert.deepStrictEqual(shape(menuEntries([act('type:work'), act('info')])), [
+    '0:type:work', '---', '1:info',
+  ]);
+
+  // Без Type и на пустом / null: разделителей нет.
+  assert.deepStrictEqual(shape(menuEntries([act('editor'), act('info')])), ['0:editor', '1:info']);
+  assert.deepStrictEqual(menuEntries([]), []);
+  assert.deepStrictEqual(menuEntries(null), []);
+});
+
+test('renderMenu в sessions.html рендерит разделители через menuEntries и сохраняет data-index строк', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+  const fn = html.match(/\n {2}function renderMenu\(data\) \{[\s\S]*?\n {2}\}\n/);
+  assert.ok(fn, 'renderMenu не найден в sessions.html — тест сторожит не то');
+  assert.match(fn[0], /SessionActions\.menuEntries\(menuActions\)/);
+  assert.match(fn[0], /entry\.kind === 'separator'/);
+  assert.ok(
+    fn[0].includes('<div class="action-sep" role="separator"></div>'),
+    'renderMenu должен рендерить <div class="action-sep" role="separator"></div> для разделителя',
+  );
+  assert.match(fn[0], /class="action-row[^"]*" data-index="\$\{entry\.index\}"/);
 });

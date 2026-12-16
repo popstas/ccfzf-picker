@@ -199,13 +199,15 @@
         // что условия ему, в отличие от общей ветки, не нужно.
         { id: 'terminal', label: 'Open terminal' },
       ];
+      forProject.push(...folderActions());
       // Местную строку под Windows isSshRow и так не пропустит: мерка у
-      // пункта своя, по источнику, и шелл здесь не нужен вовсе.
+      // пункта своя, по источнику, и шелл здесь не нужен вовсе. Стоят сразу
+      // после действий папки, чтобы порядок всех «Open in ...» совпадал между
+      // проектами и сессиями.
       const codexNew = codexNewAction(row);
       if (codexNew) forProject.push(codexNew);
       const agyNew = agyNewAction(row);
       if (agyNew) forProject.push(agyNew);
-      forProject.push(...folderActions());
       forProject.push(...projectTypeActions(row, opts));
       return forProject;
     }
@@ -258,6 +260,24 @@
       return forSnapshot;
     }
     actions.push(...folderActions());
+    // Внешние агенты в каталоге сессии — сразу после действий папки (Open in
+    // <editor> и пользовательских Open in ...), до Open PR / plan / spec.
+    const codexNew = codexNewAction(row);
+    if (codexNew) actions.push(codexNew);
+    const agyNew = agyNewAction(row);
+    if (agyNew) actions.push(agyNew);
+    // У закрытого codex/agy на этом месте — продолжение. Это исключение из
+    // правила «открытие висит на Enter, в меню его нет», заказанное дизайном:
+    // пункт называет то, что сделает Enter, и стоит там, где у сессии Claude
+    // стоит «Open in Codex» / «Open in Antigravity». Только у закрытого
+    // (решение coord 02.12): живой процесс Enter поднимает или не трогает, а
+    // продолжение подняло бы второй процесс.
+    if (row && listApi.isCodexRow(row) && !row.live && row.id && row.cwd && !winLocal) {
+      actions.push({ id: 'codex-continue', label: 'Continue in Codex' });
+    }
+    if (row && listApi.isAgyRow(row) && !row.live && row.id && row.cwd && !winLocal) {
+      actions.push({ id: 'agy-continue', label: 'Continue in Antigravity' });
+    }
     const num = prNumber((row || {}).pr_url);
     if (num) actions.push({ id: 'pr', label: `Open PR #${num}` });
     // Спека и план открываются только там, где их есть чем открыть: то же
@@ -351,23 +371,6 @@
     // Менеджера этот пункт не просит вовсе, то есть на Windows у своей строки
     // он кончается `/bin/sh -c` без всяких развилок.
     if (row && row.cwd && !winLocal) actions.push({ id: 'terminal', label: 'Open terminal' });
-    // Codex в каталоге сессии Claude — рядом с соседями по каталогу.
-    const codexNew = codexNewAction(row);
-    if (codexNew) actions.push(codexNew);
-    // Antigravity (`agy`) в каталоге любой ssh-сессии — рядом с Open in Codex.
-    const agyNew = agyNewAction(row);
-    if (agyNew) actions.push(agyNew);
-    // У закрытого codex на этом месте — продолжение. Это исключение из правила
-    // «открытие висит на Enter, в меню его нет», заказанное дизайном: пункт
-    // называет то, что сделает Enter, и стоит там, где у сессии Claude стоит
-    // «Open in Codex». Только у закрытого (решение coord 02.12): живой codex
-    // Enter поднимает или не трогает, а продолжение подняло бы второй процесс.
-    if (row && listApi.isCodexRow(row) && !row.live && row.id && row.cwd && !winLocal) {
-      actions.push({ id: 'codex-continue', label: 'Continue in Codex' });
-    }
-    if (row && listApi.isAgyRow(row) && !row.live && row.id && row.cwd && !winLocal) {
-      actions.push({ id: 'agy-continue', label: 'Continue in Antigravity' });
-    }
     // Комментарий — у любой строки с настоящим id: он про сессию, а не про её
     // окно, живость или каталог. Живёт общим списком на машине агрегатора, и
     // потому же не спрашивает ни pathMap, ни трекера.
@@ -397,6 +400,32 @@
     }
     actions.push({ id: 'info', label: 'Session info' });
     return actions;
+  }
+
+  function isTypeAction(action) {
+    return Boolean(action && typeof action.id === 'string' && action.id.startsWith('type:'));
+  }
+
+  /**
+   * Записи для отрисовки меню `^K`: реальные действия с их исходными индексами
+   * и тонкие разделители вокруг непрерывного блока `type:*`.
+   *
+   * `availableActions` намеренно остаётся плоским списком действий: на него
+   * завязаны `menuKeys`, `moveMenu`, `paintMenu` и клики по `data-index`.
+   * Переход `curType !== prevType` при `i > 0` ставит ровно по одному
+   * разделителю на входе и на выходе из блока `type:*` — без ведущих и
+   * хвостовых линий, когда блок стоит в начале или в конце списка.
+   */
+  function menuEntries(actions) {
+    const list = Array.isArray(actions) ? actions : [];
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const curType = isTypeAction(list[i]);
+      const prevType = i > 0 && isTypeAction(list[i - 1]);
+      if (i > 0 && curType !== prevType) out.push({ kind: 'separator' });
+      out.push({ kind: 'action', action: list[i], index: i });
+    }
+    return out;
   }
 
   /**
@@ -464,7 +493,7 @@
   }
 
   return {
-    prNumber, availableActions, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
+    prNumber, availableActions, menuEntries, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
     waitsForAnswer, countWaiting, waitingLabel,
   };
 });
