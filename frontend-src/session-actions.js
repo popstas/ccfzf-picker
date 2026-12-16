@@ -36,11 +36,12 @@
    * Только у строк с ssh-источника (`isSshRow`, решение head 02.12): шина
    * claude-wt и обёртка `claude-wt agent codex` живут на машине агрегатора, у
    * местного источника их нет. Без каталога звать нечего — то же правило, что
-   * у `New session`. У codex-строки на этом месте свой пункт, см. ниже.
+   * у `New session`. Показывается у проектов и у всех ssh-сессий с каталогом —
+   * Claude, Codex и Antigravity, живых и закрытых (решение Стаса 16.12, 1a).
    */
   function codexNewAction(row) {
     const r = row || {};
-    if (!r.cwd || !transportApi.isSshRow(r) || listApi.isCodexRow(r)) return null;
+    if (!r.cwd || !transportApi.isSshRow(r)) return null;
     return { id: 'codex-new', label: 'Open in Codex' };
   }
 
@@ -49,11 +50,12 @@
    *
    * Только у строк с ssh-источника (`isSshRow`): `agy` и `ccfzf --agy-new`
    * живут на машине агрегатора, у местного источника их нет. Показывается у
-   * проектов, сессий Claude и сессий Codex (решение Стаса 12.12, 3a).
+   * проектов и у всех ssh-сессий с каталогом — Claude, Codex и Antigravity,
+   * живых и закрытых (решение Стаса 16.12, 1a).
    */
   function agyNewAction(row) {
     const r = row || {};
-    if (!r.cwd || !transportApi.isSshRow(r) || listApi.isAgyRow(r)) return null;
+    if (!r.cwd || !transportApi.isSshRow(r)) return null;
     return { id: 'agy-new', label: 'Open in Antigravity' };
   }
 
@@ -266,11 +268,11 @@
     if (codexNew) actions.push(codexNew);
     const agyNew = agyNewAction(row);
     if (agyNew) actions.push(agyNew);
-    // У закрытого codex/agy на этом месте — продолжение. Это исключение из
-    // правила «открытие висит на Enter, в меню его нет», заказанное дизайном:
-    // пункт называет то, что сделает Enter, и стоит там, где у сессии Claude
-    // стоит «Open in Codex» / «Open in Antigravity». Только у закрытого
-    // (решение coord 02.12): живой процесс Enter поднимает или не трогает, а
+    // У закрытого codex/agy рядом после «Open in ...» идёт продолжение. Это
+    // исключение из правила «открытие висит на Enter, в меню его нет»,
+    // заказанное дизайном: пункт называет то, что сделает Enter, а не заменяет
+    // «Open in Codex» / «Open in Antigravity». Только у закрытого (решение
+    // coord 02.12): живой процесс Enter поднимает или не трогает, а
     // продолжение подняло бы второй процесс.
     if (row && listApi.isCodexRow(row) && !row.live && row.id && row.cwd && !winLocal) {
       actions.push({ id: 'codex-continue', label: 'Continue in Codex' });

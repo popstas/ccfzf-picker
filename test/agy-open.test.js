@@ -33,12 +33,19 @@ test('новый agy в каталоге: ccfzf --agy-new через интер�
   assert.ok(!agyNewCommand('/home/user/projects/x').includes(';'));
 });
 
-test('Open in Antigravity — у проекта, сессии Claude и сессии Codex с ssh-источника', () => {
+test('Open in Antigravity — у проекта и у всех ssh-сессий (Claude, Codex, живой и закрытый agy)', () => {
+  const expected = { id: 'agy-new', label: 'Open in Antigravity' };
   const claude = availableActions(sshSession(), {});
-  assert.deepStrictEqual(claude.find(a => a.id === 'agy-new'), { id: 'agy-new', label: 'Open in Antigravity' });
+  assert.deepStrictEqual(claude.find(a => a.id === 'agy-new'), expected);
 
   const codex = availableActions(sshSession({ vendor: 'codex', live: true, pid: 42 }), {});
-  assert.deepStrictEqual(codex.find(a => a.id === 'agy-new'), { id: 'agy-new', label: 'Open in Antigravity' });
+  assert.deepStrictEqual(codex.find(a => a.id === 'agy-new'), expected);
+
+  const liveAgy = availableActions(sshSession({ vendor: 'agy', live: true, pid: 42 }), {});
+  assert.deepStrictEqual(liveAgy.find(a => a.id === 'agy-new'), expected);
+
+  const closedAgy = availableActions(sshSession({ vendor: 'agy', live: false }), {});
+  assert.deepStrictEqual(closedAgy.find(a => a.id === 'agy-new'), expected);
 
   const state = {
     projects: [
@@ -54,10 +61,12 @@ test('Open in Antigravity — у проекта, сессии Claude и сесс
 test('у локальных строк и без cwd пункта Open in Antigravity нет ни на одной системе', () => {
   for (const os of [undefined, 'windows', 'macos', 'linux']) {
     assert.ok(!ids(sshSession({ source: 'local' }), { os }).includes('agy-new'), `сессия, os=${os}`);
+    assert.ok(!ids(sshSession({ vendor: 'agy', source: 'local' }), { os }).includes('agy-new'), `сессия agy, os=${os}`);
     const project = { kind: 'project', id: '/p', cwd: '/p', source: 'local' };
     assert.ok(!ids(project, { os }).includes('agy-new'), `проект, os=${os}`);
   }
   assert.ok(!ids(sshSession({ cwd: '' })).includes('agy-new'));
+  assert.ok(!ids(sshSession({ vendor: 'agy', cwd: '' })).includes('agy-new'));
   assert.ok(!ids(sshSession({ source: '' })).includes('agy-new'));
 });
 

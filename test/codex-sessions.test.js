@@ -240,9 +240,16 @@ test('строка с ssh-источника — только с непусты�
 
 const ids = (row, opts) => availableActions(row, {}, opts).map(a => a.id);
 
-test('Open in Codex — у сессии Claude и у проекта с ssh-источника, с подписью', () => {
-  const claude = availableActions(claudeRow(), {});
-  assert.deepStrictEqual(claude.find(a => a.id === 'codex-new'), { id: 'codex-new', label: 'Open in Codex' });
+test('Open in Codex — у всех ssh-сессий (Claude, живой/закрытый codex, agy) и у проекта с ssh-источника, с подписью', () => {
+  const expected = { id: 'codex-new', label: 'Open in Codex' };
+  for (const [label, row] of [
+    ['Claude', claudeRow()],
+    ['закрытый codex', codexRow()],
+    ['живой codex', codexRow({ live: true, pid: 4242 })],
+    ['agy', claudeRow({ vendor: 'agy', live: true, pid: 42 })],
+  ]) {
+    assert.deepStrictEqual(availableActions(row, {}).find(a => a.id === 'codex-new'), expected, label);
+  }
   const project = { kind: 'project', id: '/home/user/projects/x', cwd: '/home/user/projects/x', source: 'remote-host' };
   assert.ok(ids(project).includes('codex-new'));
 });
@@ -260,25 +267,27 @@ test('Open in Codex у проекта — от настоящей формы о�
 
 test('у локальных строк пункта Open in Codex нет ни на одной системе', () => {
   for (const os of [undefined, 'windows', 'macos', 'linux']) {
-    assert.ok(!ids(claudeRow({ source: 'local' }), { os }).includes('codex-new'), `сессия, os=${os}`);
+    assert.ok(!ids(claudeRow({ source: 'local' }), { os }).includes('codex-new'), `сессия Claude, os=${os}`);
+    assert.ok(!ids(codexRow({ source: 'local' }), { os }).includes('codex-new'), `сессия codex, os=${os}`);
     const project = { kind: 'project', id: '/p', cwd: '/p', source: 'local' };
     assert.ok(!ids(project, { os }).includes('codex-new'), `проект, os=${os}`);
   }
   // Без каталога звать нечего.
   assert.ok(!ids(claudeRow({ cwd: '' })).includes('codex-new'));
+  assert.ok(!ids(codexRow({ cwd: '' })).includes('codex-new'));
 });
 
-test('у закрытого codex вместо Open in Codex — Continue in Codex', () => {
+test('у закрытого codex есть оба пункта — Open in Codex и Continue in Codex', () => {
   const actions = availableActions(codexRow(), {});
-  assert.ok(!actions.some(a => a.id === 'codex-new'));
+  assert.deepStrictEqual(actions.find(a => a.id === 'codex-new'), { id: 'codex-new', label: 'Open in Codex' });
   assert.deepStrictEqual(actions.find(a => a.id === 'codex-continue'), { id: 'codex-continue', label: 'Continue in Codex' });
 });
 
-test('у живого codex нет ни Continue, ни Open in Codex', () => {
+test('у живого codex нет Continue, но есть Open in Codex', () => {
   for (const window of [null, { host: 'here' }]) {
     const got = ids(codexRow({ live: true, pid: 4242, window }));
-    assert.ok(!got.includes('codex-continue'));
-    assert.ok(!got.includes('codex-new'));
+    assert.ok(!got.includes('codex-continue'), 'у живого codex не должно быть Continue');
+    assert.ok(got.includes('codex-new'), 'у живого codex должен быть Open in Codex');
   }
 });
 

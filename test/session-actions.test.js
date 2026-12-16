@@ -851,22 +851,39 @@ test('Open in Codex и Open in Antigravity стоят сразу после де
     `ssh Claude: ${claudeIds.join(',')}`,
   );
 
-  // Закрытый codex: вместо codex-new стоит codex-continue, рядом с agy-new — до PR.
+  // Закрытый codex: оба пункта Open in ..., а следом codex-continue — до PR.
   const closedCodex = { ...claude, live: false, vendor: 'codex' };
   const codexIds = availableActions(closedCodex, CONFIGURED, TYPES).map(a => a.id);
   assert.deepStrictEqual(
-    codexIds.slice(0, 5),
-    ['editor', 'explorer', 'agy-new', 'codex-continue', 'pr'],
+    codexIds.slice(0, 6),
+    ['editor', 'explorer', 'codex-new', 'agy-new', 'codex-continue', 'pr'],
     `ssh закрытый codex: ${codexIds.join(',')}`,
   );
 
-  // Закрытый agy: вместо agy-new стоит agy-continue, рядом с codex-new — до PR.
+  // Закрытый agy: оба пункта Open in ..., а следом agy-continue — до PR.
   const closedAgy = { ...claude, live: false, vendor: 'agy' };
   const agyIds = availableActions(closedAgy, CONFIGURED, TYPES).map(a => a.id);
   assert.deepStrictEqual(
-    agyIds.slice(0, 5),
-    ['editor', 'explorer', 'codex-new', 'agy-continue', 'pr'],
+    agyIds.slice(0, 6),
+    ['editor', 'explorer', 'codex-new', 'agy-new', 'agy-continue', 'pr'],
     `ssh закрытый agy: ${agyIds.join(',')}`,
+  );
+
+  // Живой codex и живой agy: оба пункта Open in ... сразу после действий папки, без Continue.
+  const liveCodex = { ...claude, live: true, vendor: 'codex' };
+  const liveCodexIds = availableActions(liveCodex, CONFIGURED, TYPES).map(a => a.id);
+  assert.deepStrictEqual(
+    liveCodexIds.slice(0, 5),
+    ['editor', 'explorer', 'codex-new', 'agy-new', 'pr'],
+    `ssh живой codex: ${liveCodexIds.join(',')}`,
+  );
+
+  const liveAgy = { ...claude, live: true, vendor: 'agy' };
+  const liveAgyIds = availableActions(liveAgy, CONFIGURED, TYPES).map(a => a.id);
+  assert.deepStrictEqual(
+    liveAgyIds.slice(0, 5),
+    ['editor', 'explorer', 'codex-new', 'agy-new', 'pr'],
+    `ssh живой agy: ${liveAgyIds.join(',')}`,
   );
 
   // Строка проекта: действия папки перед codex-new / agy-new, чтобы блок Open совпадал с сессией.
