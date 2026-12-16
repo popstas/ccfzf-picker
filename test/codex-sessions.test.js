@@ -17,6 +17,7 @@ const path = require('node:path');
 const { buildSessionList, isCodexRow } = require('../frontend-src/session-list');
 const { validateState } = require('../frontend-src/state-shape');
 const Glyph = require('../frontend-src/session-glyph');
+const ActionIcons = require('../frontend-src/action-icons');
 const {
   chooseOpenStrategy, buildOpenCommand, resumeCommand, codexNewCommand, inDir, q,
 } = require('../frontend-src/open-strategy');
@@ -89,10 +90,25 @@ test('у Claude те же претензии остаются: pid у живой
 // --- метка ---
 
 test('codex-строка получает метку вендора, Claude — нет', () => {
-  const html = Glyph.vendorNameHtml(codexRow());
+  const html = Glyph.vendorNameHtml(codexRow(), 'text');
   assert.strictEqual(html, '<span class="vname" title="Codex session">codex</span>');
   assert.strictEqual(Glyph.vendorNameHtml(claudeRow()), '');
+  assert.strictEqual(Glyph.vendorNameHtml(claudeRow(), 'text'), '');
   assert.strictEqual(Glyph.vendorNameHtml({}), '');
+});
+
+test('по умолчанию метка codex — тот же знак OpenAI, что в меню ^K, по теме', () => {
+  for (const theme of ['dark', 'light']) {
+    const src = ActionIcons.imagesFor(theme)['codex-new'];
+    const html = Glyph.vendorNameHtml(codexRow(), 'icon', theme);
+    assert.strictEqual(html,
+      `<span class="vname vicon" title="Codex session"><img src="${src}" alt="codex"></span>`);
+  }
+  assert.notStrictEqual(
+    Glyph.vendorNameHtml(codexRow(), 'icon', 'dark'),
+    Glyph.vendorNameHtml(codexRow(), 'icon', 'light'));
+  // Без названного вида — значок: это умолчание настройки.
+  assert.match(Glyph.vendorNameHtml(codexRow()), /<img /);
 });
 
 test('метка codex не зависит от галки имён терминалов, а глиф c у Claude Desktop — прежний', () => {
@@ -101,6 +117,11 @@ test('метка codex не зависит от галки имён термин
   assert.strictEqual(Glyph.windowHtml(desktop, true, true), '<div class="win open" title="Claude Desktop">c</div>');
   assert.strictEqual(Glyph.windowHtml(codexRow(), true, true), '<div class="win"></div>');
   assert.strictEqual(Glyph.windowHtml(claudeRow(), true, true), '<div class="win"></div>');
+});
+
+test('смена системной темы перерисовывает строки: знак OpenAI вшит цветом', () => {
+  assert.match(SESSIONS_HTML,
+    /matchMedia\('\(prefers-color-scheme: light\)'\)\s*\.addEventListener\('change'/);
 });
 
 test('цвет метки — токеном палитры, а не литералом', () => {

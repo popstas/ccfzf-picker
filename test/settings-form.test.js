@@ -1141,3 +1141,15 @@ test('образец имени модели в форме совпадает с
     assert.strictEqual(form, modelProblem(m) === '', JSON.stringify(m));
   }
 });
+
+// Разойдись выпадашка с разбором конфига — окно ответило бы «saved», а строка
+// не изменилась бы.
+test('вид метки вендора: поле на вкладке окна, слова и умолчание — как в разборе конфига', () => {
+  const { DEFAULTS, VENDOR_MARKS } = require('../frontend-src/config-shape');
+  const { PAGES } = require('../frontend-src/settings-form');
+  const field = PAGES.find(p => p.id === 'window').fields.find(f => f.id === 'vendorMark');
+  assert.ok(field, 'поля vendorMark нет на вкладке Window popup');
+  assert.strictEqual(field.type, 'choice');
+  assert.strictEqual(field.default, DEFAULTS.vendorMark);
+  assert.deepStrictEqual(field.options.map(o => o.value), VENDOR_MARKS);
+});

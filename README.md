@@ -29,7 +29,8 @@ and a session opens in the terminal of your choice.
 - **Enter opens the session** — in a terminal, or back inside Claude Desktop for
   the sessions that came from it.
 - **Codex sessions** — codex agents that joined the claude-wt bus on the ssh
-  host show up with a `codex` mark after the name. Enter raises a running one's
+  host show up with the OpenAI icon after the name (or the word `codex` — see
+  `vendorMark` in [settings](docs/settings.md)). Enter raises a running one's
   window and resumes a closed one with the permissions it was started with
   (`ccfzf --session`); a running codex without a window here is left alone.
   `^K` → **Open in Codex** starts a new codex in the folder of a project or a
@@ -38,7 +39,7 @@ and a session opens in the terminal of your choice.
 - **Open in Antigravity** — `^K` → **Open in Antigravity** starts a new `agy`
   in the folder of a project, a Claude session or a Codex session. Rows from
   the ssh host only; needs `ccfzf` and `agy` there. The `agy` sessions are
-  listed with an `agy` mark after the name: Enter raises a running one's window
+  listed with the Antigravity icon after the name (or the word `agy`): Enter raises a running one's window
   and resumes a closed one (**Continue in Antigravity** in `^K`); a running
   `agy` without a window here is left alone.
 - **Reopen disconnected sessions** — a session whose ssh link died while the

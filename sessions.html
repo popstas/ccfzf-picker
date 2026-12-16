@@ -634,13 +634,17 @@
             font-size: 11px; font-weight: 700; line-height: 1;
             -webkit-text-stroke: 0.8px var(--deploy-fg);
         }
-        /* Метка `codex` (vendorNameHtml) — подпись того же рода, что head и
+        /* Метка вендора (vendorNameHtml) — подпись того же рода, что head и
            zellij, но не сжимается, как «?»: вендор решает, что сделает Enter,
            и в узком списке место уступает имя. Цвет ссылки, а не тусклый:
            отличить codex от Claude — то, ради чего метка и заведена. */
         .name .vname {
             flex: 0 0 auto; margin-left: 6px; font-size: 11px; color: var(--link); font-weight: normal;
         }
+        /* Значком — по центру строки: у картинки нет базовой линии (тот же
+           случай, что у `.wtname`). */
+        .name .vname.vicon { align-self: center; display: inline-flex; }
+        .name .vicon img { width: 13px; height: 13px; }
         /* Значок git worktree (worktreeNameHtml) — подпись того же рода и той
            же тусклостью, но без текста: inline SVG красится `currentColor`,
            то есть цветом отсюда, и в обеих темах. `align-self: center`, как у
@@ -1129,6 +1133,9 @@
 <!-- ui-state после session-groups: он берёт оттуда normalizeSort в момент
      загрузки, и в обратном порядке ему достался бы undefined. -->
 <script src="ui-state.js"></script>
+<!-- action-icons до session-glyph: тот берёт из него знаки вендоров в момент
+     загрузки. -->
+<script src="action-icons.js"></script>
 <script src="session-glyph.js"></script>
 <!-- taskbar-hide после session-glyph: предикат «зовёт человека» берётся
      оттуда в момент загрузки. -->
@@ -1167,7 +1174,6 @@
 <script src="picker-list-sync.js"></script>
 <script src="picker-sections.js"></script>
 <script src="project-dim.js"></script>
-<script src="action-icons.js"></script>
 <script>
   let groups = [];
   let rows = [];
@@ -2246,9 +2252,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // связки «вопрос > выкатка», и в узком списке метка должна остаться на
       // виду, место уступает имя. См. deployNameHtml.
       deployNameHtml(session) +
-      // Codex-сессия — слово `codex` у имени: Enter у неё другой (без
-      // перехвата, продолжение через ccfzf). См. vendorNameHtml.
-      vendorNameHtml(session) +
+      // Codex- и agy-сессия — знак вендора (или слово) у имени: Enter у неё
+      // другой (без перехвата, продолжение через ccfzf). См. vendorNameHtml.
+      vendorNameHtml(session, CONFIG.vendorMark, resolvedTheme()) +
       // Сессия из git worktree — значок вплотную к имени, ветка и путь в
       // подсказке: см. worktreeNameHtml.
       worktreeNameHtml(session) +
@@ -6522,6 +6528,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
     // Ответ агрегатора приезжает событием: опросом распоряжается Rust.
     await listen('state', (event) => applyState(event.payload));
+    // Знак OpenAI в строках вшит цветом, а периодической перерисовки у
+    // страницы нет: сменилась тема системы — перерисовать самим.
+    window.matchMedia('(prefers-color-scheme: light)')
+      .addEventListener('change', () => { if (!drag) render(); });
     await listen('reopen-disconnected', requestReopenDisconnected);
 
     // Usage лимитов Claude: снимок приезжает событием, когда поток в Rust его

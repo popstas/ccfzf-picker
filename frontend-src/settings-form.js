@@ -122,6 +122,12 @@
     { value: 'light', label: 'Light' },
   ];
 
+  // Вторая половина `VENDOR_MARKS` из config-shape.js.
+  const VENDOR_MARKS = [
+    { value: 'icon', label: 'Vendor icon' },
+    { value: 'text', label: 'Word (codex, agy)' },
+  ];
+
   /**
    * Редакторы, которые пикер знает по имени, — в порядке автовыбора.
    *
@@ -285,6 +291,9 @@
         { id: 'theme', label: 'Theme', type: 'choice', default: 'system',
           options: THEMES,
           hint: 'As system follows the desktop theme.' },
+        { id: 'vendorMark', label: 'Mark Codex and Antigravity sessions with', type: 'choice',
+          default: 'icon', options: VENDOR_MARKS,
+          hint: 'The mark stands after the session name in the list.' },
         { id: 'pickerSize.narrow.width', label: 'List width', type: 'size',
           options: SIZE_CHOICES },
         { id: 'pickerSize.narrow.height', label: 'List height', type: 'size',

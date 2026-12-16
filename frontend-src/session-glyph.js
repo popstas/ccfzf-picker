@@ -11,6 +11,11 @@
   const listApi = typeof module === 'object' && module.exports
     ? require('./session-list')
     : globalThis.SessionList;
+  // Знаки вендоров — те же, что в меню `^K`; action-icons.js стоит раньше и в
+  // sessions.html.
+  const iconsApi = typeof module === 'object' && module.exports
+    ? require('./action-icons')
+    : globalThis.ActionIcons;
 
   // Состояние агента приходит в поле `agent` ответа `ccfzf --state`: агрегатор
   // читает его из <id>.state.json, куда пишет хук на стороне сессии. Ключи
@@ -1109,7 +1114,11 @@
   }
 
   /**
-   * Метка вендора `codex` у имени — или ничего.
+   * Метка вендора (`codex`, `agy`) у имени — или ничего.
+   *
+   * Значок того же вендора, что в меню `^K`, а при настройке `vendorMark:
+   * text` — слово; подсказка одна на оба вида. `theme` — нарисованная тема:
+   * знак OpenAI вшит цветом.
    *
    * Подпись в строке имени, а не глиф в колонке окна, хотя образец — `c` у
    * Claude Desktop. Колонка отвечает «чем сессия открыта» и слушается галки
@@ -1120,14 +1129,20 @@
    * всех. Тот же довод, что у подписи zellij. Свободных букв там к тому же
    * почти нет: `c` занята приложением Claude, `z k g i w a T` — терминалами.
    *
-   * Слово, а не буква: его ищут (`codex` в стоге поиска, picker-filter.js) и
-   * читают без легенды. Не сжимается, как «?»: место уступает имя, у него
-   * многоточие. Живость не спрашивается — вендор у закрытой сессии тот же.
+   * Значок или слово, но не буква: читаются без легенды; ищется слово
+   * (`codex` в стоге поиска, picker-filter.js) при любом виде. Не сжимается,
+   * как «?»: место уступает имя, у него многоточие. Живость не спрашивается —
+   * вендор у закрытой сессии тот же.
    */
-  function vendorNameHtml(session) {
-    if (listApi.isCodexRow(session)) return '<span class="vname" title="Codex session">codex</span>';
-    if (listApi.isAgyRow(session)) return '<span class="vname" title="Antigravity session">agy</span>';
-    return '';
+  function vendorNameHtml(session, mode, theme) {
+    let word = '';
+    let title = '';
+    if (listApi.isCodexRow(session)) [word, title] = ['codex', 'Codex session'];
+    else if (listApi.isAgyRow(session)) [word, title] = ['agy', 'Antigravity session'];
+    else return '';
+    if (mode === 'text') return `<span class="vname" title="${title}">${word}</span>`;
+    const src = iconsApi.imagesFor(theme)[`${word}-new`];
+    return `<span class="vname vicon" title="${title}"><img src="${src}" alt="${word}"></span>`;
   }
 
   /**

@@ -2102,7 +2102,10 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     },
     CONFIG: {
       stale: staleConfig,
+      vendorMark: extra.vendorMark,
     },
+    // Им выбирается заливка значка вендора.
+    resolvedTheme: () => extra.theme || 'dark',
     // Режим иерархии. Секции в нём собирает настоящая sectionsFor — перестановка
     // живёт там, и копия в тесте сторожила бы не её. Без режима — прежний
     // прямой buildSections, на котором стоят остальные тесты.
@@ -2426,7 +2429,15 @@ test('codex-сессия доезжает от ответа агрегатора
   const codex = aggregatorSession({ title: 'x-codex', vendor: 'codex', agent: undefined });
   const { items } = renderSessionRows({ ok: true, sessions: [codex] });
   const session = items.find(i => i.key.startsWith('s:'));
-  assert.ok(session.html.includes('<span class="label">x-codex</span><span class="vname" title="Codex session">codex</span>'), session.html);
+  assert.ok(session.html.includes('<span class="label">x-codex</span><span class="vname vicon" title="Codex session"><img '), session.html);
+  // Заливка значка — по нарисованной теме.
+  const light = renderSessionRows({ ok: true, sessions: [codex] }, '', undefined, undefined, false, { theme: 'light' })
+    .items.find(i => i.key.startsWith('s:'));
+  assert.ok(light.html.includes(Glyph.vendorNameHtml({ vendor: 'codex' }, 'icon', 'light')), light.html);
+  // Настройка `text` — прежнее слово.
+  const word = renderSessionRows({ ok: true, sessions: [codex] }, '', undefined, undefined, false, { vendorMark: 'text' })
+    .items.find(i => i.key.startsWith('s:'));
+  assert.ok(word.html.includes('<span class="label">x-codex</span><span class="vname" title="Codex session">codex</span>'), word.html);
 
   const { items: plain } = renderSessionRows({ ok: true, sessions: [aggregatorSession({ title: 'x-codex' })] });
   const row = plain.find(i => i.key.startsWith('s:'));

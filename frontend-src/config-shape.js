@@ -239,6 +239,9 @@
     // страницы верна без всякого JS (палитра стоит на медиазапросе, см.
     // `frontend-src/theme.css`).
     theme: 'system',
+    // Чем строка списка называет сессию codex и agy: `icon` — знаком вендора,
+    // `text` — словом `codex`/`agy`. Читает только страница (vendorNameHtml).
+    vendorMark: 'icon',
   };
 
   /**
@@ -270,6 +273,7 @@
   // атрибут страницы он ставит сам, до загрузки страницы.
   const THEMES = ['system', 'dark', 'light'];
   const CONTEXT_UNITS = ['tokens', 'percent'];
+  const VENDOR_MARKS = ['icon', 'text'];
 
   /**
    * Конфиг с проставленными умолчаниями.
@@ -568,8 +572,9 @@
         src.projectOpenAction, PROJECT_OPEN_ACTIONS, DEFAULTS.projectOpenAction,
       ),
       theme: choice(src.theme, THEMES, DEFAULTS.theme),
+      vendorMark: choice(src.vendorMark, VENDOR_MARKS, DEFAULTS.vendorMark),
     };
   }
 
-  return { DEFAULTS, THEMES, normalizeConfig };
+  return { DEFAULTS, THEMES, VENDOR_MARKS, normalizeConfig };
 });
