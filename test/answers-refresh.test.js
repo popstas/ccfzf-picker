@@ -52,7 +52,7 @@ function page(frame = frameOf()) {
 test('перечитывает ту же сессию, разобранные целы', async () => {
   const { ctx, calls, pending } = page();
   const run = ctx.refreshAnswers();
-  assert.deepStrictEqual(calls, [{ cmd: 'answers_frame', args: { id: 's1', includeSeen: true } }]);
+  assert.deepStrictEqual(calls, [{ cmd: 'answers_frame', args: { id: 's1', includeSeen: true, active: false } }]);
   assert.strictEqual(ctx.answersState.frame.kind, 'choices', 'прежний кадр остаётся, без «Loading…»');
   assert.strictEqual(ctx.answersState.hint, 'refreshing…');
   pending[0].resolve(frameOf());
@@ -125,7 +125,7 @@ test('ошибка запроса — в hint, кадр прежний', async (
 test('кадр без id — запрос первой ждущей', async () => {
   const { ctx, calls } = page(PickerAnswers.errorState('nobody').frame);
   ctx.refreshAnswers();
-  assert.deepStrictEqual(calls[0].args, { id: null, includeSeen: true });
+  assert.deepStrictEqual(calls[0].args, { id: null, includeSeen: true, active: false });
 });
 
 /** answersKeydown с заглушками всего, что стоит вокруг клавиши. */

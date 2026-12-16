@@ -57,14 +57,14 @@ async function run(call, answersIncludeSeen) {
 
 test('включено: флаг уходит и за кадром, и с отправкой', async () => {
   assert.deepStrictEqual(await run("loadAnswers('s1')", true),
-    [['answers_frame', { id: 's1', includeSeen: true }]]);
+    [['answers_frame', { id: 's1', includeSeen: true, active: false }]]);
   assert.deepStrictEqual(await run('sendAnswers(SEND)', true),
     [['answers_press', { body: { ...SEND, includeSeen: true } }]]);
 });
 
 test('выключено: кадр просят без флага, а тело отправки прежнее', async () => {
   assert.deepStrictEqual(await run("loadAnswers('s1')", false),
-    [['answers_frame', { id: 's1', includeSeen: false }]]);
+    [['answers_frame', { id: 's1', includeSeen: false, active: false }]]);
   assert.deepStrictEqual(await run('sendAnswers(SEND)', false),
     [['answers_press', { body: SEND }]]);
 });
