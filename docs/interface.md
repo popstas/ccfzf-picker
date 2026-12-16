@@ -98,8 +98,9 @@ survives a restart.
 [Configuration](configuration.md#layout-snapshots).
 
 **Answers mode** (Windows only) answers a session's questions without raising
-its window. Enter it with **`Alt+Win+F10`** (the first waiting session),
-the **`?`** button after a session's name, `^K` → **Answer**, or `/a` in the
+its window. Enter it with **`Alt+Win+F10`** (the session whose window you are
+in, if it has something to answer — a seen one is marked unread first —
+otherwise the first waiting session), the **`?`** button after a session's name, `^K` → **Answer**, or `/a` in the
 search line. The panel shows the questions and options in full, with the
 agent's last message below them: a digit (`1`–`9`) or a letter picks an option
 of the current question and moves on, `↑` / `↓` move between questions,
