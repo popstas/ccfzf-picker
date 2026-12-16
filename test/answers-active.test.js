@@ -114,6 +114,18 @@ test('просмотренной сессии окна — «непросмот�
   assert.strictEqual(p.ctx.answersState.hint, '');
 });
 
+// Версия кадра от `active` и отметки не зависит: перечитывание по id приносит
+// ту же, а `waiting` — уже с этой сессией. По нему ходит Tab.
+test('после unread waiting обновляется и при той же версии кадра', async () => {
+  const p = page({ first: frame({ active: true, waiting: [{ id: 's2' }] }) });
+  const send = p.ctx.invoke;
+  p.ctx.invoke = async (cmd, args) => (cmd === 'answers_frame' && args.id
+    ? frame({ waiting: [{ id: 's2' }, { id: 's1' }] })
+    : send(cmd, args));
+  await p.ctx.loadAnswers(null, { active: true });
+  assert.deepStrictEqual(plain(p.ctx.answersState.frame.waiting), [{ id: 's2' }, { id: 's1' }]);
+});
+
 test('строки у сессии нет — unread не шлётся, кадр показан', async () => {
   const p = page({ rows: [] });
   await p.ctx.loadAnswers(null, { active: true });
