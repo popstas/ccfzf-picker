@@ -16,6 +16,11 @@
   const iconsApi = typeof module === 'object' && module.exports
     ? require('./action-icons')
     : globalThis.ActionIcons;
+  // Отступ уровня дерева — общий со строками детей head. Берётся в момент
+  // отрисовки, а не загрузки: session-tree.js в sessions.html стоит позже.
+  const treeApi = () => (typeof module === 'object' && module.exports
+    ? require('./session-tree')
+    : globalThis.SessionTree);
 
   // Состояние агента приходит в поле `agent` ответа `ccfzf --state`: агрегатор
   // читает его из <id>.state.json, куда пишет хук на стороне сессии. Ключи
@@ -1320,6 +1325,69 @@
     return `<span class="model" title="Model: ${escapeHtml(model)}">${escapeHtml(letter)}</span>`;
   }
 
+  /**
+   * Семья модели субагента для строки: `claude-opus-5-5` → `opus`. Полный id —
+   * в подсказке. Незнакомая форма остаётся как есть.
+   */
+  function subagentModelShort(model) {
+    const id = typeof model === 'string' ? model.trim().replace(/\[.*$/, '') : '';
+    const family = id.replace(/^claude-/, '').split('-').find(part => !/^\d*$/.test(part));
+    return family || '';
+  }
+
+  /**
+   * Какие субагенты получают строку: последние `max` по порядку агрегатора (по
+   * времени старта) — свежие важнее, старшие уходят в счёт `+N more`.
+   */
+  function visibleSubagents(list, max = 8) {
+    const all = Array.isArray(list) ? list : [];
+    const more = Math.max(0, all.length - max);
+    return { shown: all.slice(more), more };
+  }
+
+  // Открывающий тег строки субагента. Класс — не `row`: paint() подсвечивает
+  // `.row` по номеру позиции, и лишняя `.row` сдвинула бы подсветку. `data-index`
+  // — номер строки родителя, по нему клик открывает его окно.
+  function subagentOpenTag(kind, { parentIndex, depth }) {
+    const margin = ((depth || 0) + 1) * treeApi().INDENT_PX;
+    return `<div class="subagent-row ${kind}" data-index="${Number(parentIndex)}" style="margin-left: ${margin}px"`;
+  }
+
+  /**
+   * Строка субагента — только для информации: описание, не-completed статус,
+   * модель и деньги. `≈` — оценка по таблице цен агрегатора; в стоимость
+   * родителя и в суммы эти деньги не идут, они там уже есть.
+   */
+  function subagentRowHtml(sub, opts) {
+    // Не `s` и не `session`: это не строка списка, и сторож полей строки
+    // (row-contract.test.js) не должен принимать их за её поля.
+    const item = sub || {};
+    const done = item.state === 'done';
+    const cost = opts.showCost && Number.isFinite(item.costUsd) ? `≈$${item.costUsd.toFixed(2)}` : '';
+    const model = subagentModelShort(item.model);
+    const title = [
+      'Subagent',
+      item.agentType,
+      item.model,
+      done ? (item.status ? `done (${item.status})` : 'done') : 'running',
+      cost && `${cost} (estimate from token prices)`,
+    ].filter(Boolean).join(' · ');
+    const span = (cls, text) => (text ? `<span class="${cls}">${escapeHtml(text)}</span>` : '');
+    return `${subagentOpenTag(done ? 'done' : 'running', opts)} title="${escapeHtml(title)}">`
+      + '<span class="sub-glyph">↳</span>'
+      + span('sub-desc', item.description || item.agentType || 'subagent')
+      + span('sub-status', item.status)
+      + span('sub-model', model)
+      + span('sub-cost', cost)
+      + '</div>';
+  }
+
+  /** Строка «ещё N» — сколько старших субагентов не показано. */
+  function subagentMoreHtml(more, opts) {
+    return `${subagentOpenTag('more', opts)}><span class="sub-glyph">↳</span>`
+      + `<span class="sub-desc">+${Number(more)} more</span></div>`;
+  }
+
   return {
     needsAttention, quietUnseen, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
     sessionIdHtml, sessionName, hotkeyHtml, CONTEXT_LEVELS, CONTEXT_TOKEN_LEVELS, contextLevel, formatTokens: listApi.formatTokens, usageHtml, costHtml,
@@ -1331,5 +1399,6 @@
     worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, snapshotNameHtml,
     DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
+    subagentModelShort, visibleSubagents, subagentRowHtml, subagentMoreHtml,
   };
 });

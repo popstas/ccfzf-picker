@@ -941,3 +941,45 @@ test('строка несёт токены контекста и долю до �
     assert.strictEqual(bad.agentCompactPct, 0, String(junk));
   }
 });
+
+test('субагенты доезжают до строки и просеиваются по типу', () => {
+  const rows = buildSessionList({
+    sessions: [
+      state({
+        id: 'a',
+        live: true,
+        subagents: [
+          { id: 'a1', description: 'X', agentType: 'general-purpose', model: 'claude-opus-5-5',
+            state: 'done', status: 'failed', startedAt: 1, endedAt: 2, costUsd: 4.48 },
+          { description: 'без id' },
+          { id: 7 },
+          'мусор',
+          null,
+          { id: 'a2', description: 5, model: {}, state: 'что-то', costUsd: '3' },
+        ],
+      }),
+      state({ id: 'b' }),
+      state({ id: 'c', subagents: 'мусор' }),
+    ],
+  });
+  const byId = Object.fromEntries(rows.map(r => [r.id, r]));
+  assert.deepStrictEqual(byId.a.subagents, [
+    { id: 'a1', description: 'X', agentType: 'general-purpose', model: 'claude-opus-5-5',
+      state: 'done', status: 'failed', costUsd: 4.48 },
+    { id: 'a2', description: '', agentType: '', model: '', state: 'active', status: '', costUsd: null },
+  ]);
+  // Старый агрегатор и закрытая сессия поля не везут — пустой список, а не undefined.
+  assert.deepStrictEqual(byId.b.subagents, []);
+  assert.deepStrictEqual(byId.c.subagents, []);
+});
+
+test('деньги субагента не попадают ни в стоимость строки, ни в сумму дерева', () => {
+  const [row] = buildSessionList({
+    sessions: [state({
+      agent: { state: 'active', costUsd: 2, updated: 500 },
+      subagents: [{ id: 'a1', state: 'active', costUsd: 9 }],
+    })],
+  });
+  assert.strictEqual(row.agentCostUsd, 2);
+  assert.strictEqual(row.treeCost, null);
+});
