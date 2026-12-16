@@ -1,6 +1,6 @@
 // Хоткей ответов, нажатый в окне сессии: кадр этой сессии приходит с
-// `active: true`, и просмотренной пикер сначала ставит «непросмотрено», а
-// потом перечитывает кадр — `waiting` уже с ней.
+// `active: true`, пикер сначала ставит ей «непросмотрено», а потом перечитывает
+// кадр — `waiting` уже с ней.
 //
 // Функции страницы вычитываются из sessions.html и исполняются в vm — тем же
 // приёмом, что в answers-include-seen.test.js.
@@ -75,11 +75,14 @@ test('frameArgs несёт active только по просьбе', () => {
   assert.deepStrictEqual(PickerAnswers.frameArgs(null, true), { id: null, includeSeen: true, active: false });
 });
 
-test('wantsUnread: только кадр окна и только просмотренная строка', () => {
+// «Просмотрено» строки не спрашивается: она из последнего опроса и отстаёт —
+// `focusedAt` сигнал трекера не будит. Прочитал ответ в окне, сразу нажал
+// хоткей: строка ещё говорит «не видел», а менеджер уже в ждущие не берёт.
+test('wantsUnread: кадр окна и строка есть, что бы она ни помнила о взгляде', () => {
   assert.strictEqual(PickerAnswers.wantsUnread(frame({ active: true }), SEEN), true);
   assert.strictEqual(PickerAnswers.wantsUnread(frame(), SEEN), false);
   assert.strictEqual(PickerAnswers.wantsUnread(frame({ active: true }), undefined), false);
-  assert.strictEqual(PickerAnswers.wantsUnread(frame({ active: true }), { id: 's1', agentSeen: false }), false);
+  assert.strictEqual(PickerAnswers.wantsUnread(frame({ active: true }), { id: 's1', agentSeen: false }), true);
   assert.strictEqual(PickerAnswers.wantsUnread(null, SEEN), false);
 });
 
@@ -103,7 +106,7 @@ test('хоткей просит кадр окна, остальные входы
   ]);
 });
 
-test('просмотренной сессии окна — «непросмотрено», затем кадр по id', async () => {
+test('сессии окна — «непросмотрено», затем кадр по id', async () => {
   const p = page();
   await p.ctx.loadAnswers(null, { active: true });
   assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session_mqtt', 'answers_frame']);
@@ -133,10 +136,10 @@ test('строки у сессии нет — unread не шлётся, кадр
   assert.strictEqual(p.ctx.answersState.frame.id, 's1');
 });
 
-test('непросмотренной сессии окна слать нечего', async () => {
+test('отставшая строка «не просмотрено» unread не отменяет', async () => {
   const p = page({ rows: [{ ...SEEN, agentSeen: false }] });
   await p.ctx.loadAnswers(null, { active: true });
-  assert.deepStrictEqual(p.commands(), ['answers_frame']);
+  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session_mqtt', 'answers_frame']);
 });
 
 test('отказ unread — в статус, кадр остаётся и не перечитывается', async () => {
