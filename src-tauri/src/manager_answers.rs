@@ -58,10 +58,13 @@ fn encode_query(value: &str) -> String {
     out
 }
 
-fn frame_url(port: u16, id: Option<&str>, include_seen: bool) -> String {
+fn frame_url(port: u16, id: Option<&str>, include_seen: bool, hwnd: Option<isize>) -> String {
     let mut query = Vec::new();
     if let Some(id) = id.map(str::trim).filter(|s| !s.is_empty()) {
         query.push(format!("id={}", encode_query(id)));
+    }
+    if let Some(hwnd) = hwnd {
+        query.push(format!("hwnd={hwnd}"));
     }
     if include_seen {
         query.push("includeSeen=1".to_string());
@@ -133,11 +136,19 @@ fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serd
 
 /// Кадр вопросов сессии (без `id` — первой в `waiting`). `include_seen` —
 /// настройка `answersIncludeSeen`: ждущими менеджер назовёт и уже
-/// просмотренные, порядок при этом тот же — по давности.
-pub fn frame(http: &str, id: Option<&str>, include_seen: bool) -> Result<serde_json::Value, String> {
+/// просмотренные, порядок при этом тот же — по давности. `hwnd` — окно, перед
+/// которым нажали хоткей ответов: без `id` менеджер отдаёт кадр его сессии с
+/// `active: true`, а если отвечать ей нечего — обычный. Менеджер прежней версии
+/// параметра не читает.
+pub fn frame(
+    http: &str,
+    id: Option<&str>,
+    include_seen: bool,
+    hwnd: Option<isize>,
+) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, FRAME_ROUTE)?;
     let agent = agent();
-    finish(FRAME_ROUTE, agent.get(&frame_url(port, id, include_seen)).call())
+    finish(FRAME_ROUTE, agent.get(&frame_url(port, id, include_seen, hwnd)).call())
 }
 
 /// Отправить выбор `{id, version, picks}` (и `includeSeen`, когда страница его
@@ -172,14 +183,20 @@ fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, String> {
 
 /// Кадр для страницы. Запрос блокирующий, поэтому уходит в пул: синхронная
 /// команда Tauri держала бы главный поток до пяти секунд таймаута.
+///
+/// `active` просит только кадр по хоткею: запомненное им окно забирается и
+/// уходит в запрос один раз. Tab, `^R` и прочие запросы его не берут.
 #[tauri::command]
 pub async fn answers_frame(
     poller: tauri::State<'_, crate::poller::Poller>,
+    foreground: tauri::State<'_, crate::AnswersForeground>,
     id: Option<String>,
     include_seen: bool,
+    active: bool,
 ) -> Result<serde_json::Value, String> {
     let http = endpoint_now(&poller)?;
-    tauri::async_runtime::spawn_blocking(move || frame(&http, id.as_deref(), include_seen))
+    let hwnd = if active { foreground.0.lock().unwrap().take() } else { None };
+    tauri::async_runtime::spawn_blocking(move || frame(&http, id.as_deref(), include_seen, hwnd))
         .await
         .map_err(|e| format!("answers_frame task failed: {e}"))?
 }
@@ -255,14 +272,14 @@ mod tests {
 
     #[test]
     fn frame_url_encodes_the_id_and_drops_an_empty_one() {
-        assert_eq!(frame_url(9722, None, false), "http://127.0.0.1:9722/claude-wt/session-answers");
-        assert_eq!(frame_url(9722, Some("  "), false), "http://127.0.0.1:9722/claude-wt/session-answers");
+        assert_eq!(frame_url(9722, None, false, None), "http://127.0.0.1:9722/claude-wt/session-answers");
+        assert_eq!(frame_url(9722, Some("  "), false, None), "http://127.0.0.1:9722/claude-wt/session-answers");
         assert_eq!(
-            frame_url(9722, Some("ab-1"), false),
+            frame_url(9722, Some("ab-1"), false, None),
             "http://127.0.0.1:9722/claude-wt/session-answers?id=ab-1"
         );
         assert_eq!(
-            frame_url(9722, Some("a&b#c"), false),
+            frame_url(9722, Some("a&b#c"), false, None),
             "http://127.0.0.1:9722/claude-wt/session-answers?id=a%26b%23c"
         );
     }
@@ -272,16 +289,30 @@ mod tests {
     #[test]
     fn frame_url_asks_for_seen_sessions_only_when_told() {
         assert_eq!(
-            frame_url(9722, None, true),
+            frame_url(9722, None, true, None),
             "http://127.0.0.1:9722/claude-wt/session-answers?includeSeen=1"
         );
         assert_eq!(
-            frame_url(9722, Some("  "), true),
+            frame_url(9722, Some("  "), true, None),
             "http://127.0.0.1:9722/claude-wt/session-answers?includeSeen=1"
         );
         assert_eq!(
-            frame_url(9722, Some("ab-1"), true),
+            frame_url(9722, Some("ab-1"), true, None),
             "http://127.0.0.1:9722/claude-wt/session-answers?id=ab-1&includeSeen=1"
+        );
+    }
+
+    /// Окно, перед которым нажали хоткей ответов: `hwnd` стоит после `id` и
+    /// перед `includeSeen`, а сессию по нему ищет менеджер.
+    #[test]
+    fn frame_url_names_the_foreground_window() {
+        assert_eq!(
+            frame_url(9722, None, true, Some(4242)),
+            "http://127.0.0.1:9722/claude-wt/session-answers?hwnd=4242&includeSeen=1"
+        );
+        assert_eq!(
+            frame_url(9722, Some("ab-1"), false, Some(4242)),
+            "http://127.0.0.1:9722/claude-wt/session-answers?id=ab-1&hwnd=4242"
         );
     }
 
@@ -314,7 +345,7 @@ mod tests {
                 b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
             );
         });
-        let got = frame(&format!("box:{port}"), None, false);
+        let got = frame(&format!("box:{port}"), None, false, None);
         server.join().unwrap();
         assert_eq!(got, Err("manager refused /claude-wt/session-answers: status 302".to_string()));
     }
@@ -322,7 +353,7 @@ mod tests {
     /// Без адреса и с кривым адресом — отказ до сети, текстом для статуслайна.
     #[test]
     fn no_or_malformed_address_is_refused_before_any_network() {
-        assert_eq!(frame("", None, false), Err("this machine's manager has no http address".into()));
+        assert_eq!(frame("", None, false, None), Err("this machine's manager has no http address".into()));
         assert_eq!(
             press("bad", &serde_json::json!({})),
             Err("manager address is malformed: bad (route /claude-wt/session-answers/press)".into()),

@@ -3427,13 +3427,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // изменились отметки, а не сессии.
     localUnread[row.id] = Math.floor(Date.now() / 1000);
     markSeen(row.id, row.lastActivity - 1).then(regroup);
-    if (!managerReachable()) return;
+    if (!managerReachable()) return Promise.resolve('');
     const targets = window.SessionWindows.unreadTargets(row, lastState);
-    invoke('unread_session_mqtt', {
+    // Промис с текстом ошибки (или ''), как у `markSeenNow`: его ждёт режим
+    // ответов, остальным вызовам он не нужен.
+    return invoke('unread_session_mqtt', {
       id: row.id,
       targets: targets.length ? targets : [{ base: '', http: managerHttpHere() }],
     })
-      .catch((e) => { error = String(e); render(); });
+      .then(() => '')
+      .catch((e) => { error = String(e); render(); return String(e); });
   }
 
   /**
@@ -3552,10 +3555,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       search.value = window.PickerMode.stripPrefix(search.value).replace(/^\s+/, '');
       showMode('answers');
     }
-    loadAnswers(id || null);
+    // Кадр окна, из которого нажали, просит только хоткей.
+    loadAnswers(id || null, { active: byHotkey });
   }
 
-  async function loadAnswers(id) {
+  async function loadAnswers(id, { active = false } = {}) {
     const seq = ++answersSeq;
     closeDraft(true);
     // До прихода кадра на экране «Loading…» с ждущими прошлого: клавиши
@@ -3566,7 +3570,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     syncReplyBox();
     let next;
     try {
-      const args = window.PickerAnswers.frameArgs(id, CONFIG.answersIncludeSeen);
+      const args = window.PickerAnswers.frameArgs(id, CONFIG.answersIncludeSeen, active);
       next = window.PickerAnswers.initialState(await invoke('answers_frame', args));
     } catch (e) {
       next = window.PickerAnswers.errorState(String(e));
@@ -3574,6 +3578,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (seq !== answersSeq || !answersState) return;
     answersState = withDrafts(next);
     render();
+    if (next.frame?.active) await unreadActive(next.frame);
+  }
+
+  /**
+   * Кадр сессии окна, из которого нажали хоткей: вернуть её в ждущие
+   * («непросмотрено») и перечитать кадр — `waiting` уже с ней. Не вышло
+   * — сказать, кадр остаётся. Шлёт страница: GET кадра отметок не меняет.
+   */
+  async function unreadActive(frame) {
+    const row = answersRow(frame.id);
+    if (!window.PickerAnswers.wantsUnread(frame, row)) return;
+    const seq = answersSeq;
+    const err = await markUnread(row);
+    if (err) showNotice(`Mark unread failed: ${err}`);
+    // Пока просьба шла, с кадра могли уйти — чужой перечитывать незачем.
+    else if (seq === answersSeq && answersState) await refreshAnswers();
   }
 
   /**
@@ -6504,8 +6524,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // ищется в `PREFIXES` — незнакомое `withPrefix` оставит строку как есть,
     // то есть окно просто откроется обычным списком.
     await listen('picker-mode', (event) => {
-      // Хоткей ответов: режим на первой ждущей — кадр спрашивается
-      // заново на каждый показ, прошлый мог устареть, пока окно было скрыто.
+      // Хоткей ответов: режим на сессии окна, из которого нажали, а нечего ей
+      // отвечать — на первой ждущей. Кадр спрашивается заново на каждый показ,
+      // прошлый мог устареть, пока окно было скрыто.
       if (event.payload === 'answers') openAnswers(null, { byHotkey: true });
       else showMode(event.payload);
     });

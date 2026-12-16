@@ -85,8 +85,19 @@
    * её ставит Rust), отправке — ключом в теле, и выключенная настройка ключа
    * не заводит: тело ровно прежнее. Менеджер прежней версии флаг не читает.
    */
-  function frameArgs(id, includeSeen) {
-    return { id, includeSeen: !!includeSeen };
+  function frameArgs(id, includeSeen, active = false) {
+    return { id, includeSeen: !!includeSeen, active };
+  }
+
+  /**
+   * Нужно ли вернуть сессию в ждущие: кадр отдан окну, из которого нажали
+   * хоткей (`active`), и строка у сессии есть. `agentSeen` строки не
+   * спрашивается: она из последнего опроса и отстаёт (`focusedAt` сигнал
+   * трекера не будит, скрытый пикер опрашивает раз в 1–8 минут), а менеджер уже
+   * знает, что ответ прочитали. Непросмотренной «непросмотрено» не вредит.
+   */
+  function wantsUnread(frame, row) {
+    return !!(frame?.active && row);
   }
 
   function pressBody(send, includeSeen) {
@@ -764,6 +775,6 @@
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, pressBody, initialState, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
+  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
     NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal };
 });
