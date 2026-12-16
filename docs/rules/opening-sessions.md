@@ -642,13 +642,15 @@
   `isCodexRow` в `session-list.js`. Сторожа — `test/codex-sessions.test.js`,
   там же буквальные ожидания на строках Claude.
 - **«Open in Codex» — только у строк с ssh-источника, и просьба у него своя.**
-  Пункт `^K` у проекта и у сессии Claude (`codexNewAction` в
-  `session-actions.js`) — новый codex в каталоге строки, без контекста
-  (решение 3a). Мерка — `isSshRow` (`open-transport.js`): шина claude-wt и
-  обёртка `claude-wt agent codex` живут на машине агрегатора, у местного
-  источника их нет (решение head 02.12); пустой `source` за ssh не считается.
-  У закрытого codex на этом месте «Continue in Codex» — тот же `openSession`,
-  что у Enter; у живого codex нет ни того, ни другого. Дорогу выбирает
+  Пункт `^K` (`codexNewAction` в `session-actions.js`) — новый codex в каталоге
+  строки, без контекста (решение 3a). Показывается у ssh-проектов и у всех
+  ssh-сессий с каталогом — Claude, Codex и Antigravity, живых и закрытых
+  (решение Стаса 16.12, 1a). Мерка — `isSshRow` (`open-transport.js`): шина
+  claude-wt и обёртка `claude-wt agent codex` живут на машине агрегатора, у
+  местного источника их нет (решение head 02.12); пустой `source` за ssh не
+  считается. У закрытого codex рядом после `Open in ...` добавляется «Continue
+  in Codex» — тот же `openSession`, что у Enter; у живого codex `Continue in
+  Codex` нет, а `Open in Codex` остаётся. Дорогу выбирает
   `chooseProjectOpenAction`, как у «New session»: на машине менеджера —
   команда `codex_new_mqtt`, топик `<base>/windows/claude-codex-new` или http
   `/claude-wt/codex-new`, тело `{cwd, cursor?, noAutoplace?}` (форма
@@ -661,11 +663,12 @@
   (`test/hide-before-request.test.js`, `every_branch_that_ends_in_a_terminal_starts_a_burst`).
 - **«Open in Antigravity» — зеркало «Open in Codex» для `agy`.** Пункт `^K`
   (`agyNewAction` в `session-actions.js`) — новый `agy` в каталоге строки на
-  ssh-источнике (`isSshRow`), показывается у проектов, сессий Claude и сессий
-  Codex (решение Стаса 12.12, 3a). У строк `vendor: "agy"` (`isAgyRow`, общий
-  предикат `isExternalVendorRow` с `isCodexRow`) правила те же, что у codex:
-  закрытая продолжается `ccfzf --session <id> --kiosk` (`Continue in
-  Antigravity` в `^K`), живая без окна даёт стратегию `none` (`Antigravity
+  ssh-источнике (`isSshRow`), показывается у ssh-проектов и у всех ssh-сессий с
+  каталогом — Claude, Codex и Antigravity, живых и закрытых (решение Стаса
+  16.12, 1a). У строк `vendor: "agy"` (`isAgyRow`, общий предикат
+  `isExternalVendorRow` с `isCodexRow`) правила те же, что у codex: закрытая
+  продолжается `ccfzf --session <id> --kiosk` (`Continue in Antigravity` в `^K`
+  рядом после `Open in ...`), живая без окна даёт стратегию `none` (`Antigravity
   window not found`) без `open-remote`, перехвата (`reptyr`/`Reopen`) и
   `auto-compact` нет (`auto_compact.rs` пропускает `agy`). Дорогу для `agy-new`
   выбирает `chooseProjectOpenAction`: на машине менеджера — `agy_new_mqtt`,

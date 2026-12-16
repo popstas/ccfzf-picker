@@ -84,14 +84,15 @@ test('стратегия открытия, resumeCommand и canOpenRemote для
   assert.strictEqual(canOpenRemote(agyRow({ live: true, window: { host: 'win-host' } }), mgr, 'mac-host', true), true);
 });
 
-test('меню ^K для agy: Continue in Antigravity у закрытой, без Open in Antigravity и без перехвата', () => {
+test('меню ^K для agy: Open in Antigravity есть всегда, Continue in Antigravity — у закрытой, без перехвата', () => {
   const closed = availableActions(agyRow(), {});
-  assert.ok(!closed.some(a => a.id === 'agy-new'));
+  assert.deepStrictEqual(closed.find(a => a.id === 'agy-new'), { id: 'agy-new', label: 'Open in Antigravity' });
   assert.deepStrictEqual(closed.find(a => a.id === 'agy-continue'), { id: 'agy-continue', label: 'Continue in Antigravity' });
 
   const live = agyRow({ live: true, pid: 42, disconnected: true, agentUpdated: 1 });
   const liveIds = availableActions(live, { autoCompact: { enabled: true } }).map(a => a.id);
-  for (const forbidden of ['agy-new', 'agy-continue', 'reopen', 'attach', 'auto-compact']) {
+  assert.ok(liveIds.includes('agy-new'), `у живой agy-сессии должен быть agy-new в ${liveIds.join(',')}`);
+  for (const forbidden of ['agy-continue', 'reopen', 'attach', 'auto-compact']) {
     assert.ok(!liveIds.includes(forbidden), `не должно быть ${forbidden} в ${liveIds.join(',')}`);
   }
   assert.deepStrictEqual(reopenableRows([live], {}), []);
