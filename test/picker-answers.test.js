@@ -379,8 +379,8 @@ test('новые причины менеджера переведены', () => 
 });
 
 test('просмотренные: аргументы кадра несут настройку булевым', () => {
-  assert.deepStrictEqual(A.frameArgs('s1', true), { id: 's1', includeSeen: true });
-  assert.deepStrictEqual(A.frameArgs(null, false), { id: null, includeSeen: false });
+  assert.deepStrictEqual(A.frameArgs('s1', true), { id: 's1', includeSeen: true, active: false });
+  assert.deepStrictEqual(A.frameArgs(null, false), { id: null, includeSeen: false, active: false });
 });
 
 test('просмотренные: тело отправки несёт флаг только при включённой настройке', () => {
