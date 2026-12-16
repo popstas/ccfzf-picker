@@ -451,6 +451,29 @@
            временное и отвечает на прямой жест человека. */
         .row.dim-other { opacity: 0.3; }
         .row.active .cwd { color: var(--fg-muted); }
+        /* Строка субагента под родителем: только для информации, своей точки
+           состояния нет. Отступ — инлайном из session-glyph.js, как у дерева.
+           Класс не `.row`, поэтому одна разметка на обе раскладки. */
+        .subagent-row {
+            display: flex; align-items: baseline; gap: 8px;
+            padding: 2px 18px; cursor: pointer;
+            font-size: 11px; color: var(--fg-soft);
+        }
+        .subagent-row:hover { background: var(--row-hover); }
+        .subagent-row.dim-other { opacity: 0.3; }
+        .subagent-row .sub-desc {
+            flex: 1 1 auto; min-width: 0;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .subagent-row .sub-status,
+        .subagent-row .sub-model,
+        .subagent-row .sub-cost {
+            flex: 0 0 auto; white-space: nowrap;
+            color: var(--fg-dim); font-variant-numeric: tabular-nums;
+        }
+        .subagent-row.done, .subagent-row.done span { color: var(--fg-dimmer); }
+        /* В широкой раскладке края — как у карточки `.row.session`. */
+        #list.blocks .subagent-row { padding: 2px 12px; border-radius: 6px; }
         /* Заголовок секции — строка списка, но читается заголовком: те же
            мелкие прописные, что и у подписи группы, которой он пришёл на
            смену. Строкой он стал затем, чтобы секцию было чем свернуть, и
@@ -1792,6 +1815,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, snapshotNameHtml,
     worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
+    visibleSubagents, subagentRowHtml, subagentMoreHtml,
   } = window.SessionGlyph;
 
   // Чекбоксы статуслайна и их обработчики — из одной таблицы. Клик по самому
@@ -2409,6 +2433,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return { key: rowKey(session), html };
   }
 
+  // Строки субагентов под строкой сессии — только для информации: в `rows` они
+  // не кладутся, поэтому стрелки, хоткеи, действия и подсветка выбора их не
+  // видят. `index` — номер родителя: клик по такой строке открывает его окно.
+  function subagentItems(session, index, depth) {
+    const { shown, more } = visibleSubagents(session.subagents);
+    const opts = { parentIndex: index, depth, showCost: toggles.showCost !== false };
+    const key = `sa:${rowKey(session)}`;
+    const items = shown.map(sub => ({ key: `${key}:${sub.id}`, html: subagentRowHtml(sub, opts) }));
+    if (more) items.push({ key: `${key}:more`, html: subagentMoreHtml(more, opts) });
+    return items;
+  }
+
   /**
    * Заголовок секции — обычная строка списка.
    *
@@ -2549,8 +2585,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
         items.push(row.kind === 'block-subhead' ? subheadItem(row) : snapshotItem(row, nowSec));
       }
     } else {
+      // Карточек у сессии по одной на окно, а субагенты одни: их строки идут
+      // после последней карточки секции.
+      const lastCard = new Map(section.rows.map(row => [row.id, row]));
       for (const row of section.rows) {
-        items.push(row.kind === 'block-subhead' ? subheadItem(row) : sessionItem(row, nowSec));
+        if (row.kind === 'block-subhead') {
+          items.push(subheadItem(row));
+          continue;
+        }
+        items.push(sessionItem(row, nowSec));
+        if (lastCard.get(row.id) !== row) continue;
+        items.push(...subagentItems(row, rows.length - 1, tree ? Number(row.treeDepth) || 0 : 0));
       }
     }
     // Панель — на каждой строке, которую добавила эта секция, и в обеих
@@ -3337,6 +3382,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const dims = dim.dimsForHover(rows, cwd, HEADER_KINDS);
     const nodes = list.querySelectorAll('.row');
     nodes.forEach((node, i) => node.classList.toggle('dim-other', Boolean(dims[i])));
+    // Строки субагентов гаснут вместе с родителем: своих строк в `rows` у них нет.
+    list.querySelectorAll('.subagent-row').forEach(node =>
+      node.classList.toggle('dim-other', Boolean(dims[Number(node.dataset.index)])));
   }
 
   /** Каретка на краю запроса и ничего не выделено. */
@@ -6221,7 +6269,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       openAnswers();
       return;
     }
-    const row = e.target.closest('.row');
+    // Строка субагента несёт номер родителя, и клик по ней — клик по нему.
+    const row = e.target.closest('.row, .subagent-row');
     if (!row) return;
     active = Number(row.dataset.index);
     // Кнопка «?» — режим ответов на этой сессии, а не открытие её окна.
