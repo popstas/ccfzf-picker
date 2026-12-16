@@ -55,7 +55,7 @@ test('предикаты isAgyRow / isExternalVendorRow и validateState для 
 
 test('метка вендора в строке и поиск по agy / antigravity', () => {
   assert.strictEqual(
-    Glyph.vendorNameHtml(agyRow()),
+    Glyph.vendorNameHtml(agyRow(), 'text'),
     '<span class="vname" title="Antigravity session">agy</span>',
   );
   const groups = [{ key: 'live', sessions: [agyRow(), agyRow({ id: 'c1', label: 'claude-one', vendor: '' })] }];

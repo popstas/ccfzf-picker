@@ -665,3 +665,12 @@ test('answersParagraphSpacing: всё иное — умолчание 1.2', () =
     assert.strictEqual(normalizeConfig({ answersParagraphSpacing: junk }).answersParagraphSpacing, 1.2, String(junk));
   }
 });
+
+// Вид метки codex/agy в строке списка. Читает его только страница.
+test('vendorMark: по умолчанию значок, text — слово, мусор — умолчание', () => {
+  assert.strictEqual(normalizeConfig({}).vendorMark, 'icon');
+  assert.strictEqual(normalizeConfig({ vendorMark: 'text' }).vendorMark, 'text');
+  assert.strictEqual(normalizeConfig({ vendorMark: ' Text ' }).vendorMark, 'text');
+  assert.strictEqual(normalizeConfig({ vendorMark: 'word' }).vendorMark, 'icon');
+  assert.strictEqual(normalizeConfig({ vendorMark: true }).vendorMark, 'icon');
+});

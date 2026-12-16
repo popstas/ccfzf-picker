@@ -10,7 +10,10 @@ a Mac). Tabs on the left, the page on the right.
   window).
 - **Window popup** — the theme first: `As system` (the default, following the
   desktop), `Dark` or `Light`. It repaints both windows at once, this one
-  included, without reopening them. Then width and height per layout, narrow and
+  included, without reopening them. Right after it, how the list marks Codex
+  and Antigravity sessions after their name (`vendorMark`): `Vendor icon` (the
+  default — the OpenAI and Antigravity logos, the same as in the `^K` menu) or
+  `Word (codex, agy)`; the tooltip is the same either way. Then width and height per layout, narrow and
   wide: a `Default`
   radio button (the built-in size, identical on any screen), a share of the
   screen, or your own pixel count in the field next to it. On a large monitor,
