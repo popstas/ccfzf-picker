@@ -460,6 +460,13 @@
             font-size: 11px; color: var(--fg-soft);
         }
         .subagent-row:hover { background: var(--row-hover); }
+        /* Погашенный родитель гасит и своих субагентов, тем же `--stale-opacity`
+           и теми же снятиями, что у `.row.stale` (наведение, блок истории). Перед
+           `.dim-other` намеренно: гашение по проекту главнее, как и у строк. */
+        .subagent-row.stale { opacity: var(--stale-opacity, 0.5); }
+        .subagent-row.stale:hover { opacity: 1; }
+        .block[data-block="past"]:hover .subagent-row.stale:not(.dim-other),
+        .block[data-block^="past:"]:hover .subagent-row.stale:not(.dim-other) { opacity: 1; }
         .subagent-row.dim-other { opacity: 0.3; }
         .subagent-row .sub-desc {
             flex: 1 1 auto; min-width: 0;
@@ -2436,9 +2443,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // Строки субагентов под строкой сессии — только для информации: в `rows` они
   // не кладутся, поэтому стрелки, хоткеи, действия и подсветка выбора их не
   // видят. `index` — номер родителя: клик по такой строке открывает его окно.
-  function subagentItems(session, index, depth) {
+  // Погашенный родитель (`dimmedAt` — тот же предикат, что гасит и прячет
+  // строки) гасит и строки своих субагентов: иначе под тусклой строкой сидели
+  // бы яркие.
+  function subagentItems(session, index, depth, nowSec) {
     const { shown, more } = visibleSubagents(session.subagents);
-    const opts = { parentIndex: index, depth, showCost: toggles.showCost !== false };
+    const opts = {
+      parentIndex: index, depth, showCost: toggles.showCost !== false,
+      stale: dimmedAt(nowSec)(session),
+    };
     const key = `sa:${rowKey(session)}`;
     const items = shown.map(sub => ({ key: `${key}:${sub.id}`, html: subagentRowHtml(sub, opts) }));
     if (more) items.push({ key: `${key}:more`, html: subagentMoreHtml(more, opts) });
@@ -2595,7 +2608,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         }
         items.push(sessionItem(row, nowSec));
         if (lastCard.get(row.id) !== row) continue;
-        items.push(...subagentItems(row, rows.length - 1, tree ? Number(row.treeDepth) || 0 : 0));
+        items.push(...subagentItems(row, rows.length - 1, tree ? Number(row.treeDepth) || 0 : 0, nowSec));
       }
     }
     // Панель — на каждой строке, которую добавила эта секция, и в обеих
