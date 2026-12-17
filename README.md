@@ -22,6 +22,14 @@ and a session opens in the terminal of your choice.
   (lighter from 15%, yellow from 30%, red from 40%; thresholds in settings),
   minutes left on the prompt cache (yellow under 30, red under 15), and the age
   of the last activity.
+- **Subagents under their session** — a session that launched subagents shows
+  a `↳` row for each below it: description, status (when not `completed`),
+  model family and cost `≈$4.48` (an estimate from token prices, already
+  counted in the session's own cost, so it is in no total). Finished ones are
+  dimmed, and so are all of them under a dimmed session. A click opens the
+  session's window. They are the current turn's only: they disappear after the
+  next prompt from you or a head session. Needs a `ccfzf` that reports
+  `subagents`; the last 8 are shown, older ones as `+N more`.
 - **Claude usage in the statusline** — `5h: 43% -117m 54m left | week: 87% +1.4d`:
   how far you run ahead of an even pace in the five-hour window and the week,
   red when the five-hour lead passes 15 minutes, grey when the data is stale.
@@ -66,7 +74,10 @@ and a session opens in the terminal of your choice.
   is silent, `0` when it simply hasn't taken any yet.
 - **Answer questions without raising the window** (Windows) — `Alt+Win+F10`,
   the `?` button on a row or `^K` → **Answer** shows a session's questions in
-  full, with the agent's last message below them. Pick options with digits,
+  full, with the agent's last message below them. Pressed while a session's
+  window is in front, `Alt+Win+F10` shows that session first, and a seen one
+  is marked unread; if it has nothing to answer (working, already answered),
+  the order is the usual one. Pick options with digits,
   letters or the mouse (`↑↓` moves between questions); Enter or **Send** types
   the answer into its WezTerm window. A digit or a click answers an
   AskUserQuestion dialog, Tab walks the waiting sessions. Select any text and
