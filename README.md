@@ -72,22 +72,21 @@ and a session opens in the terminal of your choice.
   sessions, or one window out of it. When there is nothing to show, the
   Snapshots block stays and says why — `no data` while this machine's tracker
   is silent, `0` when it simply hasn't taken any yet.
-- **Answer questions without raising the window** (Windows) — `Alt+Win+F10`,
-  the `?` button on a row or `^K` → **Answer** shows a session's questions in
-  full, with the agent's last message below them. Pressed while a session's
-  window is in front, `Alt+Win+F10` shows that session first, and a seen one
-  is marked unread; if it has nothing to answer (working, already answered),
-  the order is the usual one. Pick options with digits,
-  letters or the mouse (`↑↓` moves between questions); Enter or **Send** types
-  the answer into its WezTerm window. A digit or a click answers an
-  AskUserQuestion dialog, Tab walks the waiting sessions. Select any text and
-  press `Alt+Q` to comment on it, or `r` to write a reply of your own: both are
-  sent along with the answer, or on their own, and `✎` edits them. Whatever you
-  picked or typed stays until it is sent, even if you switch away (not across a
-  restart of the picker). `Esc` goes back to the list, or hides the picker when
-  the mode was opened by its hotkey (a setting on the Answers tab).
-  `Ctrl+=` / `Ctrl+-` change the text size of this panel. Needs
-  windows11-manager on the same machine.
+- **Answer questions without raising the window** (Windows) — `Alt+Win+F10`, the
+  `?` button on a row or `^K` → **Answer** shows a session's questions in full,
+  with the agent's last message below them. Pressed while a session's window is
+  in front, `Alt+Win+F10` shows that session first, and a seen one is marked
+  unread; if it has nothing to answer (working, already answered), the order is
+  the usual one. Pick options with digits, letters or the mouse (`↑↓` moves
+  between questions); Enter or **Send** types the answer into its WezTerm
+  window. A digit or a click answers an AskUserQuestion dialog, Tab walks the
+  waiting sessions. Select any text and press `Alt+Q` to comment on it, or `r`
+  to write a reply of your own: both are sent along with the answer, or on their
+  own, and `✎` edits them. Whatever you picked or typed stays until it is sent,
+  even if you switch away (not across a restart of the picker). `Esc` goes back
+  to the list, or hides the picker when the mode was opened by its hotkey (a
+  setting on the Answers tab). `Ctrl+=` / `Ctrl+-` change the text size of this
+  panel. Needs windows11-manager on the same machine.
 - **Review finished sessions in one place** (Windows) — a session that finished
   a turn without questions shows up in answers mode with the full text of its last
   reply. `q` marks the session seen (everywhere in this mode) and moves to the next
