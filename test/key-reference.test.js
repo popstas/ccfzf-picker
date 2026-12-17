@@ -183,3 +183,23 @@ test('справочник выключенной клавиши — та же �
   const text = JSON.stringify(buildKeyReference({ hotkey: 'Cmd+Shift+C' }));
   assert.match(text, /Show the picker/);
 });
+
+test('Close session показывается в секции Session с настроенным хоткеем и пропадает без него', () => {
+  const withKey = buildKeyReference({ closeSessionKey: 'Control+W' });
+  const sessionSection = withKey.find(s => s.title === 'Session');
+  assert.ok(sessionSection, 'секции Session нет');
+  const closeRow = sessionSection.rows.find(r => r.label === 'Close session');
+  assert.deepStrictEqual(closeRow, { key: '^W', label: 'Close session', taken: false });
+
+  const custom = buildKeyReference({ closeSessionKey: 'Alt+Shift+W' });
+  assert.strictEqual(findKey(custom, '⌥⇧W')?.label, 'Close session');
+
+  for (const off of ['', 'none', ' NONE ', undefined]) {
+    const sections = buildKeyReference({ closeSessionKey: off });
+    assert.strictEqual(
+      flat(sections).some(r => r.label === 'Close session'),
+      false,
+      `при closeSessionKey=${JSON.stringify(off)} строки Close session быть не должно`,
+    );
+  }
+});

@@ -95,6 +95,12 @@ and a session opens in the terminal of your choice.
   machine) and moves on the same way; `e` jumps to the session's window. The panel header is the session's list row.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
   Tab moves on and keeps what you typed).
+- **Close sessions from the list** — `Ctrl+W` (configurable in **Settings →
+  Hotkeys**, `none` disables) or `^K` / right-click → **Close session** ends
+  the highlighted live SSH session (Claude Code, Codex or `agy`) right away
+  without closing the picker; moving the mouse highlights the row under the
+  pointer, while arrow keys take selection back. Running (`active`) sessions are
+  skipped with a statusline notice.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
   `Alt+←/→` changes its width and `Alt+↑/↓` its height; the size is remembered.

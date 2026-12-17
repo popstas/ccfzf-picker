@@ -634,6 +634,16 @@ test('annotateKey none — клавиши комментария нет', () => 
   assert.strictEqual(normalizeConfig({ annotateKey: 'мусор' }).annotateKey, 'Alt+Q');
 });
 
+test('closeSessionKey: умолчание Control+W, своё значение, none и мусор', () => {
+  assert.strictEqual(normalizeConfig({}).closeSessionKey, 'Control+W');
+  assert.strictEqual(normalizeConfig({ closeSessionKey: ' Alt+W ' }).closeSessionKey, 'Alt+W');
+  assert.strictEqual(normalizeConfig({ closeSessionKey: 'none' }).closeSessionKey, '');
+  assert.strictEqual(normalizeConfig({ closeSessionKey: ' NONE ' }).closeSessionKey, '');
+  for (const bad of ['', '   ', 'Shift+W', 'Alt+F2', 'Ctrl+K', 'мусор', 42]) {
+    assert.strictEqual(normalizeConfig({ closeSessionKey: bad }).closeSessionKey, 'Control+W', String(bad));
+  }
+});
+
 test('answersLineHeight: число от 0.8 до 3, запятая читается точкой', () => {
   const read = answersLineHeight => normalizeConfig({ answersLineHeight }).answersLineHeight;
   assert.strictEqual(read(1.4), 1.4);

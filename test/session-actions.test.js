@@ -938,3 +938,57 @@ test('renderMenu в sessions.html рендерит разделители чер
   );
   assert.match(fn[0], /class="action-row[^"]*" data-index="\$\{entry\.index\}"/);
 });
+
+// ── Close session в меню ^K / правом клике ───────────────────────────────────
+
+test('Close session: есть у живых ssh-сессий Claude, Codex и agy, стоит между auto-compact и info', () => {
+  const base = {
+    kind: 'interactive', id: 'sid-1', cwd: '/home/user/x',
+    source: 'remote-host', live: true, pid: 42,
+  };
+  const cfg = { closeSessionKey: 'Control+W', autoCompact: { enabled: true } };
+
+  for (const vendor of [undefined, 'codex', 'agy']) {
+    const row = vendor ? { ...base, vendor } : base;
+    const list = availableActions(row, cfg);
+    const closeIdx = list.findIndex(a => a.id === 'close');
+    const infoIdx = list.findIndex(a => a.id === 'info');
+    assert.ok(closeIdx >= 0, `у живой ssh-сессии (${vendor || 'claude'}) пропал Close session`);
+    assert.strictEqual(closeIdx, infoIdx - 1, 'Close session должен стоять прямо перед Session info');
+    assert.deepStrictEqual(list[closeIdx], { id: 'close', label: 'Close session', hotkey: 'Control+W' });
+    if (!vendor) {
+      const compactIdx = list.findIndex(a => a.id === 'auto-compact');
+      assert.strictEqual(compactIdx, closeIdx - 1, 'Close session должен стоять сразу после Auto-compact');
+    }
+  }
+
+  // Без настроенного хоткея (`none` -> '') пункт остаётся, но без поля hotkey.
+  const noKey = availableActions(base, { closeSessionKey: '' }).find(a => a.id === 'close');
+  assert.deepStrictEqual(noKey, { id: 'close', label: 'Close session' });
+});
+
+test('Close session: отсутствует у закрытых, локальных, Claude Desktop и не-сессионных строк', () => {
+  const base = {
+    kind: 'interactive', id: 'sid-1', cwd: '/home/user/x',
+    source: 'remote-host', live: true, pid: 42,
+  };
+  const absent = [
+    ['закрытая ssh-сессия', { ...base, live: false }],
+    ['локальная живая сессия', { ...base, source: 'local' }],
+    ['пустой source', { ...base, source: '' }],
+    ['Claude Desktop', { ...DESKTOP_ROW, live: true }],
+    ['без id', { ...base, id: '' }],
+    ['проект', { kind: 'project', id: '/p', cwd: '/p', source: 'remote-host', live: true }],
+    ['zellij', { kind: 'zellij', id: 'z1', source: 'remote-host', live: true }],
+    ['снимок', { kind: 'snapshot', id: 'snap-1', source: 'remote-host', live: true }],
+    ['строка снимка', { kind: 'snapshot-session', id: 's1', cwd: '/p', source: 'remote-host', live: true }],
+    ['день снимка', { kind: 'snapshot-day', id: '2026-12-17' }],
+  ];
+  for (const [label, row] of absent) {
+    assert.strictEqual(
+      availableActions(row, { closeSessionKey: 'Control+W' }).some(a => a.id === 'close'),
+      false,
+      `${label}: Close session не должен предлагаться`,
+    );
+  }
+});

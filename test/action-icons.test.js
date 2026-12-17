@@ -35,12 +35,12 @@ test('у каждого встроенного пункта есть свой з
     // `codex-continue`/`agy-continue` у закрытых codex/agy. Поле `id` у двух
     // последних нужно для `*-continue`, а `comment` живёт на запасном глифе —
     // исключаем только его, чтобы не расширять область сторожа мимо значков.
-    ...availableActions({ ...row, source: 'remote-host' }),
+    ...availableActions({ ...row, id: 's-ssh', source: 'remote-host' }),
     ...availableActions({ ...row, id: 's-codex', live: false, vendor: 'codex', source: 'remote-host' }),
     ...availableActions({ ...row, id: 's-agy', live: false, vendor: 'agy', source: 'remote-host' }),
   ].map(a => a.id).filter(id => id !== 'comment');
   assert.ok(ids.length > 1, 'availableActions вернул слишком мало — тест сторожит не то');
-  for (const required of ['codex-new', 'agy-new', 'codex-continue', 'agy-continue']) {
+  for (const required of ['codex-new', 'agy-new', 'codex-continue', 'agy-continue', 'close']) {
     assert.ok(ids.includes(required), `в выборке сторожа пропал ${required} — тест сторожит не то`);
   }
   // `open-remote` availableActions не отдаёт вовсе — этот пункт добавляет
@@ -143,5 +143,6 @@ test('картинка выигрывает у глифа, когда она е�
 test('без картинки встаёт глиф пункта, у неизвестного — запасной', () => {
   assert.deepStrictEqual(actionIcon({ id: 'info' }, {}), { kind: 'glyph', text: 'ⓘ', cls: '' });
   assert.deepStrictEqual(actionIcon({ id: 'unread' }, {}), { kind: 'glyph', text: '●', cls: 'unread' });
+  assert.deepStrictEqual(actionIcon({ id: 'close' }, {}), { kind: 'glyph', text: '×', cls: '' });
   assert.deepStrictEqual(actionIcon({ id: 'whatever' }, {}), { kind: 'glyph', text: '▸', cls: '' });
 });

@@ -394,3 +394,17 @@ test('умолчание клавиши комментария живёт в act
   const { DEFAULT_ANNOTATE_KEY } = require('../frontend-src/action-hotkey');
   assert.strictEqual(DEFAULT_ANNOTATE_KEY, 'Alt+Q');
 });
+
+test('клавиша закрытия сессии: умолчание и разбор комбинации', () => {
+  const { DEFAULT_CLOSE_SESSION_KEY, parseCloseSessionKey } = require('../frontend-src/action-hotkey');
+  assert.strictEqual(DEFAULT_CLOSE_SESSION_KEY, 'Control+W');
+  assert.deepStrictEqual(parseCloseSessionKey('Control+W'), {
+    code: 'KeyW', ctrl: true, meta: false, alt: false, shift: false,
+  });
+  assert.ok(parseCloseSessionKey('Alt+W'));
+  assert.ok(parseCloseSessionKey('Super+Shift+W'));
+  assert.ok(parseCloseSessionKey('Control+0'));
+  for (const bad of ['', 'W', 'Shift+W', 'Shift+1', 'Alt+F2', 'Control+K', 'Cmd+P', 'Ctrl+G', undefined]) {
+    assert.strictEqual(parseCloseSessionKey(bad), null, String(bad));
+  }
+});

@@ -1224,6 +1224,14 @@
   let activePanel = '';
   // Каталог проекта, на который наведена мышь. Пусто — не гасим ничего.
   let hoverProjectCwd = '';
+  // Последние координаты указателя над списком: `mousemove` двигает выделение
+  // только при настоящем движении мыши, а не при скролле или пересборке DOM
+  // под неподвижным курсором.
+  let lastMouseX = null;
+  let lastMouseY = null;
+  // Сессии, для которых прямо сейчас идёт `claude-wt session end` из списка:
+  // отсекает повторные нажатия по одному id, не мешая закрывать разные подряд.
+  const closingSessions = new Set();
   // Строки-переключатели: Enter на них ничего не открывает, а сворачивает. Их
   // сброс выбора и пропускает. Список, а не одна проверка на `section`:
   // заголовок дня у снимков — такая же строка и с той же ценой, и в режиме
@@ -3734,11 +3742,42 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * (Rust, `answers_end`). Отдельной функцией, чтобы тест подменял её, не
    * трогая транспорт. Ответ — JSON команды: `{ ok }` или `{ ok: false, error, why }`.
    */
-  function endSession(id) {
+  function endSession(id, source) {
     // Источник — у строки списка, если она есть; сессия только из `waiting`
     // менеджера — на машине агрегатора из конфига.
-    const row = answersRow(id);
-    return invoke('answers_end', { source: (row && row.source) || CONFIG.sshHost, id });
+    const row = source ? null : answersRow(id);
+    return invoke('answers_end', { source: source || (row && row.source) || CONFIG.sshHost, id });
+  }
+
+  /**
+   * Закрыть живую ssh-сессию из списка (`closeSessionKey` или `Close session` в
+   * меню `^K`). Пикер остаётся открытым: можно закрывать несколько сессий
+   * подряд; `active` (работающий агент) отсекается на месте без запуска ssh.
+   */
+  async function closeFromList(row) {
+    if (!row || !row.id || closingSessions.has(row.id)) return;
+    const name = sessionName(row) || row.id.slice(0, 8);
+    if (row.agentState === 'active') {
+      showNotice(`Could not close ${name}: busy`);
+      return;
+    }
+    closingSessions.add(row.id);
+    showNotice(`Closing ${name}…`);
+    let reply;
+    try {
+      reply = await endSession(row.id, row.source);
+    } catch (e) {
+      reply = { ok: false, why: String(e) };
+    } finally {
+      closingSessions.delete(row.id);
+    }
+    if (reply && (reply.ok === true || reply.error === 'not-running')) {
+      showNotice(`Closed ${name}`);
+      invoke('poll_now').then(applyState).catch(() => {});
+    } else {
+      const why = window.PickerAnswers.endReasonText(reply);
+      showNotice(`Could not close ${name}: ${why}`);
+    }
   }
 
   /**
@@ -5288,6 +5327,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersHotkey: CONFIG.answersHotkey,
       answersHere: answersHere(),
       annotateKey: CONFIG.annotateKey,
+      closeSessionKey: CONFIG.closeSessionKey,
       projects: projectRows,
       hotkeysTaken,
     });
@@ -5933,6 +5973,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       toggleAutoCompact(row);
       return;
     }
+    if (id === 'close') {
+      closeFromList(row);
+      return;
+    }
     if (id === 'comment') {
       openComment(row);
       return;
@@ -6217,6 +6261,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
         return;
       }
     }
+    // Закрыть выделенную сессию (`closeSessionKey`, по умолчанию Control+W).
+    // `preventDefault` всегда: иначе Ctrl+W закроет само окно webview (в том
+    // числе при зажатой клавише, на незакрываемой строке или в режиме ответов).
+    const closeKey = window.ActionHotkey.parseCloseSessionKey(CONFIG.closeSessionKey);
+    if (closeKey && matchesHotkey(e, closeKey)) {
+      e.preventDefault();
+      if (!e.repeat && !answersState) runAction(rows[active], 'close');
+      return;
+    }
     // Настроенные действия — после встроенных: разбор конфига уже снял клавишу
     // у того, кто целился в занятую комбинацию, но порядок проверки оставляет
     // это правило верным и без него.
@@ -6267,6 +6320,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
       choose({ noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
     }
     else if (e.key === 'Escape') { e.preventDefault(); onEscape(); }
+  });
+
+  // Движение мыши переносит обычное выделение `active` на строку под курсором,
+  // а стрелки и поиск забирают его обратно до следующего сдвига координат.
+  // `.subagent-row` намеренно не трогаем — как и в contextmenu, чтобы
+  // наведение на субагента не подставляло под закрытие его родителя.
+  list.addEventListener('mousemove', (e) => {
+    if (e.clientX === lastMouseX && e.clientY === lastMouseY) return;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    if (menuOpen || infoOpen || keysOpen || commentOpen || answersState || drag) return;
+    const node = e.target.closest('.row');
+    if (!node) return;
+    const idx = Number(node.dataset.index);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= rows.length || idx === active) return;
+    active = idx;
+    selectionReset = false;
+    paint();
   });
 
   // Наведение на строку проекта гасит строки с другим каталогом во всех
