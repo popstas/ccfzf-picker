@@ -214,6 +214,9 @@
           type: 'bool', default: false },
         { id: 'stale.sessionHours', label: 'Sessions become stale after, hours',
           type: 'number', default: 2 },
+        { id: 'stale.compactMinutes', label: 'Compacted sessions become stale after, minutes',
+          type: 'number', default: 10,
+          hint: 'Counted from /compact, for a session nobody has continued since.' },
         { id: 'stale.projectHours', label: 'Projects become stale after, hours',
           type: 'number', default: 24 },
         { id: 'stale.opacity', label: 'Stale opacity', type: 'range', default: 0.5,
@@ -820,7 +823,7 @@
     }
     const validNumber = (id, min, max, message, raw = fields[id]) => {
       // Частичные вызовы validate в тестах старых полей не обязаны знать про
-      // новое поле; настоящая форма всегда передаёт все четыре stale-ключа.
+      // новое поле; настоящая форма всегда передаёт все stale-ключи.
       if (fields[id] === undefined) return;
       const numeric = typeof raw === 'number'
         || (typeof raw === 'string' && raw.trim());
@@ -837,6 +840,7 @@
       }
     };
     validNumber('stale.sessionHours', Number.MIN_VALUE, Infinity, 'must be greater than 0');
+    validNumber('stale.compactMinutes', Number.MIN_VALUE, Infinity, 'must be greater than 0');
     validNumber('stale.projectHours', Number.MIN_VALUE, Infinity, 'must be greater than 0');
     validNumber('stale.opacity', 0.1, 1, 'must be between 0.1 and 1.0');
     validNumber('answersLineHeight', 0.8, 3, 'must be between 0.8 and 3',

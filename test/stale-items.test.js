@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const { isStale, staleClass } = require('../frontend-src/stale-items');
 
 const NOW = 2_000_000;
-const STALE = { enabled: true, sessionHours: 2, projectHours: 24, opacity: 0.5 };
+const STALE = { enabled: true, sessionHours: 2, compactMinutes: 10, projectHours: 24, opacity: 0.5 };
 
 test('сессия становится старой ровно на пороге', () => {
   assert.strictEqual(isStale({ lastActivity: NOW - 7199 }, NOW, STALE, 'session'), false);
@@ -108,36 +108,45 @@ test('несказанная свёрнутость ничего не меняе
   assert.strictEqual(isStale({ lastActivity: NOW - 1 }, NOW, STALE, 'session', 'да'), false);
 });
 
-test('сжатая сессия не гаснет сразу: сжатие — это активность', () => {
-  // Решение владельца 24.11.2026 (заменило «гаснет сразу» от 20.11): сразу
-  // гасить сжатую нелогично — кнопка окна пропадала бы с панели задач вместе с
-  // ней. Сжатие сдвигает отсчёт возраста: хук свою отметку на /compact не
-  // двигает (KEEP_UPDATED), поэтому lastActivity может быть старше сжатия.
-  const row = { lastActivity: NOW - 3 * 3600, agentCompactAt: NOW - 30 };
+test('сжатая и не продолженная сессия гаснет через десять минут после сжатия', () => {
+  // Решение Стаса 18.12.2026 (заменило решение 24.11): порог у такой строки
+  // свой, а не `sessionHours`, и отсчитывается он от сжатия — даже если
+  // отметка хука старше на часы.
+  const row = { lastActivity: NOW - 5 * 3600, agentCompactAt: NOW - 9 * 60 };
   assert.strictEqual(isStale(row, NOW, STALE, 'session'), false);
   assert.strictEqual(staleClass(row, NOW, STALE, 'session'), '');
+  assert.strictEqual(isStale({ ...row, agentCompactAt: NOW - 10 * 60 + 1 }, NOW, STALE, 'session'), false);
+  assert.strictEqual(isStale({ ...row, agentCompactAt: NOW - 10 * 60 }, NOW, STALE, 'session'), true);
 });
 
-test('сжатая и не тронутая сессия гаснет через порог после сжатия', () => {
-  const row = { lastActivity: NOW - 5 * 3600, agentCompactAt: NOW - 2 * 3600 };
+test('сжатие в ту же секунду, что и активность, — сжатая сессия', () => {
+  const row = { lastActivity: NOW - 10 * 60, agentCompactAt: NOW - 10 * 60 };
   assert.strictEqual(isStale(row, NOW, STALE, 'session'), true);
-  assert.strictEqual(isStale({ ...row, agentCompactAt: NOW - 2 * 3600 + 1 }, NOW, STALE, 'session'), false);
 });
 
-test('сжатие старше последней активности возраст не отматывает', () => {
-  const row = { lastActivity: NOW - 1, agentCompactAt: NOW - 3 * 3600 };
+test('порог сжатой берётся из stale.compactMinutes', () => {
+  const row = { lastActivity: NOW - 3600, agentCompactAt: NOW - 10 * 60 };
+  const slow = { ...STALE, compactMinutes: 30 };
+  assert.strictEqual(isStale(row, NOW, slow, 'session'), false);
+  assert.strictEqual(isStale({ ...row, agentCompactAt: NOW - 30 * 60 }, NOW, slow, 'session'), true);
+});
+
+test('продолженная после сжатия сессия живёт по обычному порогу', () => {
+  const row = { lastActivity: NOW - 11 * 60, agentCompactAt: NOW - 20 * 60 };
   assert.strictEqual(isStale(row, NOW, STALE, 'session'), false);
+  assert.strictEqual(isStale({ lastActivity: NOW - 7200, agentCompactAt: NOW - 3 * 3600 },
+    NOW, STALE, 'session'), true);
 });
 
 test('сжатие без отметки активности считается отметкой', () => {
-  assert.strictEqual(isStale({ agentCompactAt: NOW - 30 }, NOW, STALE, 'session'), false);
-  assert.strictEqual(isStale({ agentCompactAt: NOW - 3 * 3600 }, NOW, STALE, 'session'), true);
+  assert.strictEqual(isStale({ agentCompactAt: NOW - 9 * 60 }, NOW, STALE, 'session'), false);
+  assert.strictEqual(isStale({ agentCompactAt: NOW - 10 * 60 }, NOW, STALE, 'session'), true);
 });
 
 test('сжатость подчиняется галке dim stale и не трогает чужие виды строк', () => {
-  const row = { lastActivity: NOW - 3 * 3600, agentCompactAt: NOW - 30 };
+  const row = { lastActivity: NOW - 3 * 3600, agentCompactAt: NOW - 3600 };
   assert.strictEqual(isStale(row, NOW, { ...STALE, enabled: false }, 'session'), false);
-  // У проекта своего сжатия нет: старый проект гаснет по своему порогу.
-  assert.strictEqual(isStale({ lastActivity: NOW - 1, agentCompactAt: NOW - 30 }, NOW, STALE, 'project'), false);
+  // У проекта своего сжатия нет: он гаснет по своему порогу.
+  assert.strictEqual(isStale({ lastActivity: NOW - 3600, agentCompactAt: NOW - 3600 }, NOW, STALE, 'project'), false);
   assert.strictEqual(isStale(row, NOW, STALE, 'zellij'), false);
 });

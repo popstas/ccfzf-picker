@@ -3674,7 +3674,7 @@ fn tile_press(app: &tauri::AppHandle) {
     let Some(ctx) = place_context(state, "a tile layout") else { return };
 
     // Затемнение строк — то же, каким его видит страница (`staleSettings`):
-    // галка `dim stale` из `ui.json`, а порог — из конфига. Тусклые строки
+    // галка `dim stale` из `ui.json`, а пороги — из конфига. Тусклые строки
     // раскладка пропускает, и правило это обязано совпадать с тем, по
     // которому человек видит их гашёными: клавиша, раскладывающая не то, что
     // показано, объяснению не поддаётся.
@@ -3705,6 +3705,11 @@ fn tile_press(app: &tauri::AppHandle) {
             .and_then(|v| v.as_f64())
             .filter(|h| h.is_finite() && *h > 0.0)
             .unwrap_or(2.0),
+        compact_minutes: stale_config
+            .get("compactMinutes")
+            .and_then(|v| v.as_f64())
+            .filter(|m| m.is_finite() && *m > 0.0)
+            .unwrap_or(10.0),
         now_s: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as f64)

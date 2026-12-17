@@ -407,6 +407,7 @@ test('stale по умолчанию выключен и несёт часовы�
   assert.deepStrictEqual(normalizeConfig({}).stale, {
     enabled: false,
     sessionHours: 2,
+    compactMinutes: 10,
     projectHours: 24,
     opacity: 0.5,
   });
@@ -414,10 +415,11 @@ test('stale по умолчанию выключен и несёт часовы�
 
 test('корректные stale-настройки проходят числами', () => {
   assert.deepStrictEqual(normalizeConfig({
-    stale: { enabled: true, sessionHours: '3.5', projectHours: '36', opacity: '0.7' },
+    stale: { enabled: true, sessionHours: '3.5', compactMinutes: '15', projectHours: '36', opacity: '0.7' },
   }).stale, {
     enabled: true,
     sessionHours: 3.5,
+    compactMinutes: 15,
     projectHours: 36,
     opacity: 0.7,
   });
@@ -432,6 +434,7 @@ test('старый projectDays полностью игнорируется', () 
 test('stale-числа не принимают значения других типов через Number coercion', () => {
   for (const [id, validValue, fallback] of [
     ['sessionHours', 3.5, 2],
+    ['compactMinutes', 15, 10],
     ['projectHours', 36, 24],
     ['opacity', 0.7, 0.5],
   ]) {
@@ -444,16 +447,18 @@ test('stale-числа не принимают значения других т�
 
 test('испорченное stale-поле сбрасывает только себя', () => {
   assert.deepStrictEqual(normalizeConfig({
-    stale: { enabled: 'yes', sessionHours: 0, projectHours: 10, opacity: 2 },
+    stale: { enabled: 'yes', sessionHours: 0, compactMinutes: -5, projectHours: 10, opacity: 2 },
   }).stale, {
     enabled: false,
     sessionHours: 2,
+    compactMinutes: 10,
     projectHours: 10,
     opacity: 0.5,
   });
   assert.deepStrictEqual(normalizeConfig({ stale: null }).stale, {
     enabled: false,
     sessionHours: 2,
+    compactMinutes: 10,
     projectHours: 24,
     opacity: 0.5,
   });
