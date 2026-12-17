@@ -46,6 +46,8 @@
     answersHotkey: '',
     // Комментарий к выделенному в режиме ответов — клавиша окна, не глобальная.
     annotateKey: hotkeyApi.DEFAULT_ANNOTATE_KEY,
+    // Закрытие выделенной живой ssh-сессии из списка — клавиша окна, не глобальная.
+    closeSessionKey: hotkeyApi.DEFAULT_CLOSE_SESSION_KEY,
     // Что делать после отправленного ответа в режиме ответов: `next` —
     // следующая ждущая (нет других — закрыть пикер), `close` — закрыть,
     // `stay` — остаться на сессии (решение Стаса 05.12, выбор в окне настроек).
@@ -512,6 +514,9 @@
       // нажимается, а откат к умолчанию вернул бы снятую клавишу.
       annotateKey: String(src.annotateKey ?? '').trim().toLowerCase() === 'none' ? ''
         : hotkeyApi.parseAnnotateKey(src.annotateKey) ? src.annotateKey : DEFAULTS.annotateKey,
+      closeSessionKey: String(src.closeSessionKey ?? '').trim().toLowerCase() === 'none' ? ''
+        : hotkeyApi.parseCloseSessionKey(src.closeSessionKey)
+          ? src.closeSessionKey.trim() : DEFAULTS.closeSessionKey,
       answersAfterSend: ['next', 'close', 'stay'].includes(src.answersAfterSend)
         ? src.answersAfterSend : DEFAULTS.answersAfterSend,
       answersIncludeSeen: typeof src.answersIncludeSeen === 'boolean'

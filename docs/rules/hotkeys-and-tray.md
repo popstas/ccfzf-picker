@@ -421,3 +421,33 @@
   список. Пункт активен всегда: про разорванные знает страница, а не трей, —
   поднимать некого, она так и скажет. Новый id внесён в
   `every_active_tray_item_is_handled`.
+- **Закрытие живой ssh-сессии из списка (`closeSessionKey`, по умолчанию
+  `Control+W`) — клавиша окна, не глобальная, и работает без подтверждения.**
+  Разбор живёт в `parseCloseSessionKey` (`frontend-src/action-hotkey.js`:
+  буква или цифра с `Ctrl`, `Alt` или `Meta`, без одного Shift и не из
+  `isReserved`), умолчание — `DEFAULT_CLOSE_SESSION_KEY = 'Control+W'`, `none`
+  выключает клавишу (`config-shape.js`), поле типа `hotkey` стоит в
+  **Settings → Hotkeys** (с проверкой конфликтов и кнопками Clear/Reset),
+  подсказка показывается в `F1` / `^?` и справа у пункта `Close session`
+  (`id: 'close'`, глиф `×`) в меню `^K` / правом клике. В `BUILTIN_ACTION_KEYS`
+  пункт не входит, потому что клавиша настраивается.
+
+  Пункт и хоткей действуют только на живых ssh-сессиях (`row.id && row.live &&
+  isSshRow(row) && !isDesktopRow(row)` — Claude Code, Codex и `agy`; локальный
+  источник, Claude Desktop, закрытые, проекты, zellij и снимки `run_end` не
+  закрывает). В `keydown` `e.preventDefault()` зовётся всегда на совпавшей
+  комбинации — иначе `Ctrl+W` закрыл бы само окно webview (в том числе на
+  автоповторе, на незакрываемой строке или в режиме ответов); `e.repeat` и
+  открытый `answersState` действие не вызывают. При `agentState === 'active'`
+  `closeFromList` отказывает на месте (`Could not close <name>: busy`) без
+  запуска ssh; при успехе (`ok === true` или `error === 'not-running'`) пикер
+  остаётся открытым, пишет `Closed <name>` и дёргает `poll_now`.
+
+  Наведение мыши двигает обычное выделение `active` обработчиком `mousemove` на
+  `list` — только при смене `(clientX, clientY)` (иначе скролл и пересборка DOM
+  под неподвижным курсором перехватывали бы выбор у стрелок), мимо открытых
+  оверлеев (`menuOpen`, `infoOpen`, `keysOpen`, `commentOpen`, `answersState`)
+  и `drag`, и только по `.row` (`.subagent-row` пропускается, как в
+  `contextmenu`, чтобы наведение на субагента не подставляло под закрытие его
+  родителя). Клавиатура (`↑`/`↓`, поиск) забирает выделение обратно до
+  следующего реального сдвига мыши.

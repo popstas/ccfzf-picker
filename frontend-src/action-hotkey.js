@@ -279,6 +279,17 @@
   }
 
   /**
+   * Клавиша закрытия сессии в списке (`closeSessionKey`) — или null: буква или
+   * цифра с Ctrl, Alt или Win, не занятая встроенными клавишами окна. Одного
+   * Shift мало: он нужен для заглавных букв в поле поиска.
+   */
+  function parseCloseSessionKey(str) {
+    const parsed = parseHotkey(str);
+    if (!parsed || !(parsed.ctrl || parsed.alt || parsed.meta) || isReserved(parsed)) return null;
+    return parsed;
+  }
+
+  /**
    * Клавиши, которые годятся в глобальный хоткей.
    *
    * Список сверен с `parse_key` в `global-hotkey` (`src/hotkey.rs`) — тем
@@ -403,10 +414,12 @@
 
   /** Встроенная клавиша комментария в режиме ответов — одна на обе страницы. */
   const DEFAULT_ANNOTATE_KEY = 'Alt+Q';
+  /** Встроенная клавиша закрытия выделенной живой сессии в списке. */
+  const DEFAULT_CLOSE_SESSION_KEY = 'Control+W';
 
   return {
-    BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES, DEFAULT_ANNOTATE_KEY, comboKey,
-    parseHotkey, parseAnnotateKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
+    BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES, DEFAULT_ANNOTATE_KEY, DEFAULT_CLOSE_SESSION_KEY, comboKey,
+    parseHotkey, parseAnnotateKey, parseCloseSessionKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
     comboFromEvent, heldModifiers, resizeOfEvent,
   };
 });

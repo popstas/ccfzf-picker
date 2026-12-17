@@ -225,10 +225,13 @@
   // выглядел бы проигнорированным.
   let managerTerminalReply = null;
   let ui = UI_DEFAULTS;
-  // Встроенные клавиши этой системы (`hotkey_defaults` в Rust) плюс клавиша
-  // комментария, которую знает только фронтенд. Из них — текст пустого поля,
+  // Встроенные клавиши этой системы (`hotkey_defaults` в Rust) плюс клавиши
+  // окна, которые знает только фронтенд. Из них — текст пустого поля,
   // «Default:» в подсказке и поиск повтора.
-  let hotkeyDefaults = { annotateKey: window.ActionHotkey.DEFAULT_ANNOTATE_KEY };
+  let hotkeyDefaults = {
+    annotateKey: window.ActionHotkey.DEFAULT_ANNOTATE_KEY,
+    closeSessionKey: window.ActionHotkey.DEFAULT_CLOSE_SESSION_KEY,
+  };
   // Что человек правил именно в этом окне: ключ галки -> набор осей.
   //
   // Нужно потому, что ui.json пишут двое. Окно настроек читает файл один раз

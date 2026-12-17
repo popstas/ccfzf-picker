@@ -352,6 +352,9 @@
         // Не глобальная: слушает её само окно в режиме ответов.
         { id: 'annotateKey', label: 'Comment on selected text in answers', type: 'hotkey',
           hint: 'Works inside the picker only: select text in answers mode and press it.' },
+        // Не глобальная: слушает её само окно списка пикера.
+        { id: 'closeSessionKey', label: 'Close the selected session', type: 'hotkey',
+          hint: 'Works inside the picker list: closes the highlighted session (including under the mouse).' },
         // Действие проектных клавиш стоит здесь, а не рядом с «Enter on a
         // project» на General, по тому же правилу, по какому здесь же живут
         // жесты мыши: действие принадлежит тому, чем его вызывают. Сами
@@ -787,6 +790,12 @@
     const note = String(fields.annotateKey || '').trim();
     if (note && !isOff(note) && !hotkeyApi.parseAnnotateKey(note) && !hotkeyApi.isReserved(hotkeyApi.parseHotkey(note))) {
       problems.push(`${note} cannot be the comment key — use a letter or a digit with Ctrl, Alt or Win`);
+    }
+    // Непригодную клавишу закрытия сессии страница молча заменила бы на Control+W.
+    const closeKey = String(fields.closeSessionKey || '').trim();
+    if (closeKey && !isOff(closeKey) && !hotkeyApi.parseCloseSessionKey(closeKey)
+      && !hotkeyApi.isReserved(hotkeyApi.parseHotkey(closeKey))) {
+      problems.push(`${closeKey} cannot be the close session key — use a letter or a digit with Ctrl, Alt or Win`);
     }
     // Две одинаковые комбинации — это молчащая вторая: система отдаёт
     // сочетание одному слушателю, и второй регистрируется отказом. Отказ

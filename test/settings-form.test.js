@@ -168,9 +168,12 @@ test('все глобальные хоткеи правятся на одной 
   // выпадашки действий мыши, и список, по которому validate ходит проверкой
   // на занятую комбинацию, обязан их не видеть.
   const ids = page.fields.filter(f => f.type === 'hotkey').map(f => f.id);
-  // `annotateKey` не глобальная, но совпади она с глобальной — молчала бы,
-  // поэтому проверки на занятую комбинацию и дубли идут и по ней.
-  assert.deepStrictEqual(ids, ['hotkey', 'projectsHotkey', 'tileHotkey', 'groupTileHotkey', 'historyHotkey', 'answersHotkey', 'annotateKey']);
+  // `annotateKey` и `closeSessionKey` не глобальные, но совпади они с глобальной
+  // или между собой — одна бы молчала, поэтому проверки идут и по ним.
+  assert.deepStrictEqual(ids, [
+    'hotkey', 'projectsHotkey', 'tileHotkey', 'groupTileHotkey', 'historyHotkey',
+    'answersHotkey', 'annotateKey', 'closeSessionKey',
+  ]);
 });
 
 test('действие мыши не проверяется как хоткей', () => {
@@ -236,7 +239,7 @@ test('кнопки Off нет ни у одного поля: выключает 
 const DEFAULTS_WIN = {
   hotkey: 'Super+Shift+C', projectsHotkey: 'Super+Shift+F10', tileHotkey: null,
   groupTileHotkey: 'Control+Super+F10', historyHotkey: 'Control+Super+Shift+F10',
-  answersHotkey: 'Alt+Super+F10', annotateKey: 'Alt+Q',
+  answersHotkey: 'Alt+Super+F10', annotateKey: 'Alt+Q', closeSessionKey: 'Control+W',
 };
 
 test('effectiveHotkey: пусто — встроенная, none — нет клавиши', () => {
@@ -255,6 +258,8 @@ test('findHotkeyConflict ловит пустое поле со встроенн�
   assert.strictEqual(findHotkeyConflict('projectsHotkey', 'Alt+Win+F10', fields, DEFAULTS_WIN), 'answersHotkey');
   assert.strictEqual(findHotkeyConflict('hotkey', 'Alt+Super+Q', {}, DEFAULTS_WIN), null);
   assert.strictEqual(findHotkeyConflict('hotkey', 'Alt+Q', {}, DEFAULTS_WIN), 'annotateKey');
+  assert.strictEqual(findHotkeyConflict('hotkey', 'Ctrl+W', {}, DEFAULTS_WIN), 'closeSessionKey');
+  assert.strictEqual(findHotkeyConflict('closeSessionKey', 'Alt+Q', {}, DEFAULTS_WIN), 'annotateKey');
 });
 
 test('findHotkeyConflict не видит поле none и само поле', () => {
@@ -1034,6 +1039,23 @@ test('annotateKey none не останавливает сохранение', ()
   // `none`; validate, назвавший это ошибкой, запер бы все сохранения формы.
   const problems = validate({ sshHost: 'host', annotateKey: 'none' });
   assert.deepStrictEqual(problems.filter(p => /comment key/.test(p)), []);
+});
+
+test('closeSessionKey: валидация, none и столкновения с другими хоткеями', () => {
+  const problems = key => validate({ sshHost: 'h', closeSessionKey: key })
+    .filter(p => p.includes('close session key'));
+  assert.strictEqual(problems('Alt+F2').length, 1);
+  assert.strictEqual(problems('Shift+W').length, 1);
+  assert.deepStrictEqual([...problems('Control+W'), ...problems('Alt+W'), ...problems(''), ...problems('none')], []);
+  // Занятая окном комбинация ловится общей проверкой isReserved без дубля жалобы.
+  const reserved = validate({ sshHost: 'h', closeSessionKey: 'Ctrl+K' });
+  assert.strictEqual(reserved.length, 1, reserved.join('; '));
+  assert.match(reserved[0], /taken by the picker window itself/);
+  // Конфликт с глобальным хоткеем и с annotateKey.
+  const clashGlobal = validate({ sshHost: 'h', hotkey: 'Ctrl+W', closeSessionKey: '' }, DEFAULTS_WIN);
+  assert.ok(clashGlobal.some(p => /two hotkeys/.test(p)), clashGlobal.join('; '));
+  const clashAnnotate = validate({ sshHost: 'h', annotateKey: '', closeSessionKey: 'Alt+Q' }, DEFAULTS_WIN);
+  assert.ok(clashAnnotate.some(p => /two hotkeys/.test(p)), clashAnnotate.join('; '));
 });
 
 test('межстрочный интервал: текстовое поле', () => {

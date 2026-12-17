@@ -346,7 +346,7 @@ test('Claude: Enter на живой сессии без окна идёт пре
 
 test('Claude: меню живой сессии — Open in Codex и Open in Antigravity сразу после действий папки', () => {
   const row = claudeRow({ live: true, pid: 42, agentUpdated: 1, agentSeen: true });
-  assert.deepStrictEqual(ids(row), ['codex-new', 'agy-new', 'unread', 'attach', 'new', 'terminal', 'comment', 'info']);
+  assert.deepStrictEqual(ids(row), ['codex-new', 'agy-new', 'unread', 'attach', 'new', 'terminal', 'comment', 'close', 'info']);
   // Своя машина: ровно прежний список, без нового пункта.
   // Своей строке пункт редактора даёт местный путь — это прежнее поведение.
   assert.deepStrictEqual(ids({ ...row, source: 'local' }), ['editor', 'unread', 'attach', 'new', 'terminal', 'comment', 'info']);

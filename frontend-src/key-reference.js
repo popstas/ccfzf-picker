@@ -90,7 +90,10 @@
     const sections = [
       {
         title: 'Session',
-        rows: shown.filter(s => s.action).map(s => row(builtinGlyph(s.code), s.label)),
+        rows: [
+          ...shown.filter(s => s.action).map(s => row(builtinGlyph(s.code), s.label)),
+          ...(bound(o.closeSessionKey) ? [row(formatHotkey(o.closeSessionKey), 'Close session')] : []),
+        ],
       },
       {
         title: 'Modes',

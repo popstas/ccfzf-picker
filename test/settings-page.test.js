@@ -749,6 +749,15 @@ test('подсказка поля хоткея кончается Default', () =
   assert.match(hotkeyFieldHtml('tileHotkey', ''), /Default: none<\/div>/);
 });
 
+test('closeSessionKey в settings.html получает умолчание Control+W и рендерится с Default', () => {
+  const { DEFAULT_CLOSE_SESSION_KEY } = require('../frontend-src/action-hotkey');
+  assert.match(SETTINGS_HTML, /closeSessionKey:\s*window\.ActionHotkey\.DEFAULT_CLOSE_SESSION_KEY/);
+  const defaults = { closeSessionKey: DEFAULT_CLOSE_SESSION_KEY };
+  assert.match(hotkeyFieldHtml('closeSessionKey', '', defaults), />Control\+W</);
+  assert.match(hotkeyFieldHtml('closeSessionKey', '', defaults), /Default: Control\+W<\/div>/);
+  assert.match(hotkeyFieldHtml('closeSessionKey', 'none', defaults), />None</);
+});
+
 test('Clear пишет none, Reset — пустую строку', () => {
   const src = sourceOf(/\n {4}for \(const button of page\.querySelectorAll\('\[data-hotkey-clear\]'\)\)[\s\S]*?data-hotkey-reset[\s\S]*?\n {4}\}\n/, 'кнопки Clear/Reset');
   assert.match(src, /setHotkey\(button\.dataset\.hotkeyClear, 'none'\)/);
