@@ -2082,7 +2082,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   // разошлась бы с настоящим правилом молча.
   const source = pageFunctions(
     'markToggleId(row)', 'rowKey(session)', "sessionNameHtml(session, depth, tail = '')", 'sessionItem(session, nowSec)', 'subheadItem(row)',
-    'subagentItems(session, index, depth)',
+    'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
@@ -3589,6 +3589,24 @@ test('субагенты сверх восьми уходят в строку «
 test('субагент не ищется по описанию, а с найденным родителем виден', () => {
   assert.deepStrictEqual(listKeys(renderSessionRows(familyWithSubagents(), 'Zebra').items), []);
   assert.strictEqual(subItems(renderSessionRows(familyWithSubagents(), 'lead').items).length, 2);
+});
+
+test('строки субагентов гаснут вместе с погашенным родителем и только с ним', () => {
+  const stale = { enabled: true, sessionHours: 2, projectHours: 24, opacity: 0.5 };
+  const old = renderSessionRows(familyWithSubagents(SUBS, { agent: null, mtime: NOW - 3 * 3600 }), '', null, stale);
+  assert.ok(old.items.find(i => i.key === `s:${HEAD_ID}`).html.includes(' stale'), 'родитель не погашен');
+  for (const item of subItems(old.items)) assert.match(item.html, /class="subagent-row (running|done) stale"/, item.html);
+  // Свежий родитель и снятая галка dim stale: строки субагентов не тускнеют.
+  const fresh = renderSessionRows(familyWithSubagents(SUBS, { agent: null, mtime: NOW - 60 }), '', null, stale);
+  for (const item of subItems(fresh.items)) assert.ok(!item.html.includes('stale'), item.html);
+  const off = renderSessionRows(familyWithSubagents(SUBS, { agent: null, mtime: NOW - 3 * 3600 }), '', { dimStale: false }, stale);
+  for (const item of subItems(off.items)) assert.ok(!item.html.includes('stale'), item.html);
+  // «+N more» гаснет так же, как строки над ним.
+  const many = Array.from({ length: 10 }, (_, i) => ({ id: `a${i}` }));
+  const more = renderSessionRows(familyWithSubagents(many, { agent: null, mtime: NOW - 3 * 3600 }), '', null, stale);
+  assert.match(subItems(more.items).at(-1).html, /class="subagent-row more stale"/);
+  // CSS: класс без правила ничего не гасит.
+  assert.match(SESSIONS_HTML, /\.subagent-row\.stale \{ opacity: var\(--stale-opacity, 0\.5\); \}/);
 });
 
 test('свёрнутая секция прячет субагентов вместе с родителем', () => {

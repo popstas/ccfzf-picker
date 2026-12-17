@@ -1348,9 +1348,9 @@
   // Открывающий тег строки субагента. Класс — не `row`: paint() подсвечивает
   // `.row` по номеру позиции, и лишняя `.row` сдвинула бы подсветку. `data-index`
   // — номер строки родителя, по нему клик открывает его окно.
-  function subagentOpenTag(kind, { parentIndex, depth }) {
+  function subagentOpenTag(kind, { parentIndex, depth, stale }) {
     const margin = ((depth || 0) + 1) * treeApi().INDENT_PX;
-    return `<div class="subagent-row ${kind}" data-index="${Number(parentIndex)}" style="margin-left: ${margin}px"`;
+    return `<div class="subagent-row ${kind}${stale ? ' stale' : ''}" data-index="${Number(parentIndex)}" style="margin-left: ${margin}px"`;
   }
 
   /**
