@@ -594,6 +594,7 @@ test('stale-настройки находятся только на отдель
   assert.deepStrictEqual(stale.fields.map(field => field.id), [
     'stale.enabled',
     'stale.sessionHours',
+    'stale.compactMinutes',
     'stale.projectHours',
     'stale.opacity',
   ]);
@@ -610,6 +611,7 @@ test('stale-настройки показывают defaults', () => {
   const fields = configToFields(NO_PICKER_SIZE);
   assert.strictEqual(fields['stale.enabled'], false);
   assert.strictEqual(fields['stale.sessionHours'], 2);
+  assert.strictEqual(fields['stale.compactMinutes'], 10);
   assert.strictEqual(fields['stale.projectHours'], 24);
   assert.strictEqual(fields['stale.opacity'], 0.5);
   assert.deepStrictEqual(fieldsToPatch(fields, NO_PICKER_SIZE), {});
@@ -627,7 +629,7 @@ test('stale-умолчания и границы opacity не расходятс
   // старое число, и заметить это можно было бы только диффом двух файлов.
   const normalized = normalizeConfig({}).stale;
   const fields = configToFields({});
-  for (const key of ['enabled', 'sessionHours', 'projectHours', 'opacity']) {
+  for (const key of ['enabled', 'sessionHours', 'compactMinutes', 'projectHours', 'opacity']) {
     assert.strictEqual(fields[`stale.${key}`], normalized[key], key);
   }
 
@@ -664,6 +666,10 @@ test('stale-настройка уезжает точечным числовым 
   assert.deepStrictEqual(
     fieldsToPatch({ ...fields, 'stale.projectHours': '36' }, original),
     { stale: { projectHours: 36 } },
+  );
+  assert.deepStrictEqual(
+    fieldsToPatch({ ...fields, 'stale.compactMinutes': '15' }, original),
+    { stale: { compactMinutes: 15 } },
   );
 });
 
@@ -709,6 +715,8 @@ test('форма отвергает плохие stale-пороги и opacity',
   for (const [id, value] of [
     ['stale.sessionHours', ''],
     ['stale.sessionHours', 0],
+    ['stale.compactMinutes', 0],
+    ['stale.compactMinutes', ''],
     ['stale.projectHours', -1],
     ['stale.opacity', 0.09],
     ['stale.opacity', 1.01],
@@ -723,6 +731,7 @@ test('валидация stale-чисел отвергает значения д
   const valid = { ...configToFields({}), sshHost: 'host' };
   for (const [id, validValue] of [
     ['stale.sessionHours', 3.5],
+    ['stale.compactMinutes', 15],
     ['stale.projectHours', 36],
     ['stale.opacity', 0.7],
   ]) {

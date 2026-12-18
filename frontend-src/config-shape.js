@@ -162,7 +162,7 @@
     },
     // Визуальное приглушение старых строк выключено, пока человек сам его не
     // попросил. Пороги остаются в конфиге и при выключенной галке.
-    stale: { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 },
+    stale: { enabled: false, sessionHours: 2, compactMinutes: 10, projectHours: 24, opacity: 0.5 },
     // Пороги подсветки процента контекста в колонке usage, в процентах:
     // светлый шрифт, жёлтый, красный. Ноль выключает ступень. Те же числа —
     // `CONTEXT_LEVELS` в session-glyph.js: страница без конфига (тесты, первая
@@ -415,6 +415,7 @@
     return {
       enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULTS.stale.enabled,
       sessionHours: positive(src.sessionHours, DEFAULTS.stale.sessionHours),
+      compactMinutes: positive(src.compactMinutes, DEFAULTS.stale.compactMinutes),
       projectHours: positive(src.projectHours, DEFAULTS.stale.projectHours),
       opacity: Number.isFinite(opacity) && opacity >= 0.1 && opacity <= 1
         ? opacity

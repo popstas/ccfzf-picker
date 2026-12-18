@@ -24,14 +24,14 @@
    * галка «dim stale» — единственное, чем человек гасит затемнение целиком, и
    * строка, тускнеющая вопреки снятой галке, читалась бы как поломка.
    *
-   * Сжатие (`agentCompactAt`, метку ставит агрегатор, пока сжатую сессию не
-   * продолжили) — не повод гасить, а активность: возраст отсчитывается от
-   * более позднего из `lastActivity` и сжатия. Решение владельца 24.11.2026
-   * заменило прежнее «гаснет сразу» (20.11): сразу погашенная сжатая сессия
-   * теряла и кнопку на панели задач (галка `hide dimmed windows`), а это
-   * нелогично; нетронутая же гаснет обычным порогом после сжатия. Отдельный
-   * отсчёт нужен потому, что хук на `/compact` свою отметку не двигает
-   * (`KEEP_UPDATED` в `wt-progress.sh`), и `lastActivity` старше сжатия.
+   * Сжатая и не продолженная сессия (`agentCompactAt` не старше
+   * `lastActivity`; метку ставит агрегатор, пока после сжатия не было ни
+   * реплики, ни ответа) гаснет своим порогом `stale.compactMinutes` от
+   * сжатия, а не `sessionHours`. Решение Стаса 18.12.2026 заменило решение
+   * 24.11 («сжатие — активность, дальше обычный порог»): контекст такой
+   * сессии пуст и продолжения нет, ждать часами нечего — и с галкой `hide
+   * dimmed windows` кнопка на панели задач уходит через те же десять минут.
+   * Продолженная (`lastActivity` новее сжатия) живёт по обычному порогу.
    * Только у сессии: у проекта своего сжатия нет.
    */
   function isStale(row, nowSec, stale, kind, minimized) {
@@ -39,23 +39,22 @@
     if (minimized === true) return true;
     const compactAt = kind === 'session' ? Number(row && row.agentCompactAt) : 0;
     const rawActivity = row && row.lastActivity;
-    const activity = typeof rawActivity === 'number' && Number.isFinite(rawActivity) ? rawActivity : null;
-    const compacted = Number.isFinite(compactAt) && compactAt > 0 ? compactAt : null;
-    if (activity === null && compacted === null) return false;
-    const lastActivity = Math.max(activity ?? 0, compacted ?? 0);
+    const activity = typeof rawActivity === 'number' && Number.isFinite(rawActivity) ? rawActivity : 0;
+    const compacted = Number.isFinite(compactAt) && compactAt > 0 && compactAt >= activity;
+    const since = compacted ? compactAt : activity;
     const now = Number(nowSec);
-    const amount = Number(kind === 'project' ? stale.projectHours : stale.sessionHours);
-    // Порог — не ранняя граница по amount: только произведение способно
-    // переполниться до Infinity (amount = 1e308), и ловит это только
+    // Порог — не ранняя граница по числу из конфига: только произведение
+    // способно переполниться до Infinity (1e308 часов), и ловит это только
     // проверка threshold ниже.
-    const threshold = amount * 3600;
-    return Number.isFinite(lastActivity)
-      && lastActivity > 0
+    const threshold = compacted
+      ? Number(stale.compactMinutes) * 60
+      : Number(kind === 'project' ? stale.projectHours : stale.sessionHours) * 3600;
+    return since > 0
       && Number.isFinite(now)
-      && now >= lastActivity
+      && now >= since
       && Number.isFinite(threshold)
       && threshold > 0
-      && now - lastActivity >= threshold;
+      && now - since >= threshold;
   }
 
   function staleClass(row, nowSec, stale, kind, minimized) {

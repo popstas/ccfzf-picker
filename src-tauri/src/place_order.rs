@@ -282,55 +282,63 @@ fn number_at(src: &Value, key: &str) -> f64 {
     src.get(key).and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
 
-/// Сессию сжали и не продолжили — порт третьего повода `StaleItems.isStale`.
+/// Когда сессию сжали, для `Stale::hides`; ноль — «не сжата».
 ///
 /// Метку `compactAt` ставит агрегатор, когда после границы сжатия нет ни
-/// реплики, ни ответа агента. Работающую строку она не гасит: хук мог уже
-/// написать `active`, а хвост транскрипта до ответа ещё не дорос.
-fn compacted(agent: &Value) -> bool {
-    number_at(agent, "compactAt") > 0.0
-        && agent.get("state").and_then(|v| v.as_str()) != Some("active")
+/// реплики, ни ответа агента. У работающей строки она не считается: хук мог
+/// уже написать `active`, а хвост транскрипта до ответа ещё не дорос.
+fn compacted_at(agent: &Value) -> f64 {
+    if agent.get("state").and_then(|v| v.as_str()) == Some("active") {
+        return 0.0;
+    }
+    number_at(agent, "compactAt")
 }
 
 /// Затемнение строк, каким его видит раскладка.
 ///
 /// Порт `staleSettings()` со страницы: `enabled` — галка `dim stale` из
 /// `ui.json`, а не ключ конфига, потому что конфиг решает только умолчание
-/// галки; `session_hours` — порог возраста из конфига. `now_s` передаётся, а
-/// не спрашивается у часов внутри: иначе тест про порог зависел бы от минуты,
-/// в которую его запустили.
+/// галки; `session_hours` и `compact_minutes` — пороги возраста из конфига.
+/// `now_s` передаётся, а не спрашивается у часов внутри: иначе тест про порог
+/// зависел бы от минуты, в которую его запустили.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Stale {
     pub enabled: bool,
     pub session_hours: f64,
+    pub compact_minutes: f64,
     pub now_s: f64,
 }
 
 impl Stale {
     /// Затемнение выключено: раскладка группы берёт строки без отсева.
-    pub const OFF: Stale = Stale { enabled: false, session_hours: 0.0, now_s: 0.0 };
+    pub const OFF: Stale =
+        Stale { enabled: false, session_hours: 0.0, compact_minutes: 0.0, now_s: 0.0 };
 
-    /// Тускла ли строка: свёрнута здесь, сжата и не продолжена или молчит
-    /// дольше порога.
+    /// Тускла ли строка: свёрнута здесь или молчит дольше порога. У сжатой и
+    /// не продолженной (`compact_at` не старше `last_activity`) порог свой —
+    /// `compact_minutes` от сжатия.
     ///
-    /// Порт `StaleItems.isStale`, и порядок проверок тот же: свёрнутость и
-    /// сжатость — факты, а не догадка по времени, и возраст у такой строки не
-    /// спрашивается вовсе. Выключенная галка гасит все правила: строка,
-    /// выпадающая из раскладки вопреки снятой галке, выглядела бы поломкой
-    /// хоткея.
-    fn hides(&self, minimized: bool, compacted: bool, last_activity: f64) -> bool {
+    /// Порт `StaleItems.isStale`, и порядок проверок тот же: свёрнутость —
+    /// факт, а не догадка по времени, и возраст у такой строки не спрашивается
+    /// вовсе. Выключенная галка гасит все правила: строка, выпадающая из
+    /// раскладки вопреки снятой галке, выглядела бы поломкой хоткея.
+    fn hides(&self, minimized: bool, compact_at: f64, last_activity: f64) -> bool {
         if !self.enabled {
             return false;
         }
-        if minimized || compacted {
+        if minimized {
             return true;
         }
-        let threshold = self.session_hours * 3600.0;
+        let (since, threshold) = if compact_at > 0.0 && compact_at >= last_activity {
+            (compact_at, self.compact_minutes * 60.0)
+        } else {
+            (last_activity, self.session_hours * 3600.0)
+        };
         threshold.is_finite()
             && threshold > 0.0
-            && last_activity > 0.0
-            && self.now_s >= last_activity
-            && self.now_s - last_activity >= threshold
+            && since > 0.0
+            && self.now_s >= since
+            && self.now_s - since >= threshold
     }
 }
 
@@ -414,7 +422,7 @@ fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> V
         }
         if stale.hides(
             minimized_here(&windows, &mine),
-            compacted(&active.agent),
+            compacted_at(&active.agent),
             last_activity_of(s, &active.agent),
         ) {
             continue;
@@ -658,7 +666,7 @@ mod tests {
 
     /// Затемнение выключено: так пикер открывается по умолчанию, и так вёл
     /// себя порядок до появления отсева.
-    const OFF: Stale = Stale { enabled: false, session_hours: 0.0, now_s: 0.0 };
+    const OFF: Stale = Stale::OFF;
 
     /// Сессия с окном на нашей машине — с полями, которых просит сортировка.
     fn session(id: &str, host: &str, pid: i64, updated: i64) -> Value {
@@ -790,7 +798,7 @@ mod tests {
         let basic = f["cases"].as_array().unwrap().iter().find(|c| c["name"] == "basic").unwrap();
         let state = json!({ "sessions": basic["sessions"] });
         // Сутки спустя все строки фикстуры тусклые.
-        let stale = Stale { enabled: true, session_hours: 2.0, now_s: 600000.0 + 86400.0 };
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 600000.0 + 86400.0 };
         assert!(tile_ids(&state, "pc", "recent", &stale).is_empty(), "плитка тусклые отсевает");
         assert_eq!(json!(group_ids(&state, "pc", "recent")), basic["groups"]);
     }
@@ -821,16 +829,36 @@ mod tests {
     }
 
     #[test]
-    fn compacted_row_hides_at_once_but_not_while_working() {
-        // Решение владельца 20.11.2026: сжатую и не продолженную сессию
-        // раскладка не берёт, как и список не показывает ярко, — не дожидаясь
-        // порога возраста. Работающую не трогает: хук уже сказал `active`.
-        let stale = Stale { enabled: true, session_hours: 2.0, now_s: 10_000.0 };
-        assert!(stale.hides(false, true, 9_999.0));
-        assert!(!Stale::OFF.hides(false, true, 9_999.0));
-        assert!(compacted(&json!({ "state": "idle", "compactAt": 9_000 })));
-        assert!(!compacted(&json!({ "state": "active", "compactAt": 9_000 })));
-        assert!(!compacted(&json!({ "state": "idle" })));
+    fn a_compacted_row_hides_ten_minutes_after_compaction() {
+        // Решение Стаса 18.12.2026: у сжатой и не продолженной сессии свой
+        // порог от сжатия, а не `session_hours`, как бы ни была стара отметка
+        // хука.
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 100_000.0 };
+        let old = 100_000.0 - 5.0 * 3600.0;
+        assert!(!stale.hides(false, 100_000.0 - 540.0, old));
+        assert!(!stale.hides(false, 100_000.0 - 599.0, old));
+        assert!(stale.hides(false, 100_000.0 - 600.0, old));
+        assert!(stale.hides(false, 100_000.0 - 600.0, 100_000.0 - 600.0));
+        // Без отметки активности сжатие само и есть отметка.
+        assert!(stale.hides(false, 100_000.0 - 600.0, 0.0));
+        assert!(!stale.hides(false, 100_000.0 - 540.0, 0.0));
+        // Снятая галка гасит и это правило.
+        assert!(!Stale { enabled: false, ..stale }.hides(false, 100_000.0 - 3600.0, old));
+    }
+
+    #[test]
+    fn a_row_continued_after_compaction_keeps_the_ordinary_threshold() {
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 100_000.0 };
+        assert!(!stale.hides(false, 100_000.0 - 1200.0, 100_000.0 - 660.0));
+        assert!(stale.hides(false, 100_000.0 - 10_800.0, 100_000.0 - 7200.0));
+    }
+
+    #[test]
+    fn a_working_session_is_not_counted_as_compacted() {
+        // Хук уже сказал `active`, а хвост транскрипта до ответа ещё не дорос.
+        assert_eq!(compacted_at(&json!({ "state": "idle", "compactAt": 9_000 })), 9_000.0);
+        assert_eq!(compacted_at(&json!({ "state": "active", "compactAt": 9_000 })), 0.0);
+        assert_eq!(compacted_at(&json!({ "state": "idle" })), 0.0);
     }
 
     #[test]
@@ -839,27 +867,28 @@ mod tests {
         // (`now - lastActivity >= sessionHours * 3600`), и разойдись они,
         // строка на самой границе гасла бы в списке и раскладывалась бы
         // клавишей.
-        let stale = Stale { enabled: true, session_hours: 2.0, now_s: 10_000.0 };
-        assert!(!stale.hides(false, false, 10_000.0 - 7_199.0));
-        assert!(stale.hides(false, false, 10_000.0 - 7_200.0));
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 10_000.0 };
+        assert!(!stale.hides(false, 0.0, 10_000.0 - 7_199.0));
+        assert!(stale.hides(false, 0.0, 10_000.0 - 7_200.0));
         // Ноль — «времени нет», а не «бесконечно старая»: то же правило, что
         // на странице.
-        assert!(!stale.hides(false, false, 0.0));
+        assert!(!stale.hides(false, 0.0, 0.0));
         // Будущее время — тоже неизвестное.
-        assert!(!stale.hides(false, false, 20_000.0));
+        assert!(!stale.hides(false, 0.0, 20_000.0));
         // Свёрнутость возраста не спрашивает вовсе.
-        assert!(stale.hides(true, false, 10_000.0));
+        assert!(stale.hides(true, 0.0, 10_000.0));
         // Выключенная галка гасит оба правила.
         let off = Stale { enabled: false, ..stale };
-        assert!(!off.hides(true, false, 0.0));
+        assert!(!off.hides(true, 0.0, 0.0));
     }
 
     /// Тот же отсев тусклых строк, что делает страница, — на том же входе.
     ///
-    /// Развилки фикстуры здесь две: у `ccc` окно свёрнуто (факт от трекера, и
-    /// возраст у неё свежайший), а `aaa` молчит дольше порога. Обе обязаны
-    /// выпасть, и обе — в обеих реализациях: разошедшийся отсев так же тих,
-    /// как разошедшийся порядок.
+    /// Развилки фикстуры здесь три: у `ccc` окно свёрнуто (факт от трекера, и
+    /// возраст у неё свежайший), `hhh` молчит дольше порога, а `bbb` сжата
+    /// десять минут назад и не продолжена. Все обязаны выпасть, и все — в
+    /// обеих реализациях: разошедшийся отсев так же тих, как разошедшийся
+    /// порядок.
     #[test]
     fn the_shared_fixture_hides_the_same_rows_the_page_hides() {
         let f: Value = serde_json::from_str(FIXTURE).expect("фикстура не разобралась");
@@ -870,6 +899,9 @@ mod tests {
             session_hours: f["stale"]["sessionHours"]
                 .as_f64()
                 .expect("в фикстуре нет stale.sessionHours"),
+            compact_minutes: f["stale"]["compactMinutes"]
+                .as_f64()
+                .expect("в фикстуре нет stale.compactMinutes"),
             now_s: f["nowSec"].as_f64().expect("в фикстуре нет nowSec"),
         };
         let expected = f["expectedStale"].as_object().expect("в фикстуре нет expectedStale");
