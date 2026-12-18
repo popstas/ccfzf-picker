@@ -65,15 +65,18 @@ a Mac). Tabs on the left, the page on the right.
   hotkey (which asks the window tracker to lay this machine's windows out in the
   order of the list — see [window-layouts.md](window-layouts.md)), the history
   hotkey, the answers-mode hotkey (`Alt+Win+F10`, Windows only; `Off` turns it
-  off), the key that comments on selected text there, and the per-project
+  off), the key that comments on selected text there, the key that closes the
+  highlighted live ssh session in the list (`closeSessionKey`, `Control+W` by
+  default, no confirmation; listed in `F1` / `^?`), and the per-project
   hotkeys. Each per-project hotkey also gets a `Shift` twin that opens a new
   session on the model named in the *Model for Shift + per-project hotkey* field
   (`projectHotkeyShiftModel`, e.g. `sonnet` or a full name like
   `claude-sonnet-5-5`); empty means no twins, and a name with anything but
   letters, digits, `.`, `_`, `-` is refused on save. A combination is not typed as text: click the field and
-  press the keys; `Clear` restores the built-in default. Also here: what a click
-  and a middle click on the tray icon do — show the list, show projects, or tile
-  the windows. The right button opens the tray menu and cannot be rebound.
+  press the keys; `Clear` switches the key off (`none`), `Reset` restores the
+  built-in default. Also here: what a click and a middle click on the tray icon
+  do — show the list, show projects, or tile the windows. The right button opens
+  the tray menu and cannot be rebound.
 - **Answers** — how answers mode behaves and reads. First its window size:
   width and height, like the Window popup ones. `Default` of the height keeps
   the height of the list it opens in. `Default` of the width is 1080 px: the
