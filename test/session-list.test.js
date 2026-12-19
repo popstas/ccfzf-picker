@@ -856,6 +856,14 @@ test('флаг автокомпакта: выключает только явн�
   assert.strictEqual(row({ autoCompact: 'off' }).autoCompact, true);
 });
 
+test('метка продления кеша: только явное true', () => {
+  // `autoExtend` ставит Rust (`auto_compact::mark_extend`), не агрегатор.
+  const row = (extra) => buildSessionList({ sessions: [state(extra)], seen: {} })[0];
+  assert.strictEqual(row({ autoExtend: true }).autoExtend, true);
+  assert.strictEqual(row({}).autoExtend, false);
+  assert.strictEqual(row({ autoExtend: 'yes' }).autoExtend, false);
+});
+
 // Тихий режим звонка гасит у ребёнка только «не смотрели после записи», а
 // явное «непросмотрено» оставляет (решение Стаса 05.12) — строка несёт его
 // отдельным признаком, а `agentSeen` остаётся склейкой обоих для меню,

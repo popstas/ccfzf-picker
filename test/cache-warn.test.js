@@ -21,6 +21,13 @@ test('в набор не идут работающие, сессии без cach
   assert.deepStrictEqual(only(sets).map(s => s.body), [{ warnMin: 10, sessions: [{ id: 'a', cacheAt: 100 }] }]);
 });
 
+test('продлеваемая сессия не мигает, соседняя — мигает', () => {
+  // Кеш ей освежит `.` от таймера пикера: мигать о скором остывании незачем.
+  const sets = cacheWarnSets([row('a', { autoExtend: true }), row('b')], STATE, 10);
+  assert.deepStrictEqual(only(sets)[0].body.sessions.map(s => s.id), ['b']);
+  assert.ok(!blinkingIds(sets, row('a').agentCacheAt + 3500).has('a'));
+});
+
 test('две карточки одной сессии — одна запись, сессии по id', () => {
   const sets = cacheWarnSets([row('b'), row('a'), row('a')], STATE, 10);
   assert.deepStrictEqual(only(sets)[0].body.sessions.map(s => s.id), ['a', 'b']);

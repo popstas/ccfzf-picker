@@ -218,6 +218,20 @@ pub fn extend_candidates(state: &Value, s: &Settings, window_host: &str, now: i6
         .collect()
 }
 
+/// Пометить в ответе агрегатора кандидатов на продление: страница по полю
+/// `autoExtend` не кладёт сессию в набор `cache-warn`. Второго предиката на JS
+/// нет намеренно — разъехаться нечему.
+pub fn mark_extend(state: &mut Value, config: &Value, now: i64) {
+    let host = config.get("windowHost").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let candidates = extend_candidates(state, &settings_from(config), host, now);
+    let Some(sessions) = state.get_mut("sessions").and_then(|v| v.as_array_mut()) else { return };
+    for session in sessions {
+        if session.get("id").and_then(|v| v.as_str()).is_some_and(|id| candidates.contains(id)) {
+            session["autoExtend"] = Value::Bool(true);
+        }
+    }
+}
+
 /// Причина не слать сессии, которую иначе отправили бы. `None` — слать.
 fn skip_reason(session: &Value, window_host: &str) -> Option<String> {
     if session.get("source").and_then(|v| v.as_str()) == Some(crate::state_source::LOCAL_LABEL) {
@@ -482,7 +496,7 @@ pub fn extend_outcome(name: &str, id: &str, code: Option<i32>, output: &str, det
     }
 }
 
-fn now_sec() -> i64 {
+pub fn now_sec() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -1037,6 +1051,25 @@ mod tests {
         let mut m = Memory::default();
         m.settle(ID, NOW - 52 * MIN);
         assert!(at(&mut m, &family(52 * MIN), &on_extend(), NOW).is_empty());
+    }
+
+    #[test]
+    fn metka_tolko_u_kandidata() {
+        let config = json!({"windowHost": "this-host", "autoCompact": {"enabled": true, "extend": true}});
+        let mut state = family(10 * MIN);
+        mark_extend(&mut state, &config, NOW);
+        assert_eq!(state["sessions"][1]["autoExtend"], json!(true), "минуты простоя не спрашиваются");
+        assert!(state["sessions"][0].get("autoExtend").is_none(), "head сам не ребёнок");
+
+        let mut off = family(10 * MIN);
+        mark_extend(&mut off, &json!({"windowHost": "this-host", "autoCompact": {"enabled": true}}), NOW);
+        assert_eq!(off, family(10 * MIN));
+    }
+
+    /// Забытый вызов молчит: таймер работает, а кнопка продлеваемой мигает.
+    #[test]
+    fn poller_stavit_metku() {
+        assert!(include_str!("poller.rs").contains("auto_compact::mark_extend"));
     }
 
     #[test]
