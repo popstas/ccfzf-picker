@@ -14,6 +14,7 @@ const {
 const { canOpenRemote } = require('../frontend-src/open-transport');
 const { availableActions, reopenableRows } = require('../frontend-src/session-actions');
 
+const { runActionCalls } = require('./run-action');
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
 const agyRow = (extra = {}) => ({
@@ -96,10 +97,9 @@ test('меню ^K для agy: Open in Antigravity есть всегда, Continu
   }
   assert.deepStrictEqual(reopenableRows([live], {}), []);
 
-  const src = SESSIONS_HTML.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/);
-  assert.ok(src && src[0].includes("id === 'agy-continue'"), 'agy-continue не разобран в runAction');
+  assert.deepStrictEqual(runActionCalls(agyRow(), 'agy-continue'), [['openSession']]);
   assert.ok(
-    SESSIONS_HTML.includes("isAgyRow(row) ? 'Antigravity' : 'Codex'") && SESSIONS_HTML.includes('window not found'),
+    SESSIONS_HTML.includes('vendorOf(row).name') && SESSIONS_HTML.includes('window not found'),
     'нет текста отказа для живого agy без окна',
   );
 });

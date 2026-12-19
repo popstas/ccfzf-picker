@@ -7,6 +7,7 @@ const { vendorNewCommand, inDir, q } = require('../frontend-src/open-strategy');
 const { availableActions } = require('../frontend-src/session-actions');
 const { buildProjectList } = require('../frontend-src/project-list');
 
+const { runActionCalls } = require('./run-action');
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 const ids = (row, opts) => availableActions(row, {}, opts).map(a => a.id);
 
@@ -70,8 +71,6 @@ test('у локальных строк и без cwd пункта Open in Antigr
   assert.ok(!ids(sshSession({ source: '' })).includes('agy-new'));
 });
 
-test('runAction разбирает agy-new и вызывает agyNewHere', () => {
-  const src = SESSIONS_HTML.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/);
-  assert.ok(src, 'runAction не найден');
-  assert.ok(src[0].includes("id === 'agy-new'"), 'пункт agy-new не разобран в runAction');
+test('runAction разбирает agy-new и зовёт vendorNewHere с вендором пункта', () => {
+  assert.deepStrictEqual(runActionCalls(sshSession(), 'agy-new'), [['vendorNewHere', 'agy']]);
 });

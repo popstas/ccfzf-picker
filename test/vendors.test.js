@@ -2,9 +2,12 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { VENDORS, vendorOf, launchers, marked } = require('../frontend-src/vendors');
 const { validateState } = require('../frontend-src/state-shape');
+const { runActionCalls } = require('./run-action');
 
+const SESSIONS_HTML = fs.readFileSync(path.resolve(__dirname, '..', 'sessions.html'), 'utf8');
 const MANAGER_HTTP_RS = path.resolve(__dirname, '..', 'src-tauri', 'src', 'manager_http.rs');
 
 test('у каждой записи заполнены все поля, «нет» — явное значение', () => {
@@ -99,4 +102,38 @@ test('сырой vendor с пробелами в ответе агрегатор
     sessions: [{ id: 'a', cwd: '/p', title: 't', mtime: 1, live: true, kind: 'session', vendor: ' codex ' }],
   };
   assert.deepStrictEqual(validateState(state), []);
+});
+
+test('пункты вендоров в runAction: Open in — по launchers, Continue — по вендору строки', () => {
+  const row = vendor => ({ id: 'a', cwd: '/p', vendor });
+  assert.deepStrictEqual(runActionCalls(row(''), 'codex-new'), [['vendorNewHere', 'codex']]);
+  assert.deepStrictEqual(runActionCalls(row('gemini'), 'agy-new'), [['vendorNewHere', 'agy']]);
+  assert.deepStrictEqual(runActionCalls(row('codex'), 'codex-continue'), [['openSession']]);
+  assert.deepStrictEqual(runActionCalls(row('gemini'), 'gemini-continue'), [['openSession']]);
+});
+
+test('отказ менеджера в новом агенте называет его по имени из таблицы', async () => {
+  const source = SESSIONS_HTML.match(/\n {2}async function vendorNewHere\([\s\S]*?\n {2}\}\n/);
+  assert.ok(source, 'vendorNewHere не найдена в sessions.html');
+  for (const [vendor, name] of [['codex', 'Codex'], ['agy', 'Antigravity']]) {
+    const ctx = {
+      invoke: cmd => (cmd === 'vendor_new_mqtt' ? Promise.reject('404 Not Found') : Promise.resolve()),
+      CONFIG: { windowHost: 'pc-win' },
+      window: {
+        Vendors: require('../frontend-src/vendors'),
+        OpenTransport: { rowProjectDir: row => row.cwd, chooseProjectOpenAction: () => 'manager' },
+      },
+      openManagerHere: () => ({ host: 'pc-win' }),
+      managerReachable: () => true,
+      managerBase: () => 'windows/pc-win',
+      managerHttpHere: () => '',
+      render: () => {},
+      error: '',
+      row: { cwd: '/p' },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(`${source[0]}\nresult = vendorNewHere(row, ${JSON.stringify(vendor)});`, ctx);
+    await ctx.result;
+    assert.strictEqual(ctx.error, `The manager cannot open ${name} yet — update windows11-manager: 404 Not Found`);
+  }
 });

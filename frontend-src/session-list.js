@@ -126,29 +126,6 @@
   }
 
   /**
-   * Codex-сессия: участник шины claude-wt, которого ccfzf отдаёт строкой с
-   * `vendor: "codex"`.
-   *
-   * Один предикат на всех читателей — метку в строке имени, стратегию
-   * открытия (без перехвата, продолжение через `ccfzf --session`) и меню
-   * (`Continue in Codex` у закрытой сессии). Разойдись условия — строка
-   * была бы помечена codex, а Enter продолжал бы её `claude --resume`.
-   */
-  function isCodexRow(row) {
-    return (row || {}).vendor === 'codex';
-  }
-
-  /** Antigravity CLI (`agy`) сессия: строка `ccfzf --state` с `vendor: "agy"`. */
-  function isAgyRow(row) {
-    return (row || {}).vendor === 'agy';
-  }
-
-  /** Внешний вендор (не Claude): codex или agy — общие границы стратегии и меню. */
-  function isExternalVendorRow(row) {
-    return isCodexRow(row) || isAgyRow(row);
-  }
-
-  /**
    * Знает ли строка свою долю контекста.
    *
    * Считает её перехват статуслайна (`claude-wt-statusline.sh`), а стоит он не
@@ -468,11 +445,11 @@
           // `undefined` уехал бы в стог поиска словом — то же правило, что у
           // `windowTitle` ниже.
           entrypoint: String(s.entrypoint || ''),
-          // Вендор агента: `codex` у участников шины claude-wt, которых ccfzf
-          // показывает третьим источником; у сессий Claude поля нет вовсе.
+          // Вендор агента: `codex`, `agy` у участников шины claude-wt, которых
+          // ccfzf показывает третьим источником; у сессий Claude поля нет вовсе.
           // Пустая строка, а не отсутствие — правило то же, что у
           // `entrypoint`. Просеивается по типу: поле пишет чужой репозиторий.
-          // Читатель — `isCodexRow`.
+          // Читатель — `vendorOf` в vendors.js.
           vendor: typeof s.vendor === 'string' ? s.vendor.trim() : '',
           mtime: s.mtime || 0,
           gist: s.gist || '',
@@ -711,7 +688,7 @@
   }
 
   return {
-    buildSessionList, inDesktopApp, isCodexRow, isAgyRow, isExternalVendorRow, knowsContext, wholeCount, formatTokens, treeCostOf, windowIconOf,
+    buildSessionList, inDesktopApp, knowsContext, wholeCount, formatTokens, treeCostOf, windowIconOf,
     TREE_COST_LOWER_BOUND,
   };
 });

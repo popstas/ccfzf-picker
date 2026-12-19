@@ -26,6 +26,8 @@ const { chooseEnterAction, isSshRow, canOpenRemote } = require('../frontend-src/
 const { buildProjectList } = require('../frontend-src/project-list');
 const { availableActions, reopenableRows } = require('../frontend-src/session-actions');
 
+const { runActionCalls } = require('./run-action');
+
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
 const ALL_CAPS = [{}, { reptyr: true }, { takeover: true }, { reptyr: true, takeover: true }];
@@ -337,11 +339,8 @@ test('у codex с pid в меню нет перехвата: ни reptyr, ни R
 });
 
 test('runAction разбирает оба новых пункта', () => {
-  const src = SESSIONS_HTML.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/);
-  assert.ok(src, 'runAction не найден');
-  for (const id of ['codex-new', 'codex-continue']) {
-    assert.ok(src[0].includes(`id === '${id}'`), `пункт ${id} не разобран`);
-  }
+  assert.deepStrictEqual(runActionCalls(codexRow(), 'codex-new'), [['vendorNewHere', 'codex']]);
+  assert.deepStrictEqual(runActionCalls(codexRow(), 'codex-continue'), [['openSession']]);
 });
 
 // --- Claude не изменился ---
