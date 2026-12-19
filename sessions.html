@@ -1148,6 +1148,9 @@
     <div id="keys-footer">MIT License &middot; <a href="https://github.com/popstas/ccfzf-picker" target="_blank" rel="noopener">github.com/popstas/ccfzf-picker</a></div>
   </div>
 </div>
+<!-- vendors раньше всех, кто спрашивает о вендоре строки: state-shape берёт
+     его из globalThis в момент загрузки. -->
+<script src="vendors.js"></script>
 <script src="state-shape.js"></script>
 <script src="session-agent.js"></script>
 <!-- stale-items до session-windows, session-windows до session-list: каждый
