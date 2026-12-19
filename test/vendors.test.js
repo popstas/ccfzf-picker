@@ -137,3 +137,16 @@ test('отказ менеджера в новом агенте называет 
     assert.strictEqual(ctx.error, `The manager cannot open ${name} yet — update windows11-manager: 404 Not Found`);
   }
 });
+
+test('vendor не строкой — Claude, как в session-list и auto_compact', () => {
+  // Поле пишет чужой репозиторий: не строка читается пустым везде одинаково,
+  // иначе строка показывалась бы Claude, а проверки state-shape с неё снимались.
+  for (const vendor of [5, true, {}, ['codex']]) {
+    assert.strictEqual(vendorOf({ vendor }).id, 'claude', JSON.stringify(vendor));
+  }
+  const state = {
+    generated: 1,
+    sessions: [{ id: 'a', cwd: '/p', title: 't', mtime: 1, live: true, kind: 'session', vendor: 5 }],
+  };
+  assert.deepStrictEqual(validateState(state), ['sessions[0].pid is not a number']);
+});

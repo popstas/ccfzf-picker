@@ -79,7 +79,8 @@
    *
    * Пустое и отсутствующее значение — Claude: его строки ccfzf отдаёт без
    * поля. `trim` здесь, потому что `state-shape.js` читает сырой ответ, до
-   * нормализации в `session-list.js`.
+   * нормализации в `session-list.js`. Значение не строкой читается пустым —
+   * так же, как там и в `auto_compact.rs`.
    *
    * Неизвестный вендор (ccfzf новее пикера) Claude'ом не считается: он
    * получает запись по умолчанию. Значение приехало из чужого репозитория и
@@ -88,7 +89,7 @@
    */
   function vendorOf(rowOrVendor) {
     const raw = typeof rowOrVendor === 'string' ? rowOrVendor : (rowOrVendor || {}).vendor;
-    const value = String(raw || '').trim();
+    const value = typeof raw === 'string' ? raw.trim() : '';
     if (!value) return BY_ID.get('claude');
     const known = BY_ID.get(value);
     if (known) return known;
