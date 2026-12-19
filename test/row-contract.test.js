@@ -2452,6 +2452,19 @@ test('codex-сессия доезжает от ответа агрегатора
   assert.deepStrictEqual(found, [codex.id]);
 });
 
+test('неизвестный вендор помечен словом даже в виде icon, знака у него нет', () => {
+  const html = Glyph.vendorNameHtml({ vendor: 'gemini' }, 'icon', 'dark');
+  assert.strictEqual(html, '<span class="vname" title="gemini session">gemini</span>');
+  assert.doesNotMatch(html, /<img/);
+});
+
+test('поиск находит неизвестного вендора по его слову', () => {
+  const foreign = aggregatorSession({ title: 'x-foreign', vendor: 'gemini', agent: undefined });
+  const groups = buildSessionsPayload({ ok: true, sessions: [foreign, aggregatorSession({ id: 'b', title: 'other' })] }, 'cost').groups;
+  const found = filterSessions(groups, 'gemini').flatMap(g => g.sessions).map(s => s.id);
+  assert.deepStrictEqual(found, [foreign.id]);
+});
+
 test('открытая задача вольта — между цветом имени и тусклым, закрытая — цветом «готово»', () => {
   // Стас 22.11.2026: тусклой (`--fg-dim`, как у соседних подписей) открытую
   // задачу было не разглядеть, а цветом имени она с ним сливалась. Середина

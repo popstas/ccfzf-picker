@@ -1184,3 +1184,9 @@ test('вид метки вендора: поле на вкладке окна, �
   assert.strictEqual(field.default, DEFAULTS.vendorMark);
   assert.deepStrictEqual(field.options.map(o => o.value), VENDOR_MARKS);
 });
+
+test('подписи метки вендора собраны из таблицы и читаются как прежде', () => {
+  const field = PAGES.flatMap(p => p.fields).find(f => f.id === 'vendorMark');
+  assert.strictEqual(field.label, 'Mark Codex and Antigravity sessions with');
+  assert.deepStrictEqual(field.options.map(o => o.label), ['Vendor icon', 'Word (codex, agy)']);
+});
