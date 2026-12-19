@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { agyNewCommand, inDir, q } = require('../frontend-src/open-strategy');
+const { vendorNewCommand, inDir, q } = require('../frontend-src/open-strategy');
 const { availableActions } = require('../frontend-src/session-actions');
 const { buildProjectList } = require('../frontend-src/project-list');
 
@@ -21,16 +21,16 @@ const sshSession = (extra = {}) => ({
 
 test('новый agy в каталоге: ccfzf --agy-new через интерактивный шелл, путь с ; — отказ', () => {
   assert.strictEqual(
-    agyNewCommand('/home/user/projects/x/'),
+    vendorNewCommand('agy', '/home/user/projects/x/'),
     inDir('/home/user/projects/x', `ccfzf --agy-new ${q('/home/user/projects/x')} --kiosk`),
   );
   assert.strictEqual(
-    agyNewCommand("/home/user/it's"),
+    vendorNewCommand('agy', "/home/user/it's"),
     inDir("/home/user/it's", `ccfzf --agy-new ${q("/home/user/it's")} --kiosk`),
   );
-  assert.strictEqual(agyNewCommand('/home/user/a;b'), '');
-  assert.strictEqual(agyNewCommand(''), '');
-  assert.ok(!agyNewCommand('/home/user/projects/x').includes(';'));
+  assert.strictEqual(vendorNewCommand('agy', '/home/user/a;b'), '');
+  assert.strictEqual(vendorNewCommand('agy', ''), '');
+  assert.ok(!vendorNewCommand('agy', '/home/user/projects/x').includes(';'));
 });
 
 test('Open in Antigravity — у проекта и у всех ssh-сессий (Claude, Codex, живой и закрытый agy)', () => {

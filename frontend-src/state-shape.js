@@ -5,6 +5,11 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.StateShape = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  // globalThis, а не `root`: тот виден только внешней функции шима.
+  const { vendorOf } = typeof module === 'object' && module.exports
+    ? require('./vendors')
+    : globalThis.Vendors;
+
   // Проверяются только те поля, на которые опирается пикер. Лишние поля
   // агрегатора — не ошибка: ccfzf отдаёт и то, что нужно другим читателям.
   const SESSION_FIELDS = [
@@ -47,12 +52,12 @@
       for (const [key, type] of SESSION_FIELDS) {
         if (typeof (s || {})[key] !== type) out.push(`sessions[${i}].${key} is not a ${type}`);
       }
-      // Codex-строке (`vendor: "codex"`) обе проверки ниже не предъявляются.
-      // pid её ничем не служит пикеру — перехвата у codex нет, — а `agent`
-      // собирается из rollout-файла, который может пропасть или оборваться
-      // на полуслове. Любая претензия отсюда отбрасывает опрос целиком, и
-      // одна такая строка заморозила бы список сессий Claude.
-      const externalVendor = Boolean(s) && (s.vendor === 'codex' || s.vendor === 'agy');
+      // Строке не-Claude (`strictState: false`) обе проверки ниже не
+      // предъявляются. pid её ничем не служит пикеру — перехвата у неё нет, —
+      // а `agent` собирается из файла журнала, который может пропасть или
+      // оборваться на полуслове. Любая претензия отсюда отбрасывает опрос
+      // целиком, и одна такая строка заморозила бы список сессий Claude.
+      const externalVendor = Boolean(s) && !vendorOf(s).strictState;
       // pid и tty есть только у живой сессии: у остальных процесса нет.
       if (s && s.live && !externalVendor && typeof s.pid !== 'number') out.push(`sessions[${i}].pid is not a number`);
       // agent отсутствует, когда сказать о сессии нечего: у пустого

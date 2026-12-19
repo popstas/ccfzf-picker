@@ -14,12 +14,13 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { buildSessionList, isCodexRow } = require('../frontend-src/session-list');
+const { buildSessionList } = require('../frontend-src/session-list');
+const { vendorOf } = require('../frontend-src/vendors');
 const { validateState } = require('../frontend-src/state-shape');
 const Glyph = require('../frontend-src/session-glyph');
 const ActionIcons = require('../frontend-src/action-icons');
 const {
-  chooseOpenStrategy, buildOpenCommand, resumeCommand, codexNewCommand, inDir, q,
+  chooseOpenStrategy, buildOpenCommand, resumeCommand, vendorNewCommand, inDir, q,
 } = require('../frontend-src/open-strategy');
 const { chooseEnterAction, isSshRow, canOpenRemote } = require('../frontend-src/open-transport');
 const { buildProjectList } = require('../frontend-src/project-list');
@@ -63,9 +64,9 @@ test('vendor доезжает от агрегатора до строки, у Cl
   assert.strictEqual(byId.a.kind, 'interactive', 'kind остаётся interactive — иначе строка выпадет из SESSION_ID_ROW_KINDS');
   assert.strictEqual(byId.b.vendor, '');
   assert.strictEqual(byId.c.vendor, '');
-  assert.strictEqual(isCodexRow(byId.a), true);
-  assert.strictEqual(isCodexRow(byId.b), false);
-  assert.strictEqual(isCodexRow(null), false);
+  assert.strictEqual(vendorOf(byId.a).id, 'codex');
+  assert.strictEqual(vendorOf(byId.b).id, 'claude');
+  assert.strictEqual(vendorOf(null).id, 'claude');
 });
 
 test('живая codex-строка без pid и agent без updated не роняют опрос', () => {
@@ -218,14 +219,48 @@ test('«Open on <host>» не обходит запрет: у живого codex
 
 test('новый codex в каталоге: ccfzf --codex-new через интерактивный шелл, путь с ; — отказ', () => {
   assert.strictEqual(
-    codexNewCommand('/home/user/projects/x/'),
+    vendorNewCommand('codex', '/home/user/projects/x/'),
     inDir('/home/user/projects/x', `ccfzf --codex-new ${q('/home/user/projects/x')} --kiosk`),
   );
-  assert.strictEqual(codexNewCommand("/home/user/it's"), inDir("/home/user/it's", `ccfzf --codex-new ${q("/home/user/it's")} --kiosk`));
-  assert.strictEqual(codexNewCommand('/home/user/a;b'), '');
-  assert.strictEqual(codexNewCommand(''), '');
+  assert.strictEqual(vendorNewCommand('codex', "/home/user/it's"), inDir("/home/user/it's", `ccfzf --codex-new ${q("/home/user/it's")} --kiosk`));
+  assert.strictEqual(vendorNewCommand('codex', '/home/user/a;b'), '');
+  assert.strictEqual(vendorNewCommand('codex', ''), '');
   // Ни одной `;` в собранной команде: Windows Terminal режет по ней панели.
-  assert.ok(!codexNewCommand('/home/user/projects/x').includes(';'));
+  assert.ok(!vendorNewCommand('codex', '/home/user/projects/x').includes(';'));
+});
+
+test('живой codex с окном на чужой машине — none, а не второй процесс', () => {
+  const row = codexRow({ live: true, window: { id: 1 } });
+  assert.strictEqual(chooseOpenStrategy(row, { reptyr: true, takeover: true }, { canFocus: false }), 'none');
+});
+
+// --- неизвестный вендор (ccfzf новее пикера) ---
+
+test('неизвестный вендор: закрытый — resume через ccfzf, живой без окна — none, перехвата нет', () => {
+  const closed = codexRow({ vendor: 'gemini', pid: 5 });
+  const caps = { reptyr: true, takeover: true };
+  const opts = { terminal: { file: 'kitty', args: [] } };
+  assert.strictEqual(chooseOpenStrategy(closed, caps, {}), 'resume');
+  assert.strictEqual(resumeCommand(closed.cwd, closed.id, 'gemini'), inDir(closed.cwd, `ccfzf --session ${q(closed.id)} --kiosk`));
+  const live = codexRow({ vendor: 'gemini', live: true, pid: 5 });
+  assert.strictEqual(chooseOpenStrategy(live, caps, {}), 'none');
+  assert.strictEqual(buildOpenCommand(live, 'takeover', opts), null);
+  assert.strictEqual(buildOpenCommand(live, 'reptyr', opts), null);
+});
+
+test('местная строка не-Claude под Windows не продолжается', () => {
+  const opts = { os: 'windows', terminal: { file: 'wt.exe', args: [] } };
+  for (const vendor of ['codex', 'agy', 'gemini']) {
+    assert.strictEqual(buildOpenCommand(codexRow({ vendor, source: 'local' }), 'resume', opts), null, vendor);
+  }
+});
+
+test('canOpenRemote: живой неизвестный вендор без окна — false', () => {
+  const manager = { host: 'win-host' };
+  const open = row => canOpenRemote(row, manager, 'mac-host', true);
+  assert.strictEqual(open(codexRow({ vendor: 'gemini', live: true, pid: 5 })), false);
+  assert.strictEqual(open(codexRow({ vendor: 'gemini', live: true, pid: 5, window: { host: 'win-host' } })), true);
+  assert.strictEqual(open(codexRow({ vendor: 'gemini' })), true);
 });
 
 // --- меню ---

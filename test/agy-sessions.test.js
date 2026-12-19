@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { validateState } = require('../frontend-src/state-shape');
-const { buildSessionList, isAgyRow, isExternalVendorRow } = require('../frontend-src/session-list');
+const { buildSessionList } = require('../frontend-src/session-list');
+const { vendorOf } = require('../frontend-src/vendors');
 const Glyph = require('../frontend-src/session-glyph');
 const { filterSessions } = require('../frontend-src/picker-filter');
 const {
@@ -28,12 +29,10 @@ const agyRow = (extra = {}) => ({
 
 const ids = (row, opts) => availableActions(row, {}, opts).map(a => a.id);
 
-test('предикаты isAgyRow / isExternalVendorRow и validateState для vendor: agy', () => {
-  assert.strictEqual(isAgyRow({ vendor: 'agy' }), true);
-  assert.strictEqual(isAgyRow({ vendor: 'codex' }), false);
-  assert.strictEqual(isExternalVendorRow({ vendor: 'agy' }), true);
-  assert.strictEqual(isExternalVendorRow({ vendor: 'codex' }), true);
-  assert.strictEqual(isExternalVendorRow({ vendor: '' }), false);
+test('vendorOf и validateState для vendor: agy', () => {
+  assert.strictEqual(vendorOf({ vendor: 'agy' }).id, 'agy');
+  assert.strictEqual(vendorOf({ vendor: 'codex' }).id, 'codex');
+  assert.strictEqual(vendorOf({ vendor: '' }).id, 'claude');
 
   const state = {
     generated: 1000,

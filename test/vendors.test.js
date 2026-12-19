@@ -92,3 +92,11 @@ test('validateState не отбрасывает живую строку неиз
   };
   assert.deepStrictEqual(validateState(state), []);
 });
+
+test('сырой vendor с пробелами в ответе агрегатора — codex: pid у живой не требуется', () => {
+  const state = {
+    generated: 1,
+    sessions: [{ id: 'a', cwd: '/p', title: 't', mtime: 1, live: true, kind: 'session', vendor: ' codex ' }],
+  };
+  assert.deepStrictEqual(validateState(state), []);
+});
