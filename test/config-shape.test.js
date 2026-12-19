@@ -588,6 +588,15 @@ test('autoCompact: правильные значения проходят как
   );
 });
 
+test('autoCompact: образец конфига называет все ключи с их умолчаниями', () => {
+  // Шапка config.yaml, которую пишет окно настроек, отсылает за ключами в образец.
+  const example = fs.readFileSync(path.join(__dirname, '..', 'config.example.yml'), 'utf8');
+  const block = example.match(/^autoCompact:\n((?: {2}.*\n)+)/m)[1];
+  for (const [key, value] of Object.entries(normalizeConfig({}).autoCompact)) {
+    assert.ok(block.includes(`  ${key}: ${value}\n`), `в образце нет autoCompact.${key}: ${value}`);
+  }
+});
+
 test('autoCompact: мусор берёт умолчания, включает только true', () => {
   for (const bad of [0, 101, 'x', 16.5]) {
     assert.strictEqual(normalizeConfig({ autoCompact: { threshold: bad } }).autoCompact.threshold, 16, String(bad));
