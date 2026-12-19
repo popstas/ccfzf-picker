@@ -3622,6 +3622,23 @@ test('строки субагентов гаснут вместе с погаш�
   assert.match(SESSIONS_HTML, /\.subagent-row\.stale \{ opacity: var\(--stale-opacity, 0\.5\); \}/);
 });
 
+test('законченный субагент тускл, как погашенная строка, а работающий — нет', () => {
+  // Одного цвета мало: законченные строки читались как активные (Стас, 19.12).
+  const done = /\.subagent-row\.done \{ opacity: var\(--stale-opacity, 0\.5\); \}/;
+  assert.match(SESSIONS_HTML, done, 'законченная строка не приглушена');
+  assert.match(SESSIONS_HTML, /\.subagent-row\.done:hover \{ opacity: 1; \}/, 'наведение не возвращает строку');
+  assert.ok(SESSIONS_HTML.search(done) < SESSIONS_HTML.indexOf('.subagent-row.dim-other {'),
+    'гашение по проекту должно быть главнее');
+  // Ни одно правило с opacity не достаёт работающую строку и «+N more».
+  const style = SESSIONS_HTML.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const [, selectors, body] of style.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!body.includes('opacity')) continue;
+    for (const selector of selectors.split(',').filter(s => s.includes('.subagent-row'))) {
+      assert.match(selector, /\.(done|stale|dim-other)\b/, `opacity достаётся работающей строке: ${selector.trim()}`);
+    }
+  }
+});
+
 test('свёрнутая секция прячет субагентов вместе с родителем', () => {
   const open = renderSessionRows(familyWithSubagents(), '', null, null, true);
   const section = open.rows.find(r => r.id === HEAD_ID).panel;

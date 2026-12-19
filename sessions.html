@@ -467,6 +467,11 @@
         .subagent-row.stale:hover { opacity: 1; }
         .block[data-block="past"]:hover .subagent-row.stale:not(.dim-other),
         .block[data-block^="past:"]:hover .subagent-row.stale:not(.dim-other) { opacity: 1; }
+        /* Законченный субагент тускнеет той же долей, что и погашенная строка:
+           одного цвета мало, он читался как работающий. Тоже перед
+           `.dim-other`. С погашенным родителем доли не перемножаются. */
+        .subagent-row.done { opacity: var(--stale-opacity, 0.5); }
+        .subagent-row.done:hover { opacity: 1; }
         .subagent-row.dim-other { opacity: 0.3; }
         .subagent-row .sub-desc {
             flex: 1 1 auto; min-width: 0;
