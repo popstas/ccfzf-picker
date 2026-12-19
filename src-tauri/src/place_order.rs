@@ -37,7 +37,7 @@
 //! своей машины — на скрытом пикере строки поиска нет и быть не может.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -220,6 +220,11 @@ struct Row {
     /// Заголовки своих окон на этой машине — второе имя строки для поиска
     /// родителя по `head`, как `windowTitle` у дерева страницы.
     window_titles: Vec<String>,
+    /// Стоит ли окно строки на этой машине — отбор плитки и групп.
+    own_window: bool,
+    /// Свёрнуты ли все свои окна и когда сжата — для `Stale::hides`.
+    minimized: bool,
+    compact_at: f64,
 }
 
 /// Пустой и нулевой ключ тонут в конце — порт `missingLast`. Ноль здесь и
@@ -301,7 +306,7 @@ fn compacted_at(agent: &Value) -> f64 {
 /// галки; `session_hours` и `compact_minutes` — пороги возраста из конфига.
 /// `now_s` передаётся, а не спрашивается у часов внутри: иначе тест про порог
 /// зависел бы от минуты, в которую его запустили.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Stale {
     pub enabled: bool,
     pub session_hours: f64,
@@ -313,6 +318,27 @@ impl Stale {
     /// Затемнение выключено: раскладка группы берёт строки без отсева.
     pub const OFF: Stale =
         Stale { enabled: false, session_hours: 0.0, compact_minutes: 0.0, now_s: 0.0 };
+
+    /// Пороги из ключа `stale` конфига; `enabled` решает вызывающий: у плитки
+    /// это галка `dim stale`, у продления кеша — всегда `true`.
+    pub fn from_config(config: &Value, enabled: bool, now_s: f64) -> Stale {
+        // Умолчания те же, что в `config-shape.js`: два числа разошлись бы, и
+        // здесь отсеивали бы не по тому порогу, по которому гаснет список.
+        let threshold = |key: &str, default: f64| {
+            config
+                .get("stale")
+                .and_then(|s| s.get(key))
+                .and_then(|v| v.as_f64())
+                .filter(|n| n.is_finite() && *n > 0.0)
+                .unwrap_or(default)
+        };
+        Stale {
+            enabled,
+            session_hours: threshold("sessionHours", 2.0),
+            compact_minutes: threshold("compactMinutes", 10.0),
+            now_s,
+        }
+    }
 
     /// Тускла ли строка: свёрнута здесь или молчит дольше порога. У сжатой и
     /// не продолженной (`compact_at` не старше `last_activity`) порог свой —
@@ -379,6 +405,15 @@ fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> V
     if mine.is_empty() {
         return Vec::new();
     }
+    let mut rows = all_rows(state, &mine, sort);
+    rows.retain(|r| r.own_window && !stale.hides(r.minimized, r.compact_at, r.last_activity));
+    rows
+}
+
+/// Все строки списка в порядке выбранной сортировки, без отбора по окну и
+/// тусклости: дереву предков нужны и те, чьё окно стоит не здесь. `mine` — имя
+/// машины, уже в нижнем регистре.
+fn all_rows(state: &Value, mine: &str, sort: &str) -> Vec<Row> {
     let empty = Vec::new();
     let list = state
         .get("sessions")
@@ -417,16 +452,6 @@ fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> V
         } else {
             own
         };
-        if !has_own_window(&windows, &mine) {
-            continue;
-        }
-        if stale.hides(
-            minimized_here(&windows, &mine),
-            compacted_at(&active.agent),
-            last_activity_of(s, &active.agent),
-        ) {
-            continue;
-        }
         rows.push(Row {
             id: id.to_string(),
             // Живость складывается, а не подменяется: форк кончился, родитель
@@ -451,6 +476,9 @@ fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> V
             last_activity: last_activity_of(s, &active.agent),
             head: trimmed(s, "head"),
             head_id: trimmed(s, "headId"),
+            own_window: has_own_window(&windows, mine),
+            minimized: minimized_here(&windows, mine),
+            compact_at: compacted_at(&active.agent),
             window_titles: windows
                 .iter()
                 .filter(|w| norm_host(w.get("host")) == mine)
@@ -531,6 +559,31 @@ pub fn head_parents(state: &Value, config_host: &str, sort: &str) -> std::collec
         .enumerate()
         .filter_map(|(i, p)| p.map(|p| (rows[i].id.clone(), rows[p].id.clone())))
         .collect()
+}
+
+/// Id строк, у которых выше по дереву head есть хотя бы один живой и не
+/// тусклый предок, — кому продлевать кеш вместо сжатия (`auto_compact.rs`).
+///
+/// Цепочка идёт до корня: мёртвый или тусклый head при свежем деде связь не
+/// рвёт. Окно предка на этой машине не обязательно — без него спрашивается
+/// только возраст. Тусклость самой строки не смотрится.
+pub fn under_live_ancestor(state: &Value, config_host: &str, stale: &Stale) -> HashSet<String> {
+    let rows = all_rows(state, &config_host.trim().to_lowercase(), "recent");
+    let parent = parent_index(&rows);
+    let holds = |r: &Row| r.live && !stale.hides(r.minimized, r.compact_at, r.last_activity);
+    let mut out = HashSet::new();
+    for (i, row) in rows.iter().enumerate() {
+        // После `parent_index` циклов нет, и подъём конечен.
+        let mut up = parent[i];
+        while let Some(u) = up {
+            if holds(&rows[u]) {
+                out.insert(row.id.clone());
+                break;
+            }
+            up = parent[u];
+        }
+    }
+    out
 }
 
 /// Группы для раскладки `mode: "group"`: `[head, его живые прямые дети...]`,
@@ -1168,5 +1221,97 @@ mod tests {
             "windowHosts": [{ "host": "pc", "pid": 0, "http": { "port": 9722 } }],
         });
         assert_eq!(tracker_http(&dead, "pc"), "");
+    }
+
+    const KIN_NOW: i64 = 1_800_000_000;
+
+    /// Строка дерева для продления кеша: живая, свежая, с окном здесь.
+    fn kin(id: &str, patch: Value) -> Value {
+        let mut s = json!({
+            "id": id,
+            "title": id,
+            "live": true,
+            "agent": {"state": "idle", "updated": KIN_NOW - 60},
+            "window": {"host": "this-host"},
+        });
+        for (k, v) in patch.as_object().unwrap() {
+            s[k] = v.clone();
+        }
+        s
+    }
+
+    fn under(sessions: Vec<Value>) -> Vec<String> {
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: KIN_NOW as f64 };
+        let mut ids: Vec<String> = under_live_ancestor(&json!({"sessions": sessions}), "this-host", &stale)
+            .into_iter()
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    fn pair(head: Value) -> Vec<String> {
+        under(vec![kin("head", head), kin("kid", json!({"headId": "head"}))])
+    }
+
+    #[test]
+    fn zhivoy_svezhiy_predok() {
+        assert_eq!(pair(json!({})), ["kid"]);
+    }
+
+    #[test]
+    fn predok_pogas_po_vozrastu() {
+        assert!(pair(json!({"agent": {"state": "idle", "updated": KIN_NOW - 3 * 3600}})).is_empty());
+    }
+
+    #[test]
+    fn szhatyy_predok() {
+        let head = |ago: i64| json!({"agent": {"state": "idle", "updated": KIN_NOW - 4000, "compactAt": KIN_NOW - ago}});
+        assert!(pair(head(660)).is_empty(), "сжат 11 минут назад");
+        assert_eq!(pair(head(540)), ["kid"], "сжат 9 минут назад");
+    }
+
+    #[test]
+    fn svyornutoe_okno_predka() {
+        assert!(pair(json!({"window": {"host": "this-host", "minimized": true}})).is_empty());
+        assert_eq!(pair(json!({"window": {"host": "other-host", "minimized": true}})), ["kid"]);
+    }
+
+    #[test]
+    fn predok_bez_okna() {
+        assert_eq!(pair(json!({"window": null})), ["kid"]);
+    }
+
+    #[test]
+    fn myortvyy_head_zhivoy_ded() {
+        let chain = vec![
+            kin("grand", json!({})),
+            kin("head", json!({"headId": "grand", "live": false})),
+            kin("kid", json!({"headId": "head"})),
+        ];
+        assert_eq!(under(chain), ["head", "kid"]);
+        assert!(pair(json!({"live": false})).is_empty());
+    }
+
+    #[test]
+    fn roditel_po_imeni() {
+        let ids = under(vec![kin("boss", json!({})), kin("kid", json!({"head": "boss"}))]);
+        assert_eq!(ids, ["kid"]);
+    }
+
+    #[test]
+    fn tusklost_rebyonka_ne_vazhna() {
+        let ids = under(vec![
+            kin("head", json!({})),
+            kin("kid", json!({"headId": "head", "agent": {"state": "idle", "updated": KIN_NOW - 9 * 3600}})),
+        ]);
+        assert_eq!(ids, ["kid"]);
+    }
+
+    #[test]
+    fn porogi_iz_konfiga() {
+        let d = Stale::from_config(&json!({}), true, 5.0);
+        assert_eq!((d.enabled, d.session_hours, d.compact_minutes, d.now_s), (true, 2.0, 10.0, 5.0));
+        let c = Stale::from_config(&json!({"stale": {"sessionHours": 3, "compactMinutes": -1}}), true, 5.0);
+        assert_eq!((c.session_hours, c.compact_minutes), (3.0, 10.0));
     }
 }

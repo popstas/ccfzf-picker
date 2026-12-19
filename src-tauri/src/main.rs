@@ -3663,25 +3663,14 @@ fn tile_press(app: &tauri::AppHandle) {
                 .and_then(|v| v.as_bool())
         })
         .unwrap_or(stale_default);
-    let stale = place_order::Stale {
-        enabled: dim_stale,
-        // Умолчание то же, что в `config-shape.js`: два числа разошлись бы, и
-        // хоткей отсеивал бы не по тому порогу, по которому гаснет список.
-        session_hours: stale_config
-            .get("sessionHours")
-            .and_then(|v| v.as_f64())
-            .filter(|h| h.is_finite() && *h > 0.0)
-            .unwrap_or(2.0),
-        compact_minutes: stale_config
-            .get("compactMinutes")
-            .and_then(|v| v.as_f64())
-            .filter(|m| m.is_finite() && *m > 0.0)
-            .unwrap_or(10.0),
-        now_s: std::time::SystemTime::now()
+    let stale = place_order::Stale::from_config(
+        &ctx.raw,
+        dim_stale,
+        std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as f64)
             .unwrap_or(0.0),
-    };
+    );
 
     let ids = place_order::tile_ids(&ctx.state, &ctx.host, &ctx.sort, &stale);
     if ids.is_empty() {
