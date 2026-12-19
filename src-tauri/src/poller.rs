@@ -371,11 +371,17 @@ impl Poller {
                     let fresh_dump = bursting.is_some();
                     let (state, error) = poll_once(&sources, fresh_dump, &thread_memo);
                     let changed = match state {
-                        Some(state) => {
+                        Some(mut state) => {
                             let fp = fingerprint(&state);
                             let changed = prev_fingerprint.as_deref() != Some(fp.as_str());
                             prev_fingerprint = Some(fp);
                             crate::project_hotkeys::apply_from_state(&app, &state);
+                            // После отпечатка: метка меняется со временем, и
+                            // бэкофф она сбивать не должна. Битый конфиг —
+                            // без меток, о нём говорит статуслайн.
+                            if let Ok(config) = crate::load_config() {
+                                crate::auto_compact::mark_extend(&mut state, &config, crate::auto_compact::now_sec());
+                            }
                             let mut cache = thread_cache.lock().unwrap();
                             cache.state = Some(state);
                             cache.error = error;

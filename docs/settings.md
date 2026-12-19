@@ -49,6 +49,14 @@ a Mac). Tabs on the left, the page on the right.
   idle, while the prompt cache is still warm. Only sessions in a WezTerm window
   on this machine; the others are skipped with the reason in the Log tab. `^K`
   → **Auto-compact: on/off** turns it off for one session.
+  **Keep child sessions warm** (`extend`, off by default) changes what happens
+  to a child session: while a parent up its head tree is live and not dimmed,
+  the picker types `.` into it through `claude-wt session extend` after
+  `extendAfter` idle minutes (52, at most 55) instead of compacting it, and
+  repeats that every cache period. "Dimmed" uses the `stale` thresholds and
+  minimized windows, whether or not **dim stale** is ticked. A session that is
+  kept warm does not blink before its cache expires. If the `.` cannot be sent,
+  `/compact` follows after `after` minutes as usual.
 - **Statusline** — whether to show the sort switch and the session menu hint on
   the left of the statusline (both on by default, applied at once), and the URL
   of a JSON with Claude usage limits (`claudeUsageUrl`). With a URL the

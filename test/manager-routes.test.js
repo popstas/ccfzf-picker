@@ -25,6 +25,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 const MANAGER_HTTP_RS = path.join(__dirname, '..', 'src-tauri', 'src', 'manager_http.rs');
 const RECEIVER = path.join(
@@ -40,20 +41,35 @@ function ourRoutes() {
     .map(m => ({ topic: m[1], route: m[2] }));
 }
 
-/** Пути, которые слушает приёмник. */
-function receiverRoutes() {
+/** Таблица вендоров приёмника; у менеджера прежней версии её нет. */
+const VENDORS_JS = path.join(path.dirname(RECEIVER), 'claude-wt', 'vendors.js');
+
+/**
+ * Пути, которые слушает приёмник.
+ *
+ * Литерал `ROUTES` вычисляется, а не разбирается регэкспом: пути `*-new`
+ * менеджер собирает из таблицы вендоров, и строками в тексте их нет. В область
+ * видимости отданы настоящие функции его таблицы — появись в литерале новое
+ * имя, тест упадёт `ReferenceError`, а не пропустит пути молча.
+ */
+async function receiverRoutes() {
   const src = fs.readFileSync(RECEIVER, 'utf8');
-  const table = src.match(/const ROUTES\s*=\s*\{([\s\S]*?)\};/);
+  const table = src.match(/const ROUTES\s*=\s*(\{[\s\S]*?\});/);
   assert.ok(table, 'таблица ROUTES не найдена в http-server.js');
-  return new Set([...table[1].matchAll(/'([^']+)'\s*:/g)].map(m => m[1]));
+  const vendors = fs.existsSync(VENDORS_JS) ? await import(pathToFileURL(VENDORS_JS)) : {};
+  const { openNewVendors, newRoute, newCommandName } = vendors;
+  const routes = new Function('openNewVendors', 'newRoute', 'newCommandName', `return ${table[1]}`)(
+    openNewVendors, newRoute, newCommandName,
+  );
+  return new Set(Object.keys(routes));
 }
 
-test('каждый путь пикера слушает приёмник', (t) => {
+test('каждый путь пикера слушает приёмник', async (t) => {
   if (!fs.existsSync(RECEIVER)) {
     t.skip('windows11-manager рядом нет — сверять не с чем');
     return;
   }
-  const listened = receiverRoutes();
+  const listened = await receiverRoutes();
   for (const { topic, route } of ourRoutes()) {
     assert.ok(
       listened.has(route),
@@ -76,7 +92,7 @@ function ourTerminalRoute() {
   return m[1];
 }
 
-test('вопрос о терминале приёмник слушает', (t) => {
+test('вопрос о терминале приёмник слушает', async (t) => {
   // Разойдись путь — менеджер ответил бы 404, и пикер молча остался бы на
   // пресете: окно открылось бы, только не тем терминалом, что выбран в
   // `claudeWt.terminal`.
@@ -87,7 +103,7 @@ test('вопрос о терминале приёмник слушает', (t) =
     t.skip('windows11-manager рядом нет — сверять не с чем');
     return;
   }
-  assert.ok(receiverRoutes().has(route), `путь ${route} приёмник не слушает`);
+  assert.ok((await receiverRoutes()).has(route), `путь ${route} приёмник не слушает`);
 });
 
 const MANAGER_ANSWERS_RS = path.join(__dirname, '..', 'src-tauri', 'src', 'manager_answers.rs');

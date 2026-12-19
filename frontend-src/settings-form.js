@@ -262,7 +262,7 @@
           hint: '0 turns it off. WezTerm windows on machines running windows11-manager.' },
       ],
     },
-    // Автокомпакт — своей вкладкой: три поля об одном режиме, и сам режим
+    // Автокомпакт — своей вкладкой: поля об одном режиме, и сам режим
     // шлёт текст в окна сессий, то есть искать его выключатель должно быть
     // легко. Умолчания — те же, что в config-shape.js и auto_compact.rs.
     {
@@ -277,6 +277,12 @@
         { id: 'autoCompact.threshold', label: 'Context used at least, %', type: 'number', default: 16 },
         { id: 'autoCompact.after', label: 'Idle for, minutes', type: 'number', default: 58,
           hint: 'From 1 to 59: after an hour the cache is gone and compacting saves nothing.' },
+        { id: 'autoCompact.extend', label: 'Keep child sessions warm instead of compacting them',
+          type: 'bool', default: false,
+          hint: 'While a parent session up the head tree is live and not dimmed, types "." '
+            + 'into the idle child session to refresh its prompt cache. Needs Auto-compact on.' },
+        { id: 'autoCompact.extendAfter', label: 'Send "." after idle for, minutes', type: 'number', default: 52,
+          hint: 'From 1 to 55: Claude Code compacts on its own at minute 56.' },
       ],
     },
     // Строка внизу пикера: блоки слева и usage лимитов Claude. Выключатели
@@ -868,7 +874,8 @@
     // Автокомпакт: целые, иначе Rust молча взял бы умолчание (`settings_from`).
     validNumber('autoCompact.threshold', 1, 100, 'must be from 1 to 100');
     validNumber('autoCompact.after', 1, 59, 'must be from 1 to 59');
-    for (const id of ['autoCompact.threshold', 'autoCompact.after']) wholeNumber(id);
+    validNumber('autoCompact.extendAfter', 1, 55, 'must be from 1 to 55');
+    for (const id of ['autoCompact.threshold', 'autoCompact.after', 'autoCompact.extendAfter']) wholeNumber(id);
     // Ступени идут вверх. Перепутанные не ломают отрисовку (`contextLevel`
     // берёт самую тревожную из достигнутых), но младшая тогда не показалась
     // бы никогда — а человек, ставивший её, ждёт обратного. Выключенные

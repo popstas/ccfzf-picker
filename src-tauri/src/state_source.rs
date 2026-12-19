@@ -310,6 +310,12 @@ fn compact_remote(id: &str, min_idle: i64) -> String {
     format!("exec $SHELL -ic 'claude-wt session compact {id} --min-idle {min_idle} --json'")
 }
 
+/// Удалённая команда продления кеша — та же форма, что у `compact_remote`.
+/// Набирается `.`, и текст фиксирован на той стороне.
+fn extend_remote(id: &str, min_idle: i64) -> String {
+    format!("exec $SHELL -ic 'claude-wt session extend {id} --min-idle {min_idle} --json'")
+}
+
 /// Послать сессии `/compact` через `claude-wt session compact` на машине
 /// агрегатора. Возвращает код выхода и вывод (stdout, следом stderr) —
 /// разбирает их `auto_compact::outcome`.
@@ -317,6 +323,16 @@ fn compact_remote(id: &str, min_idle: i64) -> String {
 /// Местного источника нет намеренно: `claude-wt` живёт на машине
 /// агрегатора, а не на машине пикера.
 pub fn run_compact(source: &Source, id: &str, min_idle: i64) -> Result<(Option<i32>, String), String> {
+    run_on_aggregator(source, id, compact_remote(id, min_idle))
+}
+
+/// Продлить кеш: `claude-wt session extend`, разбор — `auto_compact::extend_outcome`.
+pub fn run_extend(source: &Source, id: &str, min_idle: i64) -> Result<(Option<i32>, String), String> {
+    run_on_aggregator(source, id, extend_remote(id, min_idle))
+}
+
+/// Общее у двух отправок таймера: проверка id и источника, ssh, склейка вывода.
+fn run_on_aggregator(source: &Source, id: &str, line: String) -> Result<(Option<i32>, String), String> {
     if !looks_like_session_id(id) {
         return Err("not a session id".into());
     }
@@ -324,7 +340,7 @@ pub fn run_compact(source: &Source, id: &str, min_idle: i64) -> Result<(Option<i
         return Err("claude-wt lives on the aggregator machine, not on a local source".into());
     };
     let out = ssh(host)
-        .arg(compact_remote(id, min_idle))
+        .arg(line)
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("failed to start ssh: {e}"))?;
@@ -433,7 +449,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, run_end, run_compact, dump_env_prefix, looks_like_session_id, sources_from,
+        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, sources_from,
         state_args, Source, DUMP_ENV,
     };
 
@@ -618,6 +634,22 @@ mod tests {
     fn run_compact_ne_hodit_s_krivym_id_i_mestnym_istochnikom() {
         assert!(run_compact(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 58).is_err());
         assert!(run_compact(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 58).is_err());
+    }
+
+    #[test]
+    fn extend_remote_idyot_cherez_interaktivnyy_shell() {
+        let line = extend_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52);
+        assert_eq!(
+            line,
+            "exec $SHELL -ic 'claude-wt session extend b5a54ce3-a022-4c9a-aa91-e306d75bdc76 --min-idle 52 --json'"
+        );
+        assert!(!line.contains(';'), "`;` для Windows Terminal — разделитель панелей");
+    }
+
+    #[test]
+    fn run_extend_ne_hodit_s_krivym_id_i_mestnym_istochnikom() {
+        assert!(run_extend(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 52).is_err());
+        assert!(run_extend(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52).is_err());
     }
 
     #[test]

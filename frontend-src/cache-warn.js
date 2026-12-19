@@ -42,7 +42,8 @@
    * `rows` — строки buildSessionList **до** отсевов списка: мигать должно и
    * то, что человек сейчас не показывает. В набор идёт сессия с меткой кеша,
    * не работающая (работающей кеш освежает каждый вызов) и с окном у этого
-   * трекера — без окна мигать нечем. Карточки одной сессии (по окну на
+   * трекера — без окна мигать нечем. Продлеваемая (`autoExtend`) не идёт: кеш
+   * ей освежит таймер пикера. Карточки одной сессии (по окну на
    * карточку) схлопываются по id, сессии упорядочены по id: иначе одинаковый
    * набор в другом порядке считался бы изменившимся.
    *
@@ -55,7 +56,7 @@
     const seen = new Set();
     for (const row of Array.isArray(rows) ? rows : []) {
       const at = Number(row && row.agentCacheAt) || 0;
-      if (!at || row.agentState === 'active' || seen.has(row.id)) continue;
+      if (!at || row.autoExtend || row.agentState === 'active' || seen.has(row.id)) continue;
       seen.add(row.id);
       for (const target of windowsApi.unreadTargets(row, state)) {
         const key = targetKey(target);

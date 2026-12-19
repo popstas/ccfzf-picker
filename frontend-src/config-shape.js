@@ -182,8 +182,9 @@
     // ещё тёплый. Шлёт таймер в Rust (`auto_compact.rs`), и правила разбора у
     // него те же, что у `normalizeAutoCompact` ниже. Выключен, пока человек
     // сам не попросил: режим печатает в чужие окна. Умолчания — решение Стаса
-    // 27.11.2026.
-    autoCompact: { enabled: false, threshold: 16, after: 58 },
+    // 27.11.2026. `extend` — вместо сжатия слать `.` ребёнку живого head на
+    // `extendAfter` минутах простоя (решение 19.12.2026).
+    autoCompact: { enabled: false, threshold: 16, after: 58, extend: false, extendAfter: 52 },
     // Блоки слева в статуслайне — переключатель сортировки и подсказка про
     // меню строки. Оба показаны, пока человек не выключил: так статуслайн
     // выглядел до выключателей. Здесь, а не в ui.json, сознательно (coord
@@ -469,6 +470,8 @@
       enabled: src.enabled === true,
       threshold: wholeIn(src.threshold, 1, 100, d.threshold),
       after: wholeIn(src.after, 1, 59, d.after),
+      extend: src.extend === true,
+      extendAfter: wholeIn(src.extendAfter, 1, 55, d.extendAfter),
     };
   }
 
