@@ -14,6 +14,7 @@
 
 // Имя машины — в сравнимый вид (`norm_host`): одна сторона из файла трекера,
 // другая набрана руками. Формула общая с хоткеями проектов.
+use crate::place_order::{under_live_ancestor, Stale};
 use crate::project_hotkeys::norm_host;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -22,6 +23,13 @@ use std::collections::{HashMap, HashSet};
 pub const CACHE_TTL_SEC: i64 = 3600;
 const DEFAULT_THRESHOLD: i64 = 16;
 const DEFAULT_AFTER: i64 = 58;
+const DEFAULT_EXTEND_AFTER: i64 = 52;
+/// Позже не бывает: на 56-й минуте простоя Claude Code сжимает сам.
+const MAX_EXTEND_AFTER: i64 = 55;
+/// Сколько `/compact` ждёт после ушедшей точки: ответ на неё сдвигает
+/// `cacheAt` не мгновенно, и по старой метке при `after` меньше `extendAfter`
+/// сжатие ушло бы следом.
+pub const EXTEND_HOLD_SEC: i64 = 120;
 /// Такт таймера. Окно между `after` и концом кэша — две минуты по умолчанию,
 /// и минутный такт попадает в него хотя бы раз.
 const TICK: std::time::Duration = std::time::Duration::from_secs(60);
@@ -36,6 +44,14 @@ pub struct Settings {
     pub threshold: i64,
     /// Минуты простоя от последнего ответа с кэш-токенами.
     pub after: i64,
+    /// Продлевать кеш детям живых head вместо сжатия.
+    pub extend: bool,
+    /// Минуты простоя, на которых слать `.`.
+    pub extend_after: i64,
+    /// Пороги тусклости предка; `enabled` всегда — галка `dim stale` не
+    /// читается, иначе со снятой галкой продление шло бы без конца. `now_s`
+    /// подставляется при расчёте.
+    pub stale: Stale,
 }
 
 /// Целое в границах, иначе умолчание. Строка с числом тоже число: так её
@@ -62,13 +78,26 @@ pub fn settings_from(config: &Value) -> Settings {
         threshold: whole_in(field("threshold"), 1, 100, DEFAULT_THRESHOLD),
         // Больше 59 не бывает: после часа кэш мёртв, и окно отправки пустое.
         after: whole_in(field("after"), 1, 59, DEFAULT_AFTER),
+        extend: field("extend").and_then(|v| v.as_bool()) == Some(true),
+        extend_after: whole_in(field("extendAfter"), 1, MAX_EXTEND_AFTER, DEFAULT_EXTEND_AFTER),
+        stale: Stale::from_config(config, true, 0.0),
     }
+}
+
+/// Что набирается в окно сессии.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Action {
+    /// `/compact`.
+    Compact,
+    /// `.` — продлить кеш.
+    Extend,
 }
 
 /// Что таймер сделает с сессией на этом такте.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
     Send {
+        action: Action,
         source: String,
         id: String,
         cache_at: i64,
@@ -93,6 +122,10 @@ pub enum Step {
 #[derive(Default)]
 pub struct Memory {
     done: HashMap<String, i64>,
+    /// Что стало с `.` за простой: `cacheAt` и «придержать `/compact` до» —
+    /// `None`, когда точка не ушла. От `done` отдельно: `.` не закрывает простой
+    /// для сжатия.
+    dots: HashMap<String, (i64, Option<i64>)>,
     noted: HashSet<(String, i64, String)>,
 }
 
@@ -126,6 +159,59 @@ fn windows_of(session: &Value) -> Vec<&Value> {
         return list;
     }
     session.get("window").filter(|w| w.is_object()).into_iter().collect()
+}
+
+/// Общий отбор `/compact` и продления: живая сессия Claude с законченным ходом
+/// и контекстом от порога. Возвращает id и проценты контекста.
+fn eligible<'a>(session: &'a Value, s: &Settings) -> Option<(&'a str, f64)> {
+    if session.get("live").and_then(|v| v.as_bool()) != Some(true) {
+        return None;
+    }
+    let id = session.get("id").and_then(|v| v.as_str())?;
+    if !crate::state_source::looks_like_session_id(id) {
+        return None;
+    }
+    // Автокомпакт только у Claude: `/compact` — команда Claude Code, а
+    // `claude-wt` доставил бы её в окно codex обычным вводом. Прочие
+    // (и незнакомые) — не кандидаты вовсе, молча, как выключенная
+    // галкой. Явно, а не по отсутствию `cacheAt`: ccfzf может начать
+    // отдавать его и у codex (решение coord 02.12).
+    let vendor = session.get("vendor").and_then(|v| v.as_str()).map_or("", str::trim);
+    if !matches!(vendor, "" | "claude") {
+        return None;
+    }
+    let agent = session.get("agent");
+    let agent_state = agent.and_then(|a| a.get("state")).and_then(|v| v.as_str());
+    // Законченный ход, в том числе непросмотренный. Работающую трогать
+    // нельзя, ждущую ответа на вопрос — тем более.
+    if !matches!(agent_state, Some("idle") | Some("review")) {
+        return None;
+    }
+    let context = number(agent.and_then(|a| a.get("contextPct")))?;
+    (context >= s.threshold as f64).then_some((id, context))
+}
+
+fn flag_off(session: &Value) -> bool {
+    session.get("autoCompact").and_then(|v| v.as_bool()) == Some(false)
+}
+
+/// Кому продлевать кеш вместо сжатия: всё, кроме минут простоя. Один предикат
+/// на таймер и на метку `autoExtend` для страницы.
+pub fn extend_candidates(state: &Value, s: &Settings, window_host: &str, now: i64) -> HashSet<String> {
+    if !(s.enabled && s.extend) {
+        return HashSet::new();
+    }
+    let held = under_live_ancestor(state, window_host, &Stale { now_s: now as f64, ..s.stale });
+    state
+        .get("sessions")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter(|session| !flag_off(session) && skip_reason(session, window_host).is_none())
+        .filter_map(|session| eligible(session, s))
+        .filter(|(id, _)| held.contains(*id))
+        .map(|(id, _)| id.to_string())
+        .collect()
 }
 
 /// Причина не слать сессии, которую иначе отправили бы. `None` — слать.
@@ -178,55 +264,41 @@ impl Memory {
     /// следующем такте.
     pub fn plan(&mut self, state: &Value, s: &Settings, window_host: &str, now: i64) -> Vec<Step> {
         self.done.retain(|_, cache_at| now - *cache_at < CACHE_TTL_SEC);
+        self.dots.retain(|_, (cache_at, _)| now - *cache_at < CACHE_TTL_SEC);
         self.noted.retain(|(_, cache_at, _)| now - *cache_at < CACHE_TTL_SEC);
         let mut out = Vec::new();
         let Some(sessions) = state.get("sessions").and_then(|v| v.as_array()) else {
             return out;
         };
+        let candidates = extend_candidates(state, s, window_host, now);
         for session in sessions {
-            if session.get("live").and_then(|v| v.as_bool()) != Some(true) {
-                continue;
-            }
-            let Some(id) = session.get("id").and_then(|v| v.as_str()) else { continue };
-            if !crate::state_source::looks_like_session_id(id) {
-                continue;
-            }
-            // Автокомпакт только у Claude: `/compact` — команда Claude Code, а
-            // `claude-wt` доставил бы её в окно codex обычным вводом. Прочие
-            // (и незнакомые) — не кандидаты вовсе, молча, как выключенная
-            // галкой. Явно, а не по отсутствию `cacheAt`: ccfzf может начать
-            // отдавать его и у codex (решение coord 02.12).
-            let vendor = session.get("vendor").and_then(|v| v.as_str()).map_or("", str::trim);
-            if !matches!(vendor, "" | "claude") {
-                continue;
-            }
-            let agent = session.get("agent");
-            let agent_state = agent.and_then(|a| a.get("state")).and_then(|v| v.as_str());
-            // Законченный ход, в том числе непросмотренный. Работающую трогать
-            // нельзя, ждущую ответа на вопрос — тем более.
-            if !matches!(agent_state, Some("idle") | Some("review")) {
-                continue;
-            }
-            let Some(context) = number(agent.and_then(|a| a.get("contextPct"))) else { continue };
-            if context < s.threshold as f64 {
-                continue;
-            }
+            let Some((id, context)) = eligible(session, s) else { continue };
             // Часы — `cacheAt`, а не `updated`: idle-уведомление и хук `fail`
             // двигают `updated` без запроса к API (правило «Таймер кеша
             // промпта», docs/rules/list-rows.md).
-            let Some(cache_at) = number(agent.and_then(|a| a.get("cacheAt"))).map(|f| f as i64) else {
+            let Some(cache_at) = number(session.get("agent").and_then(|a| a.get("cacheAt"))).map(|f| f as i64)
+            else {
                 continue;
             };
             let idle = now - cache_at;
-            if idle < s.after * 60 || idle >= CACHE_TTL_SEC {
+            if idle >= CACHE_TTL_SEC || flag_off(session) || self.done.get(id) == Some(&cache_at) {
                 continue;
             }
-            if session.get("autoCompact").and_then(|v| v.as_bool()) == Some(false) {
-                continue;
-            }
-            if self.done.get(id) == Some(&cache_at) {
-                continue;
-            }
+            let compact_due = idle >= s.after * 60;
+            let action = if candidates.contains(id) {
+                // `/compact` не опережает `.`: пока точка не пробована, он
+                // придержан и после `after`.
+                let dot_due = idle >= s.extend_after * 60;
+                match self.dots.get(id).filter(|(at, _)| *at == cache_at).map(|(_, hold)| *hold) {
+                    None => dot_due.then_some(Action::Extend),
+                    Some(None) if compact_due => Some(Action::Compact),
+                    Some(None) => dot_due.then_some(Action::Extend),
+                    Some(Some(until)) => (compact_due && now >= until).then_some(Action::Compact),
+                }
+            } else {
+                compact_due.then_some(Action::Compact)
+            };
+            let Some(action) = action else { continue };
             let name = name_of(session, id);
             match skip_reason(session, window_host) {
                 Some(reason) => {
@@ -234,6 +306,7 @@ impl Memory {
                     out.push(Step::Skip { id: id.to_string(), name, reason });
                 }
                 None => out.push(Step::Send {
+                    action,
                     source: session.get("source").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                     id: id.to_string(),
                     cache_at,
@@ -243,7 +316,17 @@ impl Memory {
                 }),
             }
         }
+        // Точки вперёд: отправки идут подряд, и очередь из сжатий утащила бы
+        // `.` за 56-ю минуту.
+        out.sort_by_key(|step| !matches!(step, Step::Send { action: Action::Extend, .. }));
         out
+    }
+
+    /// Чем кончилась `.` за этот простой. Закрытую не повторяют, а `/compact`
+    /// ждёт [`EXTEND_HOLD_SEC`]; незакрытая повторяется до `after`.
+    pub fn settle_extend(&mut self, id: &str, cache_at: i64, closed: bool, now: i64) {
+        let hold = closed.then(|| now + EXTEND_HOLD_SEC);
+        self.dots.insert(id.to_string(), (cache_at, hold));
     }
 
     /// Простой закрыт исходом отправки: больше в него не слать.
@@ -259,7 +342,7 @@ impl Memory {
 
     #[cfg(test)]
     fn len(&self) -> usize {
-        self.done.len() + self.noted.len()
+        self.done.len() + self.dots.len() + self.noted.len()
     }
 }
 
@@ -371,7 +454,8 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
     for step in memory.plan(&state, &s, &window_host, now_sec()) {
         match step {
             Step::Skip { id, name, reason } => ccfzf_log!("{}", skip_line(&name, &id, &reason)),
-            Step::Send { source, id, cache_at, name, context, idle_min } => {
+            Step::Send { action: Action::Extend, .. } => {}
+            Step::Send { action: Action::Compact, source, id, cache_at, name, context, idle_min } => {
                 // Отправки идут подряд, и каждая держит поток до десятков
                 // секунд: последняя в очереди могла уже выйти за час.
                 if now_sec() - cache_at >= CACHE_TTL_SEC {
@@ -434,7 +518,14 @@ mod tests {
     const ID: &str = "b5a54ce3-a022-4c9a-aa91-e306d75bdc76";
 
     fn on() -> Settings {
-        Settings { enabled: true, threshold: 16, after: 58 }
+        Settings {
+            enabled: true,
+            threshold: 16,
+            after: 58,
+            extend: false,
+            extend_after: 52,
+            stale: Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 0.0 },
+        }
     }
 
     /// Сессия, которой положено получить `/compact`; `patch` правит поля
@@ -480,6 +571,7 @@ mod tests {
         assert_eq!(
             plan(vec![session(json!({}))]),
             vec![Step::Send {
+                action: Action::Compact,
                 source: "remote-host".into(),
                 id: ID.into(),
                 cache_at: NOW - 58 * 60,
@@ -606,14 +698,15 @@ mod tests {
 
     #[test]
     fn nastroyki_s_musorom_berut_umolchaniya() {
-        assert_eq!(settings_from(&Value::Null), Settings { enabled: false, threshold: 16, after: 58 });
+        let base = |enabled, threshold, after| Settings { enabled, threshold, after, ..settings_from(&Value::Null) };
+        assert_eq!(settings_from(&Value::Null), Settings { enabled: false, ..on() });
         assert_eq!(
             settings_from(&json!({"autoCompact": {"enabled": "yes", "threshold": "x", "after": 75}})),
-            Settings { enabled: false, threshold: 16, after: 58 }
+            base(false, 16, 58)
         );
         assert_eq!(
             settings_from(&json!({"autoCompact": {"enabled": true, "threshold": 30, "after": "50"}})),
-            Settings { enabled: true, threshold: 30, after: 50 }
+            base(true, 30, 50)
         );
         for bad in [json!(0), json!(101), json!(16.5)] {
             assert_eq!(settings_from(&json!({"autoCompact": {"threshold": bad}})).threshold, 16);
@@ -629,6 +722,7 @@ mod tests {
         m.settle(ID, NOW - 58 * 60);
         assert!(m.note_once(ID, NOW - 58 * 60, "sent"));
         assert!(!m.note_once(ID, NOW - 58 * 60, "sent"), "вторая такая же строка не пишется");
+        m.settle_extend(ID, NOW - 58 * 60, true, NOW);
         m.plan(&json!({"sessions": []}), &on(), "this-host", NOW + 3600);
         assert_eq!(m.len(), 0);
     }
@@ -685,5 +779,169 @@ mod tests {
         for step in Memory::default().plan(&state, &wide, &host, now) {
             println!("{step:?}");
         }
+    }
+
+    const HEAD: &str = "0f8e7d6c-1111-4222-8333-944455566677";
+    const OTHER: &str = "1a2b3c4d-5555-4666-8777-888899990000";
+    const MIN: i64 = 60;
+
+    fn on_extend() -> Settings {
+        Settings { extend: true, ..on() }
+    }
+
+    /// Head ребёнка: свежий и сам под сжатие не попадает (мало контекста).
+    fn head(patch: Value) -> Value {
+        let mut h = session(patch);
+        h["id"] = json!(HEAD);
+        h["title"] = json!("boss");
+        h["agent"]["contextPct"] = json!(5);
+        h["agent"]["cacheAt"] = json!(NOW - 60);
+        if h["agent"]["updated"].is_null() {
+            h["agent"]["updated"] = json!(NOW - 60);
+        }
+        h
+    }
+
+    fn kid(idle: i64, patch: Value) -> Value {
+        let mut k = session(patch);
+        k["headId"] = json!(HEAD);
+        k["agent"]["cacheAt"] = json!(NOW - idle);
+        k
+    }
+
+    fn family(idle: i64) -> Value {
+        json!({"sessions": [head(json!({})), kid(idle, json!({}))]})
+    }
+
+    fn actions(steps: &[Step]) -> Vec<Action> {
+        steps
+            .iter()
+            .filter_map(|s| match s {
+                Step::Send { action, .. } => Some(*action),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Что таймер сделает на `now` с этой памятью и этими настройками.
+    fn at(m: &mut Memory, state: &Value, s: &Settings, now: i64) -> Vec<Action> {
+        actions(&m.plan(state, s, "this-host", now))
+    }
+
+    fn fresh(state: &Value, s: &Settings) -> Vec<Action> {
+        at(&mut Memory::default(), state, s, NOW)
+    }
+
+    #[test]
+    fn nastroyki_prodleniya() {
+        let d = settings_from(&Value::Null);
+        assert_eq!((d.extend, d.extend_after), (false, 52));
+        let of = |v: Value| settings_from(&json!({"autoCompact": v}));
+        for bad in [json!(0), json!(56), json!(52.5)] {
+            assert_eq!(of(json!({"extendAfter": bad})).extend_after, 52);
+        }
+        assert_eq!(of(json!({"extendAfter": "50"})).extend_after, 50);
+        assert!(!of(json!({"extend": "true"})).extend, "включает только явное true");
+        assert!(of(json!({"extend": true})).extend);
+        let stale = settings_from(&json!({"stale": {"enabled": false, "sessionHours": 3}})).stale;
+        assert!(stale.enabled, "галка dim stale продление не выключает");
+        assert_eq!(stale.session_hours, 3.0);
+    }
+
+    #[test]
+    fn rebyonok_poluchaet_tochku_na_52() {
+        assert!(fresh(&family(52 * MIN - 1), &on_extend()).is_empty());
+        let steps = Memory::default().plan(&family(52 * MIN), &on_extend(), "this-host", NOW);
+        assert!(
+            matches!(steps.as_slice(), [Step::Send { action: Action::Extend, idle_min: 52, .. }]),
+            "{steps:?}"
+        );
+    }
+
+    #[test]
+    fn vyklyuchennoe_prodlenie() {
+        assert!(fresh(&family(52 * MIN), &on()).is_empty());
+        assert_eq!(fresh(&family(58 * MIN), &on()), [Action::Compact]);
+    }
+
+    #[test]
+    fn ne_kandidat_idyot_prezhnim_putyom() {
+        let stale_head = head(json!({"agent": {"updated": NOW - 3 * 3600}}));
+        let cases = [
+            ("head погас", stale_head, json!({})),
+            ("мало контекста", head(json!({})), json!({"agent": {"contextPct": 15}})),
+            ("флаг выключен", head(json!({})), json!({"autoCompact": false})),
+            ("окно не здесь", head(json!({})), json!({"window": {"host": "other-host", "app": "wezterm-gui.exe"}})),
+            ("codex", head(json!({})), json!({"vendor": "codex"})),
+            ("ждёт ответа", head(json!({})), json!({"agent": {"state": "question"}})),
+        ];
+        for (what, boss, patch) in cases {
+            let state = json!({"sessions": [boss, kid(52 * MIN, patch)]});
+            assert!(extend_candidates(&state, &on_extend(), "this-host", NOW).is_empty(), "{what}");
+            assert!(fresh(&state, &on_extend()).is_empty(), "{what}: на 52-й тихо");
+        }
+        let state = family(52 * MIN);
+        assert!(extend_candidates(&state, &on_extend(), "this-host", NOW).contains(ID));
+        assert!(extend_candidates(&state, &Settings { enabled: false, ..on_extend() }, "this-host", NOW).is_empty());
+    }
+
+    #[test]
+    fn compact_ne_operezhaet_tochku() {
+        let s = Settings { after: 30, ..on_extend() };
+        assert!(fresh(&family(30 * MIN), &s).is_empty());
+        assert!(fresh(&family(51 * MIN), &s).is_empty());
+        assert_eq!(fresh(&family(52 * MIN), &s), [Action::Extend]);
+    }
+
+    #[test]
+    fn ne_ushla_povtor_potom_compact() {
+        let state = family(52 * MIN);
+        let cache_at = NOW - 52 * MIN;
+        let mut m = Memory::default();
+        assert_eq!(at(&mut m, &state, &on_extend(), NOW), [Action::Extend]);
+        m.settle_extend(ID, cache_at, false, NOW);
+        assert_eq!(at(&mut m, &state, &on_extend(), NOW + MIN), [Action::Extend], "повтор");
+        assert_eq!(at(&mut m, &state, &on_extend(), NOW + 6 * MIN), [Action::Compact]);
+        let early = Settings { after: 30, ..on_extend() };
+        assert_eq!(at(&mut m, &state, &early, NOW + MIN), [Action::Compact]);
+    }
+
+    #[test]
+    fn ushla_zakryvaet_prodlenie() {
+        let state = family(52 * MIN);
+        let mut m = Memory::default();
+        m.settle_extend(ID, NOW - 52 * MIN, true, NOW);
+        assert!(at(&mut m, &state, &on_extend(), NOW + MIN).is_empty());
+        assert_eq!(
+            at(&mut m, &state, &on_extend(), NOW + 6 * MIN),
+            [Action::Compact],
+            "cacheAt не сдвинулся — кеш не продлён, простой для compact открыт"
+        );
+        let early = Settings { after: 30, ..on_extend() };
+        assert!(at(&mut m, &state, &early, NOW + 119).is_empty(), "придержка после точки");
+        assert_eq!(at(&mut m, &state, &early, NOW + 120), [Action::Compact]);
+    }
+
+    #[test]
+    fn novyy_cache_at_novyy_period() {
+        let mut m = Memory::default();
+        m.settle_extend(ID, NOW - 52 * MIN, true, NOW);
+        let next = family(52 * MIN - 100);
+        assert_eq!(at(&mut m, &next, &on_extend(), NOW + 100), [Action::Extend]);
+    }
+
+    #[test]
+    fn zakrytyy_compact_glushit_i_tochku() {
+        let mut m = Memory::default();
+        m.settle(ID, NOW - 52 * MIN);
+        assert!(at(&mut m, &family(52 * MIN), &on_extend(), NOW).is_empty());
+    }
+
+    #[test]
+    fn tochki_ranshe_compact() {
+        let mut plain = session(json!({}));
+        plain["id"] = json!(OTHER);
+        let state = json!({"sessions": [plain, head(json!({})), kid(52 * MIN, json!({}))]});
+        assert_eq!(fresh(&state, &on_extend()), [Action::Extend, Action::Compact]);
     }
 }
