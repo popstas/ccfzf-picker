@@ -11,6 +11,10 @@
 //! агрегатора; поток [`start`] только зовёт её раз в минуту и исполняет шаги.
 //! Отправку делает `claude-wt session compact` на машине агрегатора: он
 //! проверяет готовность сессии и поле ввода сам, пикер выбирает только кого.
+//!
+//! Продление кеша (решение 19.12.2026): ребёнку, у которого выше по дереву head
+//! есть живой и не тусклый предок, вместо `/compact` на `extendAfter` минутах
+//! набирается `.` (`claude-wt session extend`).
 
 // Имя машины — в сравнимый вид (`norm_host`): одна сторона из файла трекера,
 // другая набрана руками. Формула общая с хоткеями проектов.
@@ -375,28 +379,9 @@ const RETRIED: [&str; 3] = ["min-idle", "ssh", "state"];
 /// неизвестен. Третий закрывает простой так же, как успех: `/compact` мог
 /// уже встать в поле, и повтор вслепую удвоил бы его.
 pub fn outcome(name: &str, id: &str, code: Option<i32>, output: &str, detail: &str) -> Outcome {
-    let json: Option<Value> = output
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|l| l.starts_with('{'))
-        .and_then(|l| serde_json::from_str(l).ok());
+    let Answer { json, reason, why } = answer(output);
     let who = format!("{name} ({})", short(id));
-    let field = |k: &str| {
-        json.as_ref()
-            .and_then(|j| j.get(k))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string()
-    };
-    let (reason, error) = (field("reason"), field("error"));
-    let why = [reason.as_str(), error.as_str()]
-        .iter()
-        .filter(|s| !s.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ");
-    match (code, json.is_some()) {
+    match (code, json) {
         (Some(0), _) => Outcome {
             settled: true,
             what: "sent".into(),
@@ -418,13 +403,81 @@ pub fn outcome(name: &str, id: &str, code: Option<i32>, output: &str, detail: &s
             line: format!("auto-compact: {who} refused: {why}{detail}"),
         },
         (_, false) => {
-            let status = code.map_or("killed by a signal".to_string(), |c| format!("exit {c}"));
-            let tail: String = output.trim().lines().last().unwrap_or("").chars().take(200).collect();
+            let (status, tail) = no_answer(code, output);
             Outcome {
                 settled: true,
                 what: "no-answer".into(),
                 line: format!("auto-compact: {who}: {status}, no answer from claude-wt: {tail}{detail}"),
             }
+        }
+    }
+}
+
+/// Разобранная JSON-строка ответа `claude-wt … --json`.
+struct Answer {
+    /// Был ли JSON вовсе.
+    json: bool,
+    reason: String,
+    /// `reason` и `error` одной строкой — в журнал.
+    why: String,
+}
+
+fn answer(output: &str) -> Answer {
+    let json: Option<Value> = output
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| l.starts_with('{'))
+        .and_then(|l| serde_json::from_str(l).ok());
+    let field = |k: &str| {
+        json.as_ref()
+            .and_then(|j| j.get(k))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let (reason, error) = (field("reason"), field("error"));
+    let why = [reason.as_str(), error.as_str()]
+        .iter()
+        .filter(|s| !s.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+    Answer { json: json.is_some(), reason, why }
+}
+
+/// Чем кончилась команда без JSON: статус и хвост вывода для журнала.
+fn no_answer(code: Option<i32>, output: &str) -> (String, String) {
+    let status = code.map_or("killed by a signal".to_string(), |c| format!("exit {c}"));
+    let tail = output.trim().lines().last().unwrap_or("").chars().take(200).collect();
+    (status, tail)
+}
+
+/// Исход `claude-wt session extend … --json`. `settled` здесь — закрыта ли
+/// точка: не повторяют ушедшую (0) и ту, про которую неизвестно (3 и ответ без
+/// JSON, так же отвечает claude-wt без этой команды) — она могла встать в поле.
+/// Отказ 1/2 значит «не набрано», и такт пробует снова до `after`, что бы ни
+/// стояло в `reason`. `what` с префиксом: строки `/compact` того же простоя
+/// глушиться не должны.
+pub fn extend_outcome(name: &str, id: &str, code: Option<i32>, output: &str, detail: &str) -> Outcome {
+    let Answer { json, reason, why } = answer(output);
+    let who = format!("{name} ({})", short(id));
+    let of = |settled: bool, what: &str, line: String| Outcome {
+        settled,
+        what: format!("extend-{what}"),
+        line: format!("auto-compact: {line}{detail}"),
+    };
+    match (code, json) {
+        (Some(0), _) => of(true, "sent", format!("sent . to {who}")),
+        (Some(3), _) => of(true, "unknown", format!("{who}: extend outcome unknown, not retrying: {why}")),
+        (Some(1 | 2), true) => Outcome {
+            settled: false,
+            what: format!("extend-{}", if reason.is_empty() { "refused" } else { &reason }),
+            line: format!("auto-compact: {who} refused extend: {why}{detail}; will retry"),
+        },
+        _ => {
+            let (status, tail) = no_answer(code, output);
+            of(true, "no-answer", format!("{who}: {status}, no answer from claude-wt session extend: {tail}"))
         }
     }
 }
@@ -454,8 +507,7 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
     for step in memory.plan(&state, &s, &window_host, now_sec()) {
         match step {
             Step::Skip { id, name, reason } => ccfzf_log!("{}", skip_line(&name, &id, &reason)),
-            Step::Send { action: Action::Extend, .. } => {}
-            Step::Send { action: Action::Compact, source, id, cache_at, name, context, idle_min } => {
+            Step::Send { action, source, id, cache_at, name, context, idle_min } => {
                 // Отправки идут подряд, и каждая держит поток до десятков
                 // секунд: последняя в очереди могла уже выйти за час.
                 if now_sec() - cache_at >= CACHE_TTL_SEC {
@@ -468,18 +520,34 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
                 let label = if source.is_empty() { ssh_host.clone() } else { source };
                 let src = crate::state_source::Source::from_label(&label);
                 let detail = format!(", context {context}%, idle {idle_min}m");
-                match crate::state_source::run_compact(&src, &id, s.after) {
+                let sent = match action {
+                    Action::Compact => crate::state_source::run_compact(&src, &id, s.after),
+                    Action::Extend => crate::state_source::run_extend(&src, &id, s.extend_after),
+                };
+                match sent {
                     Ok((code, output)) => {
-                        let o = outcome(&name, &id, code, &output, &detail);
-                        if o.settled {
-                            memory.settle(&id, cache_at);
+                        let o = match action {
+                            Action::Compact => outcome(&name, &id, code, &output, &detail),
+                            Action::Extend => extend_outcome(&name, &id, code, &output, &detail),
+                        };
+                        match action {
+                            Action::Compact if o.settled => memory.settle(&id, cache_at),
+                            Action::Compact => {}
+                            Action::Extend => memory.settle_extend(&id, cache_at, o.settled, now_sec()),
                         }
                         if memory.note_once(&id, cache_at, &o.what) {
                             ccfzf_log!("{}", o.line);
                         }
                     }
                     Err(e) => {
-                        if memory.note_once(&id, cache_at, "error") {
+                        // ssh не запустился — точка заведомо не набрана.
+                        let what = if action == Action::Extend {
+                            memory.settle_extend(&id, cache_at, false, now_sec());
+                            "extend-error"
+                        } else {
+                            "error"
+                        };
+                        if memory.note_once(&id, cache_at, what) {
                             ccfzf_log!("auto-compact: cannot send to {name} ({}): {e}", short(&id));
                         }
                     }
@@ -761,6 +829,40 @@ mod tests {
         let o = outcome("work", ID, Some(255), "", "");
         assert!(o.settled);
         assert!(o.line.contains("exit 255"), "{}", o.line);
+    }
+
+    #[test]
+    fn iskhod_prodleniya() {
+        let of = |code: Option<i32>, out: &str| extend_outcome("work", ID, code, out, ", context 20%");
+
+        let o = of(Some(0), "{\"code\":0,\"result\":\"sent\"}\n");
+        assert!(o.settled);
+        assert_eq!(o.what, "extend-sent");
+        assert!(o.line.contains("sent . to work (b5a54ce3), context 20%"), "{}", o.line);
+
+        let o = of(Some(3), "{\"code\":3,\"error\":\"ssh dropped\"}");
+        assert!(o.settled, "исход неизвестен — не повторять");
+        assert_eq!(o.what, "extend-unknown");
+        assert!(o.line.contains("outcome unknown, not retrying: ssh dropped"), "{}", o.line);
+
+        for (code, reason) in [(1, "min-idle"), (1, "input-busy"), (1, "disabled"), (1, "not-claude"), (2, "no-window")] {
+            let o = of(Some(code), &format!("noise\n{{\"code\":{code},\"reason\":\"{reason}\"}}\nclaude-wt: no"));
+            assert!(!o.settled, "{reason}: точка не ушла — простой не закрыт");
+            assert_eq!(o.what, format!("extend-{reason}"), "строка журнала — раз за простой на причину");
+            assert!(o.line.contains(&format!("refused extend: {reason}")), "{}", o.line);
+        }
+
+        // Старый claude-wt без команды: текст вместо JSON.
+        for (code, out, status) in [
+            (Some(1), "claude-wt: unknown command: session extend", "exit 1"),
+            (Some(255), "", "exit 255"),
+            (None, "", "killed by a signal"),
+        ] {
+            let o = of(code, out);
+            assert!(o.settled, "{status}: точка могла встать в поле — не повторять");
+            assert_eq!(o.what, "extend-no-answer");
+            assert!(o.line.contains(status) && o.line.contains("session extend"), "{}", o.line);
+        }
     }
 
     /// Сухой прогон по живому ответу агрегатора, без отправки:
