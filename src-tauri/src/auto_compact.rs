@@ -191,11 +191,13 @@ impl Memory {
             if !crate::state_source::looks_like_session_id(id) {
                 continue;
             }
-            // Codex-сессия — не кандидат вовсе, молча, как выключенная галкой:
-            // `/compact` — команда Claude Code, а `claude-wt` доставил бы её в
-            // окно codex обычным вводом. Явно, а не по отсутствию `cacheAt`:
-            // ccfzf может начать отдавать его и у codex (решение coord 02.12).
-            if matches!(session.get("vendor").and_then(|v| v.as_str()), Some("codex" | "agy")) {
+            // Автокомпакт только у Claude: `/compact` — команда Claude Code, а
+            // `claude-wt` доставил бы её в окно codex обычным вводом. Прочие
+            // (и незнакомые) — не кандидаты вовсе, молча, как выключенная
+            // галкой. Явно, а не по отсутствию `cacheAt`: ccfzf может начать
+            // отдавать его и у codex (решение coord 02.12).
+            let vendor = session.get("vendor").and_then(|v| v.as_str()).map_or("", str::trim);
+            if !matches!(vendor, "" | "claude") {
                 continue;
             }
             let agent = session.get("agent");
@@ -582,7 +584,11 @@ mod tests {
     fn codex_ne_kandidat() {
         assert!(plan(vec![session(json!({"vendor": "codex"}))]).is_empty());
         assert!(plan(vec![session(json!({"vendor": "agy"}))]).is_empty());
+        // Неизвестный вендор и значение с пробелами — тоже не Claude.
+        assert!(plan(vec![session(json!({"vendor": "gemini"}))]).is_empty());
+        assert!(plan(vec![session(json!({"vendor": " codex "}))]).is_empty());
         assert!(sent(&plan(vec![session(json!({"vendor": "claude"}))])));
+        assert!(sent(&plan(vec![session(json!({"vendor": ""}))])));
         assert!(sent(&plan(vec![session(json!({}))])));
     }
 
