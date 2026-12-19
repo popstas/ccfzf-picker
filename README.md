@@ -26,7 +26,7 @@ and a session opens in the terminal of your choice.
   a `↳` row for each below it: description, status (when not `completed`),
   model family and cost `≈$4.48` (an estimate from token prices, already
   counted in the session's own cost, so it is in no total). Finished ones are
-  dimmed, and so are all of them under a dimmed session. A click opens the
+  faded like a dimmed session, and so are all of them under a dimmed session. A click opens the
   session's window. They are the current turn's only: they disappear after the
   next prompt from you or a head session. Needs a `ccfzf` that reports
   `subagents`; the last 8 are shown, older ones as `+N more`.
