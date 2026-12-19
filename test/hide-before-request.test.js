@@ -32,7 +32,7 @@ const ROW = {
 };
 
 /** Прогнать функцию страницы с подставным `invoke` и вернуть порядок вызовов. */
-function callsOf(name, extra = {}) {
+function callsOf(name, extra = {}, args = '') {
   const calls = [];
   const ctx = {
     invoke: (cmd) => { calls.push(cmd); return Promise.resolve(); },
@@ -88,7 +88,8 @@ function callsOf(name, extra = {}) {
   vm.createContext(ctx);
   // Второй аргумент — раскладка: он нужен только placeWindows, а прочие
   // ветки лишний аргумент не замечают.
-  vm.runInContext(`${sourceOf(name)}\nresult = ${name}(row, 'tile');`, ctx, { filename: 'sessions.html' });
+  const extraArgs = args ? `${args}, ` : '';
+  vm.runInContext(`${sourceOf(name)}\nresult = ${name}(row, ${extraArgs}'tile');`, ctx, { filename: 'sessions.html' });
   return ctx.result.then(() => calls);
 }
 
@@ -96,10 +97,9 @@ const BRANCHES = [
   ['focusSession', 'focus_window_mqtt'],
   ['openProjectRow', 'open_project_mqtt'],
   ['newSessionHere', 'new_session_mqtt'],
-  // «Open in Codex» кончается новым окном codex у менеджера — то же правило.
-  ['codexNewHere', 'codex_new_mqtt'],
-  // «Open in Antigravity» кончается новым окном agy у менеджера — то же правило.
-  ['agyNewHere', 'agy_new_mqtt'],
+  // «Open in Codex» и «Open in Antigravity» кончаются новым окном агента у
+  // менеджера — то же правило. Третий элемент — аргумент сразу после строки.
+  ['vendorNewHere', 'vendor_new_mqtt', "'codex'"],
   ['openViaManager', 'open_session_mqtt'],
   // Пятая ветка: разложенные окна трекер выводит на передний план
   // (macos-windows-manager v0.4.0), то есть кончается она окном — и правило
@@ -112,9 +112,9 @@ const BRANCHES = [
   ['openInDesktopApp', 'open_desktop_session'],
 ];
 
-for (const [fn, command] of BRANCHES) {
+for (const [fn, command, args] of BRANCHES) {
   test(`${fn} гасит пикер до просьбы, а не после`, async () => {
-    const calls = await callsOf(fn);
+    const calls = await callsOf(fn, {}, args);
     assert.ok(calls.includes(command), `${fn} не отправила ${command}: ${calls.join(', ')}`);
     assert.strictEqual(calls.indexOf('hide_picker'), 0,
       `${fn} должна гасить пикер первой, а вызвала: ${calls.join(', ')}`);
@@ -129,12 +129,12 @@ for (const [fn, command] of BRANCHES) {
 // Тот же список веток, но с непустым http-адресом у `focusHttp`/
 // `managerHttpHere`, — чтобы находка транспорта на Rust-стороне не осталась
 // незамеченной, если бы страница вдруг стала решать порядок по нему сама.
-for (const [fn, command] of BRANCHES) {
+for (const [fn, command, args] of BRANCHES) {
   test(`${fn} гасит пикер до просьбы и на http-ветке`, async () => {
     const calls = await callsOf(fn, {
       focusHttp: () => 'windows-box:9722',
       managerHttpHere: () => 'windows-box:9722',
-    });
+    }, args);
     assert.ok(calls.includes(command), `${fn} не отправила ${command}: ${calls.join(', ')}`);
     assert.strictEqual(calls.indexOf('hide_picker'), 0,
       `${fn} должна гасить пикер первой, а вызвала: ${calls.join(', ')}`);
@@ -159,8 +159,8 @@ test('openProjectRow под Windows гасит пикер до открытия 
 });
 
 test('гашение не повторяется: второй hide_picker после просьбы — тот самый баг наоборот', async () => {
-  for (const [fn] of BRANCHES) {
-    const calls = await callsOf(fn);
+  for (const [fn, , args] of BRANCHES) {
+    const calls = await callsOf(fn, {}, args);
     assert.strictEqual(calls.filter(c => c === 'hide_picker').length, 1,
       `${fn}: ${calls.join(', ')}`);
   }

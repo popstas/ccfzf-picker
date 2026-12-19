@@ -22,7 +22,7 @@ const ROW = {
 };
 
 /** Тело просьбы, ушедшей из функции страницы, — по имени команды. */
-function bodyOf(name, opts) {
+function bodyOf(name, opts, args = '') {
   const re = new RegExp(`\\n {2}async function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`);
   const source = SESSIONS_HTML.match(re);
   assert.ok(source, `${name} не найдена в sessions.html — тест сторожит не то`);
@@ -62,7 +62,8 @@ function bodyOf(name, opts) {
     opts,
   };
   vm.createContext(ctx);
-  vm.runInContext(`${source[0]}\nresult = ${name}(row, opts);`, ctx, { filename: 'sessions.html' });
+  const extraArgs = args ? `${args}, ` : '';
+  vm.runInContext(`${source[0]}\nresult = ${name}(row, ${extraArgs}opts);`, ctx, { filename: 'sessions.html' });
   return ctx.result.then(() => sent);
 }
 
@@ -72,25 +73,26 @@ const BRANCHES = [
   ['openViaManager', 'open_session_mqtt'],
   ['openProjectRow', 'open_project_mqtt'],
   ['newSessionHere', 'new_session_mqtt'],
-  // «Open in Codex» — тоже новое окно терминала у менеджера.
-  ['codexNewHere', 'codex_new_mqtt'],
-  // «Open in Antigravity» — тоже новое окно терминала у менеджера.
-  ['agyNewHere', 'agy_new_mqtt'],
+  // «Open in Codex» и «Open in Antigravity» — тоже новое окно терминала у
+  // менеджера. Третий элемент — аргумент сразу после строки.
+  ['vendorNewHere', 'vendor_new_mqtt', "'codex'"],
 ];
 
-for (const [fn, command] of BRANCHES) {
+for (const [fn, command, args] of BRANCHES) {
   test(`${fn} доносит просьбу «не расставляй» до тела`, async () => {
-    const sent = await bodyOf(fn, { noAutoplace: true });
+    const sent = await bodyOf(fn, { noAutoplace: true }, args);
     assert.ok(sent[command], `${fn} не отправила ${command}`);
     assert.strictEqual(sent[command].noAutoplace, true);
+    // Вендор — в самой просьбе: команда одна на всех.
+    if (args) assert.strictEqual(sent[command].vendor, 'codex');
   });
 
   test(`${fn} без модификатора просит как раньше`, async () => {
-    const plain = await bodyOf(fn, {});
+    const plain = await bodyOf(fn, {}, args);
     assert.strictEqual(plain[command].noAutoplace, false);
     // Забытый аргумент обязан выключать оговорку, а не включать её: то же
     // правило, что у `sameMachine` рядом.
-    const bare = await bodyOf(fn, undefined);
+    const bare = await bodyOf(fn, undefined, args);
     assert.strictEqual(bare[command].noAutoplace, false);
   });
 }

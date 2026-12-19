@@ -13,6 +13,9 @@
     : globalThis.SessionList;
   // Знаки вендоров — те же, что в меню `^K`; action-icons.js стоит раньше и в
   // sessions.html.
+  const { vendorOf } = typeof module === 'object' && module.exports
+    ? require('./vendors')
+    : globalThis.Vendors;
   const iconsApi = typeof module === 'object' && module.exports
     ? require('./action-icons')
     : globalThis.ActionIcons;
@@ -1119,7 +1122,8 @@
   }
 
   /**
-   * Метка вендора (`codex`, `agy`) у имени — или ничего.
+   * Метка вендора (`codex`, `agy`, неизвестный) у имени — или ничего. Кого
+   * метить, решает флаг `mark` таблицы вендоров.
    *
    * Значок того же вендора, что в меню `^K`, а при настройке `vendorMark:
    * text` — слово; подсказка одна на оба вида. `theme` — нарисованная тема:
@@ -1140,13 +1144,15 @@
    * вендор у закрытой сессии тот же.
    */
   function vendorNameHtml(session, mode, theme) {
-    let word = '';
-    let title = '';
-    if (listApi.isCodexRow(session)) [word, title] = ['codex', 'Codex session'];
-    else if (listApi.isAgyRow(session)) [word, title] = ['agy', 'Antigravity session'];
-    else return '';
-    if (mode === 'text') return `<span class="vname" title="${title}">${word}</span>`;
-    const src = iconsApi.imagesFor(theme)[`${word}-new`];
+    const vendor = vendorOf(session);
+    if (!vendor.mark) return '';
+    // Слово и подсказка экранируются: у неизвестного вендора они пришли из
+    // чужого репозитория.
+    const word = escapeHtml(vendor.id);
+    const title = escapeHtml(`${vendor.name} session`);
+    // Знака у вендора может не быть — тогда слово при любой настройке.
+    const src = iconsApi.imagesFor(theme)[`${vendor.id}-new`];
+    if (mode === 'text' || !src) return `<span class="vname" title="${title}">${word}</span>`;
     return `<span class="vname vicon" title="${title}"><img src="${src}" alt="${word}"></span>`;
   }
 

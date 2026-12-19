@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { validateState } = require('../frontend-src/state-shape');
-const { buildSessionList, isAgyRow, isExternalVendorRow } = require('../frontend-src/session-list');
+const { buildSessionList } = require('../frontend-src/session-list');
+const { vendorOf } = require('../frontend-src/vendors');
 const Glyph = require('../frontend-src/session-glyph');
 const { filterSessions } = require('../frontend-src/picker-filter');
 const {
@@ -13,6 +14,7 @@ const {
 const { canOpenRemote } = require('../frontend-src/open-transport');
 const { availableActions, reopenableRows } = require('../frontend-src/session-actions');
 
+const { runActionCalls } = require('./run-action');
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
 const agyRow = (extra = {}) => ({
@@ -28,12 +30,10 @@ const agyRow = (extra = {}) => ({
 
 const ids = (row, opts) => availableActions(row, {}, opts).map(a => a.id);
 
-test('предикаты isAgyRow / isExternalVendorRow и validateState для vendor: agy', () => {
-  assert.strictEqual(isAgyRow({ vendor: 'agy' }), true);
-  assert.strictEqual(isAgyRow({ vendor: 'codex' }), false);
-  assert.strictEqual(isExternalVendorRow({ vendor: 'agy' }), true);
-  assert.strictEqual(isExternalVendorRow({ vendor: 'codex' }), true);
-  assert.strictEqual(isExternalVendorRow({ vendor: '' }), false);
+test('vendorOf и validateState для vendor: agy', () => {
+  assert.strictEqual(vendorOf({ vendor: 'agy' }).id, 'agy');
+  assert.strictEqual(vendorOf({ vendor: 'codex' }).id, 'codex');
+  assert.strictEqual(vendorOf({ vendor: '' }).id, 'claude');
 
   const state = {
     generated: 1000,
@@ -97,10 +97,9 @@ test('меню ^K для agy: Open in Antigravity есть всегда, Continu
   }
   assert.deepStrictEqual(reopenableRows([live], {}), []);
 
-  const src = SESSIONS_HTML.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/);
-  assert.ok(src && src[0].includes("id === 'agy-continue'"), 'agy-continue не разобран в runAction');
+  assert.deepStrictEqual(runActionCalls(agyRow(), 'agy-continue'), [['openSession']]);
   assert.ok(
-    SESSIONS_HTML.includes("isAgyRow(row) ? 'Antigravity' : 'Codex'") && SESSIONS_HTML.includes('window not found'),
+    SESSIONS_HTML.includes('vendorOf(row).name') && SESSIONS_HTML.includes('window not found'),
     'нет текста отказа для живого agy без окна',
   );
 });

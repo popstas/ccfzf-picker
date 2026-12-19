@@ -22,8 +22,8 @@
 use std::time::Duration;
 
 use crate::mqtt::{
-    agy_new_payload, codex_new_payload, focus_body, open_new_payload, open_payload, open_project_payload, open_prompt_payload, place_payload,
-    restore_payload, Placement,
+    focus_body, open_new_payload, open_payload, open_project_payload, open_prompt_payload, place_payload,
+    restore_payload, vendor_new_payload, Placement,
 };
 
 /// Тот же потолок, что у публикации в MQTT: Enter не должен залипать на
@@ -211,14 +211,20 @@ pub fn open_prompt(
     )
 }
 
-/// Попросить открыть новый codex в каталоге — «Open in Codex».
-pub fn codex_new(endpoint: &str, cwd: &str, place: Placement) -> Result<(), String> {
-    post(endpoint, "/claude-codex-new", codex_new_payload(cwd, place))
+/// Топик просьбы о новом агенте вендора — из `ROUTES`, а не склейкой: таблица
+/// маршрутов заодно и список допустимых вендоров Rust, и предмет сторожа
+/// `test/manager-routes.test.js`. Топик, собранный из одной формы id, этот
+/// сторож обошёл бы, и рассинхрон с приёмником снова давал бы тихий 404.
+pub fn vendor_new_topic(vendor: &str) -> Option<&'static str> {
+    let want = format!("/claude-{vendor}-new");
+    ROUTES.iter().map(|(topic, _)| *topic).find(|topic| *topic == want)
 }
 
-/// Попросить открыть новый Antigravity CLI (`agy`) в каталоге — «Open in Antigravity».
-pub fn agy_new(endpoint: &str, cwd: &str, place: Placement) -> Result<(), String> {
-    post(endpoint, "/claude-agy-new", agy_new_payload(cwd, place))
+/// Попросить открыть новый агент вендора в каталоге — «Open in Codex»,
+/// «Open in Antigravity».
+pub fn vendor_new(endpoint: &str, vendor: &str, cwd: &str, place: Placement) -> Result<(), String> {
+    let topic = vendor_new_topic(vendor).ok_or_else(|| format!("unknown vendor: {vendor}"))?;
+    post(endpoint, topic, vendor_new_payload(cwd, place))
 }
 
 /// Попросить поднять раскладку снимка — целиком или одну её сессию.
@@ -411,13 +417,18 @@ mod tests {
             ("/claude-wt/cache-warn", cache_warn("bad", "{}")),
             ("/claude-wt/project-type", project_type("bad", "{}")),
             ("/claude-wt/taskbar-hide", taskbar_hide("bad", "{}")),
-            ("/claude-wt/codex-new", codex_new("bad", "cwd", placement)),
-            ("/claude-wt/agy-new", agy_new("bad", "cwd", placement)),
+            ("/claude-wt/codex-new", vendor_new("bad", "codex", "cwd", placement)),
+            ("/claude-wt/agy-new", vendor_new("bad", "agy", "cwd", placement)),
         ];
         for (route, result) in cases {
             let want = format!("manager address is malformed: bad (route {route})");
             assert_eq!(result, Err(want), "маршрут просьбы к {route} разошёлся с текстом отказа");
         }
+        // Вендор без маршрута — отказ до запроса, и адрес даже не разбирается.
+        assert_eq!(
+            vendor_new("bad", "gemini", "cwd", placement),
+            Err("unknown vendor: gemini".to_string()),
+        );
     }
 
     /// Ответ менеджера по контракту — терминал в форме пресета пикера.

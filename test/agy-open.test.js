@@ -3,10 +3,11 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { agyNewCommand, inDir, q } = require('../frontend-src/open-strategy');
+const { vendorNewCommand, inDir, q } = require('../frontend-src/open-strategy');
 const { availableActions } = require('../frontend-src/session-actions');
 const { buildProjectList } = require('../frontend-src/project-list');
 
+const { runActionCalls } = require('./run-action');
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 const ids = (row, opts) => availableActions(row, {}, opts).map(a => a.id);
 
@@ -21,16 +22,16 @@ const sshSession = (extra = {}) => ({
 
 test('новый agy в каталоге: ccfzf --agy-new через интерактивный шелл, путь с ; — отказ', () => {
   assert.strictEqual(
-    agyNewCommand('/home/user/projects/x/'),
+    vendorNewCommand('agy', '/home/user/projects/x/'),
     inDir('/home/user/projects/x', `ccfzf --agy-new ${q('/home/user/projects/x')} --kiosk`),
   );
   assert.strictEqual(
-    agyNewCommand("/home/user/it's"),
+    vendorNewCommand('agy', "/home/user/it's"),
     inDir("/home/user/it's", `ccfzf --agy-new ${q("/home/user/it's")} --kiosk`),
   );
-  assert.strictEqual(agyNewCommand('/home/user/a;b'), '');
-  assert.strictEqual(agyNewCommand(''), '');
-  assert.ok(!agyNewCommand('/home/user/projects/x').includes(';'));
+  assert.strictEqual(vendorNewCommand('agy', '/home/user/a;b'), '');
+  assert.strictEqual(vendorNewCommand('agy', ''), '');
+  assert.ok(!vendorNewCommand('agy', '/home/user/projects/x').includes(';'));
 });
 
 test('Open in Antigravity — у проекта и у всех ssh-сессий (Claude, Codex, живой и закрытый agy)', () => {
@@ -70,8 +71,6 @@ test('у локальных строк и без cwd пункта Open in Antigr
   assert.ok(!ids(sshSession({ source: '' })).includes('agy-new'));
 });
 
-test('runAction разбирает agy-new и вызывает agyNewHere', () => {
-  const src = SESSIONS_HTML.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/);
-  assert.ok(src, 'runAction не найден');
-  assert.ok(src[0].includes("id === 'agy-new'"), 'пункт agy-new не разобран в runAction');
+test('runAction разбирает agy-new и зовёт vendorNewHere с вендором пункта', () => {
+  assert.deepStrictEqual(runActionCalls(sshSession(), 'agy-new'), [['vendorNewHere', 'agy']]);
 });

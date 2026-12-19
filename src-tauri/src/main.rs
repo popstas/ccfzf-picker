@@ -2122,18 +2122,22 @@ async fn new_session_mqtt(
     result
 }
 
-/// Попросить менеджера открыть новый codex в каталоге — «Open in Codex».
+/// Попросить менеджера открыть новый агент вендора в каталоге — «Open in
+/// Codex», «Open in Antigravity».
 ///
-/// Своя команда и свой топик (`claude-codex-new`), а не действие у
-/// `claude-session-open`: тела просьб Claude не меняются. Менеджер запускает
-/// `ccfzf --codex-new <cwd> --kiosk`, имя и права выбирает ccfzf. До этой
+/// Своя команда и свой топик на вендора (`claude-<vendor>-new` / http
+/// `/claude-wt/<vendor>-new`), а не действие у `claude-session-open`: тела
+/// просьб Claude не меняются. Менеджер запускает
+/// `ccfzf --<vendor>-new <cwd> --kiosk`, имя и права выбирает ccfzf. До этой
 /// команды доходят только со своей машины — ветку выбирает
-/// `chooseProjectOpenAction`, как у `new_session_mqtt`.
+/// `chooseProjectOpenAction`, как у `new_session_mqtt`. Вендор без маршрута
+/// отвергается обоими транспортами до запроса.
 ///
 /// Транспорт — `transport_for` по наличию http-адреса, как и у соседей.
 #[tauri::command]
-async fn codex_new_mqtt(
+async fn vendor_new_mqtt(
     app: tauri::AppHandle,
+    vendor: String,
     cwd: String,
     base: Option<String>,
     http: Option<String>,
@@ -2146,60 +2150,23 @@ async fn codex_new_mqtt(
     let endpoint = http.unwrap_or_default();
     let result = match transport_for(&endpoint) {
         Transport::Http => tauri::async_runtime::spawn_blocking(move || {
-            manager_http::codex_new(&endpoint, &cwd, place)
+            manager_http::vendor_new(&endpoint, &vendor, &cwd, place)
         })
         .await
-        .map_err(|e| format!("codex_new_mqtt task failed: {e}"))?,
+        .map_err(|e| format!("vendor_new_mqtt task failed: {e}"))?,
         Transport::Mqtt => {
             let broker = require_broker(broker)?;
             // Окна ещё нет — адрес называет трекер машины менеджера; свой из
             // конфига — запасной ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || mqtt::codex_new(&broker, &base, &cwd, place))
+            tauri::async_runtime::spawn_blocking(move || mqtt::vendor_new(&broker, &base, &vendor, &cwd, place))
                 .await
-                .map_err(|e| format!("codex_new_mqtt task failed: {e}"))?
+                .map_err(|e| format!("vendor_new_mqtt task failed: {e}"))?
         }
     };
     if result.is_ok() {
         // Терминал поднимется через секунды — список обязан узнать о нём
         // раньше, чем через минуту бэкоффа.
-        poller.opened();
-    }
-    result
-}
-
-/// Попросить менеджера открыть новый Antigravity CLI (`agy`) в каталоге — «Open in Antigravity».
-///
-/// Зеркало `codex_new_mqtt`: свой топик `claude-agy-new` / http `/claude-wt/agy-new`,
-/// менеджер запускает `ccfzf --agy-new <cwd> --kiosk`.
-#[tauri::command]
-async fn agy_new_mqtt(
-    app: tauri::AppHandle,
-    cwd: String,
-    base: Option<String>,
-    http: Option<String>,
-    no_autoplace: Option<bool>,
-    poller: tauri::State<'_, poller::Poller>,
-) -> Result<(), String> {
-    allow_any_foreground();
-    let (broker, raw) = config_parts()?;
-    let place = placement(&app, &raw, no_autoplace.unwrap_or(false));
-    let endpoint = http.unwrap_or_default();
-    let result = match transport_for(&endpoint) {
-        Transport::Http => tauri::async_runtime::spawn_blocking(move || {
-            manager_http::agy_new(&endpoint, &cwd, place)
-        })
-        .await
-        .map_err(|e| format!("agy_new_mqtt task failed: {e}"))?,
-        Transport::Mqtt => {
-            let broker = require_broker(broker)?;
-            let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || mqtt::agy_new(&broker, &base, &cwd, place))
-                .await
-                .map_err(|e| format!("agy_new_mqtt task failed: {e}"))?
-        }
-    };
-    if result.is_ok() {
         poller.opened();
     }
     result
@@ -4215,7 +4182,7 @@ fn main() {
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
-            new_session_mqtt, codex_new_mqtt, agy_new_mqtt,
+            new_session_mqtt, vendor_new_mqtt,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
             set_comment, set_auto_compact, answers_end, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
@@ -4646,8 +4613,7 @@ mod tests {
             "async fn open_session_mqtt(",
             "async fn open_project_mqtt(",
             "async fn new_session_mqtt(",
-            "async fn codex_new_mqtt(",
-            "async fn agy_new_mqtt(",
+            "async fn vendor_new_mqtt(",
             "fn spawn_detached(",
         ] {
             let body = src

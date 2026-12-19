@@ -23,40 +23,28 @@
   const transportApi = typeof module === 'object' && module.exports
     ? require('./open-transport')
     : globalThis.OpenTransport;
-  // Признак codex-строки — тот же, по которому рисуется метка и выбирается
-  // стратегия открытия. session-list.js стоит раньше в обоих списках загрузки.
-  const listApi = typeof module === 'object' && module.exports
-    ? require('./session-list')
-    : globalThis.SessionList;
+  // Что вендору можно — та же таблица, по которой рисуется метка и выбирается
+  // стратегия открытия. vendors.js стоит раньше всех в обоих списках загрузки.
+  const { vendorOf, launchers } = typeof module === 'object' && module.exports
+    ? require('./vendors')
+    : globalThis.Vendors;
 
   /**
-   * Пункт «Open in Codex» — новый codex в каталоге строки, без контекста
-   * (решение Стаса 02.12, 3a) — или null.
+   * Пункты «Open in Codex» и «Open in Antigravity» — новый агент в каталоге
+   * строки, без контекста (решение Стаса 02.12, 3a). Кого можно запустить,
+   * решает `launchers()` таблицы вендоров, а не вендор самой строки.
    *
    * Только у строк с ssh-источника (`isSshRow`, решение head 02.12): шина
-   * claude-wt и обёртка `claude-wt agent codex` живут на машине агрегатора, у
-   * местного источника их нет. Без каталога звать нечего — то же правило, что
-   * у `New session`. Показывается у проектов и у всех ssh-сессий с каталогом —
-   * Claude, Codex и Antigravity, живых и закрытых (решение Стаса 16.12, 1a).
+   * claude-wt, обёртка `claude-wt agent codex` и `ccfzf --<id>-new` живут на
+   * машине агрегатора, у местного источника их нет. Без каталога звать
+   * нечего — то же правило, что у `New session`. Показываются у проектов и у
+   * всех ssh-сессий с каталогом — Claude, Codex и Antigravity, живых и
+   * закрытых (решение Стаса 16.12, 1a).
    */
-  function codexNewAction(row) {
+  function launcherActions(row) {
     const r = row || {};
-    if (!r.cwd || !transportApi.isSshRow(r)) return null;
-    return { id: 'codex-new', label: 'Open in Codex' };
-  }
-
-  /**
-   * Пункт «Open in Antigravity» — новый `agy` в каталоге строки, без контекста.
-   *
-   * Только у строк с ssh-источника (`isSshRow`): `agy` и `ccfzf --agy-new`
-   * живут на машине агрегатора, у местного источника их нет. Показывается у
-   * проектов и у всех ssh-сессий с каталогом — Claude, Codex и Antigravity,
-   * живых и закрытых (решение Стаса 16.12, 1a).
-   */
-  function agyNewAction(row) {
-    const r = row || {};
-    if (!r.cwd || !transportApi.isSshRow(r)) return null;
-    return { id: 'agy-new', label: 'Open in Antigravity' };
+    if (!r.cwd || !transportApi.isSshRow(r)) return [];
+    return launchers().map(v => ({ id: `${v.id}-new`, label: `Open in ${v.name}` }));
   }
 
   // Номер PR берётся у отрисовщика строки, а не разбирается здесь вторым
@@ -206,10 +194,7 @@
       // пункта своя, по источнику, и шелл здесь не нужен вовсе. Стоят сразу
       // после действий папки, чтобы порядок всех «Open in ...» совпадал между
       // проектами и сессиями.
-      const codexNew = codexNewAction(row);
-      if (codexNew) forProject.push(codexNew);
-      const agyNew = agyNewAction(row);
-      if (agyNew) forProject.push(agyNew);
+      forProject.push(...launcherActions(row));
       forProject.push(...projectTypeActions(row, opts));
       return forProject;
     }
@@ -264,21 +249,16 @@
     actions.push(...folderActions());
     // Внешние агенты в каталоге сессии — сразу после действий папки (Open in
     // <editor> и пользовательских Open in ...), до Open PR / plan / spec.
-    const codexNew = codexNewAction(row);
-    if (codexNew) actions.push(codexNew);
-    const agyNew = agyNewAction(row);
-    if (agyNew) actions.push(agyNew);
-    // У закрытого codex/agy рядом после «Open in ...» идёт продолжение. Это
+    actions.push(...launcherActions(row));
+    // У закрытого не-Claude (`continueItem`) после «Open in ...» идёт продолжение. Это
     // исключение из правила «открытие висит на Enter, в меню его нет»,
     // заказанное дизайном: пункт называет то, что сделает Enter, а не заменяет
     // «Open in Codex» / «Open in Antigravity». Только у закрытого (решение
     // coord 02.12): живой процесс Enter поднимает или не трогает, а
     // продолжение подняло бы второй процесс.
-    if (row && listApi.isCodexRow(row) && !row.live && row.id && row.cwd && !winLocal) {
-      actions.push({ id: 'codex-continue', label: 'Continue in Codex' });
-    }
-    if (row && listApi.isAgyRow(row) && !row.live && row.id && row.cwd && !winLocal) {
-      actions.push({ id: 'agy-continue', label: 'Continue in Antigravity' });
+    const vendor = vendorOf(row);
+    if (row && vendor.continueItem && !row.live && row.id && row.cwd && !winLocal) {
+      actions.push({ id: `${vendor.id}-continue`, label: `Continue in ${vendor.name}` });
     }
     const num = prNumber((row || {}).pr_url);
     if (num) actions.push({ id: 'pr', label: `Open PR #${num}` });
@@ -313,7 +293,7 @@
     // (где поднимать). На Windows у своей строки и у сессии приложения пункта
     // нет по тем же причинам, что у переклейки ниже.
     if (row && row.live && row.disconnected === true && Number(row.pid) > 0 && row.cwd
-      && !winLocal && !transportApi.isDesktopRow(row) && !listApi.isExternalVendorRow(row)) {
+      && !winLocal && !transportApi.isDesktopRow(row) && vendor.takeover) {
       actions.push({ id: 'reopen', label: 'Reopen session' });
     }
     // Переклейка предлагается только там, где ей есть за что тянуть: живая
@@ -334,7 +314,7 @@
     // с настоящим pid процесса codex: это граница между вендорами, и `^K` её
     // держит так же, как Enter (chooseOpenStrategy) и Reopen выше.
     if (row && row.live && !transportApi.isDesktopRow(row) && !winLocal
-      && !listApi.isExternalVendorRow(row) && openApi.buildAttachCommand(row)) {
+      && vendor.reptyr && openApi.buildAttachCommand(row)) {
       actions.push({ id: 'attach', label: 'Copy reptyr command' });
     }
     // Сессию приложения Enter возвращает в приложение (`chooseEnterAction`),
@@ -394,7 +374,7 @@
     // Codex — тоже нет: таймер шлёт `/compact` через claude-wt, а это команда
     // Claude Code.
     if (row && row.id && row.live && !winLocal && row.source !== 'local'
-      && !listApi.isExternalVendorRow(row) && (cfg.autoCompact || {}).enabled === true) {
+      && vendor.autoCompact && (cfg.autoCompact || {}).enabled === true) {
       actions.push({
         id: 'auto-compact',
         label: row.autoCompact === false ? 'Auto-compact: off' : 'Auto-compact: on',

@@ -209,6 +209,17 @@ test('ui-state.js в settings.html стоит раньше picker-panels.js', ()
   assert.ok(uiState < panels, 'picker-panels.js грузится раньше ui-state.js — окно настроек упадёт на загрузке');
 });
 
+test('vendors.js в settings.html стоит раньше settings-form.js', () => {
+  // settings-form зовёт `marked()` прямо на загрузке, собирая подписи метки
+  // вендора: без тега или с тегом ниже окно настроек останется пустым, а в
+  // Node, где сосед приезжает по require, тесты этого не увидят.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
+  const vendors = html.indexOf('src="vendors.js"');
+  const form = html.indexOf('src="settings-form.js"');
+  assert.ok(vendors !== -1 && form !== -1, 'нет тега vendors.js или settings-form.js');
+  assert.ok(vendors < form, 'settings-form.js грузится раньше vendors.js — окно настроек упадёт на загрузке');
+});
+
 test('settings.html попадает в сборку', () => {
   const script = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'prepare-frontend.js'), 'utf8');
   // Страница, не попавшая в frontend/, откроется пустым окном в собранном

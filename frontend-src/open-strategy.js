@@ -7,12 +7,11 @@
   const nameApi = typeof module === 'object' && module.exports
     ? require('./session-name')
     : globalThis.SessionName;
-  // Признак codex-строки — один на всех читателей (`isCodexRow`). Загрузка
-  // это выдерживает: session-list.js стоит раньше и в sessions.html, и в
-  // prepare-frontend.js.
-  const listApi = typeof module === 'object' && module.exports
-    ? require('./session-list')
-    : globalThis.SessionList;
+  // Что вендору можно, решает его запись в таблице (vendors.js): она стоит
+  // раньше всех и в sessions.html, и в prepare-frontend.js.
+  const { vendorOf } = typeof module === 'object' && module.exports
+    ? require('./vendors')
+    : globalThis.Vendors;
 
   /** Одинарные кавычки в POSIX-строке: закрыть, экранировать, открыть заново. */
   function q(s) {
@@ -157,20 +156,21 @@
   function chooseOpenStrategy(row, caps, opts) {
     if (!row) return 'resume';
     if (row.window && (opts || {}).canFocus) return 'focus';
-    // Codex: перехвата нет вовсе (решение head), и у живого `none` — окно не
-    // здесь или его нет, а продолжение подняло бы второй процесс на той же
-    // сессии: `claude-wt agent codex --resume` всегда шлёт промпт. Решение
-    // coord 02.12 — ничего не запускать, сказать в статусе. Закрытый codex
-    // продолжается `resume`, а команду ему собирает `resumeCommand` по
-    // вендору. tmux и zellij ниже codex не касаются: обёртка claude-wt
-    // открывает его своим окном, и полей этих у его строки нет.
-    if (listApi.isExternalVendorRow(row)) return row.live ? 'none' : 'resume';
-    if (row.tmux || row.zellij) return 'attach';
+    const v = vendorOf(row);
+    // Codex и agy (`secondProcess: false`): у живой `none` — окно не здесь
+    // или его нет, а продолжение подняло бы второй процесс на той же сессии:
+    // `claude-wt agent codex --resume` всегда шлёт промпт. Решение coord
+    // 02.12 — ничего не запускать, сказать в статусе. Закрытая продолжается
+    // `resume`, а команду ей собирает `resumeCommand` по вендору.
+    if (row.live && !v.secondProcess) return 'none';
+    // tmux и zellij есть только у Claude: codex и agy обёртка claude-wt
+    // открывает своим окном, и полей этих у их строк нет.
+    if (v.attach && (row.tmux || row.zellij)) return 'attach';
     // Ни переносить, ни перехватывать нечего без pid: живой сессию мог назвать
     // и эвристический разбор /proc, который процесс так и не нашёл.
     if (row.live && row.pid) {
-      if ((caps || {}).reptyr) return 'reptyr';
-      if ((caps || {}).takeover) return 'takeover';
+      if (v.reptyr && (caps || {}).reptyr) return 'reptyr';
+      if (v.takeover && (caps || {}).takeover) return 'takeover';
     }
     return 'resume';
   }
@@ -221,8 +221,8 @@
   /**
    * Отказ (пустая строка) — на пути с `;`, см. pathProblem.
    *
-   * `vendor === 'codex'` — продолжение codex: `ccfzf --session <id> --kiosk`.
-   * Как продолжить codex, знает только ccfzf: он находит запись журнала,
+   * Вендор с `resume: 'ccfzf'` — `ccfzf --session <id> --kiosk`. Как
+   * продолжить codex, знает только ccfzf: он находит запись журнала,
    * поднимает `claude-wt agent codex --resume` с флагами прав запуска, а без
    * сохранённых флагов отказывает (решение Стаса 02.12, 4a — иначе codex
    * получил бы права из конфига). Пикер флагов не знает и знать не должен.
@@ -231,33 +231,23 @@
    */
   function resumeCommand(cwd, id, vendor) {
     if (pathProblem(cwd)) return '';
-    if (vendor === 'codex' || vendor === 'agy') return inDir(cwd, `ccfzf --session ${q(id)} --kiosk`);
+    if (vendorOf(vendor).resume === 'ccfzf') return inDir(cwd, `ccfzf --session ${q(id)} --kiosk`);
     return inDir(cwd, `claude --resume ${q(id)}`);
   }
 
   /**
-   * Новый codex в каталоге — пункт «Open in Codex» там, где менеджера нет.
+   * Новый агент в каталоге — пункт «Open in …» там, где менеджера нет.
    *
-   * Форма — `ccfzf --codex-new <dir> --kiosk`, та же, что запускает менеджер
-   * по просьбе `claude-codex-new`: имя (`<dir>-codex`) и права (из конфига
-   * codex, решение 3a) выбирает ccfzf. Каталог идёт аргументом и ещё раз в
-   * `cd` — ccfzf проверяет его сам. Отказ (пустая строка) — пустой путь и
-   * путь с `;`, тем же `pathProblem`, что у соседей.
+   * Форма — `ccfzf --<id>-new <dir> --kiosk`, та же, что запускает менеджер
+   * по просьбе `claude-<id>-new`: имя и права выбирает ccfzf (у codex имя
+   * `<dir>-codex`, права из его конфига, решение 3a). Каталог идёт аргументом
+   * и ещё раз в `cd` — ccfzf проверяет его сам. Отказ (пустая строка) —
+   * пустой путь и путь с `;`, тем же `pathProblem`, что у соседей.
    */
-  function codexNewCommand(cwd) {
+  function vendorNewCommand(vendor, cwd) {
     const path = String(cwd == null ? '' : cwd).replace(/\/+$/, '');
     if (!path || pathProblem(path)) return '';
-    return inDir(path, `ccfzf --codex-new ${q(path)} --kiosk`);
-  }
-
-  /**
-   * Новый Antigravity CLI (`agy`) в каталоге — пункт «Open in Antigravity»
-   * там, где менеджера нет. Зеркало `codexNewCommand`: `ccfzf --agy-new <dir> --kiosk`.
-   */
-  function agyNewCommand(cwd) {
-    const path = String(cwd == null ? '' : cwd).replace(/\/+$/, '');
-    if (!path || pathProblem(path)) return '';
-    return inDir(path, `ccfzf --agy-new ${q(path)} --kiosk`);
+    return inDir(path, `ccfzf --${vendorOf(vendor).id}-new ${q(path)} --kiosk`);
   }
 
   /**
@@ -451,14 +441,15 @@
       remote = resumeCommand(row.cwd, row.id, row.vendor);
     } else if (strategy === 'takeover') {
       destructive = true;
-      remote = `${takeoverPrefix(row.pid)} && ${resumeCommand(row.cwd, row.id)}`;
+      remote = `${takeoverPrefix(row.pid)} && ${resumeCommand(row.cwd, row.id, row.vendor)}`;
     }
 
     if (remote === null) return null;
-    // Перехват codex не собирается, даже навязанный (`openSession` с
-    // `reopen` ставит takeover мимо chooseOpenStrategy): у codex его нет
-    // вовсе, а `resumeCommand` в хвосте takeover поднял бы Claude.
-    if (listApi.isExternalVendorRow(row) && (strategy === 'takeover' || strategy === 'reptyr')) return null;
+    // Перехват, которого у вендора нет, не собирается, даже навязанный
+    // (`openSession` с `reopen` ставит takeover мимо chooseOpenStrategy):
+    // `takeoverPrefix` снял бы процесс, который подхватывать нечем.
+    const vendor = vendorOf(row);
+    if ((strategy === 'takeover' && !vendor.takeover) || (strategy === 'reptyr' && !vendor.reptyr)) return null;
     // Источник — у строки; sshHost остаётся откатом для строк, которым
     // источник не проставлен (старый ответ, тесты соседних функций).
     const source = String((row || {}).source || '') || String(sshHost || '');
@@ -471,9 +462,9 @@
     // Только `resume`: `attach`, `reptyr` и `takeover` — про POSIX-машину, и
     // на Windows у строки нет ни tmux, ни pid чужого шелла.
     if ((opts || {}).os === 'windows' && source === LOCAL_SOURCE && strategy === 'resume') {
-      // Codex на своей машине под Windows продолжать нечем: шины claude-wt и
-      // ccfzf-обёртки здесь нет, а голый `claude --resume` поднял бы Claude.
-      if (listApi.isExternalVendorRow(row)) return null;
+      // Не-Claude на своей машине под Windows продолжать нечем: шины claude-wt
+      // и ccfzf-обёртки здесь нет, а голый `claude --resume` поднял бы Claude.
+      if (vendor.resume !== 'claude') return null;
       const bare = terminalArgv(terminal, ['claude', '--resume', row.id], opts);
       return bare === null ? null : { argv: bare, destructive: false, cwd: row.cwd };
     }
@@ -585,7 +576,7 @@
   // рано или поздно разойдётся с первым.
   return {
     q, inDir, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand,
-    takeoverPrefix, newSessionCommand, modelProblem, newSessionName, terminalCommand, codexNewCommand, agyNewCommand, terminalArgv, toBase64, pathProblem,
+    takeoverPrefix, newSessionCommand, modelProblem, newSessionName, terminalCommand, vendorNewCommand, terminalArgv, toBase64, pathProblem,
     promptProblem, PROMPT_MAX_BYTES,
     commandParts, LOCAL_SOURCE,
     HELPER_PLACEHOLDER, COMMAND_B64_PLACEHOLDER,
