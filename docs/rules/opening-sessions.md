@@ -619,61 +619,68 @@
 
   Enter на разорванной строке не менялся (подъём окна или менеджер, как у
   любой строки) — вопрос отдан владельцу.
-- **Codex продолжает ccfzf, перехвата у codex нет, а живой codex без окна не
-  запускается.** Строка `vendor: "codex"` (участник шины claude-wt на
-  ssh-машине, решение Стаса 02.12, 1a) идёт через тот же `chooseOpenStrategy`,
-  но с тремя отличиями. Закрытый продолжается командой
-  `ccfzf --session <id> --kiosk` внутри `inDir` (`resumeCommand` с
-  `vendor`): флаги прав запуска знает только ccfzf, без них он отказывает
-  (решение 4a — иначе codex получил бы `danger-full-access` из конфига), и
-  пикер их не знает намеренно. Перехвата нет ни в каком виде, даже с
-  настоящим `pid` процесса codex: ни `reptyr`, ни `takeover` в стратегии, ни
-  «Copy reptyr command», «Reopen session» и `auto-compact` в `^K` (и сам
-  таймер `auto_compact.rs` codex молча пропускает по `vendor`), а
-  `buildOpenCommand` отказывает и навязанному перехвату (`opts.reopen`). Живой
-  codex, чьё окно отсюда не поднять, получает стратегию `none`: Enter не
-  уходит ни менеджеру, ни в терминал, а статус говорит «Codex window not
-  found» (решение coord 02.12); пункт «Open on <host>» у такой строки тоже
-  не появляется (`canOpenRemote`) — его страница добавляет мимо стратегии.
-  Все эти дороги кончились бы `ccfzf --session`, то
-  есть вторым процессом на той же сессии: `claude-wt agent codex --resume`
-  всегда шлёт промпт. Под Windows у своей строки codex не продолжается вовсе —
-  голый `claude --resume` поднял бы Claude. Признак один на всех —
-  `isCodexRow` в `session-list.js`. Сторожа — `test/codex-sessions.test.js`,
-  там же буквальные ожидания на строках Claude.
-- **«Open in Codex» — только у строк с ssh-источника, и просьба у него своя.**
-  Пункт `^K` (`codexNewAction` в `session-actions.js`) — новый codex в каталоге
-  строки, без контекста (решение 3a). Показывается у ssh-проектов и у всех
+- **Codex и Antigravity продолжает ccfzf, перехвата у них нет, а живая сессия
+  без окна не запускается.** Что вендору можно, решает одна таблица —
+  `frontend-src/vendors.js`: запись на агента (`claude`, `codex`, `agy`), флаг
+  на читателя, `vendorOf(row)` по полю `vendor` строки. Строки `vendor:
+  "codex"` и `"agy"` (участники шины claude-wt на ssh-машине, решение Стаса
+  02.12, 1a) идут через тот же `chooseOpenStrategy`. Закрытая продолжается
+  командой `ccfzf --session <id> --kiosk` внутри `inDir` (`resume: 'ccfzf'`,
+  читает `resumeCommand`): флаги прав запуска знает только ccfzf, без них он
+  отказывает (решение 4a — иначе codex получил бы `danger-full-access` из
+  конфига), и пикер их не знает намеренно. Перехвата нет ни в каком виде, даже
+  с настоящим `pid`: по `reptyr` и `takeover` — ни стратегии, ни «Copy reptyr
+  command» и «Reopen session» в `^K`, и `buildOpenCommand` отказывает и
+  навязанному перехвату (`opts.reopen`); по `autoCompact` нет пункта
+  `auto-compact`, а таймер `auto_compact.rs` берёт только пустой `vendor` и
+  `claude`. Живая, чьё окно отсюда не поднять (`secondProcess: false`),
+  получает стратегию `none`: Enter не уходит ни менеджеру, ни в терминал, а
+  статус говорит «Codex window not found» или «Antigravity window not found»
+  (решение coord 02.12); пункт «Open on <host>» у живой без окна тоже не
+  появляется (`canOpenRemote`) — его страница добавляет мимо стратегии. Все эти
+  дороги кончились бы `ccfzf --session`, то есть вторым процессом на той же
+  сессии: `claude-wt agent codex --resume` всегда шлёт промпт. Под Windows у
+  своей строки такие не продолжаются вовсе — голый `claude --resume` поднял бы
+  Claude. Закрытой рядом после `Open in ...` добавляется «Continue in Codex» /
+  «Continue in Antigravity» (`continueItem`) — тот же `openSession`, что у
+  Enter. Сторожа — `test/vendors.test.js`, `test/codex-sessions.test.js` (там
+  же буквальные ожидания на строках Claude) и `test/agy-sessions.test.js`.
+- **«Open in Codex» и «Open in Antigravity» — только у строк с ssh-источника, и
+  просьба у них своя.** Пункты `^K` (`launcherActions` в `session-actions.js`)
+  — новый агент в каталоге строки, без контекста (решение 3a); список —
+  `launchers()` таблицы (`launch: true`), порядок пунктов — порядок записей, и
+  вендор самой строки на него не влияет. Показываются у ssh-проектов и у всех
   ssh-сессий с каталогом — Claude, Codex и Antigravity, живых и закрытых
   (решение Стаса 16.12, 1a). Мерка — `isSshRow` (`open-transport.js`): шина
   claude-wt и обёртка `claude-wt agent codex` живут на машине агрегатора, у
   местного источника их нет (решение head 02.12); пустой `source` за ssh не
-  считается. У закрытого codex рядом после `Open in ...` добавляется «Continue
-  in Codex» — тот же `openSession`, что у Enter; у живого codex `Continue in
-  Codex` нет, а `Open in Codex` остаётся. Дорогу выбирает
-  `chooseProjectOpenAction`, как у «New session»: на машине менеджера —
-  команда `codex_new_mqtt`, топик `<base>/windows/claude-codex-new` или http
-  `/claude-wt/codex-new`, тело `{cwd, cursor?, noAutoplace?}` (форма
+  считается. Дорогу выбирает `chooseProjectOpenAction`, как у «New session»
+  (`vendorNewHere` в `sessions.html`): на машине менеджера — команда
+  `vendor_new_mqtt` с `vendor`, топик `<base>/windows/claude-<vendor>-new` или
+  http `/claude-wt/<vendor>-new`, тело `{cwd, cursor?, noAutoplace?}` (форма
   согласована с coord 02.12; тела просьб Claude не менялись, поэтому топик
   свой, а не действие у `claude-session-open`). Менеджер запускает
-  `ccfzf --codex-new <cwd> --kiosk`. Без менеджера пикер открывает терминал
-  сам той же командой по ssh (`codexNewCommand`). Имя (`<dir>-codex`) и права
+  `ccfzf --<vendor>-new <cwd> --kiosk`. Без менеджера пикер открывает терминал
+  сам той же командой по ssh (`vendorNewCommand`). Имя (`<dir>-codex`) и права
   выбирает ccfzf, поэтому имени пикер не считает и не занимает, в отличие от
-  `^N`. Гашение пикера до просьбы и всплеск опроса — как у соседей
-  (`test/hide-before-request.test.js`, `every_branch_that_ends_in_a_terminal_starts_a_burst`).
-- **«Open in Antigravity» — зеркало «Open in Codex» для `agy`.** Пункт `^K`
-  (`agyNewAction` в `session-actions.js`) — новый `agy` в каталоге строки на
-  ssh-источнике (`isSshRow`), показывается у ssh-проектов и у всех ssh-сессий с
-  каталогом — Claude, Codex и Antigravity, живых и закрытых (решение Стаса
-  16.12, 1a). У строк `vendor: "agy"` (`isAgyRow`, общий предикат
-  `isExternalVendorRow` с `isCodexRow`) правила те же, что у codex: закрытая
-  продолжается `ccfzf --session <id> --kiosk` (`Continue in Antigravity` в `^K`
-  рядом после `Open in ...`), живая без окна даёт стратегию `none` (`Antigravity
-  window not found`) без `open-remote`, перехвата (`reptyr`/`Reopen`) и
-  `auto-compact` нет (`auto_compact.rs` пропускает `agy`). Дорогу для `agy-new`
-  выбирает `chooseProjectOpenAction`: на машине менеджера — `agy_new_mqtt`,
-  топик `<base>/windows/claude-agy-new` или http `/claude-wt/agy-new`, тело
-  `{cwd, cursor?, noAutoplace?}`; без менеджера пикер открывает терминал сам
-  через `agyNewCommand` (`ccfzf --agy-new <cwd> --kiosk`). Гашение пикера до
-  просьбы и всплеск опроса — те же сторожа (`test/hide-before-request.test.js`,
-  `test/no-autoplace.test.js`, `test/agy-open.test.js`, `test/agy-sessions.test.js`).
+  `^N`. Список допустимых вендоров на стороне Rust — таблица `ROUTES`
+  (`manager_http.rs`): вендор без строки `/claude-<id>-new` получает отказ до
+  запроса. Гашение пикера до просьбы и всплеск опроса — как у соседей
+  (`test/hide-before-request.test.js`, `test/no-autoplace.test.js`,
+  `every_branch_that_ends_in_a_terminal_starts_a_burst`).
+- **Неизвестный вендор получает запись по умолчанию, а не ветку Claude.** ccfzf
+  живёт на другой машине и может оказаться новее пикера; чужой агент, принятый
+  за Claude, поднялся бы `claude --resume` или получил бы перехват (решение
+  Стаса 19.12, 2a). `vendorOf` собирает такую запись на лету: продолжается
+  через `ccfzf --session`, меню даёт «Continue in <id>», в строке стоит метка
+  словом (знака у неё нет), опрос не отбрасывается. Перехвата, reptyr, attach,
+  автокомпакта, «Open in <id>», «Open on <host>» у живой без окна и
+  продолжения на своей машине под Windows нет. Значение, не похожее на id
+  (`/^[a-z][a-z0-9-]*$/`), превращается в `other`: оно идёт в HTML и в id
+  пунктов меню. Сторож — `test/vendors.test.js`.
+
+  Четвёртый вендор с возможностями codex — это запись в `vendors.js` и, если он
+  запускается (`launch: true`), строка в `ROUTES` — их согласие сторожит тот
+  же тест. Сверх того: знак в `action-icons.js` (по желанию, без него метка
+  текстовая) и поддержка в ccfzf (`vendor` в `--state`, `--<id>-new`,
+  `--session`) и в windows11-manager — это их репозитории.

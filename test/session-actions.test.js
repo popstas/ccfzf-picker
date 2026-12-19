@@ -9,6 +9,7 @@ const {
 const { prBadgeHtml } = require('../frontend-src/session-glyph');
 const { normalizeConfig } = require('../frontend-src/config-shape');
 const { menuKeys } = require('../frontend-src/action-hotkey');
+const { runActionCalls } = require('./run-action');
 
 // Конфиг с одним настроенным действием открытия. UNC вместо буквы диска — см.
 // комментарий в test/path-map.test.js.
@@ -438,6 +439,7 @@ test('каждый встроенный пункт меню обработан �
     ...availableActions({ kind: 'project', id: '/p', cwd: '/p', source: 'remote-host' }),
     ...availableActions({ ...rich, live: false, vendor: 'codex', source: 'remote-host' }),
     ...availableActions({ ...rich, live: false, vendor: 'agy', source: 'remote-host' }),
+    ...availableActions({ ...rich, live: false, vendor: 'gemini', source: 'remote-host' }),
     // Этот пункт availableActions не отдаёт вовсе — его добавляет страница
     // (`actionsFor`), когда окно можно открыть на машине трекера.
     { id: 'open-remote' },
@@ -448,8 +450,14 @@ test('каждый встроенный пункт меню обработан �
   assert.ok(ids.size > 1, 'список пунктов вышел слишком коротким — тест сторожит не то');
 
   for (const id of ids) {
+    // Пункты вендоров разбираются не по литералу, а по таблице вендоров —
+    // для них runAction прогоняется на деле, на строке того же вендора.
+    const vendorItem = id.match(/^(.+)-(new|continue)$/);
+    const handled = vendorItem
+      ? runActionCalls({ id: 'abc123', cwd: '/home/user/x', vendor: vendorItem[1] }, id).length === 1
+      : src[0].includes(`id === '${id}'`);
     assert.ok(
-      src[0].includes(`id === '${id}'`),
+      handled,
       `пункт ${id} есть в меню, но runAction его не разбирает — нажатие промолчит`,
     );
   }
@@ -990,5 +998,36 @@ test('Close session: отсутствует у закрытых, локальн�
       false,
       `${label}: Close session не должен предлагаться`,
     );
+  }
+});
+
+// --- вендоры ---
+
+/** Закрытая ssh-строка заданного вендора. */
+const vendorRow = (vendor, extra) => ({
+  kind: 'interactive', id: 'v1', cwd: '/home/user/projects/x', source: 'remote-host',
+  vendor, live: false, ...extra,
+});
+
+test('неизвестный вендор: Continue есть, перехвата, reptyr и автокомпакта нет', () => {
+  const closed = availableActions(vendorRow('gemini'), {});
+  assert.deepStrictEqual(
+    closed.find(a => a.id === 'gemini-continue'),
+    { id: 'gemini-continue', label: 'Continue in gemini' },
+  );
+  const live = vendorRow('gemini', { live: true, pid: 42, disconnected: true });
+  const ids = availableActions(live, { autoCompact: { enabled: true } }).map(a => a.id);
+  for (const forbidden of ['gemini-continue', 'reopen', 'attach', 'auto-compact']) {
+    assert.ok(!ids.includes(forbidden), `не должно быть ${forbidden} в ${ids.join(',')}`);
+  }
+});
+
+test('Open in Codex/Antigravity стоят у ssh-строки любого вендора, порядок прежний', () => {
+  for (const vendor of ['', 'codex', 'gemini']) {
+    const ids = availableActions(vendorRow(vendor), {}).map(a => a.id);
+    const at = ids.indexOf('codex-new');
+    assert.ok(at >= 0, `${vendor || 'claude'}: ${ids.join(',')}`);
+    assert.strictEqual(ids[at + 1], 'agy-new', `${vendor || 'claude'}: ${ids.join(',')}`);
+    assert.ok(!ids.includes(`${vendor}-new`) || vendor === 'codex', `у неизвестного вендора нет своего Open in: ${ids.join(',')}`);
   }
 });

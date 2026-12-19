@@ -1153,6 +1153,9 @@
     <div id="keys-footer">MIT License &middot; <a href="https://github.com/popstas/ccfzf-picker" target="_blank" rel="noopener">github.com/popstas/ccfzf-picker</a></div>
   </div>
 </div>
+<!-- vendors раньше всех, кто спрашивает о вендоре строки: state-shape берёт
+     его из globalThis в момент загрузки. -->
+<script src="vendors.js"></script>
 <script src="state-shape.js"></script>
 <script src="session-agent.js"></script>
 <!-- stale-items до session-windows, session-windows до session-list: каждый
@@ -4663,11 +4666,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Окно уже открыто, и поднять его умеет только эта дорога: она гасит пикер
     // до публикации и выдаёт трекеру право на передний план.
     if (action === 'focus') return focusSession(row);
-    // Живой codex, чьё окно отсюда не поднять: продолжение подняло бы второй
-    // процесс codex на той же сессии, перехвата у codex нет (решение coord
+    // Живая не-Claude, чьё окно отсюда не поднять: продолжение подняло бы
+    // второй процесс на той же сессии, а перехвата у неё нет (решение coord
     // 02.12). Ничего не запускаем — только говорим, почему.
     if (action === 'none') {
-      const who = window.SessionList.isAgyRow(row) ? 'Antigravity' : 'Codex';
+      const who = window.Vendors.vendorOf(row).name;
       error = `${who} window not found: "${sessionName(row)}" is running, and its window cannot be raised from here`;
       render();
       return;
@@ -5618,70 +5621,43 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * «Open in Codex» — новый codex в каталоге строки, без контекста.
+   * «Open in Codex», «Open in Antigravity» — новый агент вендора в каталоге
+   * строки, без контекста.
    *
    * Дорога та же, что у `newSessionHere`, и решает её та же
    * `chooseProjectOpenAction`: на машине менеджера просьба уходит ему
-   * (`codex_new_mqtt` → `claude-codex-new`, тело `{cwd, cursor?,
+   * (`vendor_new_mqtt` → `claude-<vendor>-new`, тело `{cwd, cursor?,
    * noAutoplace?}`), и окно встаёт с профилем Windows Terminal по каталогу;
-   * иначе терминал открывает сам пикер — `ccfzf --codex-new` по ssh на машине
-   * строки. Имя (`<dir>-codex`) и права выбирает ccfzf в обоих случаях, поэтому
-   * имени здесь, в отличие от `^N`, не считают и не занимают.
+   * иначе терминал открывает сам пикер — `ccfzf --<vendor>-new` по ssh на
+   * машине строки. Имя (`<dir>-codex`) и права выбирает ccfzf в обоих
+   * случаях, поэтому имени здесь, в отличие от `^N`, не считают и не занимают.
    *
    * Гасится до просьбы — то же правило и та же цена, что у `newSessionHere`.
    */
-  async function codexNewHere(row, opts = {}) {
+  async function vendorNewHere(row, vendor, opts = {}) {
     const dir = window.OpenTransport.rowProjectDir(row);
     if (!dir) return;
     const action = window.OpenTransport.chooseProjectOpenAction(
       row, openManagerHere(), CONFIG.windowHost, managerReachable(),
     );
     // Менеджера нет — терминал пикера, ssh на машину строки, `ccfzf
-    // --codex-new`. Ход тот же, что у `openTerminalHere`, и это он сам: другая
-    // только команда (`codexNewCommand`), argv — единственной `terminalArgv`.
-    if (action !== 'manager') return openTerminalHere(row, window.OpenStrategy.codexNewCommand);
+    // --<vendor>-new`. Ход тот же, что у `openTerminalHere`, и это он сам:
+    // другая только команда (`vendorNewCommand`), argv — единственной
+    // `terminalArgv`.
+    if (action !== 'manager') {
+      return openTerminalHere(row, cwd => window.OpenStrategy.vendorNewCommand(vendor, cwd));
+    }
     await invoke('hide_picker');
     try {
-      await invoke('codex_new_mqtt', {
-        cwd: dir, base: managerBase(), http: managerHttpHere(),
+      await invoke('vendor_new_mqtt', {
+        vendor, cwd: dir, base: managerBase(), http: managerHttpHere(),
         noAutoplace: opts.noAutoplace === true,
       });
     } catch (e) {
       // Менеджер прежней версии маршрута не знает: по http это 404, и
       // подсказка «обновить» тут честнее голого кода.
       error = /404|unsupported/.test(String(e))
-        ? `The manager cannot open Codex yet — update windows11-manager: ${e}`
-        : String(e);
-      render();
-      return;
-    }
-    error = '';
-  }
-
-  /**
-   * «Open in Antigravity» — новый `agy` в каталоге строки, без контекста.
-   *
-   * Зеркало `codexNewHere`: на машине менеджера уходит `agy_new_mqtt`
-   * (`claude-agy-new`, тело `{cwd, cursor?, noAutoplace?}`), иначе терминал
-   * открывает сам пикер через `openTerminalHere(..., agyNewCommand)`.
-   * Гасится до просьбы — то же правило, что у `codexNewHere`.
-   */
-  async function agyNewHere(row, opts = {}) {
-    const dir = window.OpenTransport.rowProjectDir(row);
-    if (!dir) return;
-    const action = window.OpenTransport.chooseProjectOpenAction(
-      row, openManagerHere(), CONFIG.windowHost, managerReachable(),
-    );
-    if (action !== 'manager') return openTerminalHere(row, window.OpenStrategy.agyNewCommand);
-    await invoke('hide_picker');
-    try {
-      await invoke('agy_new_mqtt', {
-        cwd: dir, base: managerBase(), http: managerHttpHere(),
-        noAutoplace: opts.noAutoplace === true,
-      });
-    } catch (e) {
-      error = /404|unsupported/.test(String(e))
-        ? `The manager cannot open Antigravity yet — update windows11-manager: ${e}`
+        ? `The manager cannot open ${window.Vendors.vendorOf(vendor).name} yet — update windows11-manager: ${e}`
         : String(e);
       render();
       return;
@@ -5935,18 +5911,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
       openTerminalHere(row);
       return;
     }
-    if (id === 'codex-new') {
-      codexNewHere(row);
-      return;
-    }
-    if (id === 'agy-new') {
-      agyNewHere(row);
+    const launcher = window.Vendors.launchers().find(v => id === `${v.id}-new`);
+    if (launcher) {
+      vendorNewHere(row, launcher.id);
       return;
     }
     // «Continue in Codex» — ровно то, что делает Enter на закрытом codex, и
     // той же openSession: стратегию, дорогу (менеджер или терминал) и отметку
     // «посмотрел» второй раз здесь не пишем.
-    if (id === 'codex-continue' || id === 'agy-continue') {
+    const vendor = window.Vendors.vendorOf(row);
+    if (vendor.continueItem && id === `${vendor.id}-continue`) {
       openSession(row);
       return;
     }

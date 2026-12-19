@@ -8,6 +8,16 @@
   const hotkeyApi = typeof module === 'object' && module.exports
     ? require('./action-hotkey')
     : globalThis.ActionHotkey;
+  const vendorsApi = typeof module === 'object' && module.exports
+    ? require('./vendors')
+    : globalThis.Vendors;
+
+  /** «A», «A and B», «A, B and C». */
+  function joinNames(names) {
+    return names.length < 2
+      ? names.join('')
+      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  }
 
   /**
    * Страницы настроек и поля на них.
@@ -125,7 +135,7 @@
   // Вторая половина `VENDOR_MARKS` из config-shape.js.
   const VENDOR_MARKS = [
     { value: 'icon', label: 'Vendor icon' },
-    { value: 'text', label: 'Word (codex, agy)' },
+    { value: 'text', label: `Word (${vendorsApi.marked().map(v => v.id).join(', ')})` },
   ];
 
   /**
@@ -294,7 +304,7 @@
         { id: 'theme', label: 'Theme', type: 'choice', default: 'system',
           options: THEMES,
           hint: 'As system follows the desktop theme.' },
-        { id: 'vendorMark', label: 'Mark Codex and Antigravity sessions with', type: 'choice',
+        { id: 'vendorMark', label: `Mark ${joinNames(vendorsApi.marked().map(v => v.name))} sessions with`, type: 'choice',
           default: 'icon', options: VENDOR_MARKS,
           hint: 'The mark stands after the session name in the list.' },
         { id: 'pickerSize.narrow.width', label: 'List width', type: 'size',

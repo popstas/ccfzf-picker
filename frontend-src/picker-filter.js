@@ -5,6 +5,20 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.PickerFilter = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  // globalThis, а не `root`: тот виден только внешней функции шима.
+  const { vendorOf } = typeof module === 'object' && module.exports
+    ? require('./vendors')
+    : globalThis.Vendors;
+
+  /**
+   * Слова вендора для стога поиска: id и имя (`agy antigravity`), у вендора
+   * без метки — пусто.
+   */
+  function vendorWords(row) {
+    const v = vendorOf(row);
+    return v.mark ? `${v.id} ${v.name.toLowerCase()}` : '';
+  }
+
   // Префикс домашней директории Linux не участвует в поиске: иначе «home»
   // совпадает с каждой сессией под /home/<user>/.... Сам каталог проекта
   // `.../home` и ярлык с именем home по-прежнему находятся.
@@ -104,7 +118,7 @@
       // разом всю историю.
       .map(g => ({ ...g, sessions: g.sessions.filter(s =>
         matchesText(
-          `${s.label} ${searchableCwd(s.cwd)} ${s.windowTitle ?? ''} ${s.comment ?? ''} ${s.zellij ?? ''} ${s.head ? `head:${s.head}` : ''} ${s.task?.text ?? ''} ${s.worktree ? searchableCwd(s.projectCwd) : ''} ${s.vendor === 'codex' ? 'codex' : s.vendor === 'agy' ? 'agy antigravity' : ''}`, q)
+          `${s.label} ${searchableCwd(s.cwd)} ${s.windowTitle ?? ''} ${s.comment ?? ''} ${s.zellij ?? ''} ${s.head ? `head:${s.head}` : ''} ${s.task?.text ?? ''} ${s.worktree ? searchableCwd(s.projectCwd) : ''} ${vendorWords(s)}`, q)
         || matchesId(s.id, q)) }))
       .filter(g => g.sessions.length > 0);
   }
