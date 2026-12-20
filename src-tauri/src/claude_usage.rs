@@ -51,10 +51,6 @@ pub struct UsageState {
 }
 
 impl UsageState {
-    pub fn snapshot(&self) -> &UsageSnapshot {
-        &self.snapshot
-    }
-
     /// Адрес из конфига на этом такте. Сменился — прошлые данные не про него:
     /// сбрасываются, иначе блок показывал бы чужой источник до первой удачи.
     /// Возвращает строку журнала, если адрес сменился.
@@ -245,12 +241,12 @@ mod tests {
         assert_eq!(s.on_fetch(Ok(json!({"fiveHour":{}}))), None, "первая удача — не восстановление");
         let line = s.on_fetch(Err("timeout".into()));
         assert!(line.unwrap().contains("timeout"));
-        assert!(s.snapshot().failed);
-        assert_eq!(s.snapshot().data, Some(json!({"fiveHour":{}})), "прошлое значение осталось");
+        assert!(s.snapshot.failed);
+        assert_eq!(s.snapshot.data, Some(json!({"fiveHour":{}})), "прошлое значение осталось");
         assert_eq!(s.on_fetch(Err("timeout".into())), None, "та же ошибка — без новой строки");
         assert!(s.on_fetch(Err("404".into())).is_some(), "другая ошибка — новая строка");
         assert_eq!(s.on_fetch(Ok(json!({"weekly":{}}))).as_deref(), Some("claude usage: recovered"));
-        assert!(!s.snapshot().failed);
+        assert!(!s.snapshot.failed);
     }
 
     // Тексты сняты с настоящего curl: таймаут меняет число миллисекунд от
@@ -274,10 +270,10 @@ mod tests {
         s.on_fetch(Ok(json!({"fiveHour":{}})));
         assert_eq!(s.on_url("https://example.com/a.json"), None);
         assert!(s.on_url("https://example.com/b.json").unwrap().contains("changed"));
-        assert_eq!(s.snapshot().data, None);
+        assert_eq!(s.snapshot.data, None);
         s.on_fetch(Ok(json!({"fiveHour":{}})));
         assert!(s.on_url("").unwrap().contains("off"));
-        assert_eq!(s.snapshot(), &UsageSnapshot::default());
+        assert_eq!(s.snapshot, UsageSnapshot::default());
     }
 
     #[test]
