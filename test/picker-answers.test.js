@@ -605,7 +605,99 @@ test('markdown: глубина списка — по вложенности, а 
 });
 
 test('markdown: скобки в адресе ссылки', () => {
-  assert.strictEqual(A.markdown('[вики](http://x/Foo_(bar))'), '<p><span class="md-link" title="http://x/Foo_(bar)">вики</span></p>');
+  assert.strictEqual(
+    A.markdown('[вики](http://x/Foo_(bar))'),
+    '<p><span class="md-link" data-url="http://x/Foo_(bar)" title="http://x/Foo_(bar)">вики</span></p>',
+  );
+});
+
+test('markdown: http(s)-ссылки получают data-url, прочие схемы и пути — нет', () => {
+  assert.strictEqual(
+    A.markdown('[док](https://example.com/p?a=1&b=2)'),
+    '<p><span class="md-link" data-url="https://example.com/p?a=1&amp;b=2" title="https://example.com/p?a=1&amp;b=2">док</span></p>',
+  );
+  assert.strictEqual(
+    A.markdown('| [s](https://example.com/x) |'),
+    '<p>| <span class="md-link" data-url="https://example.com/x" title="https://example.com/x">s</span> |</p>',
+  );
+  for (const [label, url] of [
+    ['plan', 'docs/plan.md'],
+    ['file', 'file:///tmp/a.txt'],
+    ['js', 'javascript:alert(1)'],
+    ['obs', 'obsidian://open?vault=notes'],
+  ]) {
+    assert.strictEqual(
+      A.markdown(`[${label}](${url})`),
+      `<p><span class="md-link" title="${url}">${label}</span></p>`,
+      url,
+    );
+  }
+});
+
+test('markdown: голые URL с query, кавычками, пунктуацией и сбалансированными скобками', () => {
+  // Query-параметры с &amp; не теряют `;` на конце сущности.
+  assert.strictEqual(
+    A.markdown('https://example.com/p?a=1&b=2'),
+    '<p><span class="md-link" data-url="https://example.com/p?a=1&amp;b=2" title="https://example.com/p?a=1&amp;b=2">https://example.com/p?a=1&amp;b=2</span></p>',
+  );
+  assert.strictEqual(
+    A.markdown('https://example.com/p?a=1&'),
+    '<p><span class="md-link" data-url="https://example.com/p?a=1&amp;" title="https://example.com/p?a=1&amp;">https://example.com/p?a=1&amp;</span></p>',
+  );
+  // Экранированные разделители вокруг адреса не попадают в data-url.
+  assert.strictEqual(
+    A.markdown('<https://example.com> "https://example.com" \'https://example.com\''),
+    '<p>&lt;<span class="md-link" data-url="https://example.com" title="https://example.com">https://example.com</span>&gt;'
+    + ' &quot;<span class="md-link" data-url="https://example.com" title="https://example.com">https://example.com</span>&quot;'
+    + ' &#39;<span class="md-link" data-url="https://example.com" title="https://example.com">https://example.com</span>&#39;</p>',
+  );
+  // Хвостовая пунктуация и несбалансированные скобки остаются снаружи, парные — внутри.
+  assert.strictEqual(
+    A.markdown('(см. https://en.wikipedia.org/wiki/Foo_(bar)).'),
+    '<p>(см. <span class="md-link" data-url="https://en.wikipedia.org/wiki/Foo_(bar)" title="https://en.wikipedia.org/wiki/Foo_(bar)">https://en.wikipedia.org/wiki/Foo_(bar)</span>).</p>',
+  );
+  assert.strictEqual(
+    A.markdown('см. https://example.com/a, https://example.com/b; [https://example.com/c] {https://example.com/d}!'),
+    '<p>см. <span class="md-link" data-url="https://example.com/a" title="https://example.com/a">https://example.com/a</span>,'
+    + ' <span class="md-link" data-url="https://example.com/b" title="https://example.com/b">https://example.com/b</span>;'
+    + ' [<span class="md-link" data-url="https://example.com/c" title="https://example.com/c">https://example.com/c</span>]'
+    + ' {<span class="md-link" data-url="https://example.com/d" title="https://example.com/d">https://example.com/d</span>}!</p>',
+  );
+  // Непустой authority обязателен.
+  assert.strictEqual(A.markdown('https:// и https:///path'), '<p>https:// и https:///path</p>');
+});
+
+test('markdown: URL в коде и внутри markdown-ссылок не заворачиваются повторно, _ и * не дают <em>', () => {
+  assert.strictEqual(A.markdown('`https://a.com`'), '<p><code>https://a.com</code></p>');
+  assert.strictEqual(A.markdown('```\nhttps://a.com\n```'), '<pre><code>https://a.com</code></pre>');
+  assert.strictEqual(
+    A.markdown('[https://a.com](https://b.com)'),
+    '<p><span class="md-link" data-url="https://b.com" title="https://b.com">https://a.com</span></p>',
+  );
+  assert.strictEqual(
+    A.markdown('https://a.com/x_y_z https://a.com/*b*'),
+    '<p><span class="md-link" data-url="https://a.com/x_y_z" title="https://a.com/x_y_z">https://a.com/x_y_z</span>'
+    + ' <span class="md-link" data-url="https://a.com/*b*" title="https://a.com/*b*">https://a.com/*b*</span></p>',
+  );
+  assert.strictEqual(A.markdown('foo_https://a.com'), '<p>foo_https://a.com</p>');
+});
+
+test('render: ссылки в q.text, o.text и dialog остаются обычным текстом', () => {
+  const cHtml = A.render(A.initialState(choicesFrame({
+    questions: [{
+      n: 1,
+      text: 'См. https://example.com и [док](https://example.com/d)',
+      options: [{ letter: 'a', text: 'https://example.com/opt [x](https://example.com/y)' }],
+    }],
+  })), 0);
+  assert.ok(!cHtml.includes('md-link') && !cHtml.includes('data-url'), cHtml);
+  const dHtml = A.render(A.initialState(dialogFrame({
+    dialog: {
+      question: 'Открыть https://example.com?',
+      options: [{ n: 1, text: '[да](https://example.com/yes)' }],
+    },
+  })), 0);
+  assert.ok(!dHtml.includes('md-link') && !dHtml.includes('data-url'), dHtml);
 });
 
 test('markdown: блок с малым отступом строка с четырьмя пробелами не закрывает', () => {

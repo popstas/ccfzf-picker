@@ -3043,6 +3043,79 @@ fn open_pr(url: String) -> Result<(), String> {
     spawn_url(url_opener(&pr_url_target(&url)?))
 }
 
+/// Веб-ссылка `http://` или `https://`, годная для открытия в браузере, или отказ.
+fn http_url_target(url: &str) -> Result<String, String> {
+    if url.is_empty()
+        || url.len() > 8192
+        || url.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(format!("not an http(s) link: {url}"));
+    }
+    let rest = if url.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) {
+        &url[8..]
+    } else if url.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) {
+        &url[7..]
+    } else {
+        return Err(format!("not an http(s) link: {url}"));
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() {
+        return Err(format!("not an http(s) link: {url}"));
+    }
+    Ok(url.to_string())
+}
+
+/// На Windows открываем URL напрямую через `ShellExecuteW`: мимо `cmd /c start`,
+/// который режет `&` в query-параметрах и даёт инъекцию команд.
+#[cfg(target_os = "windows")]
+fn open_http_url(url: &str) -> Result<(), String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    struct Com(bool);
+    impl Drop for Com {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+    let _com = Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok());
+    let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    let res = unsafe {
+        ShellExecuteW(
+            None,
+            PCWSTR(verb.as_ptr()),
+            PCWSTR(target.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    let code = res.0 as isize;
+    if code <= 32 {
+        return Err(format!("failed to open url (ShellExecuteW code {code})"));
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_http_url(url: &str) -> Result<(), String> {
+    spawn_url(url_opener(url))
+}
+
+/// Открыть проверенную веб-ссылку `http(s)` во внешнем браузере.
+#[tauri::command]
+async fn open_url(url: String) -> Result<(), String> {
+    let target = http_url_target(&url)?;
+    tauri::async_runtime::spawn_blocking(move || open_http_url(&target))
+        .await
+        .map_err(|e| format!("open_url task failed: {e}"))?
+}
+
 /// Путь папки в том виде, в каком его понимает открывашка этой системы.
 ///
 /// На Windows папку открывают тем же `cmd /c start ""`, что и ссылку, а он
@@ -4167,7 +4240,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, app_version, set_picker_size, set_pin, resize_picker, poll_now, spawn_detached, open_pr, load_seen, save_seen, load_config,
+            hide_picker, app_version, set_picker_size, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, load_seen, save_seen, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
@@ -4676,6 +4749,41 @@ mod tests {
             "https://github.com/o/r/pull/",
         ] {
             assert!(super::pr_url_target(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn http_ssylka_prohodit_tolko_s_shemoj_http_i_nepustym_host() {
+        for ok in [
+            "http://example.com",
+            "https://example.com/path?a=1&b=2|c^d%20e(f)",
+            "HTTPS://EXAMPLE.COM/UPPER",
+            "http://127.0.0.1:8080/test",
+            "http://[::1]:8080/test",
+            "https://example.com/документ",
+        ] {
+            assert_eq!(super::http_url_target(ok), Ok(ok.to_string()), "{ok}");
+        }
+        let too_long = format!("https://example.com/{}", "a".repeat(8192));
+        for bad in [
+            "",
+            "https://example.com/with space",
+            "https://example.com/with\nnewline",
+            "https://example.com/with\u{0007}ctrl",
+            "javascript:alert(1)",
+            "file:///tmp/a",
+            "claude://resume?session=x",
+            "mailto:user@example.com",
+            "ftp://example.com/file",
+            r"\\host\share\file",
+            "https://",
+            "https:///path",
+            "http://?a=1",
+            "http://#hash",
+            "привет://example.com",
+            too_long.as_str(),
+        ] {
+            assert!(super::http_url_target(bad).is_err(), "{bad}");
         }
     }
 

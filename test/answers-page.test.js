@@ -27,8 +27,10 @@ const DIALOG = {
   dialog: { question: 'q', options: [{ n: 2, text: 'x' }] },
 };
 
-function page(frame, selection = '') {
+function page(frame, selection = '', invokeImpl = async () => {}) {
   const sent = [];
+  const invoked = [];
+  const notices = [];
   const ctx = {
     window: { PickerAnswers, getSelection: () => selection },
     answersState: PickerAnswers.initialState(frame),
@@ -43,6 +45,8 @@ function page(frame, selection = '') {
     answersBox: { focus: () => {} },
     answersPanel: { querySelector: () => null },
     shownQuestions: () => ctx.answersPanel,
+    invoke: (cmd, args) => { invoked.push([cmd, JSON.parse(JSON.stringify(args))]); return invokeImpl(cmd, args); },
+    showNotice: msg => notices.push(msg),
     sendAnswers: body => sent.push(JSON.parse(JSON.stringify(body))),
     goToNeighbour: () => {},
     leaveAnswers: () => {},
@@ -50,7 +54,7 @@ function page(frame, selection = '') {
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'answersClick', 'answersMouseDown'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
-  return { ctx, sent };
+  return { ctx, sent, invoked, notices };
 }
 
 /** Клик по узлу с классом и data-атрибутами, как его увидит обработчик. */
@@ -380,4 +384,48 @@ test('в диалоге клавиша комментария не перехв�
   assert.strictEqual(ctx.answersKeydown(e), false);
   assert.strictEqual(e.prevented, false);
   assert.strictEqual(ctx.annotated, 0);
+});
+
+// ── Кликабельные ссылки ─────────────────────────────────────────────────────
+
+test('клик по .md-link с data-url зовёт open_url и не меняет выборы', () => {
+  const { ctx, sent, invoked } = page(CHOICES);
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  ctx.answersClick(click('md-link', { url: 'https://example.com/p?a=1&b=2' }));
+  assert.deepStrictEqual(invoked, [['open_url', { url: 'https://example.com/p?a=1&b=2' }]]);
+  assert.strictEqual(ctx.answersState.picks[0].letter, 'b');
+  assert.deepStrictEqual(sent, []);
+});
+
+test('клик по .md-link без data-url, двойной клик, выделение и открытый черновик ссылку не открывают', () => {
+  const noUrl = page(CHOICES);
+  noUrl.ctx.answersClick(click('md-link', {}));
+  assert.deepStrictEqual(noUrl.invoked, []);
+
+  const dblClick = page(CHOICES);
+  dblClick.ctx.answersClick(click('md-link', { url: 'https://example.com' }, 2));
+  assert.deepStrictEqual(dblClick.invoked, []);
+
+  const dragged = page(CHOICES, 'выделение');
+  dragged.ctx.answersClick(click('md-link', { url: 'https://example.com' }));
+  assert.deepStrictEqual(dragged.invoked, []);
+
+  const drafting = page(CHOICES);
+  drafting.ctx.answersDraft = { id: 's1', quote: 'x', at: 0 };
+  drafting.ctx.answersClick(click('md-link', { url: 'https://example.com' }));
+  assert.deepStrictEqual(drafting.invoked, []);
+});
+
+test('отказ open_url уходит в showNotice', async () => {
+  const { ctx, notices } = page(CHOICES, '', async () => { throw new Error('boom'); });
+  ctx.answersClick(click('md-link', { url: 'https://example.com' }));
+  await flush();
+  assert.deepStrictEqual(notices, ['Error: boom']);
+});
+
+test('CSS помечает кликабельную .md-link[data-url] цветом --link и курсором pointer', () => {
+  const m = SESSIONS_HTML.match(/#answers \.ans-msg \.md-link\[data-url\]\s*\{([^}]*)\}/);
+  assert.ok(m, 'правило #answers .ans-msg .md-link[data-url] не найдено');
+  assert.match(m[1], /color:\s*var\(--link\)/);
+  assert.match(m[1], /cursor:\s*pointer/);
 });
