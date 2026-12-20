@@ -74,6 +74,8 @@
         #answers .ans-msg code { font-family: monospace; color: var(--fg-strong); background: var(--surface); }
         #answers .ans-msg pre { margin: var(--ans-par-space) 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; }
         #answers .ans-msg .md-link { text-decoration: underline; }
+        #answers .ans-msg .md-link[data-url] { color: var(--link); cursor: pointer; }
+        #answers .ans-msg .md-link[data-url]:hover { text-decoration-thickness: 2px; }
         /* Широкая таблица прокручивается вбок внутри обёртки; перенос в ячейках вернуть — только здесь. */
         #answers .ans-msg .md-table { margin: var(--ans-par-space) 0; overflow-x: auto; }
         #answers .ans-msg table { border-collapse: collapse; }
@@ -4241,8 +4243,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.ans-edit, .ans-del, .ans-send, .ans-opt, .ans-q');
+    const el = e.target.closest('.md-link, .ans-edit, .ans-del, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
+    if (el.classList.contains('md-link')) {
+      const url = el.dataset.url;
+      if (!url || second || String(window.getSelection())) return;
+      invoke('open_url', { url }).catch(err => showNotice(String(err)));
+      return;
+    }
     const frame = answersState.frame || {};
     const key = [el.dataset.q, el.dataset.letter, el.dataset.option].join(':');
     const opt = el.classList.contains('ans-opt');

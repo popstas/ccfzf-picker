@@ -516,8 +516,54 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  /** Веб-ссылка `http://` или `https://` (строка уже экранирована `esc()`). */
+  function isHttpUrl(escapedUrl) {
+    if (!escapedUrl || /[\s\u0000-\u001f\u007f]/.test(escapedUrl) || /&(?:lt|gt|quot|#39);/i.test(escapedUrl)) return false;
+    return /^https?:\/\/[^/\s?#]+/i.test(escapedUrl.replace(/&amp;/g, '&'));
+  }
+
+  /** Разметка ссылки без `<a>`: переход возможен лишь через `data-url` для http(s). */
+  function linkHtml(text, escapedUrl) {
+    const label = text || escapedUrl;
+    const data = isHttpUrl(escapedUrl) ? ` data-url="${escapedUrl}"` : '';
+    return `<span class="md-link"${data} title="${escapedUrl}">${label}</span>`;
+  }
+
+  function countChar(s, ch) {
+    let n = 0;
+    for (let i = 0; i < s.length; i++) if (s[i] === ch) n++;
+    return n;
+  }
+
+  /** Отделяет хвостовую пунктуацию и несбалансированные закрывающие скобки от голого URL. */
+  function splitUrlTail(raw) {
+    let url = raw;
+    let tail = '';
+    for (;;) {
+      const last = url[url.length - 1];
+      if (!last) break;
+      if ('.,:!?'.includes(last)) {
+        tail = last + tail;
+        url = url.slice(0, -1);
+      } else if (last === ';' && !url.endsWith('&amp;')) {
+        tail = last + tail;
+        url = url.slice(0, -1);
+      } else if (
+        (last === ')' && countChar(url, ')') > countChar(url, '('))
+        || (last === ']' && countChar(url, ']') > countChar(url, '['))
+        || (last === '}' && countChar(url, '}') > countChar(url, '{'))
+      ) {
+        tail = last + tail;
+        url = url.slice(0, -1);
+      } else {
+        break;
+      }
+    }
+    return [url, tail];
+  }
+
   /**
-   * Строка внутри блока: `код`, ссылка, жирный, курсив. Получает уже
+   * Строка внутри блока: `код`, ссылка, голый URL, жирный, курсив. Получает уже
    * экранированный текст. Код и ссылки прячутся в заглушки, чтобы звёздочки и
    * подчёркивания в них не разбирались.
    */
@@ -528,8 +574,13 @@
     return back(escaped
       // Закрывает серия той же длины: так внутри кода живёт сама кавычка.
       .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
-      // Перехода нет намеренно: окно пикера уехало бы на этот адрес.
-      .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(`<span class="md-link" title="${url}">${text || url}</span>`))
+      // Перехода внутри webview нет намеренно: http(s) открывает оболочка по `data-url`.
+      .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(linkHtml(text, url)))
+      // Голые URL — до жирного и курсива, чтобы `_` и `*` в адресе не стали `<em>`.
+      .replace(/(?<![\p{L}\p{N}_])https?:\/\/(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000])+/giu, match => {
+        const [url, tail] = splitUrlTail(match);
+        return isHttpUrl(url) ? keep(linkHtml(url, url)) + tail : match;
+      })
       // Тройные раньше двойных: иначе теги перекрестились бы.
       .replace(/\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*/g, '<strong><em>$1</em></strong>')
       .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '<strong>$1</strong>')
