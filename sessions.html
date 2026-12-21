@@ -384,10 +384,15 @@
         /* Включённый широкий режим: кнопка светлее ряда. Состояние показано
            цветом, а не вторым глифом, — чем меньше разных знаков, тем меньше
            шансов на квадратик-заглушку в чужом системном шрифте. */
-        #wide-button.on, #tree-button.on, #bell-button.on, #pin-button.on { color: var(--fg-strong); }
+        #wide-button.on, #tree-button.on, #child-rows-button.on, #bell-button.on, #pin-button.on { color: var(--fg-strong); }
         /* Рисунок в ряду знаков: опускается к базовой линии соседних глифов,
            иначе стоял бы выше `⛶` и `⚙`. */
-        #tree-button svg, #bell-button svg, #pin-button svg { vertical-align: -2px; }
+        #tree-button svg, #child-rows-button svg, #bell-button svg, #pin-button svg { vertical-align: -2px; }
+        /* Строки детей head, три положения: стрелка к детям и под ней — две
+           строки (`full`), одна (`compact`) или кружки (`minimal`). */
+        #child-rows-button .cr-compact, #child-rows-button .cr-minimal { display: none; }
+        #child-rows-button.compact .cr-full, #child-rows-button.minimal .cr-full { display: none; }
+        #child-rows-button.compact .cr-compact, #child-rows-button.minimal .cr-minimal { display: inline; }
         /* Pin окна, три позиции одним знаком кнопки: выключен — кнопка
            наклонена и тусклая, как соседние выключенные; «до закрытия» —
            стоит прямо и подсвечена (`.on`); «всегда» — к тому же залита
@@ -477,6 +482,18 @@
            перекрывают друг друга по порядку в файле. Главнее здесь наведение — оно
            временное и отвечает на прямой жест человека. */
         .row.dim-other { opacity: 0.3; }
+        /* Дети head одной строкой (`minimal`). Переноса нет: лишние кружки
+           прячет fitChildStrips под счёт «+N». */
+        .row.child-strip { gap: 8px; padding-top: 2px; padding-bottom: 2px; font-size: 11px; color: var(--fg-soft); }
+        .child-dots { display: flex; gap: 2px; min-width: 0; overflow: hidden; }
+        .child-dot { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; min-height: 14px; padding: 0 4px; }
+        .child-dot[hidden] { display: none; }
+        .child-strip .child-dot .deploy { margin-left: 0; }
+        .child-dot:hover { background: var(--row-active); }
+        /* Закрытый ребёнок (история): у строки место под кружок пустует, а
+           здесь без контура не по чему было бы щёлкнуть. */
+        .child-dot .dot.closed { box-shadow: inset 0 0 0 1px var(--fg-dimmer); }
+        .child-more { flex: 0 0 auto; }
         .row.active .cwd { color: var(--fg-muted); }
         /* Строка субагента под родителем: только для информации, своей точки
            состояния нет. Отступ — инлайном из session-glyph.js, как у дерева.
@@ -692,7 +709,7 @@
            1,7–1,8px, наконечник ещё не слипается (на 1px — слипается);
            центровку обводка не сдвигает. WebView2 и WKWebView свойство
            знают. */
-        .name .deploy {
+        .name .deploy, .child-dot .deploy {
             flex: 0 0 auto; align-self: center; display: inline-flex;
             align-items: center; justify-content: center;
             box-sizing: border-box; width: 14px; height: 14px; padding-bottom: 2px;
@@ -1160,6 +1177,9 @@
        квадратик. `currentColor` берёт цвет кнопки, то есть и подсветку
        наведения, и `.on`. Подпись и подсветку ставит paintToggles. -->
   <span id="tree-button" class="icon-button"><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="4" cy="3" r="1.7"/><circle cx="4" cy="13" r="1.7"/><circle cx="12" cy="5" r="1.7"/><path d="M4 4.7v6.6M12 6.7c0 3.3-8 2.3-8 4.6"/></svg></span>
+  <!-- Строки детей head: full → compact → minimal по кругу. Знак — тот же
+       мотив, что `↳` у строк субагентов; вид и подпись ставит paintToggles. -->
+  <span id="child-rows-button" class="icon-button"><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 1.5v5h9M9.5 4L12 6.5 9.5 9"/><path class="cr-full" d="M4 11h9M4 14h9"/><path class="cr-compact" d="M4 12.5h9"/><g class="cr-minimal" fill="currentColor" stroke="none"><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="8.5" cy="12.5" r="1.6"/><circle cx="12.5" cy="12.5" r="1.6"/></g></svg></span>
   <!-- Справа и последним: это не часть ряда галок, а выход в другое окно. -->
   <span id="settings-button" class="icon-button" title="Settings (Ctrl+,)"><span class="icon">⚙</span></span>
 </div>
@@ -1354,6 +1374,9 @@
   // Свёрнутость подсписка `Snoozed` внутри обычной панели `Local sessions` —
   // в памяти страницы, как `collapsedDays`: по умолчанию свёрнуто.
   let snoozedCollapsed = true;
+  // Развёрнутые строки детей режима `minimal` — по id head, тоже в памяти
+  // страницы.
+  const expandedChildren = new Set();
   // Текст отказа: не смогли спросить удалённый хост или ответ пришёл не той формы.
   // Держится до первого удачного опроса, а не до следующей отрисовки, — иначе
   // он мигал бы раз в секунду.
@@ -1552,10 +1575,6 @@
     // зовёт regroup (обработчик в renderChecks).
     { key: 'dimStale', label: 'dim stale', side: 'dim' },
     { key: 'dimProject', label: 'dim project', side: 'dim' },
-    // Тоже не колонка и не фильтр: ужимает строки детей head (без ответа,
-    // проект — в конец строки имени). Состав списка не трогает, поэтому
-    // группа `dim` — её обработчику хватает render().
-    { key: 'compactChildren', label: 'compact children rows', side: 'dim' },
     // `glyph` — не колонка со своим текстом и не фильтр: включённая ось list
     // подменяет глиф окна иконкой терминала (Task 11), а статуслайну эта
     // галка не сдаётся вовсе — подмена живёт только в колонке окна, второй
@@ -1640,8 +1659,6 @@
     // соседки, здесь не существует, и заводить её ради одной галки значило
     // бы завести второе место правды.
     dimProject: { list: true, statusline: false },
-    // Выключена: прежний вид строк детей остаётся, пока человек не попросит.
-    compactChildren: { list: false, statusline: false },
     // Выключена по обеим осям: без неё в колонке окна остаётся нынешний
     // глиф, а не пресет пикера — у соседних строк терминалы разные, общий
     // пресет врал бы. Ось statusline тут не читается вовсе (см. renderChecks).
@@ -1679,6 +1696,8 @@
   // отступом (nestByHead в session-tree.js). Седьмое поле ui.json, рядом с
   // fullscreen и по той же причине — это режим списка, а не колонка.
   let tree = false;
+  // Строки детей head: `full`, `compact`, `minimal`. Двенадцатое поле ui.json.
+  let childRows = 'full';
   // Доли ширины широкой раскладки: поровну или 2/3 у колонки 1 рядом с
   // колонкой 3. Восьмое поле ui.json; ставит его вкладка Layout panels, а
   // пикер только читает — и возвращает в файл при каждом своём saveUi().
@@ -1910,6 +1929,7 @@ let commentRow = null;
   const wideButton = document.getElementById('wide-button');
   const pinButton = document.getElementById('pin-button');
   const treeButton = document.getElementById('tree-button');
+  const childRowsButton = document.getElementById('child-rows-button');
   const bellButton = document.getElementById('bell-button');
   const menuHint = document.getElementById('menu-hint');
   const usageBlock = document.getElementById('usage-block');
@@ -2039,6 +2059,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   });
 
+  childRowsButton.addEventListener('click', (e) => {
+    e.stopPropagation();
+    childRows = window.UiState.nextChildRows(childRows);
+    saveUi();
+    paintToggles();
+    render();
+  });
+
   // Звук звонка WezTerm: `null` — выключателя на этой машине нет (не Windows,
   // либо страница без Tauri), кнопка скрыта; иначе режим `all` (звенят все),
   // `noChildren` (все, кроме дочерних) или `off` (никто) — те же слова, что у
@@ -2109,6 +2137,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     wideButton.classList.toggle('on', fullscreen);
     treeButton.title = tree ? 'Flat list' : 'Hierarchy: child sessions under their head';
     treeButton.classList.toggle('on', tree);
+    childRowsButton.title = `Child rows: ${childRows} - click for ${window.UiState.nextChildRows(childRows)}`;
+    childRowsButton.classList.toggle('on', childRows !== 'full');
+    childRowsButton.classList.toggle('compact', childRows === 'compact');
+    childRowsButton.classList.toggle('minimal', childRows === 'minimal');
     // Подпись pin называет позицию, а не действие: позиций три, и «что будет
     // по клику» требовало бы помнить порядок круга.
     pinButton.title = pin === 'always' ? 'Pin always (Ctrl+G)'
@@ -2184,7 +2216,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi) })
+    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi, childRows) })
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.
@@ -2491,7 +2523,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const sessionCwdLine = toggles.showPaths ? projectLine(session.label, session.cwd, session) : '';
     // Сжатая строка ребёнка head: без ответа, проект — в конце строки имени,
     // отступ до правой группы в карточке меньше (`.row.session.compact`).
-    const compact = Boolean(toggles.compactChildren && (session.head || session.headId));
+    const compact = Boolean(childRows !== 'full' && (session.head || session.headId));
     // Глубина в дереве head-сессий — только в режиме иерархии и только у
     // строки, чей родитель стоит в той же секции (nestByHead). У неё подпись
     // `head:` не рисуется: родство уже сказано местом и отступом. Отступ —
@@ -2722,6 +2754,45 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * Дети head одной строкой (режим `minimal`, foldByHead): кружок состояния и
+   * метка выкатки на ребёнка. Щелчок по кружку открывает его сессию, по строке
+   * и Enter — разворачивает.
+   */
+  function childStripItem(row, nowSec) {
+    const index = rows.length;
+    rows.push(row);
+    const depth = (tree ? Number(row.head.treeDepth) || 0 : 0) + 1;
+    // Погашенный head гасит и эту строку — как строки субагентов.
+    const stale = dimmedAt(nowSec)(row.head) ? ' stale' : '';
+    const dots = row.children.map((child, i) =>
+      `<span class="child-dot" data-child="${i}" title="${escapeHtml(sessionName(child))}">`
+      + statusDotHtml(child, bellMode) + deployNameHtml(child) + '</span>').join('');
+    return {
+      key: `cs:${rowKey(row.head)}`,
+      html: `<div class="row child-strip${stale}" data-index="${index}" style="margin-left: ${depth * window.SessionTree.INDENT_PX}px">`
+        + `<span class="child-toggle">${row.collapsed ? '▸' : '▾'}</span>`
+        + `<span class="child-dots">${dots}</span><span class="child-more"></span></div>`,
+    };
+  }
+
+  /** Кружки, не влезшие в строку детей, прячутся под счёт «+N»: переноса нет. */
+  function fitChildStrips() {
+    for (const box of list.querySelectorAll('.child-dots')) {
+      const dots = box.querySelectorAll('.child-dot');
+      const more = box.nextElementSibling;
+      for (const dot of dots) dot.hidden = false;
+      more.textContent = '';
+      // Нулевая ширина — разметка ещё не посчитана, резать не по чему.
+      if (!box.clientWidth) continue;
+      for (let cut = 1; cut <= dots.length && box.scrollWidth > box.clientWidth; cut++) {
+        dots[dots.length - cut].hidden = true;
+        more.textContent = `+${cut}`;
+      }
+    }
+  }
+  window.addEventListener('resize', fitChildStrips);
+
+  /**
    * Строка «N sessions waiting». В `rows` не кладётся: стрелки и Enter её не
    * видят — иначе Enter сразу после открытия окна уводил бы в режим ответов.
    * Входы — клик и `^R`.
@@ -2766,6 +2837,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
         }
         if (row.kind === 'snoozed-group') {
           items.push(snoozedGroupItem(row));
+          continue;
+        }
+        if (row.kind === 'child-strip') {
+          items.push(childStripItem(row, nowSec));
           continue;
         }
         items.push(sessionItem(row, nowSec));
@@ -2816,10 +2891,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // ребёнок, чей родитель не прошёл фильтр, стоит как обычно, с подписью.
     // Делается до отрисовки, и потому стрелки ходят по видимому порядку —
     // `rows` наполняет sessionItem в том же порядке.
-    if (!tree) return sections;
-    return sections.map(s => (s.kind === 'sessions'
-      ? { ...s, rows: window.SessionTree.nestByHead(s.rows) }
-      : s));
+    // Под запросом и префиксом `minimal` не сворачивает: искали сессию, а не
+    // кружок. Сворачивается уже отобранное, так что спрятанный hide dimmed
+    // ребёнок в строку не попадает, а ребёнок без родителя в секции стоит сам.
+    const folding = childRows === 'minimal' && mode === 'sessions' && !String(query).trim();
+    if (!tree && !folding) return sections;
+    return sections.map((s) => {
+      if (s.kind !== 'sessions') return s;
+      const nested = tree ? window.SessionTree.nestByHead(s.rows) : s.rows;
+      return { ...s, rows: folding ? window.SessionTree.foldByHead(nested, expandedChildren) : nested };
+    });
   }
 
   /** Узкий список: секции одним потоком, сверху вниз. */
@@ -3058,6 +3139,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (active >= rows.length) active = Math.max(0, rows.length - 1);
     paint();
+    fitChildStrips();
     requestWindowIcons();
   }
 
@@ -5098,6 +5180,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return;
     }
+    // Дети head одной строкой: развернуть или свернуть.
+    if (row.kind === 'child-strip') {
+      if (!expandedChildren.delete(row.key)) expandedChildren.add(row.key);
+      render();
+      return;
+    }
     // Заголовок снимка: поднять раскладку целиком.
     if (row.kind === 'snapshot') return restoreSnapshot(row.id, []);
     // Сессия из снимка: у открытой окно уже есть, и Enter должен поднять его,
@@ -5803,7 +5891,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // У заголовка секции нет ни id, ни имени: меню на нём вышло бы озаглавленным
     // словом «undefined» и без единого работающего пункта. Его действие одно —
     // Enter, он же клик.
-    if (session.kind === 'section' || session.kind === 'snoozed-group') return;
+    if (session.kind === 'section' || session.kind === 'snoozed-group' || session.kind === 'child-strip') return;
     // Меню считается здесь же, а не спрашивается у бэкенда: всё, из чего оно
     // складывается, уже лежит в строке.
     const actions = actionsFor(session);
@@ -6223,7 +6311,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * некого.
    */
   function runAction(row, id) {
-    if (!row) return;
+    // У строки детей есть cwd, и настроенные действия приняли бы её за сессию.
+    if (!row || row.kind === 'child-strip') return;
     if (!actionsFor(row).some(a => a.id === id)) return;
     // Настроенные действия проверяются первыми: встроенных id немного, но
     // конфиг им не подчинён, и одинаковое имя не должно молча уводить в
@@ -7192,6 +7281,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const row = e.target.closest('.row, .subagent-row');
     if (!row) return;
     active = Number(row.dataset.index);
+    // Кружок в строке детей — его сессия, а не разворот строки.
+    const dot = e.target.closest('.child-dot');
+    if (dot) {
+      const child = rows[active].children[Number(dot.dataset.child)];
+      if (e.shiftKey) runAction(child, markToggleId(child));
+      else openSession(child, { noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
+      return;
+    }
     // Кнопка «?» — режим ответов на этой сессии, а не открытие её окна.
     if (e.target.closest('.answer-btn') && rows[active]) {
       openAnswers(rows[active].id);
@@ -7436,6 +7533,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       order = ui.order;
       hidden = ui.hidden;
       tree = ui.tree;
+      childRows = ui.childRows;
       wideSplit = ui.wideSplit;
       applyAnswersZoom(ui.answersZoom);
       askUi = ui.ask;
@@ -7554,6 +7652,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         order = ui.order;
         hidden = ui.hidden;
         tree = ui.tree;
+        childRows = ui.childRows;
         wideSplit = ui.wideSplit;
         applyAnswersZoom(ui.answersZoom);
         // Тот же размер, что и при первой загрузке, и так же безусловно:

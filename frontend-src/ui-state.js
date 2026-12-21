@@ -140,6 +140,27 @@
   }
 
   /**
+   * Строки детей head по кругу кнопки: как у всех, сжатые, все дети head одной
+   * строкой кружков. Первое — умолчание.
+   */
+  const CHILD_ROWS = ['full', 'compact', 'minimal'];
+
+  /** Следующее положение; незнакомое считается `full`. */
+  function nextChildRows(mode) {
+    const i = CHILD_ROWS.indexOf(mode);
+    return CHILD_ROWS[(Math.max(i, 0) + 1) % CHILD_ROWS.length];
+  }
+
+  /**
+   * Положение из файла. Поля нет — это файл до кнопки: включённая галка
+   * `compact children rows` читается как `compact`.
+   */
+  function normalizeChildRows(saved, legacy) {
+    if (saved !== undefined) return CHILD_ROWS.includes(saved) ? saved : CHILD_ROWS[0];
+    return normalizeToggle(legacy, false).list ? 'compact' : CHILD_ROWS[0];
+  }
+
+  /**
    * Ключи секций из файла: строки, и каждая ровно один раз.
    *
    * Задвоенный ключ — это спор о том, где стоит секция, а не две секции:
@@ -248,6 +269,8 @@
       // Одиннадцатое: окно `ask`. Черновики пишет только пикер, но окно
       // настроек обязано вернуть их в файл целыми.
       ask: normalizeAsk(src.ask),
+      // Двенадцатое: строки детей head (кнопка рядом с режимом иерархии).
+      childRows: normalizeChildRows(src.childRows, srcToggles.compactChildren),
     };
   }
 
@@ -256,9 +279,10 @@
    * пишет — файл маленький и человекочитаемый, и заглянувший в него не должен
    * гадать, что из этого пикер и правда помнит.
    */
-  function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask) {
+  function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask,
+    childRows) {
     return normalizeUiState(
-      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask },
+      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask, childRows },
       { toggles: toggles || {} });
   }
 
@@ -275,5 +299,5 @@
     return out;
   }
 
-  return { normalizeUiState, uiStateToSave, listColumns, normalizeZoom, nextPin, PIN_MODES, WIDE_COLUMNS, WIDE_SPLITS };
+  return { normalizeUiState, uiStateToSave, listColumns, normalizeZoom, nextPin, PIN_MODES, nextChildRows, WIDE_COLUMNS, WIDE_SPLITS };
 });

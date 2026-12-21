@@ -68,6 +68,22 @@ descendant's cost is unknown, so the sum is a lower bound. The `Σ` sign is half
 numbers. The `cost` column
 checkbox hides both numbers.
 
+**Child sessions** — sessions a head session opened. The button next to the
+hierarchy one in the status line cycles three views of their rows (remembered in
+`ui.json`, `full` by default):
+
+- `full` — rows like any other;
+- `compact` — no agent reply, the project moves to the end of the name line;
+- `minimal` — all descendants of a top head (coordinators, executors,
+  grandchildren) that stand in the same panel become one row under it: `▸` and a
+  status circle per session, with the deploy mark where it holds a target. `▸`
+  or Enter unfolds compact rows below, `▾` folds them; a click on a circle opens
+  that session (Shift+click marks it seen or unseen), its name is in the
+  tooltip. Circles that do not fit are counted as `+N`; a closed session is an
+  empty ring. A dimmed head dims the row, and a child hidden by `hide dimmed`
+  is not in it. A child whose head is not in the panel stays a compact row.
+  While the search field is not empty nothing is folded.
+
 **Claude Desktop sessions** are marked with a `c` in the window column, and
 Enter returns them to the app itself rather than opening a terminal. The old
 route remains as the `Resume in terminal` item in the `^K` menu. This works for
@@ -184,5 +200,5 @@ the window says so and keeps the text.
 ## Status line
 
 Sorting, the `^K` menu hint, filter checkboxes (`project`, `only windowed`,
-`show all`, `dim stale`), the key reference, the wide-mode switch and the
-settings gear.
+`show all`, `dim stale`), the key reference, the wide-mode switch, pin, the
+hierarchy and [child sessions](#the-session-row) buttons and the settings gear.
