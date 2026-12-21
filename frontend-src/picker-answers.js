@@ -37,6 +37,7 @@
     'диалог с несколькими ответами не поддерживается': 'multi-select dialogs are not supported',
     'диалог разрешения не поддерживается': 'permission dialogs are not supported',
     'идёт другая отправка': 'another answer is being sent',
+    'есть вопросы новее': 'newer questions are waiting',
     // Уточнение контракта 06.12: причина — свободная строка, список растёт.
     // Таблица только переводит знакомое, логика на причинах не держится.
     'ответ отправлен': 'answer sent',
@@ -65,6 +66,11 @@
     return REASONS[r] || r;
   }
 
+  /** Подсказка пункта, на который отвечать нельзя, или пусто. */
+  function readOnlyText(frame) {
+    return frame?.readOnly ? `read only: ${reasonText(frame.reason)}` : '';
+  }
+
   /**
    * Включён ли режим строкой поиска: префикс `/a` или `/answers` **с
    * пробелом после**. У прочих режимов голый префикс сразу работает, но там
@@ -85,9 +91,25 @@
    * её ставит Rust), отправке — ключом в теле, и выключенная настройка ключа
    * не заводит: тело ровно прежнее. Менеджер прежней версии флаг не читает.
    */
-  function frameArgs(id, includeSeen, active = false) {
-    return { id, includeSeen: !!includeSeen, active };
+  function frameArgs(id, includeSeen, active = false, entry) {
+    return { id, includeSeen: !!includeSeen, active, ...(entry && { entry }) };
   }
+
+  /**
+   * Ключ черновиков кадра: у каждого сообщения свои выборы и набранное.
+   * Сообщение называет `history.id` (он же у `live`, повторяющего пункт), без
+   * него — `entry`; `live` без пункта и кадр без истории — по id сессии.
+   */
+  function draftKey(frame) {
+    const item = frame?.history?.id || (frame?.entry !== 'live' && frame?.entry);
+    return item ? `${frame.id} ${item}` : frame?.id;
+  }
+
+  /** Сами вопросы, без того, что менеджер добавляет к кадру. */
+  const asked = qs => JSON.stringify((qs || []).map(q => [q.n, q.text, (q.options || []).map(o => [o.letter, o.text])]));
+
+  /** Начало тела отправки: `entry` называет пункт, у менеджера без истории его нет. */
+  const sendOf = f => ({ id: f.id, version: f.version, ...(f.entry && { entry: f.entry }) });
 
   /**
    * Нужно ли вернуть сессию в ждущие: кадр отдан окну, из которого нажали
@@ -121,19 +143,24 @@
 
   /** Поле ответа не теряет набранное на кадре `review` (stale, refused). */
   function keepReply(next, state) {
-    const keep = state.reply && next.frame && next.frame.kind === 'review';
+    // Другой пункт или «только чтение» — набранное не его: поле закрывается,
+    // черновик остаётся у своего сообщения.
+    const keep = state.reply && next.frame && next.frame.kind === 'review'
+      && !next.frame.readOnly && draftKey(next.frame) === draftKey(state.frame);
     return keep ? { ...next, reply: state.reply } : next;
   }
 
   /**
    * Черновики сессии поверх нового кадра (Стас 10.12). Выборы — только той же
-   * версии: вопросы сменились, и `2b` ушёл бы на чужой. Текст ответа `review`
+   * версии: вопросы сменились, и `2b` ушёл бы на чужой. Версии `live` и его
+   * пункта менеджер не уравнивает, поэтому при `history.id` годятся и те же вопросы. Текст ответа `review`
    * к версии не привязан и поле сам не открывает (`draft`): в открытом поле Esc
    * по привычке стёр бы его.
    */
   function restoreDraft(state, picked, replyText) {
     const f = state.frame || {};
-    if (f.kind === 'choices' && picked && picked.version === f.version) {
+    if (f.kind === 'choices' && picked
+      && (picked.version === f.version || (f.history?.id && asked(picked.questions) === asked(f.questions)))) {
       return { ...state, picks: picked.picks, current: picked.current };
     }
     if (f.kind === 'review' && replyText && !annotateRefusal(f)) return { ...state, draft: replyText };
@@ -301,6 +328,7 @@
    */
   function annotateRefusal(frame) {
     if (frame?.kind !== 'choices' && frame?.kind !== 'review') return null;
+    if (frame.readOnly) return readOnlyText(frame);
     return frame.notesOk === true ? '' : 'update windows11-manager';
   }
 
@@ -319,7 +347,7 @@
     const no = hint => ({ state: { ...state, hint }, handled: true });
     if (!text) return no('type a reply');
     if (text.length > NOTES_LIMIT) return no(`reply is too long (${text.length} of ${NOTES_LIMIT}) - shorten it`);
-    return { state, handled: true, send: { id: frame.id, version: frame.version, picks: [], notes: text } };
+    return { state, handled: true, send: { ...sendOf(frame), picks: [], notes: text } };
   }
 
   /** Открыть поле ответа `review` с черновиком, если он есть; без `notesOk` — подсказка. */
@@ -331,6 +359,7 @@
 
   /** Выбрать вариант `letter` текущего вопроса; `typed` — что нажато, для подсказки. */
   function choose(state, letter, notes, typed = letter) {
+    if (state.frame?.readOnly) return { state: { ...state, hint: readOnlyText(state.frame) }, handled: true };
     const qs = questionsOf(state.frame);
     const q = qs.find(x => x.n === state.current);
     if (!q || !(q.options || []).some(o => String(o.letter).toLowerCase() === letter)) {
@@ -345,12 +374,23 @@
     return { state: { ...state, picks, current: nextOpen(qs, picks, q.n), hint: '' }, handled: true };
   }
 
+  /** `Ctrl+↑/↓`: к соседнему значимому ответу сессии (`history` кадра менеджера). */
+  function turnPage(state, older) {
+    // На «Loading…» истории ещё нет: «no older answers» соврало бы.
+    if (state.frame?.loading) return { state, handled: true };
+    const entry = state.frame?.history?.[older ? 'prev' : 'next'];
+    // `still` — только подсказка: читаемое не прокручивать к вопросу.
+    if (!entry) return { state: { ...state, hint: `no ${older ? 'older' : 'newer'} answers` }, handled: true, still: true };
+    return { state, handled: true, go: 'page', entry };
+  }
+
   function onKey(state, raw, notes = []) {
     const { key, shift, ctrl } = normKey(raw);
     const same = { state, handled: true };
     if (state.reply) return replyKey(state, { key, shift, ctrl }, notes);
     if (key === 'Tab') return { ...same, go: shift ? 'prev' : 'next' };
     if (key === 'Escape') return { ...same, go: 'back' };
+    if (ctrl && !shift && (key === 'ArrowUp' || key === 'ArrowDown')) return turnPage(state, key === 'ArrowUp');
     // Буква с Ctrl — хоткей пикера (^K, ^S…), а не ответ.
     if (ctrl) return { state, handled: false };
 
@@ -369,6 +409,10 @@
       if (frame.state === 'active') return { state: { ...state, hint: 'busy - the session is working' }, handled: true };
       return { ...same, end: frame.id };
     }
+    // Отвеченный или вытесненный новыми вопросами пункт: выбор и отправка молчат.
+    if (frame.readOnly && (key.length === 1 || key === 'Enter' || key === 'Backspace')) {
+      return { state: { ...state, hint: readOnlyText(frame) }, handled: true };
+    }
     // `r` — свой ответ без цитаты (Стас 10.12): в `review` то же, что Enter, в
     // `choices` — поле комментария без выделенного, буквой варианта не служит.
     if (key === 'r' && (frame.kind === 'choices' || frame.kind === 'review')) {
@@ -386,7 +430,7 @@
         const n = Number(key);
         const opts = Array.isArray(frame.dialog?.options) ? frame.dialog.options : [];
         if (!opts.some(o => o.n === n)) return { state: { ...state, hint: `no option ${n}` }, handled: true };
-        return { ...same, send: { id: frame.id, version: frame.version, picks: [{ option: n }] } };
+        return { ...same, send: { ...sendOf(frame), picks: [{ option: n }] } };
       }
       return { state, handled: eaten };
     }
@@ -418,7 +462,7 @@
       if (text && annotateRefusal(frame)) return no(annotateRefusal(frame));
       if (text.length > NOTES_LIMIT) return no(`comments are too long (${text.length} of ${NOTES_LIMIT}) - delete some`);
       const picks = state.picks.slice().sort((a, b) => a.n - b.n).map(p => ({ n: p.n, letter: p.letter }));
-      return { ...same, send: { id: frame.id, version: frame.version, picks, ...(text && { notes: text }) } };
+      return { ...same, send: { ...sendOf(frame), picks, ...(text && { notes: text }) } };
     }
     return { state, handled: key.length === 1 };
   }
@@ -474,7 +518,7 @@
     // Ответ на отправку по кадру, которого на экране уже нет (Tab, Esc,
     // новый показ): не трогать текущий кадр и никуда не переходить.
     const f = state.frame || {};
-    if (sent && (f.id !== sent.id || f.version !== sent.version)) return { state, late: true };
+    if (sent && (f.id !== sent.id || f.version !== sent.version || f.entry !== sent.entry)) return { state, late: true };
     if (r.error === 'stale') {
       const next = keepReply(initialState(r.frame || state.frame), state);
       return { state: { ...next, hint: next.frame?.kind === 'review' ? 'the answer changed' : 'questions changed' } };
@@ -720,6 +764,12 @@
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
+  /** Секунды → местное HH:MM. */
+  function clock(at) {
+    const d = new Date(at * 1000);
+    return [d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
+  }
+
   // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
   const KEYS_ACT = 'q seen · w close · e window · ^R refresh';
   const KEYS_CHOICES = `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · ${KEYS_ACT} · Tab next · Esc back`;
@@ -756,6 +806,12 @@
     } else if (f.name || f.id) {
       head.push(`<span class="ans-title">${[esc(f.name || f.id), esc(f.state || '')].filter(Boolean).join(' · ')}</span>`);
     }
+    const h = f.history && f.history.total > 1 ? f.history : null;
+    if (h) {
+      const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'marked' ? 'summary' : ''];
+      head.push(`<span class="ans-waiting ans-history">${esc(about.filter(Boolean).join(' · '))}</span>`);
+    }
+    const pages = h ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
     const out = [`<div class="ans-head">${head.join('')}</div>`];
@@ -786,18 +842,18 @@
       const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || '_'}`).join(' ');
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден.
       const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
-      parts.push(`<div class="ans-line">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
+      if (!f.readOnly) parts.push(`<div class="ans-line">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
       ask = parts.join('');
       out.push(ask);
       const own = f.notesOk === true ? ' · r reply' : '';
       const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
-      out.push(`<div class="ans-keys">${KEYS_CHOICES}${own}${keys}</div>`);
+      out.push(`<div class="ans-keys">${f.readOnly ? KEYS_NONE_SEEN : `${KEYS_CHOICES}${own}${keys}`}${pages}</div>`);
     } else if (f.kind === 'dialog') {
       ask = `<div class="ans-q current"><div class="ans-qtext">${esc(f.dialog?.question || '')}</div>`
         + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`).join('')
         + '</div>';
       out.push(ask);
-      out.push(`<div class="ans-keys">${KEYS_DIALOG}</div>`);
+      out.push(`<div class="ans-keys">${KEYS_DIALOG}${pages}</div>`);
     } else if (f.kind === 'review') {
       // Текст — содержимое кадра, а не хвост под вопросами: сверху, до подсказки.
       if (f.textFrom === 'summary') out.push('<div class="ans-note">summary only - the full answer was not saved</div>');
@@ -808,10 +864,11 @@
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
       const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${esc(noteKey)} comment` : '';
-      out.push(`<div class="ans-keys">${replying ? KEYS_REPLY : keysReview(state.draft)}${keys}${replying ? count : ''}</div>`);
+      const actions = f.readOnly ? KEYS_NONE_SEEN : keysReview(state.draft) + keys;
+      out.push(`<div class="ans-keys">${replying ? KEYS_REPLY + count : actions + pages}</div>`);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
-      out.push(`<div class="ans-keys">${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}</div>`);
+      out.push(`<div class="ans-keys">${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}${pages}</div>`);
     }
     const hint = state.hint ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
     out.push(hint);
@@ -827,5 +884,5 @@
   }
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
-    NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal };
+    NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey };
 });

@@ -346,7 +346,7 @@ test('Alt+Q открывает комментарий и в русской ра�
 
 test('при открытом поле буквы и клики не отвечают, Enter сохраняет, а не шлёт', () => {
   const { ctx, sent } = notePage({});
-  ctx.answersDraft = { id: 's1', quote: 'x', at: 0 };
+  ctx.answersDraft = { key: 's1', quote: 'x', at: 0 };
   const letter = key('KeyA', 'a');
   ctx.answersKeydown(letter);
   assert.strictEqual(letter.prevented, false, 'буква должна достаться полю');
@@ -367,11 +367,11 @@ test('при открытом поле буквы и клики не отвеч�
 
 test('Esc отменяет черновик, уход с кадра — сохраняет набранное', () => {
   const { ctx } = notePage({});
-  ctx.answersDraft = { id: 's1', quote: 'x', at: 0 };
+  ctx.answersDraft = { key: 's1', quote: 'x', at: 0 };
   ctx.answersBox.value = 'drop me';
   ctx.answersKeydown(key('Escape', 'Escape'));
   assert.strictEqual(ctx.answersNotes.get('s1').length, 1);
-  ctx.answersDraft = { id: 's1', quote: 'x', at: 0 };
+  ctx.answersDraft = { key: 's1', quote: 'x', at: 0 };
   ctx.answersBox.value = 'keep me';
   ctx.closeDraft(true);
   assert.strictEqual(ctx.answersNotes.get('s1')[1].comment, 'keep me');
@@ -411,7 +411,7 @@ test('клик по .md-link без data-url, двойной клик, выде�
   assert.deepStrictEqual(dragged.invoked, []);
 
   const drafting = page(CHOICES);
-  drafting.ctx.answersDraft = { id: 's1', quote: 'x', at: 0 };
+  drafting.ctx.answersDraft = { key: 's1', quote: 'x', at: 0 };
   drafting.ctx.answersClick(click('md-link', { url: 'https://example.com' }));
   assert.deepStrictEqual(drafting.invoked, []);
 });
