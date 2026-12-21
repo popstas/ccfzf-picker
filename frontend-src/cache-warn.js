@@ -50,8 +50,10 @@
    * карточку) схлопываются по id, сессии упорядочены по id: иначе одинаковый
    * набор в другом порядке считался бы изменившимся.
    *
-   * `wakes` (`[{ id, at }]`) — сроки пробуждения snooze: подмешиваются тем же
-   * целевым трекерам (по `unreadTargets`), в том числе при `warnMin === 0`.
+   * `wakes` (`[{ id, at }]`) — сроки пробуждения snooze: уходят целиком
+   * **всем** трекерам из `state.windowHosts`, а не только тем, где у сессии
+   * окно, — в том числе при `warnMin === 0`. По ним менеджер прячет отложенное
+   * с дашборда, а отложенная head без окна на его машине тоже прячет детей.
    * Поле `wakes` попадает в `body` только когда не пусто, отсортировано по `id`.
    *
    * `from` — имя этой машины (`windowHost`): служба хранит `wakes` по
@@ -78,7 +80,6 @@
       return out.get(key);
     };
     const seen = new Set();
-    const seenWakes = new Set();
     for (const row of Array.isArray(rows) ? rows : []) {
       if (!row || !row.id) continue;
       if (warnOn) {
@@ -90,21 +91,18 @@
           }
         }
       }
-      if (wakeById.has(row.id) && !seenWakes.has(row.id)) {
-        seenWakes.add(row.id);
-        const wakeAt = wakeById.get(row.id);
-        for (const target of windowsApi.unreadTargets(row, state)) {
-          const entry = ensure(target);
-          if (!entry.body.wakes) entry.body.wakes = [];
-          entry.body.wakes.push({ id: row.id, at: wakeAt });
-        }
-      }
+    }
+    if (wakeById.size) {
+      const all = [...wakeById].map(([id, at]) => ({ id, at }))
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      // Запись машины той же формы `{host, mqttBase}`, что и окно, и mqttBase у
+      // них от агрегатора один — ключ совпадает с целью строк, второго набора
+      // тому же трекеру не выходит.
+      const hosts = { sessionWindows: (state || {}).windowHosts || [] };
+      for (const target of windowsApi.unreadTargets(hosts, state)) ensure(target).body.wakes = all;
     }
     for (const set of out.values()) {
       set.body.sessions.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      if (Array.isArray(set.body.wakes)) {
-        set.body.wakes.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      }
     }
     return out;
   }
