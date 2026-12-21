@@ -50,14 +50,19 @@
    * карточку) схлопываются по id, сессии упорядочены по id: иначе одинаковый
    * набор в другом порядке считался бы изменившимся.
    *
-   * `wakes` (`[{ id, at }]`) — сроки пробуждения snooze: подмешиваются тем же
-   * целевым трекерам (по `unreadTargets`), в том числе при `warnMin === 0`.
+   * `wakes` (`[{ id, at }]`) — сроки пробуждения snooze: уходят целиком
+   * **всем** трекерам из `state.windowHosts`, а не только тем, где у сессии
+   * окно, — в том числе при `warnMin === 0`. По ним менеджер прячет отложенное
+   * с дашборда, а отложенная head без окна на его машине тоже прячет детей.
    * Поле `wakes` попадает в `body` только когда не пусто, отсортировано по `id`.
+   *
+   * `from` — имя этой машины (`windowHost`): служба хранит `wakes` по
+   * отправителям, и набор без них не стирает чужие. Пустое — поля нет.
    *
    * `warnMin` 0 без `wakes` — пустая карта: погасить уже мигающее — дело
    * отправителя, он шлёт пустой список целям, которых в карте не стало.
    */
-  function cacheWarnSets(rows, state, warnMin, wakes = []) {
+  function cacheWarnSets(rows, state, warnMin, wakes = [], from = '') {
     const out = new Map();
     const warnOn = warnMin > 0;
     const wakeById = new Map();
@@ -68,13 +73,13 @@
     }
     if (!warnOn && wakeById.size === 0) return out;
     const normalizedWarnMin = warnOn ? warnMin : 0;
+    const sender = from ? { from } : {};
     const ensure = (target) => {
       const key = targetKey(target);
-      if (!out.has(key)) out.set(key, { target, body: { warnMin: normalizedWarnMin, sessions: [] } });
+      if (!out.has(key)) out.set(key, { target, body: { warnMin: normalizedWarnMin, sessions: [], ...sender } });
       return out.get(key);
     };
     const seen = new Set();
-    const seenWakes = new Set();
     for (const row of Array.isArray(rows) ? rows : []) {
       if (!row || !row.id) continue;
       if (warnOn) {
@@ -86,21 +91,18 @@
           }
         }
       }
-      if (wakeById.has(row.id) && !seenWakes.has(row.id)) {
-        seenWakes.add(row.id);
-        const wakeAt = wakeById.get(row.id);
-        for (const target of windowsApi.unreadTargets(row, state)) {
-          const entry = ensure(target);
-          if (!entry.body.wakes) entry.body.wakes = [];
-          entry.body.wakes.push({ id: row.id, at: wakeAt });
-        }
-      }
+    }
+    if (wakeById.size) {
+      const all = [...wakeById].map(([id, at]) => ({ id, at }))
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      // Запись машины той же формы `{host, mqttBase}`, что и окно, и mqttBase у
+      // них от агрегатора один — ключ совпадает с целью строк, второго набора
+      // тому же трекеру не выходит.
+      const hosts = { sessionWindows: (state || {}).windowHosts || [] };
+      for (const target of windowsApi.unreadTargets(hosts, state)) ensure(target).body.wakes = all;
     }
     for (const set of out.values()) {
       set.body.sessions.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      if (Array.isArray(set.body.wakes)) {
-        set.body.wakes.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      }
     }
     return out;
   }
@@ -157,12 +159,14 @@
    * а ответы опроса приходят каждую.
    *
    * `emptyOf(body)` — что получает пропавшая цель, по последнему ушедшему ей
-   * телу. Умолчание — `{warnMin, sessions: []}` мигания; тем же отправителем
+   * телу. Умолчание — `{warnMin, sessions: []}` мигания (плюс его `from`: без
+   * него ручной Unsnooze не снял бы срок у службы); тем же отправителем
    * ездит набор для панели задач, и его пустое тело — `{sessions: []}`.
    */
   function createCacheWarnSender({
     send, onError = () => {}, nowMs = Date.now, heartbeatMs = CACHE_WARN_HEARTBEAT_MS,
-    retryMs = CACHE_WARN_RETRY_MS, emptyOf = body => ({ warnMin: body.warnMin, sessions: [] }),
+    retryMs = CACHE_WARN_RETRY_MS,
+    emptyOf = body => ({ warnMin: body.warnMin, sessions: [], ...(body.from ? { from: body.from } : {}) }),
   }) {
     const sent = new Map();
     const pending = new Set();

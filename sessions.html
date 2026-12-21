@@ -3546,7 +3546,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // пустые карты и так гасят у трекеров всё, что им слали раньше.
     const rows = CONFIG.cacheWarnMinutes > 0 || wakes.length > 0 || hideOn ? rowsOf(state) : [];
     if (rows.length) refreshSnoozeResolved(nowSec, rows);
-    const warnSets = window.CacheWarn.cacheWarnSets(rows, state, CONFIG.cacheWarnMinutes, wakes);
+    const warnSets = window.CacheWarn.cacheWarnSets(
+      rows, state, CONFIG.cacheWarnMinutes, wakes, CONFIG.windowHost);
     // Мигающие держат кнопку: сигнал, спрятанный с панели, может быть не
     // виден нигде — строку в списке прячет hide dimmed. Берутся до отсева целей без
     // дороги: мигание, которое пикер не довёз, всё равно может идти у службы.
@@ -5631,7 +5632,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     search.blur();
   }
 
-  /** Второй экран контекстного меню: выбор периода snooze (1–5) и «← Back». */
+  /** Второй экран контекстного меню: выбор периода snooze (1–7) и «← Back». */
   function renderSnoozeMenu(data) {
     menuSubmenu = 'snooze';
     menuMainData = data;
@@ -6409,7 +6410,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
       else if (menuSubmenu === 'snooze' && !(e.ctrlKey || e.metaKey || e.altKey)) {
         e.preventDefault();
-        const digit = e.code.match(/^Digit([1-5])$/);
+        const digit = e.code.match(/^Digit([1-7])$/);
         if (digit) {
           const idx = Number(digit[1]) - 1;
           if (idx >= 0 && idx < window.SessionSnooze.SNOOZE_DURATIONS.length) {

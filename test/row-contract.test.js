@@ -3758,7 +3758,7 @@ test('snooze: второй экран меню, команды сохранен�
   assert.match(SESSIONS_HTML, /invoke\('save_snooze'/);
   assert.match(SESSIONS_HTML, /listen\('snooze-due'/);
   assert.match(SESSIONS_HTML, /function renderSnoozeMenu\(data\)/);
-  assert.match(SESSIONS_HTML, /e\.code\.match\(\/\^Digit\(\[1-5\]\)\$\/\)/);
+  assert.match(SESSIONS_HTML, /e\.code\.match\(\/\^Digit\(\[1-7\]\)\$\/\)/);
   // На заголовке snoozed-group контекстное меню не открывается.
   assert.match(SESSIONS_HTML, /session\.kind === 'section' \|\| session\.kind === 'snoozed-group'/);
 });

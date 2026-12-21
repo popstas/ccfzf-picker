@@ -20,6 +20,8 @@
     Object.freeze({ id: '2h', label: '2h', sec: 7200 }),
     Object.freeze({ id: '4h', label: '4h', sec: 14400 }),
     Object.freeze({ id: '8h', label: '8h', sec: 28800 }),
+    Object.freeze({ id: '12h', label: '12h', sec: 43200 }),
+    Object.freeze({ id: '16h', label: '16h', sec: 57600 }),
   ]);
 
   /** Сколько секунд после окончания snooze кнопка окна мигает жёлтым. */

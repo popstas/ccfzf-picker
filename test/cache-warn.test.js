@@ -5,7 +5,9 @@ const { cacheWarnSets, createCacheWarnSender, blinkingIds } = require('../fronte
 // Строки — как их строит buildSessionList: окна сессии в `sessionWindows`.
 const NB = { host: 'nb', mqttBase: 'home/nb/windows' };
 const MAC = { host: 'mac', mqttBase: 'home/mac/windows' };
-const STATE = { windowHosts: [{ host: 'nb', http: { host: 'nb.example', port: 9722 } }, { host: 'mac' }] };
+const STATE = {
+  windowHosts: [{ ...NB, http: { host: 'nb.example', port: 9722 } }, MAC],
+};
 const row = (id, over = {}) => ({
   id, agentState: 'review', agentCacheAt: 100, sessionWindows: [NB], ...over,
 });
@@ -164,6 +166,19 @@ test('emptyOf решает, что получает пропавшая цель'
   assert.deepStrictEqual(sent[1], { target, body: { sessions: [] } });
 });
 
+test('from стоит в непустом теле и в пустом для пропавшей цели', async () => {
+  // Служба хранит wakes по отправителю: пустое тело без from не сняло бы свои.
+  const { s, sent } = sender();
+  await s.update(cacheWarnSets([row('a')], STATE, 10, [], 'mac'));
+  await s.update(new Map());
+  assert.deepStrictEqual(sent.map(x => x.body), [
+    { warnMin: 10, sessions: [{ id: 'a', cacheAt: 100 }], from: 'mac' },
+    { warnMin: 10, sessions: [], from: 'mac' },
+  ]);
+  // Без windowHost поля нет вовсе.
+  assert.strictEqual('from' in only(cacheWarnSets([row('a')], STATE, 10, [], ''))[0].body, false);
+});
+
 test('blinkingIds: только сессии, чей кеш мигает сейчас', () => {
   // Метка кеша — время последнего ответа, и с остыванием кеша она не пропадает:
   // в наборе мигания стоит почти всякая неработающая сессия. Мигает же из них
@@ -178,26 +193,26 @@ test('blinkingIds: только сессии, чей кеш мигает сей�
   assert.deepStrictEqual([...blinkingIds(sets, now)].sort(), ['warn']);
 });
 
-test('cacheWarnSets подмешивает wakes для трекеров строки, в том числе при warnMin 0', () => {
-  const sets = cacheWarnSets(
-    [
-      row('b', { agentState: 'active', agentCacheAt: 0 }),
-      row('a', { agentCacheAt: 0 }),
-      row('a', { agentCacheAt: 0 }),
-      row('no-win', { sessionWindows: [] }),
-    ],
-    STATE,
-    0,
-    [{ id: 'b', at: 2000 }, { id: 'a', at: 1000 }, { id: 'no-win', at: 3000 }],
-  );
-  assert.deepStrictEqual(only(sets).map(s => s.body), [{
-    warnMin: 0,
-    sessions: [],
-    wakes: [{ id: 'a', at: 1000 }, { id: 'b', at: 2000 }],
-  }]);
+test('wakes уходят целиком всем трекерам, и без окна на них, в том числе при warnMin 0', () => {
+  const wakes = [{ id: 'b', at: 2000 }, { id: 'a', at: 1000 }];
+  const sorted = [{ id: 'a', at: 1000 }, { id: 'b', at: 2000 }];
+  const sets = cacheWarnSets([row('a', { sessionWindows: [] })], STATE, 0, wakes);
+  assert.deepStrictEqual(only(sets).map(s => s.body), [
+    { warnMin: 0, sessions: [], wakes: sorted },
+    { warnMin: 0, sessions: [], wakes: sorted },
+  ]);
   // Без wakes ключа `wakes` в body нет вовсе.
   const plain = cacheWarnSets([row('a')], STATE, 10, []);
   assert.strictEqual('wakes' in only(plain)[0].body, false);
+});
+
+test('строка с окном и wake — один набор на трекер, sessions и wakes в одном теле', () => {
+  // Второй набор тому же трекеру затёр бы sessions первым.
+  const sets = cacheWarnSets([row('a')], STATE, 10, [{ id: 'z', at: 1000 }]);
+  assert.deepStrictEqual(only(sets).map(s => [s.target.base, s.body.sessions.length, s.body.wakes.length]), [
+    ['home/nb/windows', 1, 1],
+    ['home/mac/windows', 0, 1],
+  ]);
 });
 
 test('blinkingIds учитывает wakes в окне [at, at + SNOOZE_BLINK_TTL_SEC)', () => {

@@ -235,8 +235,8 @@
   строкой. По истечении срока `snoozed` снимается со всего дерева, а возрастной
   и compact-`dimmed` (через сдвиг свежести от `wakeAt`) — только с главной
   сессии, не трогая `minimized` и детей; главная получает жёлтое мигание на
-  панели задач через `wakes: [{ id, at }]` в `claude-cache-warn` (в том числе
-  при `cacheWarnMinutes: 0`, TTL `SNOOZE_BLINK_TTL_SEC = 3600`). Ручной
+  панели задач через `wakes: [{ id, at }]` в `claude-cache-warn` (всем
+  трекерам, и без окна сессии на них; в том числе при `cacheWarnMinutes: 0`, TTL `SNOOZE_BLINK_TTL_SEC = 3600`). Ручной
   `Unsnooze` снимает `snoozed` и `dimmed` без мигания (`blink: false`).
   Очистка закрытых id (`closedIds`) идёт только по чистому ответу без ошибки
   поллера, а `pruneAfterSec` не меньше максимума из `SNOOZE_BLINK_TTL_SEC` и
