@@ -3381,6 +3381,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     sendWindowSets(state);
     regroup();
     forgetSentTasks();
+    returnLostTask();
     paintAsk();
     // Пункт трея «Reopen disconnected sessions» ждёт свежего ответа и, если
     // разорванных в нём нет, прогрева признака (см. requestReopenDisconnected).
@@ -6509,6 +6510,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
     saveUi();
   }
 
+  /**
+   * Отправленная и не появившаяся задача возвращается — только в свой проект,
+   * в пустое поле и только по списку, снятому не раньше чем через минуту после
+   * отправки: лежавший у скрытого окна список про неё ещё не знает.
+   */
+  function returnLostTask() {
+    if (!askOpen || askSending || askBox.value || askUi.drafts[askCwd]) return;
+    const A = window.PickerAsk;
+    const taken = A.takePending(askUi.pending.filter(p => p.cwd === askCwd), [],
+      (lastState?.generated || 0) * 1000);
+    if (!taken.returned) return;
+    askUi.drafts = A.setDraft(askUi.drafts, askCwd, taken.returned);
+    askUi.pending = askUi.pending.filter(p => p.cwd !== askCwd).concat(taken.pending);
+    askOn = { ...A.defaultsOn(askModifiers()), ...taken.returned.on };
+    askBox.value = taken.returned.text;
+    askError = 'The last task may not have started.';
+    askErrorCwd = askCwd;
+    saveUi();
+  }
+
   function openAsk(cwd) {
     const A = window.PickerAsk;
     closeMenu();
@@ -6518,29 +6539,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askCwd = cwd;
     askMenu = false;
     askSentHeight = 0;
-    if (askErrorCwd !== cwd) askError = '';
-    let draft = askUi.drafts[cwd];
-    if (!draft) {
-      // Отправленная и не появившаяся задача возвращается — только в свой проект.
-      const taken = A.takePending(askUi.pending.filter(p => p.cwd === cwd), [], Date.now());
-      if (taken.returned) {
-        draft = taken.returned;
-        askUi.drafts = A.setDraft(askUi.drafts, cwd, draft);
-        askUi.pending = askUi.pending.filter(p => p.cwd !== cwd).concat(taken.pending);
-        askError = 'The last task may not have started.';
-        askErrorCwd = cwd;
-        saveUi();
-      }
-    }
+    const draft = askUi.drafts[cwd];
     askOn = { ...A.defaultsOn(askModifiers()), ...(draft ? draft.on : {}) };
     askBox.value = draft ? draft.text : '';
     askBox.readOnly = askSending;
     askOpen = true;
+    returnLostTask();
     askPanel.hidden = false;
     document.body.classList.add('ask');
     // Окно могло стоять рамой списка; по скрытому Rust только запомнит.
     invoke('set_picker_size', { fullscreen, answers: false, ask: true })
-      .catch((err) => { askError = String(err); });
+      .catch((err) => { askError = String(err); askErrorCwd = cwd; });
     paintAsk();
     askBox.focus();
   }
@@ -6641,7 +6650,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Отказ — имя не занято, черновик на месте.
       issuedNames.delete(name);
       askErrorCwd = cwd;
-      if (askCwd === cwd) askError = askFailure(e);
+      askError = askFailure(e);
     } finally {
       askSending = false;
       askBox.readOnly = false;
@@ -6733,7 +6742,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (resize) {
       e.preventDefault();
       // Только ширина: высота идёт за текстом.
-      if (resize[0]) invoke('resize_picker', { dx: resize[0], dy: 0 }).catch((err) => { askError = String(err); });
+      if (resize[0]) invoke('resize_picker', { dx: resize[0], dy: 0 }).catch((err) => { askError = String(err); askErrorCwd = askCwd; });
       return true;
     }
     if (e.altKey && !ctrl && !e.shiftKey) {
@@ -6775,8 +6784,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       askBar.innerHTML = bar;
       askBarHtml = bar;
     }
-    askErr.textContent = askError;
-    askErr.hidden = !askError;
+    askErr.textContent = askErrorCwd === askCwd ? askError : '';
+    askErr.hidden = !askErr.textContent;
     askMenuEl.hidden = !askMenu;
     if (askMenu) {
       const found = askProjects();

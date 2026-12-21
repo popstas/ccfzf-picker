@@ -83,7 +83,10 @@
     const taken = Array.isArray(o.hotkeysTaken) ? o.hotkeysTaken : [];
     // Признак «клавиша не встала» приезжает по каталогу проекта — тем же
     // ключом, каким его метит markHotkeysTaken.
-    const takenCwds = new Set(taken.map(e => (e || {}).cwd).filter(Boolean));
+    // Как в markHotkeysTaken: запись с клавишей метит только её — отказ по
+    // паре с Shift или Win не перечёркивает рабочую клавишу проекта.
+    const isTaken = p => taken.some(e => (e || {}).cwd && e.cwd === p.cwd
+      && (!e.hotkey || e.hotkey === p.hotkey));
 
     const shown = BUILTIN_SHORTCUTS.filter(s => (!s.needsTracker || o.trackerHere === true)
       && (!s.needsAnswers || o.answersHere === true));
@@ -157,7 +160,7 @@
           // однажды заняло полдня.
           ...projects
             .filter(p => p && typeof p.hotkey === 'string' && p.hotkey.trim())
-            .map(p => row(formatHotkey(p.hotkey), p.label || p.cwd || '', takenCwds.has(p.cwd))),
+            .map(p => row(formatHotkey(p.hotkey), p.label || p.cwd || '', isTaken(p))),
         ],
       },
     ];

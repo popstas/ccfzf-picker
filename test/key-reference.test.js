@@ -183,6 +183,15 @@ test('окно ввода задачи — своим разделом и тол
   assert.ok(!buildKeyReference({ askModifiers: modifiers }).some(s => s.title === 'Task window'));
 });
 
+test('отказ по паре с Win не перечёркивает рабочую клавишу проекта', () => {
+  const projects = [{ cwd: '/p/a', label: 'a', hotkey: 'Ctrl+F10' }];
+  const rows = taken => buildKeyReference({ projects, hotkeysTaken: taken })
+    .find(s => s.title.startsWith('Global')).rows.filter(r => r.label === 'a').map(r => r.taken);
+  assert.deepStrictEqual(rows([{ cwd: '/p/a', hotkey: 'Super+Ctrl+F10' }]), [false]);
+  assert.deepStrictEqual(rows([{ cwd: '/p/a', hotkey: 'Ctrl+F10' }]), [true]);
+  assert.deepStrictEqual(rows([{ cwd: '/p/a' }]), [true]);
+});
+
 test('выключенные none основной хоткей, projects и history в справочник не попадают', () => {
   const sections = buildKeyReference({ hotkey: 'none', projectsHotkey: ' NONE', historyHotkey: 'none' });
   const text = JSON.stringify(sections);

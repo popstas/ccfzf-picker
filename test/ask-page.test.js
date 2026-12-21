@@ -24,7 +24,7 @@ function sourceOf(name) {
 }
 
 const FUNCTIONS = [
-  'askRow', 'askModifiers', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
+  'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'askKeydown',
 ];
@@ -68,6 +68,7 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
       { cwd: PICKER, label: 'ccfzf-picker', hotkey: 'Ctrl+F10', source: '' },
     ],
     lastSessions: [],
+    lastState: { generated: Date.now() / 1000 },
     issuedNames: new Map(),
     takenSessionNames: () => [...ctx.issuedNames.keys()],
     openManagerHere: () => ({}),
@@ -209,6 +210,41 @@ test('имя не появилось за минуту — следующее о
   assert.strictEqual(p.ctx.askOn.autoclose, false);
   assert.strictEqual(p.ctx.askError, 'The last task may not have started.');
   assert.deepStrictEqual(plain(p.ctx.askUi.pending), []);
+});
+
+test('по списку, снятому до истечения минуты, задача не возвращается — ждём свежий', () => {
+  const p = page();
+  const at = Date.now() - 120000;
+  p.ctx.askUi.pending = [{ name: 'home', cwd: HOME, text: 'отправленная', on: {}, at }];
+  p.ctx.lastState = { generated: (at + 5000) / 1000 }; // лежал у скрытого окна
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(p.box.value, '');
+  assert.strictEqual(p.ctx.askError, '');
+  p.ctx.lastState = { generated: Date.now() / 1000 };
+  p.ctx.returnLostTask();
+  assert.strictEqual(p.box.value, 'отправленная');
+  assert.strictEqual(p.ctx.askError, 'The last task may not have started.');
+
+  p.ctx.askUi.pending = [{ name: 'home-2', cwd: HOME, text: 'вторая', on: {}, at }];
+  p.ctx.returnLostTask();
+  assert.strictEqual(p.box.value, 'отправленная', 'набранное не затирается');
+  assert.strictEqual(p.ctx.askUi.pending.length, 1);
+});
+
+test('отказ, пришедший после смены проекта, ждёт у своего', async () => {
+  let fail;
+  const p = page({ invoke: cmd => cmd === 'new_session_mqtt' ? new Promise((_, r) => { fail = r; }) : Promise.resolve() });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  const done = p.ctx.submitAsk();
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  fail('boom');
+  await done;
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.match(p.ctx.askError, /boom/);
+  assert.strictEqual(p.ctx.askErrorCwd, HOME);
 });
 
 test('сессия, открывшаяся и уже закрывшаяся, считается дошедшей', () => {
