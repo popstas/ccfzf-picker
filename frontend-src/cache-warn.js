@@ -8,11 +8,14 @@
   const windowsApi = typeof module === 'object' && module.exports
     ? require('./session-windows')
     : globalThis.SessionWindows;
-  // Сосед берётся в момент вызова, а не загрузки: session-glyph.js стоит в
-  // sessions.html ниже этого файла, и на загрузке его ещё нет.
+  // Соседи берутся в момент вызова, а не загрузки: session-glyph.js и
+  // session-snooze.js стоят в sessions.html ниже этого файла.
   const glyphApi = () => (typeof module === 'object' && module.exports
     ? require('./session-glyph')
     : globalThis.SessionGlyph);
+  const snoozeApi = () => (typeof module === 'object' && module.exports
+    ? require('./session-snooze')
+    : globalThis.SessionSnooze);
 
   /*
    * Мигание кнопки окна перед остыванием кеша промпта (спека
@@ -47,25 +50,57 @@
    * карточку) схлопываются по id, сессии упорядочены по id: иначе одинаковый
    * набор в другом порядке считался бы изменившимся.
    *
-   * `warnMin` 0 — пустая карта: погасить уже мигающее — дело отправителя,
-   * он шлёт пустой список целям, которых в карте не стало.
+   * `wakes` (`[{ id, at }]`) — сроки пробуждения snooze: подмешиваются тем же
+   * целевым трекерам (по `unreadTargets`), в том числе при `warnMin === 0`.
+   * Поле `wakes` попадает в `body` только когда не пусто, отсортировано по `id`.
+   *
+   * `warnMin` 0 без `wakes` — пустая карта: погасить уже мигающее — дело
+   * отправителя, он шлёт пустой список целям, которых в карте не стало.
    */
-  function cacheWarnSets(rows, state, warnMin) {
+  function cacheWarnSets(rows, state, warnMin, wakes = []) {
     const out = new Map();
-    if (!(warnMin > 0)) return out;
+    const warnOn = warnMin > 0;
+    const wakeById = new Map();
+    for (const w of Array.isArray(wakes) ? wakes : []) {
+      if (w && typeof w.id === 'string' && w.id && typeof w.at === 'number' && Number.isFinite(w.at) && w.at > 0) {
+        wakeById.set(w.id, w.at);
+      }
+    }
+    if (!warnOn && wakeById.size === 0) return out;
+    const normalizedWarnMin = warnOn ? warnMin : 0;
+    const ensure = (target) => {
+      const key = targetKey(target);
+      if (!out.has(key)) out.set(key, { target, body: { warnMin: normalizedWarnMin, sessions: [] } });
+      return out.get(key);
+    };
     const seen = new Set();
+    const seenWakes = new Set();
     for (const row of Array.isArray(rows) ? rows : []) {
-      const at = Number(row && row.agentCacheAt) || 0;
-      if (!at || row.autoExtend || row.agentState === 'active' || seen.has(row.id)) continue;
-      seen.add(row.id);
-      for (const target of windowsApi.unreadTargets(row, state)) {
-        const key = targetKey(target);
-        if (!out.has(key)) out.set(key, { target, body: { warnMin, sessions: [] } });
-        out.get(key).body.sessions.push({ id: row.id, cacheAt: at });
+      if (!row || !row.id) continue;
+      if (warnOn) {
+        const at = Number(row.agentCacheAt) || 0;
+        if (at && !row.autoExtend && row.agentState !== 'active' && !seen.has(row.id)) {
+          seen.add(row.id);
+          for (const target of windowsApi.unreadTargets(row, state)) {
+            ensure(target).body.sessions.push({ id: row.id, cacheAt: at });
+          }
+        }
+      }
+      if (wakeById.has(row.id) && !seenWakes.has(row.id)) {
+        seenWakes.add(row.id);
+        const wakeAt = wakeById.get(row.id);
+        for (const target of windowsApi.unreadTargets(row, state)) {
+          const entry = ensure(target);
+          if (!entry.body.wakes) entry.body.wakes = [];
+          entry.body.wakes.push({ id: row.id, at: wakeAt });
+        }
       }
     }
     for (const set of out.values()) {
       set.body.sessions.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      if (Array.isArray(set.body.wakes)) {
+        set.body.wakes.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      }
     }
     return out;
   }
@@ -81,17 +116,29 @@
    * Остаток считает `cacheRemainingSec` из session-glyph.js — тот, по которому
    * рисуется таймер строки: свой запас в пять секунд здесь разошёлся бы с ним.
    *
+   * Сюда же входят проснувшиеся snooze-сессии (`body.wakes`): кнопка мигает
+   * жёлтым в окне `[w.at, w.at + SNOOZE_BLINK_TTL_SEC)`.
+   *
    * Служба вдобавок снимает мигание по фокусу и «Mark seen», то есть здесь —
    * надмножество мигающего. Для того, кто спрашивает (набор панели задач
    * держит по нему кнопку), это безопасная сторона.
    */
   function blinkingIds(sets, nowSec) {
     const out = new Set();
+    const blinkTtl = (snoozeApi() && snoozeApi().SNOOZE_BLINK_TTL_SEC) || 3600;
     for (const { body } of sets.values()) {
       const limit = (Number(body.warnMin) || 0) * 60;
-      for (const s of body.sessions) {
-        const left = glyphApi().cacheRemainingSec({ agentCacheAt: s.cacheAt }, nowSec);
-        if (left !== null && left <= limit) out.add(s.id);
+      if (limit > 0) {
+        for (const s of body.sessions) {
+          const left = glyphApi().cacheRemainingSec({ agentCacheAt: s.cacheAt }, nowSec);
+          if (left !== null && left <= limit) out.add(s.id);
+        }
+      }
+      for (const w of Array.isArray(body.wakes) ? body.wakes : []) {
+        const at = Number(w && w.at);
+        if (w && w.id && Number.isFinite(at) && nowSec >= at && nowSec < at + blinkTtl) {
+          out.add(w.id);
+        }
       }
     }
     return out;

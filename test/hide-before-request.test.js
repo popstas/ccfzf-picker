@@ -61,6 +61,7 @@ function callsOf(name, extra = {}, args = '') {
     // порядок вызовов. Настройка нужна placeWindows снаружи себя, как и
     // `focusBase` рядом.
     staleSettings: () => ({ enabled: false }),
+    snoozeOptsFor: () => undefined,
     rows: [ROW],
     issuedNames: new Map(),
     takenSessionNames: () => [],

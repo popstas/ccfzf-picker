@@ -188,9 +188,32 @@ pub fn dump_once(sources: &[Source]) -> String {
     errors.join("; ")
 }
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use tauri::Emitter;
+
+fn now_unix_sec() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Ближайший дедлайн snooze (`until > after_sec`) из `snooze.json`, либо `0`.
+pub fn next_snooze_due(snooze: &serde_json::Value, after_sec: u64) -> u64 {
+    snooze
+        .get("active")
+        .and_then(|v| v.as_object())
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, v)| v.as_f64())
+        .filter(|n| n.is_finite() && *n > 0.0)
+        .map(|n| n.floor() as u64)
+        .filter(|&u| u > after_sec)
+        .min()
+        .unwrap_or(0)
+}
 
 /// Что поток узнаёт извне.
 enum Signal {
@@ -205,6 +228,9 @@ enum Signal {
     /// Пикер сам открыл что-то, кончающееся терминалом. Не опрос, а
     /// расписание: на само нажатие опрашивать нечего, терминал ещё не поднялся.
     Opened,
+    /// Обновлён дедлайн snooze: перезапустить сон с секундным нарезанием,
+    /// не ломая расписание опросов и не запуская лишний ssh.
+    Snooze,
 }
 
 /// Последнее, что известно об агрегаторе.
@@ -231,6 +257,8 @@ pub struct Poller {
     /// Отпечатки прошлых ответов по источнику — общие у потока и
     /// `fresh_state`: оба спрашивают одних и тех же агрегаторов.
     memo: Arc<Mutex<crate::state_memo::Memo>>,
+    /// Ближайший дедлайн snooze (epoch-секунды, `0` — активных snooze нет).
+    next_snooze_due: Arc<AtomicU64>,
 }
 
 fn payload(cache: &Cache) -> serde_json::Value {
@@ -248,28 +276,53 @@ enum Woke {
     Gone,
 }
 
-/// Проспать срок, поглядывая на сигнал трекера.
+/// Проверить, не наступил ли дедлайн snooze; если наступил — пересчитать
+/// следующий из `snooze.json` и разбудить страницу событием `snooze-due`.
+fn check_snooze_due(app: &tauri::AppHandle, snooze_due: &AtomicU64) {
+    let due = snooze_due.load(Ordering::Relaxed);
+    if due == 0 {
+        return;
+    }
+    let now = now_unix_sec();
+    if now < due {
+        return;
+    }
+    let next = crate::load_json("snooze.json")
+        .ok()
+        .map(|v| next_snooze_due(&v, now))
+        .unwrap_or(0);
+    let _ = snooze_due.compare_exchange(due, next, Ordering::Relaxed, Ordering::Relaxed);
+    let _ = app.emit("snooze-due", ());
+}
+
+/// Проспать срок, поглядывая на сигнал трекера и на дедлайн snooze.
 ///
 /// Кусками по `SIGNAL_TICK`, а не одним сном: у скрытого окна срок доходит до
 /// восьми минут, и всё это время поток нечем разбудить, кроме сигнала из
-/// канала. Без сторожа (показанное окно, выключенный фон) спим одним куском —
-/// лишний системный вызов в секунду там ни за что.
-fn wait_for(
+/// канала. Без сторожа и без активного snooze (показанное окно, выключенный
+/// фон) спим одним куском — лишний системный вызов в секунду там ни за что.
+fn wait_for<F: FnMut()>(
     rx: &Receiver<Signal>,
     wait: Duration,
     mut watcher: Option<&mut tracker_signal::Watcher>,
+    snooze_due: &AtomicU64,
+    mut on_snooze_tick: F,
 ) -> Woke {
     let deadline = std::time::Instant::now() + wait;
     loop {
+        on_snooze_tick();
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         if left.is_zero() {
             return Woke::Elapsed;
         }
-        let slice = if watcher.is_some() { left.min(SIGNAL_TICK) } else { left };
+        let has_snooze = snooze_due.load(Ordering::Relaxed) > 0;
+        let slice = if watcher.is_some() || has_snooze { left.min(SIGNAL_TICK) } else { left };
         match rx.recv_timeout(slice) {
+            Ok(Signal::Snooze) => continue,
             Ok(signal) => return Woke::Got(signal),
             Err(RecvTimeoutError::Disconnected) => return Woke::Gone,
             Err(RecvTimeoutError::Timeout) => {
+                on_snooze_tick();
                 if let Some(w) = watcher.as_deref_mut() {
                     if w.changed() {
                         return Woke::Tracker;
@@ -287,10 +340,16 @@ impl Poller {
         let cache = Arc::new(Mutex::new(Cache::default()));
         let settings = Arc::new(Mutex::new((sources, background)));
         let memo = Arc::new(Mutex::new(crate::state_memo::Memo::default()));
+        let initial_due = crate::load_json("snooze.json")
+            .ok()
+            .map(|v| next_snooze_due(&v, now_unix_sec()))
+            .unwrap_or(0);
+        let next_snooze_due = Arc::new(AtomicU64::new(initial_due));
 
         let thread_cache = Arc::clone(&cache);
         let thread_settings = Arc::clone(&settings);
         let thread_memo = Arc::clone(&memo);
+        let thread_snooze_due = Arc::clone(&next_snooze_due);
         std::thread::spawn(move || {
             let mut visible = false;
             let mut delay = BACKGROUND_MIN;
@@ -443,7 +502,13 @@ impl Poller {
                 // простое он тоже молчит: сигнал заведён ради снимка для
                 // проектного хоткея, а хоткей нажимает тот, кого за машиной нет.
                 let watching = !visible && !idle && !away;
-                match wait_for(&rx, wait, if watching { Some(&mut watcher) } else { None }) {
+                match wait_for(
+                    &rx,
+                    wait,
+                    if watching { Some(&mut watcher) } else { None },
+                    &thread_snooze_due,
+                    || check_snooze_due(&app, &thread_snooze_due),
+                ) {
                     Woke::Got(Signal::Shown) => {
                         visible = true;
                         delay = VISIBLE_TICK;
@@ -472,6 +537,7 @@ impl Poller {
                         drop(cache);
                         let _ = app.emit("state", body);
                     }
+                    Woke::Got(Signal::Snooze) => {}
                     // Трекер сказал, что состав окон изменился: опрос на
                     // следующем витке, без всякой задержки.
                     Woke::Tracker | Woke::Elapsed => {}
@@ -480,7 +546,7 @@ impl Poller {
             }
         });
 
-        Poller { tx: Mutex::new(tx), cache, settings, memo }
+        Poller { tx: Mutex::new(tx), cache, settings, memo, next_snooze_due }
     }
 
     fn signal(&self, signal: Signal) {
@@ -502,6 +568,14 @@ impl Poller {
     /// Пикер открыл что-то, кончающееся терминалом.
     pub fn opened(&self) {
         self.signal(Signal::Opened);
+    }
+
+    /// Обновить ближайший дедлайн snooze (`0` — активных нет).
+    pub fn set_snooze_due(&self, due: u64) {
+        self.next_snooze_due.store(due, Ordering::Relaxed);
+        if due > 0 {
+            self.signal(Signal::Snooze);
+        }
     }
 
     /// Новые настройки подхватываются следующим тактом: рвать текущий ssh
@@ -916,5 +990,24 @@ mod tests {
             .1;
         let (body, _) = body.split_once("Woke::Got(").expect("ветка не закрыта");
         assert!(body.contains("burst = None"), "показ окна гасит всплеск, а не откладывает");
+    }
+
+    #[test]
+    fn next_snooze_due_picks_earliest_future_deadline() {
+        let data = serde_json::json!({
+            "active": {
+                "past": 900,
+                "exact": 1000,
+                "later": 2500,
+                "soon": 1200,
+                "bad": -5,
+                "str": "1100",
+            },
+            "woken": { "w": { "at": 1050, "blink": true } }
+        });
+        assert_eq!(next_snooze_due(&data, 1000), 1200);
+        assert_eq!(next_snooze_due(&data, 1200), 2500);
+        assert_eq!(next_snooze_due(&data, 2500), 0);
+        assert_eq!(next_snooze_due(&serde_json::json!({}), 1000), 0);
     }
 }

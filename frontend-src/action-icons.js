@@ -102,6 +102,20 @@
     + '</svg>',
   );
 
+  /** Полумесяц для пункта `snooze` («Snooze…») — монохромный по теме. */
+  const snoozeMark = (theme) => 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">'
+    + `<path fill="${MONO_FILL[theme] || MONO_FILL.dark}" d="M6.2 1.5a6.5 6.5 0 1 0 8.3 8.3 5 5 0 0 1-8.3-8.3Z"/>`
+    + '</svg>',
+  );
+
+  /** Колокольчик для пункта `unsnooze` («Unsnooze») — монохромный по теме. */
+  const unsnoozeMark = (theme) => 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">'
+    + `<path fill="${MONO_FILL[theme] || MONO_FILL.dark}" d="M8 1.5a4.5 4.5 0 0 0-4.5 4.5v2.6L2 10.8v.7h12v-.7l-1.5-2.2V6A4.5 4.5 0 0 0 8 1.5Zm0 13a1.8 1.8 0 0 0 1.7-1.3H6.3A1.8 1.8 0 0 0 8 14.5Z"/>`
+    + '</svg>',
+  );
+
   /** Картинки, которые не нужно ни у кого спрашивать. */
   const imagesFor = (theme) => {
     const openai = openaiMark(theme);
@@ -111,6 +125,8 @@
       'codex-continue': openai,
       'agy-new': ANTIGRAVITY_MARK,
       'agy-continue': ANTIGRAVITY_MARK,
+      snooze: snoozeMark(theme),
+      unsnooze: unsnoozeMark(theme),
     };
   };
 

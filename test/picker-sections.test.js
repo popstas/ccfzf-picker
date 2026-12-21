@@ -961,3 +961,73 @@ test('назначенное место waiting уважается', () => {
   const wide = buildSections(base({ waitingCount: 1, order: [['live'], ['projects', 'waiting'], []] }));
   assert.deepStrictEqual(wide.filter(s => s.column === 2).map(s => s.key), ['projects', 'waiting']);
 });
+
+// ── Snoozed подсписок и секция ──────────────────────────────────────────────
+
+test('live с group.snoozed добавляет свёрнутый по умолчанию заголовок snoozed-group и не меняет count', () => {
+  const groups = [{
+    key: 'live',
+    label: 'Active sessions',
+    sessions: [session('a')],
+    snoozed: [session('sn1', { label: 'alpha' }), session('sn2', { label: 'beta' })],
+    remote: false,
+  }];
+  const [live] = buildSections(base({ groups, projects: [], snapshots: [], hidden: { snapshots: true } }));
+  assert.strictEqual(live.count, 1);
+  assert.deepStrictEqual(
+    live.rows.map(r => (r.kind === 'snoozed-group' ? [r.kind, r.count, r.collapsed] : r.id)),
+    ['a', ['snoozed-group', 2, true]],
+  );
+
+  // Развёрнутый snoozed показывает строки под заголовком.
+  const [expanded] = buildSections(base({
+    groups, projects: [], snapshots: [], hidden: { snapshots: true }, snoozedCollapsed: false,
+  }));
+  assert.deepStrictEqual(
+    expanded.rows.map(r => (r.kind === 'snoozed-group' ? [r.kind, r.count, r.collapsed] : r.id)),
+    ['a', ['snoozed-group', 2, false], 'sn1', 'sn2'],
+  );
+});
+
+test('непустой поиск фильтрует group.snoozed и разворачивает его автоматически', () => {
+  const groups = [{
+    key: 'live',
+    label: 'Active sessions',
+    sessions: [session('other', { label: 'other' })],
+    snoozed: [session('sn1', { label: 'billing-fix' }), session('sn2', { label: 'docs' })],
+    remote: false,
+  }];
+  const [live] = buildSections(base({
+    groups, projects: [], snapshots: [], query: 'billing', snoozedCollapsed: true,
+  }));
+  assert.strictEqual(live.key, 'live');
+  assert.strictEqual(live.count, 0);
+  assert.deepStrictEqual(
+    live.rows.map(r => (r.kind === 'snoozed-group' ? [r.kind, r.count, r.collapsed, r.foldable] : r.id)),
+    [['snoozed-group', 1, false, false], 'sn1'],
+  );
+});
+
+test('секция snoozed в groupByProjectType: orderKeyOf = live, свёрнута по умолчанию в обеих раскладках, typeDrop её не трогает', () => {
+  const groups = [
+    { key: 'type:work', label: 'work', sessions: [session('a')], typeBlock: true, remote: false },
+    { key: 'snoozed', label: 'Snoozed', sessions: [session('sn')], typeBlock: true, snoozedGroup: true, remote: false },
+  ];
+  for (const layout of ['narrow', 'wide']) {
+    const sections = buildSections(base({ groups, layout, projects: [], hidden: { snapshots: true } }));
+    const sn = sections.find(s => s.key === 'snoozed');
+    assert.ok(sn, layout);
+    assert.strictEqual(sn.collapsed, true, `${layout}: snoozed по умолчанию свёрнут`);
+    assert.strictEqual(PickerSections.orderKeyOf(sn), 'live');
+    assert.strictEqual(PickerSections.orderKeyOf('snoozed'), 'live');
+  }
+  // Непустой поиск разворачивает snoozed и в groupByProjectType.
+  const searched = buildSections(base({ groups, query: 'sn', projects: [] }));
+  assert.strictEqual(searched.find(s => s.key === 'snoozed').collapsed, false);
+  // typeDrop не перетаскивает snoozed в order.types.
+  assert.strictEqual(PickerSections.typeDrop(['type:work', 'type:home', 'snoozed'], 'snoozed', 0), null);
+  assert.deepStrictEqual(
+    PickerSections.typeDrop(['type:work', 'type:home', 'snoozed'], 'type:work', 2),
+    ['home', 'work'],
+  );
+});

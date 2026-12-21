@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { nestByHead, rootRowOf, INDENT_PX } = require('../frontend-src/session-tree');
+const { nestByHead, rootRowOf, linkNodes, INDENT_PX } = require('../frontend-src/session-tree');
 
 const ids = rows => rows.map(r => r.id || r.key);
 const depths = rows => rows.map(r => r.treeDepth);
@@ -137,5 +137,18 @@ test('rootRowOf: цикл разорван там же, где у nestByHead', (
   assert.strictEqual(roots.get(a), a);
   assert.strictEqual(roots.get(b), a);
   assert.deepStrictEqual(nestByHead([a, b]).map(r => [r.id, r.treeDepth]), [['a', 0], ['b', 1]]);
+});
+
+test('snoozed-group делит участки: дерево над ним и внутри него не смешивается', () => {
+  const rows = [
+    { id: 'p', title: 'lead' },
+    { kind: 'snoozed-group', key: 'snoozed', label: 'Snoozed', count: 2, collapsed: false },
+    { id: 'c', title: 'kid', headId: 'p' },
+    { id: 'g', title: 'grand', headId: 'c' },
+  ];
+  const out = nestByHead(rows);
+  assert.deepStrictEqual(ids(out), ['p', 'snoozed', 'c', 'g']);
+  assert.deepStrictEqual(out.map(r => r.treeDepth), [0, undefined, 0, 1]);
+  assert.strictEqual(typeof linkNodes, 'function');
 });
 

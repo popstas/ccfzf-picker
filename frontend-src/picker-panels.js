@@ -81,6 +81,9 @@
   // галкой «hidden» у `type:work` обещала бы выбор, который ничего не делает.
   // Свёрнутость их помнится в ui.json по-прежнему, правится она в самом пикере.
   const TYPE_KEY = /^type:/;
+  // Секция отложенных в режиме группировки по типу живёт внутри блока `live`,
+  // как `type:*`: своего места и «hidden» в настройках у неё нет.
+  const SNOOZED_KEY = 'snoozed';
 
   /**
    * Имя панели, которой нет в таблице.
@@ -117,8 +120,9 @@
   }
 
   function defaultCollapsedFor(key, layout) {
-    if (layout !== 'narrow') return false;
     const name = String(key || '');
+    if (name === SNOOZED_KEY) return true;
+    if (layout !== 'narrow') return false;
     return name === 'past' || name.startsWith('past:')
       || name === 'projects' || name === 'snapshots';
   }
@@ -199,7 +203,7 @@
     const known = knownPanelsFor(layout);
     const knownKeys = new Set(known.map(p => p.key));
     const extra = keysInUi(state, layout)
-      .filter(key => !knownKeys.has(key) && !STALE_HOST_KEY.test(key) && !TYPE_KEY.test(key))
+      .filter(key => !knownKeys.has(key) && !STALE_HOST_KEY.test(key) && !TYPE_KEY.test(key) && key !== SNOOZED_KEY)
       .map(key => ({ key, label: labelForUnknown(key) }));
     return [...known, ...extra].map(panel => ({
       key: panel.key,

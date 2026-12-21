@@ -175,8 +175,9 @@
       // Вид строки — тот же, каким её рисует страница: зелийная псевдосессия
       // возраста не имеет, и `isStale` ответит на неё `false` сам.
       const kind = (row || {}).kind === 'zellij' ? 'zellij' : 'session';
+      const snoozeOpts = typeof o.snoozeOptsFor === 'function' ? o.snoozeOptsFor(row) : undefined;
       if (stale && staleApi
-        && staleApi.isStale(row, o.nowSec, stale, kind, minimizedHere(row, state, configHost))) {
+        && staleApi.isStale(row, o.nowSec, stale, kind, minimizedHere(row, state, configHost), snoozeOpts)) {
         continue;
       }
       if (!out.includes(id)) out.push(id);

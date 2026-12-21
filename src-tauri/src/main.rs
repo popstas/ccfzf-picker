@@ -3441,6 +3441,26 @@ fn save_seen(seen: serde_json::Value) -> Result<(), String> {
     save_json("seen.json", &seen)
 }
 
+/// Отложенные сессии (snooze), `~/.config/ccfzf-picker/snooze.json`.
+#[tauri::command]
+fn load_snooze() -> Result<serde_json::Value, String> {
+    load_json("snooze.json")
+}
+
+#[tauri::command]
+fn save_snooze(
+    snooze: serde_json::Value,
+    poller: tauri::State<'_, poller::Poller>,
+) -> Result<(), String> {
+    save_json("snooze.json", &snooze)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    poller.set_snooze_due(poller::next_snooze_due(&snooze, now));
+    Ok(())
+}
+
 /// Какие проектные хоткеи не встали — то же тело, что несёт событие
 /// `project-hotkeys`, но спрошенное один раз при загрузке страницы.
 ///
@@ -3736,6 +3756,7 @@ fn tile_press(app: &tauri::AppHandle) {
                 .and_then(|v| v.as_bool())
         })
         .unwrap_or(stale_default);
+    let snooze = load_json("snooze.json").unwrap_or_else(|_| serde_json::json!({}));
     let stale = place_order::Stale::from_config(
         &ctx.raw,
         dim_stale,
@@ -3743,7 +3764,8 @@ fn tile_press(app: &tauri::AppHandle) {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as f64)
             .unwrap_or(0.0),
-    );
+    )
+    .with_snooze(&snooze);
 
     let ids = place_order::tile_ids(&ctx.state, &ctx.host, &ctx.sort, &stale);
     if ids.is_empty() {
@@ -4240,7 +4262,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, app_version, set_picker_size, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, load_seen, save_seen, load_config,
+            hide_picker, app_version, set_picker_size, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,

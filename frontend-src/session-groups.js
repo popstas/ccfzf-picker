@@ -240,10 +240,15 @@
     const rest = [];
     for (const s of sessions) (s.kind === 'zellij' ? zellij : rest).push(s);
     sessions = rest;
+    const isSnoozed = typeof opts.isSnoozed === 'function' ? opts.isSnoozed : null;
     const open = [];
+    const snoozed = [];
     const windowless = [];
     const groups = new Map();
     for (const s of sessions) {
+      // Отложенные локальные живые сессии (и их потомки) уходят в подсписок
+      // `Snoozed` внутри `Local sessions` — в том числе если у них нет окна.
+      if (isSnoozed && s.live && !s.windowHost && isSnoozed(s)) { snoozed.push(s); continue; }
       // Живая без окна при `onlyWindow` уходит своей группой, а не пропадает
       // (см. `windowlessGroup`).
       if (opts.onlyWindow && s.live && !hasWindow(s)) { windowless.push(s); continue; }
@@ -279,16 +284,38 @@
 
     const bare = windowless.length ? [windowlessGroup(sortGroupSessions(windowless, mode))] : [];
 
-    if (!open.length) return [...bare, ...past, ...tail];
+    if (!open.length && !snoozed.length) return [...bare, ...past, ...tail];
     sortGroupSessions(open, mode);
+    if (snoozed.length) sortGroupSessions(snoozed, mode);
     // Группировка по типу проекта — вместо деления по машинам, только живых.
+    // Отложенные стоят свёрнутой секцией в конце того же блока типов.
     // Живые без окна — за последней типовой секцией: вопрос у той секции «окна
     // нет», а не тип.
-    if (opts.groupByProjectType) return [...typeGroups(open, opts.typeOrder), ...bare, ...past, ...tail];
+    if (opts.groupByProjectType) {
+      const typed = open.length ? typeGroups(open, opts.typeOrder) : [];
+      const snoozedGroup = snoozed.length ? [{
+        desktop: null, key: 'snoozed', label: 'Snoozed', sessions: snoozed,
+        remote: false, host: '', typeBlock: true, snoozedGroup: true,
+      }] : [];
+      return [...typed, ...snoozedGroup, ...bare, ...past, ...tail];
+    }
     // Сразу под своими живыми, раньше чужих машин: окна нет — значит, и
     // машины окна нет, и сессия почти всегда своя (`windowlessGroup`).
-    const active = activeGroups(open);
-    active.splice(active[0].key === 'live' ? 1 : 0, 0, ...bare);
+    const active = open.length ? activeGroups(open) : [];
+    if (snoozed.length) {
+      const liveGroup = active.find(g => g.key === 'live');
+      if (liveGroup) {
+        liveGroup.snoozed = snoozed;
+      } else {
+        const hasRemote = active.some(g => g.remote === true);
+        active.unshift({
+          desktop: null, key: 'live',
+          label: hasRemote ? 'Active local sessions' : 'Active sessions',
+          sessions: [], snoozed, remote: false, host: '',
+        });
+      }
+    }
+    active.splice(active[0] && active[0].key === 'live' ? 1 : 0, 0, ...bare);
     return [...active, ...past, ...tail];
   }
 
@@ -601,9 +628,12 @@
     // отвечает предикатом, тем же isStale, каким красит строку; своё правило
     // здесь разошлось бы с нарисованным молча. Нет предиката — прятать нечего:
     // по догадке хуже, чем никак. Зелийные строки подмешиваются ниже и не
-    // гаснут никогда.
+    // гаснут никогда. Отложенные локальные живые сессии пропускаются дальше:
+    // при включённом `hide dimmed` свёрнутый подсписок `Snoozed` остаётся
+    // виден одной строкой (решение 21.12).
+    const isSnoozed = typeof opts.isSnoozed === 'function' ? opts.isSnoozed : null;
     if (opts.hideStale && typeof opts.isDimmed === 'function') {
-      rows = rows.filter(r => !opts.isDimmed(r));
+      rows = rows.filter(r => !opts.isDimmed(r) || Boolean(isSnoozed && isSnoozed(r) && r.live && !r.windowHost));
     }
     // Отсевы выше — про сессии агента, и на зелийные строки они не
     // распространяются: окна у зелийной сессии нет никогда, и onlyWindow
@@ -613,6 +643,7 @@
     // свою секцию (`windowlessGroup`), а не из списка.
     const groups = groupSessions([...labelSessions(rows), ...zellij], mode, {
       onlyWindow: !!opts.onlyWindow,
+      isSnoozed,
       // Раскладка, а не отсев: запрос и префикс её не отменяют.
       groupByProjectType: opts.groupByProjectType === true,
       // Порядок типов, который человек выставил перетаскиванием (order.types).
