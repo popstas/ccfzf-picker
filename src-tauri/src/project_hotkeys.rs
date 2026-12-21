@@ -448,6 +448,21 @@ pub fn finish(work: &Mutex<Work>) -> Option<Vec<Project>> {
     }
 }
 
+/// Записать проигравшего в список того, о чём надо сказать человеку.
+///
+/// Кроме одного случая: сгенерированную пару с Win забрала клавиша самого
+/// пикера. Это настройка, а не поломка, и строка о ней висела бы вечно.
+fn report(taken: &mut Vec<Taken>, project: &Project, reason: TakenReason) {
+    if project.ask && reason == TakenReason::Reserved {
+        return;
+    }
+    taken.push(Taken {
+        cwd: project.cwd.clone(),
+        hotkey: project.hotkey.clone(),
+        reason,
+    });
+}
+
 /// Кто из желаемых получит клавишу, а кто останется ни с чем.
 ///
 /// Столкновения решаются в одну сторону и всегда одинаково: действующая клавиша
@@ -463,22 +478,17 @@ pub fn plan(
 ) -> (Vec<(Project, Shortcut)>, Vec<Taken>) {
     let mut ok: Vec<(Project, Shortcut)> = Vec::new();
     let mut taken: Vec<Taken> = Vec::new();
-    let lost = |project: &Project, reason: TakenReason| Taken {
-        cwd: project.cwd.clone(),
-        hotkey: project.hotkey.clone(),
-        reason,
-    };
     for project in wanted {
         let Ok(shortcut) = Shortcut::from_str(&project.hotkey) else {
-            taken.push(lost(project, TakenReason::Unparsable));
+            report(&mut taken, project, TakenReason::Unparsable);
             continue;
         };
         if reserved.contains(&shortcut) {
-            taken.push(lost(project, TakenReason::Reserved));
+            report(&mut taken, project, TakenReason::Reserved);
             continue;
         }
         if ok.iter().any(|(_, s)| *s == shortcut) {
-            taken.push(lost(project, TakenReason::Duplicate));
+            report(&mut taken, project, TakenReason::Duplicate);
             continue;
         }
         ok.push((project.clone(), shortcut));
@@ -953,11 +963,7 @@ fn apply_once(app: &tauri::AppHandle, reg: &Registered, wanted: Vec<Project>) {
             Ok(()) => live.push((project, shortcut)),
             Err(e) => {
                 ccfzf_log!("cannot register hotkey {}: {e}", project.hotkey);
-                failed.push(Taken {
-                    cwd: project.cwd,
-                    hotkey: project.hotkey,
-                    reason: TakenReason::System,
-                });
+                report(&mut failed, &project, TakenReason::System);
             }
         }
     }
@@ -1640,16 +1646,38 @@ mod tests {
     }
 
     /// Действующая клавиша пикера главнее пары: Win+Ctrl+F10 — раскладка
-    /// группы, и у проекта с Ctrl+F10 пары нет (причина названа, не `System`:
-    /// иначе список перевешивался бы на каждый опрос).
+    /// группы, и у проекта с Ctrl+F10 пары нет. Об этом молчат: это настройка,
+    /// а не поломка, и строка в статуслайне висела бы вечно.
     #[test]
-    fn a_picker_key_wins_over_a_win_pair() {
+    fn a_picker_key_wins_over_a_win_pair_silently() {
         let config = serde_json::json!({ "hotkey": "Super+F10", "groupTileHotkey": "Control+Super+F10" });
         let reserved = crate::picker_shortcuts(&config);
         let (ok, taken) = plan(&with_win_pairs(&[p("/a", "Ctrl+F10")]), &reserved);
         assert_eq!(ok.len(), 1);
+        assert_eq!(taken, []);
+    }
+
+    /// Клавишу проекта из конфига, совпавшую с клавишей пикера, называют: это
+    /// чинит человек.
+    #[test]
+    fn a_project_key_taken_by_the_picker_is_still_reported() {
+        let config = serde_json::json!({ "groupTileHotkey": "Control+Super+F10" });
+        let (_, taken) = plan(
+            &with_win_pairs(&[p("/a", "Control+Super+F10")]),
+            &crate::picker_shortcuts(&config),
+        );
         assert_eq!(taken.len(), 1);
-        assert_eq!((taken[0].hotkey.as_str(), taken[0].reason), ("Super+Ctrl+F10", TakenReason::Reserved));
+        assert_eq!((taken[0].hotkey.as_str(), taken[0].reason), ("Control+Super+F10", TakenReason::Reserved));
+    }
+
+    /// Пару с Win, отобранную чужой программой, называют.
+    #[test]
+    fn a_win_pair_taken_by_another_program_is_still_reported() {
+        let pairs = with_win_pairs(&[p("/a", "Ctrl+F11")]);
+        let mut taken = Vec::new();
+        report(&mut taken, &pairs[1], TakenReason::System);
+        assert_eq!(taken.len(), 1);
+        assert_eq!((taken[0].hotkey.as_str(), taken[0].reason), ("Super+Ctrl+F11", TakenReason::System));
     }
 
     /// Нажатие пары не глушится только что нажатой основной клавишей того же

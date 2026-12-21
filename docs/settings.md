@@ -83,9 +83,8 @@ a Mac). Tabs on the left, the page on the right.
   letters, digits, `.`, `_`, `-` is refused on save. On Windows each
   per-project hotkey also gets a `Win` twin that opens the
   [task window](#task-window). The picker's own hotkeys above win over both
-  twins: a `Win` combination they already use is left to them and reported in
-  the status line as taken, and `Alt+P` inside the task window reaches that
-  project. A combination is not typed as text: click the field and
+  twins: a `Win` combination they already use is silently left to them, and
+  `Alt+P` inside the task window reaches that project. A combination is not typed as text: click the field and
   press the keys; `Clear` switches the key off (`none`), `Reset` restores the
   built-in default. Also here: what a click and a middle click on the tray icon
   do — show the list, show projects, or tile the windows. The right button opens

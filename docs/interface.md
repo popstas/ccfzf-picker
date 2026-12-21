@@ -153,9 +153,8 @@ Windows only. Every per-project hotkey gets a `Win` twin (`Ctrl+F11` →
 `Win+Ctrl+F11`) that shows a small input window for that project — the same
 picker window in another shape. A combination already used by one of the
 picker's own hotkeys (show, projects, history, answers, tile, group layout) is
-not taken over: the picker's key wins, and the status line reports the
-combination as taken, like any other. `Alt+P` in the task window reaches such a
-project.
+not taken over: the picker's key wins, silently. `Alt+P` in the task window
+reaches such a project.
 
 - **`Enter`** starts a session with the typed task, **`Shift+Enter`** breaks the
   line, **`Esc`** closes the project list first and then hides the window.
