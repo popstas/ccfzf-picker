@@ -109,7 +109,7 @@ and a session opens in the terminal of your choice.
   pointer, while arrow keys take selection back. Running (`active`) sessions are
   skipped with a statusline notice.
 - **Snooze a session** — `^K` / right-click → **Snooze…** puts a live session
-  of this machine aside for 30m, 1h, 2h, 4h, 8h, 12h or 16h (keys `1`–`7`),
+  of this machine aside for 30m, 1h, 2h, 3h, 4h, 8h, 12h, 16h or a custom time (keys `1`–`9`),
   child sessions included. It moves into the `Snoozed` sublist, collapsed by
   default, until the time is up or you pick **Unsnooze**. On waking, with
   windows11-manager on this machine, the taskbar button of its window blinks

@@ -457,9 +457,14 @@
   локальных сессий (`row.id && row.live && !row.windowHost`) сразу после `Mark
   unread` / `Mark seen`: у уже отложенной сначала `Unsnooze`, затем `Snooze…`
   для продления; монохромные SVG-иконки живут в `action-icons.js` по
-  `MONO_FILL[theme]`. Выбор срока (`30m`, `1h`, `2h`, `4h`, `8h`, `12h`, `16h`) открывается
+  `MONO_FILL[theme]`. Выбор срока (`30m`, `1h`, `2h`, `3h`, `4h`, `8h`, `12h`, `16h`, `Custom…`) открывается
   вторым экраном внутри `#actions-backdrop` (`menuSubmenu = 'snooze'`): справа
-  подписаны `until HH:MM` и цифра `1`–`7`, внизу `← Back`; клавиши — `↑/↓`,
-  `Enter`, `Digit1`–`Digit7` (по `e.code`), а `Esc` / `ArrowLeft` / `Backspace`
+  подписаны `until HH:MM` и цифра `1`–`9` (у `Custom…` — `9`), внизу `← Back`; клавиши — `↑/↓`,
+  `Enter`, `Digit1`–`Digit9` (по `e.code`), а `Esc` / `ArrowLeft` / `Backspace`
   возвращают на главный экран меню. На заголовке `snoozed-group` меню не
   открывается, как на `section`.
+- **`Custom…` — поле прямо в строке меню (`openSnoozeCustom`), и пока оно есть,
+  клавиши меню выключены.** Ветка в `keydown` стоит раньше цифр и «назад»: берёт
+  только `Enter`, `Esc` (обратно к списку сроков) и `Tab`, остальное уходит в
+  поле. Разбор — `parseSnoozeDuration` (`2h30m`, `2h 30m`, `90m`, `3h`; голое
+  число, дни, дроби и ноль — ошибка, меню не закрывается).

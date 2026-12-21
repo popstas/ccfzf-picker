@@ -3758,7 +3758,10 @@ test('snooze: второй экран меню, команды сохранен�
   assert.match(SESSIONS_HTML, /invoke\('save_snooze'/);
   assert.match(SESSIONS_HTML, /listen\('snooze-due'/);
   assert.match(SESSIONS_HTML, /function renderSnoozeMenu\(data\)/);
-  assert.match(SESSIONS_HTML, /e\.code\.match\(\/\^Digit\(\[1-7\]\)\$\/\)/);
+  assert.match(SESSIONS_HTML, /e\.code\.match\(\/\^Digit\(\[1-9\]\)\$\/\)/);
+  // Ветка поля custom-срока стоит раньше стрелок, цифр и «назад», иначе они съели бы набор.
+  const custom = SESSIONS_HTML.indexOf("actionsList.querySelector('#snooze-custom-input')");
+  assert.ok(custom > 0 && custom < SESSIONS_HTML.indexOf("if (e.key === 'ArrowDown') { e.preventDefault(); moveMenu(1); }"));
   // На заголовке snoozed-group контекстное меню не открывается.
   assert.match(SESSIONS_HTML, /session\.kind === 'section' \|\| session\.kind === 'snoozed-group'/);
 });

@@ -58,8 +58,9 @@ function trackedFiles() {
   // чтение его отсюда молча отключает всех трёх стражей. Фильтруем по режиму
   // в индексе, а не по наличию на диске — это единственный источник правды про
   // то, что действительно уедет в публикацию.
-  return execFileSync('git', ['ls-files', '-s'], { cwd: REPO, encoding: 'utf8' })
-    .split('\n')
+  // `-z`: без него git берёт не-ASCII имя в кавычки с восьмеричными кодами, и файл не открыть.
+  return execFileSync('git', ['ls-files', '-s', '-z'], { cwd: REPO, encoding: 'utf8' })
+    .split('\0')
     .filter(Boolean)
     .filter(line => !line.startsWith('160000 '))  // исключить gitlinks (submodules)
     .map(line => line.split('\t')[1])             // извлечь путь после табуляции
