@@ -18,6 +18,7 @@
     Object.freeze({ id: '30m', label: '30m', sec: 1800 }),
     Object.freeze({ id: '1h', label: '1h', sec: 3600 }),
     Object.freeze({ id: '2h', label: '2h', sec: 7200 }),
+    Object.freeze({ id: '3h', label: '3h', sec: 10800 }),
     Object.freeze({ id: '4h', label: '4h', sec: 14400 }),
     Object.freeze({ id: '8h', label: '8h', sec: 28800 }),
     Object.freeze({ id: '12h', label: '12h', sec: 43200 }),
@@ -29,6 +30,17 @@
 
   function positiveFinite(v) {
     return typeof v === 'number' && Number.isFinite(v) && v > 0;
+  }
+
+  /**
+   * Срок, набранный руками: `2h30m`, `2h 30m`, `90m`, `3H` — в секунды.
+   * Всё прочее (голое число, дни, дроби, ноль) — `0`, то есть ошибка ввода.
+   */
+  function parseSnoozeDuration(text) {
+    const m = String(text ?? '').trim().match(/^(?:(\d+)h)?\s*(?:(\d+)m)?$/i);
+    if (!m) return 0;
+    const sec = Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60;
+    return positiveFinite(sec) ? sec : 0;
   }
 
   /**
@@ -268,6 +280,7 @@
   return {
     SNOOZE_DURATIONS,
     SNOOZE_BLINK_TTL_SEC,
+    parseSnoozeDuration,
     normalizeSnoozeState,
     snoozeSession,
     unsnoozeSession,

@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const {
   SNOOZE_DURATIONS,
   SNOOZE_BLINK_TTL_SEC,
+  parseSnoozeDuration,
   normalizeSnoozeState,
   snoozeSession,
   unsnoozeSession,
@@ -23,6 +24,7 @@ test('периоды snooze и TTL жёлтого мигания совпада�
       ['30m', '30m', 1800],
       ['1h', '1h', 3600],
       ['2h', '2h', 7200],
+      ['3h', '3h', 10800],
       ['4h', '4h', 14400],
       ['8h', '8h', 28800],
       ['12h', '12h', 43200],
@@ -30,6 +32,32 @@ test('периоды snooze и TTL жёлтого мигания совпада�
     ],
   );
   assert.strictEqual(SNOOZE_BLINK_TTL_SEC, 3600);
+});
+
+test('parseSnoozeDuration понимает часы и минуты, остальное — ошибка ввода', () => {
+  const cases = {
+    '2h30m': 9000,
+    '2h 30m': 9000,
+    ' 2H 30M ': 9000,
+    '90m': 5400,
+    '3h': 10800,
+    '0h 5m': 300,
+    '0m': 0,
+    '0h0m': 0,
+    abc: 0,
+    2: 0,
+    '1d': 0,
+    '1.5h': 0,
+    '30m 2h': 0,
+    '2 h': 0,
+    '': 0,
+    '   ': 0,
+  };
+  for (const [text, sec] of Object.entries(cases)) {
+    assert.strictEqual(parseSnoozeDuration(text), sec, JSON.stringify(text));
+  }
+  assert.strictEqual(parseSnoozeDuration(undefined), 0);
+  assert.strictEqual(parseSnoozeDuration(`${'9'.repeat(400)}h`), 0);
 });
 
 test('normalizeSnoozeState отбрасывает мусор, NaN, отрицательные числа и конфликты', () => {

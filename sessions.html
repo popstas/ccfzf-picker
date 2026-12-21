@@ -5638,7 +5638,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     search.blur();
   }
 
-  /** Второй экран контекстного меню: выбор периода snooze (1–7) и «← Back». */
+  /** Второй экран контекстного меню: выбор периода snooze (1–8), «Custom…» (9) и «← Back». */
   function renderSnoozeMenu(data) {
     menuSubmenu = 'snooze';
     menuMainData = data;
@@ -5655,6 +5655,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         digit: String(i + 1),
         until: window.SessionSnooze.formatUntilClock(nowSec + d.sec),
       })),
+      { id: 'snooze:custom', label: 'Custom…', digit: String(durations.length + 1) },
       { id: 'snooze:back', label: '← Back' },
     ];
     menuKeysShown = [];
@@ -6327,6 +6328,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
         else closeMenu();
         return;
       }
+      // Форма ввода срока ещё не выбрана: пока пункт ничего не делает и меню не закрывает.
+      if (action.id === 'snooze:custom') return;
       const key = menuKey;
       const durationSec = action.durationSec;
       closeMenu();
@@ -6417,10 +6420,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
       else if (menuSubmenu === 'snooze' && !(e.ctrlKey || e.metaKey || e.altKey)) {
         e.preventDefault();
-        const digit = e.code.match(/^Digit([1-7])$/);
+        const digit = e.code.match(/^Digit([1-9])$/);
         if (digit) {
           const idx = Number(digit[1]) - 1;
-          if (idx >= 0 && idx < window.SessionSnooze.SNOOZE_DURATIONS.length) {
+          // Последняя цифра — «Custom…»; «← Back» цифры не носит.
+          if (menuActions[idx]?.digit) {
             menuActive = idx;
             runMenuAction();
           }
