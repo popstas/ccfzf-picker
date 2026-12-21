@@ -554,18 +554,20 @@ pub fn open_prompt(
     cwd: &str,
     name: &str,
     prompt: &str,
+    model: &str,
     place: Placement,
     background: bool,
 ) -> Result<(), String> {
-    publish(broker, base, OPEN_TOPIC, &open_prompt_payload(cwd, name, prompt, place, background))
+    publish(broker, base, OPEN_TOPIC, &open_prompt_payload(cwd, name, prompt, model, place, background))
 }
 
-/// Тело просьбы с промптом: то же, что у `open_new`, плюс сам промпт и
-/// `background` — только когда сессию просят открыть скрытой.
+/// Тело просьбы с промптом: то же, что у `open_new`, плюс сам промпт,
+/// `model` — только названная и `background` — только когда сессию просят
+/// открыть скрытой.
 ///
 /// Промпт едет как есть, строкой JSON: кодирует его в base64 менеджер,
 /// перед тем как подставить в командную строку терминала.
-pub(crate) fn open_prompt_payload(cwd: &str, name: &str, prompt: &str, place: Placement, background: bool) -> String {
+pub(crate) fn open_prompt_payload(cwd: &str, name: &str, prompt: &str, model: &str, place: Placement, background: bool) -> String {
     let mut body = serde_json::Map::new();
     body.insert(
         "action".to_string(),
@@ -574,6 +576,7 @@ pub(crate) fn open_prompt_payload(cwd: &str, name: &str, prompt: &str, place: Pl
     body.insert("cwd".to_string(), serde_json::Value::String(cwd.to_string()));
     body.insert("name".to_string(), serde_json::Value::String(name.to_string()));
     body.insert("prompt".to_string(), serde_json::Value::String(prompt.to_string()));
+    put_if_set(&mut body, "model", model);
     if background {
         body.insert("background".to_string(), serde_json::Value::Bool(true));
     }
@@ -1133,21 +1136,31 @@ mod tests {
     #[test]
     fn prompt_body_carries_the_prompt_as_plain_json() {
         let prompt = "fix \"it\"; don't $HOME\nёж";
-        let body = open_prompt_payload("/p/site", "site-2", prompt, NOWHERE, false);
+        let body = open_prompt_payload("/p/site", "site-2", prompt, "", NOWHERE, false);
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(parsed["action"], "terminal-prompt");
         assert_eq!(parsed["cwd"], "/p/site");
         assert_eq!(parsed["name"], "site-2");
         assert_eq!(parsed["prompt"], prompt);
-        assert!(open_prompt_payload("/p/site", "s", "x", pinned(1.0, 2.0), false).contains("noAutoplace"));
+        assert!(open_prompt_payload("/p/site", "s", "x", "", pinned(1.0, 2.0), false).contains("noAutoplace"));
     }
 
     /// Скрытый запуск: ключ только когда просят — без него сессия обычная.
     #[test]
     fn prompt_body_marks_background_only_when_asked() {
-        assert!(!open_prompt_payload("/p", "s", "x", NOWHERE, false).contains("background"));
-        let body = open_prompt_payload("/p", "s", "x", NOWHERE, true);
+        assert!(!open_prompt_payload("/p", "s", "x", "", NOWHERE, false).contains("background"));
+        let body = open_prompt_payload("/p", "s", "x", "", NOWHERE, true);
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["background"], true);
+    }
+
+    /// Модель: пустой ключа нет вовсе, названная едет рядом с `background`.
+    #[test]
+    fn prompt_body_carries_the_model_only_when_named() {
+        assert!(!open_prompt_payload("/p", "s", "x", "", NOWHERE, true).contains("model"));
+        let body = open_prompt_payload("/p", "s", "x", "opus", NOWHERE, true);
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["model"], "opus");
         assert_eq!(parsed["background"], true);
     }
 

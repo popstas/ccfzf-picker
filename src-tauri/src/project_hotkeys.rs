@@ -25,7 +25,7 @@ pub struct Project {
 /// Подходит ли имя модели: тот же образец, что у менеджера
 /// (`^[A-Za-z0-9][A-Za-z0-9._-]*$`). Модель встаёт в командную строку, а http
 /// менеджера на 9722 без авторизации, поэтому всё прочее — отказ, а не обрезок.
-fn valid_model(model: &str) -> bool {
+pub(crate) fn valid_model(model: &str) -> bool {
     let mut chars = model.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))

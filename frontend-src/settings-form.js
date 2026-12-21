@@ -387,7 +387,7 @@
         // `GLOBAL_HOTKEYS` отбирает по типу, а это не комбинация клавиш.
         { id: 'projectHotkeyShiftModel', label: 'Model for Shift + per-project hotkey', type: 'text',
           hint: 'E.g. sonnet. Shift + a project key opens a new session on this model. '
-            + 'Empty — no such keys.' },
+            + 'On Windows, Ctrl+Enter in the task window starts the task on it. Empty — no such keys.' },
         // Мышь стоит рядом с клавишами намеренно: вкладка отвечает на вопрос
         // «чем вызвать пикер», и клик по иконке — тот же вопрос. Полями типа
         // `hotkey` они при этом не являются, и `GLOBAL_HOTKEYS` отбирает

@@ -2230,6 +2230,16 @@ async fn open_project_mqtt(
     result
 }
 
+/// Модель из просьбы окна ввода: пусто — без модели. Негодная — отказ, а не
+/// сессия на модели по умолчанию.
+fn session_model(model: Option<String>) -> Result<String, String> {
+    let model = model.unwrap_or_default();
+    if !model.is_empty() && !project_hotkeys::valid_model(&model) {
+        return Err(format!("not a model name: {model}"));
+    }
+    Ok(model)
+}
+
 /// Попросить менеджера завести новую сессию в каталоге.
 ///
 /// Отдельная команда, а не флаг у `open_project_mqtt`: на мосту в webview флаг
@@ -2243,18 +2253,22 @@ async fn open_project_mqtt(
 /// уводит просьбу в действие `terminal-prompt` (`open_prompt`) по тому же
 /// транспорту: промпт обязан доехать и по http, и по MQTT, а не только
 /// местной дорогой.
+///
+/// `model` — модель Ctrl+Enter окна ввода (`session_model`), с промптом и без.
 #[tauri::command]
 async fn new_session_mqtt(
     app: tauri::AppHandle,
     cwd: String,
     name: String,
     prompt: Option<String>,
+    model: Option<String>,
     base: Option<String>,
     http: Option<String>,
     no_autoplace: Option<bool>,
     background: Option<bool>,
     poller: tauri::State<'_, poller::Poller>,
 ) -> Result<(), String> {
+    let model = session_model(model)?;
     allow_any_foreground();
     let (broker, raw) = config_parts()?;
     // Как и у `open_project_mqtt`: до этой команды доходят только со своей
@@ -2266,8 +2280,8 @@ async fn new_session_mqtt(
     let background = background.unwrap_or(false);
     let result = match transport_for(&endpoint) {
         Transport::Http => tauri::async_runtime::spawn_blocking(move || match prompt {
-            Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, place, background),
-            None => manager_http::open_new(&endpoint, &cwd, &name, "", place),
+            Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, place, background),
+            None => manager_http::open_new(&endpoint, &cwd, &name, &model, place),
         })
         .await
         .map_err(|e| format!("new_session_mqtt task failed: {e}"))?,
@@ -2278,8 +2292,8 @@ async fn new_session_mqtt(
             // ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
             tauri::async_runtime::spawn_blocking(move || match prompt {
-                Some(prompt) => mqtt::open_prompt(&broker, &base, &cwd, &name, &prompt, place, background),
-                None => mqtt::open_new(&broker, &base, &cwd, &name, "", place),
+                Some(prompt) => mqtt::open_prompt(&broker, &base, &cwd, &name, &prompt, &model, place, background),
+                None => mqtt::open_new(&broker, &base, &cwd, &name, &model, place),
             })
             .await
             .map_err(|e| format!("new_session_mqtt task failed: {e}"))?
@@ -4836,6 +4850,16 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    /// Негодная модель из просьбы окна ввода — отказ, а не сессия на модели по
+    /// умолчанию; без модели — пустая строка, и ключ в тело не попадает.
+    #[test]
+    fn session_model_refuses_what_is_not_a_model_name() {
+        assert_eq!(super::session_model(None), Ok(String::new()));
+        assert_eq!(super::session_model(Some("opus".into())), Ok("opus".into()));
+        for bad in ["opus; rm", "--resume"] {
+            assert!(super::session_model(Some(bad.into())).unwrap_err().contains("model"), "{bad}");
+        }
+    }
 
     /// Обратные слэши `cmd /c start` съедает, и папка не открывается вовсе —
     /// ни ошибки, ни следа. Ветка эта на машине разработки не собирается, а
