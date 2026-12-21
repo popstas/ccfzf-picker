@@ -292,6 +292,7 @@ test('без ключа размер окна встроенный, а не ну
     narrow: { width: 0, height: 0 },
     wide: { width: 0, height: 0 },
     answers: { width: 0, height: 0, minWidth: 0, maxWidth: 0 },
+    ask: { width: 0, minWidth: 0, maxWidth: 0 },
   });
 });
 
@@ -315,6 +316,7 @@ test('доли экрана читаются по стороне и по рас�
     narrow: { width: 0, height: 80 },
     wide: { width: 95, height: 0 },
     answers: { width: 60, height: 1400, minWidth: 0, maxWidth: 0 },
+    ask: { width: 0, minWidth: 0, maxWidth: 0 },
   });
 });
 

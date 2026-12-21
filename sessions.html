@@ -1187,6 +1187,7 @@
 <script src="zellij-list.js"></script>
 <script src="open-transport.js"></script>
 <script src="session-groups.js"></script>
+<script src="picker-ask.js"></script>
 <!-- ui-state после session-groups: он берёт оттуда normalizeSort в момент
      загрузки, и в обратном порядке ему достался бы undefined. -->
 <script src="ui-state.js"></script>
@@ -1658,6 +1659,10 @@
   let wideSplit = 'equal';
   // Размер текста панели ответов, проценты (Ctrl+= / Ctrl+-).
   let answersZoom = 100;
+  // Окно быстрого ввода задачи: {zoom, drafts, pending}. Одиннадцатое поле
+  // ui.json. На `ui-changed` не перечитывается: черновики пишет только эта
+  // страница, и файл может отставать от набранного.
+  let askUi = { zoom: 100, drafts: {}, pending: [] };
   // Pin окна: 'off' | 'once' | 'always' (`PIN_MODES`). Десятое поле ui.json —
   // но в файл попадает только `always`.
   let pin = 'off';
@@ -2132,7 +2137,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin) })
+    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi) })
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.
@@ -6981,6 +6986,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       tree = ui.tree;
       wideSplit = ui.wideSplit;
       applyAnswersZoom(ui.answersZoom);
+      askUi = ui.ask;
       // Pin — безусловно, как и размер ниже: Rust стартует в off, `always`
       // из файла узнаёт только отсюда, а после перезагрузки страницы мог
       // остаться в once. Окно при этом обычно скрыто — Rust запомнит позицию

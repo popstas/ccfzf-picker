@@ -8,6 +8,9 @@
   const groupsApi = typeof module === 'object' && module.exports
     ? require('./session-groups')
     : globalThis.SessionGroups;
+  const askApi = typeof module === 'object' && module.exports
+    ? require('./picker-ask')
+    : globalThis.PickerAsk;
 
   /**
    * Вид списка, прочитанный из ~/.config/ccfzf-picker/ui.json.
@@ -194,6 +197,16 @@
     return { narrow: normalizeKeys(src.narrow, new Set()), wide, types: normalizeKeys(src.types, new Set()) };
   }
 
+  /** Окно быстрого ввода задачи: свой масштаб, черновики проектов, отправленное. */
+  function normalizeAsk(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+      zoom: normalizeZoom(src.zoom),
+      drafts: askApi.normalizeDrafts(src.drafts),
+      pending: askApi.normalizePending(src.pending),
+    };
+  }
+
   function normalizeUiState(raw, defaults) {
     const base = defaults || {};
     const baseToggles = base.toggles || {};
@@ -232,6 +245,9 @@
       // Десятое: pin окна. Помнится только `always` — `once`, мусор и
       // отсутствие поля читаются как `off`.
       pin: src.pin === 'always' ? 'always' : 'off',
+      // Одиннадцатое: окно `ask`. Черновики пишет только пикер, но окно
+      // настроек обязано вернуть их в файл целыми.
+      ask: normalizeAsk(src.ask),
     };
   }
 
@@ -240,9 +256,9 @@
    * пишет — файл маленький и человекочитаемый, и заглянувший в него не должен
    * гадать, что из этого пикер и правда помнит.
    */
-  function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin) {
+  function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask) {
     return normalizeUiState(
-      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin },
+      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask },
       { toggles: toggles || {} });
   }
 

@@ -95,6 +95,7 @@
 <div id="tabs"></div>
 <div id="page"></div>
 <script src="session-groups.js"></script>
+<script src="picker-ask.js"></script>
 <script src="ui-state.js"></script>
 <!-- action-hotkey до settings-form: тот берёт из него список занятых окном
      комбинаций в момент загрузки. -->
@@ -1335,7 +1336,7 @@
         await invoke('save_ui', {
           ui: window.UiState.uiStateToSave(
             fresh.sort, fresh.toggles, fresh.fullscreen, fresh.collapsed, fresh.order,
-            fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin),
+            fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin, fresh.ask),
         });
         if (window.__TAURI__) await window.__TAURI__.event.emit('ui-changed');
         // Правка, случившаяся, пока мы ждали запись, — уже не в fresh:
@@ -1370,7 +1371,7 @@
         await invoke('save_ui', {
           ui: window.UiState.uiStateToSave(
             fresh.sort, fresh.toggles, fresh.fullscreen, fresh.collapsed, fresh.order,
-            fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin),
+            fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin, fresh.ask),
         });
         // Пикер — другое окно, своего ui.json он не перечитает. Событие
         // рассылается всем окнам, и подписан на него только он.

@@ -8,6 +8,9 @@
   const hotkeyApi = typeof module === 'object' && module.exports
     ? require('./action-hotkey')
     : globalThis.ActionHotkey;
+  const askApi = typeof module === 'object' && module.exports
+    ? require('./picker-ask')
+    : globalThis.PickerAsk;
 
   const DEFAULTS = {
     // Умолчания нет намеренно: любое значение здесь — либо чужое имя машины,
@@ -159,7 +162,13 @@
       // ширины и min 1080 точек, у max «границы нет». Подставляет их Rust
       // (`picker_scale`), здесь он остаётся нулём.
       answers: { width: 0, height: 0, minWidth: 0, maxWidth: 0 },
+      // Окно быстрого ввода задачи: та же ширина с границами, что у ответов,
+      // с теми же умолчаниями; высоты нет — она растёт с текстом.
+      ask: { width: 0, minWidth: 0, maxWidth: 0 },
     },
+    // Модификаторы окна быстрого ввода задачи; разбор и встроенный список —
+    // picker-ask.js. `modifiers: null` значит «ключа нет».
+    ask: { modifiers: null },
     // Визуальное приглушение старых строк выключено, пока человек сам его не
     // попросил. Пороги остаются в конфиге и при выключенной галке.
     stale: { enabled: false, sessionHours: 2, compactMinutes: 10, projectHours: 24, opacity: 0.5 },
@@ -389,6 +398,9 @@
         width: axis('answers', 'width'), height: axis('answers', 'height'),
         minWidth: axis('answers', 'minWidth'), maxWidth: axis('answers', 'maxWidth'),
       },
+      ask: {
+        width: axis('ask', 'width'), minWidth: axis('ask', 'minWidth'), maxWidth: axis('ask', 'maxWidth'),
+      },
     };
   }
 
@@ -558,6 +570,7 @@
       editor: nonEmpty(src.editor) ? src.editor.trim() : DEFAULTS.editor,
       editorSshRemote: src.editorSshRemote === true,
       pickerSize: normalizePickerSize(src.pickerSize),
+      ask: askApi.normalizeModifiers((src.ask || {}).modifiers),
       stale: normalizeStale(src.stale),
       contextLevels: normalizeContextLevels(src.contextLevels),
       // Тысячи токенов; потолок — 10M токенов.

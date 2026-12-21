@@ -1122,6 +1122,8 @@ function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit, pinMode) {
     answersZoom: 130,
     // Десятый — pin окна; в файл попадает только `always`.
     pin: pinMode || 'off',
+    // Одиннадцатый — окно ask.
+    askUi: { zoom: 100, drafts: {}, pending: [] },
   };
   vm.createContext(ctx);
   vm.runInContext(`${source[0]}\nsaveUi();`, ctx, { filename: 'sessions.html' });
@@ -1153,6 +1155,7 @@ test('saveUi пишет двухосный uiToggles, ось statusline не т�
     wideSplit: 'equal',
     answersZoom: 130,
     pin: 'off',
+    ask: { zoom: 100, drafts: {}, pending: [] },
   });
 });
 

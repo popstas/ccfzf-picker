@@ -192,6 +192,34 @@ pickerSize:
     height: 0
     minWidth: 0
     maxWidth: 0
+  # Окно быстрого ввода задачи (Win + хоткей проекта): ширина и её границы, тот
+  # же формат и те же умолчания, что у `answers` (1080 точек). Высоты нет — она
+  # растёт с текстом до 70% экрана. Alt+←/→ в окне пишут `width` сюда.
+  ask:
+    width: 0
+    minWidth: 0
+    maxWidth: 0
+
+# Модификаторы окна быстрого ввода задачи — переключатели под полем, дописывающие
+# команды в конец промпта. Ключа нет — встроенный список, тот, что ниже
+# закомментирован. Кривая запись выбрасывается с причиной, остальные работают.
+#
+#   name      — подпись кнопки, уникальна
+#   text      — что дописывается под задачей; одинаковые `/команды` склеиваются
+#   key       — `Alt+<буква или цифра>`, кроме Alt+P (смена проекта)
+#   on        — включён сразу
+#   projects  — где показывать: cwd целиком или имя каталога; нет ключа — везде
+#   turnsOff  — кого выключить при включении
+#   background — запускать сессию скрытой
+#   icon      — create-task, brainstorming, autopilot, autoclose, background
+#
+# ask:
+#   modifiers:
+#     - { name: create-task, text: /create-task, key: Alt+1, on: true, projects: [home, ExpertizeMe], icon: create-task }
+#     - { name: brainstorming, text: /brainstorming, key: Alt+2, turnsOff: [background], icon: brainstorming }
+#     - { name: autopilot, text: /head-session autopilot, key: Alt+3, on: true, icon: autopilot }
+#     - { name: autoclose, text: /head-session autoclose, key: Alt+4, on: true, icon: autoclose }
+#     - { name: background, text: /head-session background, key: Alt+5, on: true, background: true, icon: background }
 
 # Тема обоих окон — списка и настроек: `dark`, `light` или `system` (идти за
 # темой рабочего стола). Умолчание — `system`.
