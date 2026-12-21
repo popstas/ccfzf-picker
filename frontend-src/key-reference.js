@@ -83,7 +83,10 @@
     const taken = Array.isArray(o.hotkeysTaken) ? o.hotkeysTaken : [];
     // Признак «клавиша не встала» приезжает по каталогу проекта — тем же
     // ключом, каким его метит markHotkeysTaken.
-    const takenCwds = new Set(taken.map(e => (e || {}).cwd).filter(Boolean));
+    // Как в markHotkeysTaken: запись с клавишей метит только её — отказ по
+    // паре с Shift или Win не перечёркивает рабочую клавишу проекта.
+    const isTaken = p => taken.some(e => (e || {}).cwd && e.cwd === p.cwd
+      && (!e.hotkey || e.hotkey === p.hotkey));
 
     const shown = BUILTIN_SHORTCUTS.filter(s => (!s.needsTracker || o.trackerHere === true)
       && (!s.needsAnswers || o.answersHere === true));
@@ -107,6 +110,18 @@
           ...(o.annotateKey ? [row(formatHotkey(o.annotateKey), 'Comment on the selected text')] : []),
           row('^= / ^-', 'Text size'),
           row('^0', 'Default text size'),
+        ] : [],
+      },
+      {
+        // Окно быстрого ввода задачи — пара Win проектного хоткея, только Windows.
+        title: 'Task window',
+        rows: o.answersHere === true ? [
+          row('Win+project hotkey', 'Open the task window of that project; press again to hide'),
+          row('Enter', 'Start a session with the task'),
+          row('Shift+Enter', 'New line'),
+          row('Esc', 'Close the project list, then hide (the text is kept)'),
+          row('Alt+P', 'Change the project'),
+          ...(o.askModifiers || []).filter(m => m.key).map(m => row(m.key, m.name)),
         ] : [],
       },
       {
@@ -145,7 +160,7 @@
           // однажды заняло полдня.
           ...projects
             .filter(p => p && typeof p.hotkey === 'string' && p.hotkey.trim())
-            .map(p => row(formatHotkey(p.hotkey), p.label || p.cwd || '', takenCwds.has(p.cwd))),
+            .map(p => row(formatHotkey(p.hotkey), p.label || p.cwd || '', isTaken(p))),
         ],
       },
     ];

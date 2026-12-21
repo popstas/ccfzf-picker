@@ -1,0 +1,377 @@
+// Окно быстрого ввода задачи на самой странице: открытие по picker-ask, Enter,
+// черновики, клавиши. Функции вычитываются из sessions.html и исполняются в vm
+// — тем же приёмом, что и в answers-page.test.js.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const PickerAsk = require('../frontend-src/picker-ask.js');
+const OpenStrategy = require('../frontend-src/open-strategy.js');
+const ActionHotkey = require('../frontend-src/action-hotkey.js');
+const PickerAnswers = require('../frontend-src/picker-answers.js');
+const SessionName = require('../frontend-src/session-name.js');
+const { normalizeConfig } = require('../frontend-src/config-shape.js');
+
+const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+
+function sourceOf(name) {
+  const re = new RegExp(`\\n {2}(?:async )?function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`);
+  const found = SESSIONS_HTML.match(re);
+  assert.ok(found, `${name} не найдена в sessions.html — тест сторожит не то`);
+  return found[0];
+}
+
+const FUNCTIONS = [
+  'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
+  'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'submitAsk', 'askProjects',
+  'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'askKeydown',
+];
+
+const HOME = '/p/home';
+const PICKER = '/p/js/ccfzf-picker';
+
+function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
+  const invoked = [];
+  let saved = 0;
+  const box = { value: '', readOnly: false, focused: 0, focus() { this.focused++; } };
+  const classes = new Set();
+  const ctx = {
+    window: {
+      PickerAsk, OpenStrategy, ActionHotkey, PickerAnswers, SessionName,
+      OpenTransport: {
+        rowProjectDir: row => row.cwd,
+        chooseProjectOpenAction: () => ctx.action,
+      },
+    },
+    action,
+    CONFIG: normalizeConfig({ windowHost: 'pc' }),
+    askUi: { zoom: 100, drafts: {}, pending: [] },
+    askOpen: false,
+    askCwd: '',
+    askOn: {},
+    askError: '',
+    askSending: false,
+    askMenu: false,
+    askMenuActive: 0,
+    askSentHeight: 0,
+    askSaveTimer: 0,
+    askErrorCwd: '',
+    fullscreen: false,
+    askBox: box,
+    askPanel: { hidden: true, style: { setProperty() {} } },
+    askFilterEl: { value: '', focus() {} },
+    document: { body: { classList: { add: c => classes.add(c), remove: c => classes.delete(c) } } },
+    projectRows: [
+      { cwd: HOME, label: 'home', hotkey: 'Ctrl+F11', source: '' },
+      { cwd: PICKER, label: 'ccfzf-picker', hotkey: 'Ctrl+F10', source: '' },
+    ],
+    lastSessions: [],
+    lastState: { generated: Date.now() / 1000 },
+    issuedNames: new Map(),
+    takenSessionNames: () => [...ctx.issuedNames.keys()],
+    openManagerHere: () => ({}),
+    managerReachable: () => true,
+    managerHttpHere: () => http,
+    managerBase: () => 'base',
+    closeMenu: () => {},
+    closeInfo: () => {},
+    closeKeys: () => {},
+    saveUi: () => { saved++; },
+    paintAsk: () => {},
+    invoke: (cmd, args) => {
+      invoked.push([cmd, args && JSON.parse(JSON.stringify(args))]);
+      return invoke ? invoke(cmd, args) : Promise.resolve();
+    },
+    setTimeout: fn => { ctx.timer = fn; return 1; },
+    clearTimeout: () => { ctx.timer = null; },
+    Date,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(FUNCTIONS.map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  return {
+    ctx, box, invoked, classes,
+    saved: () => saved,
+    calls: name => invoked.filter(([cmd]) => cmd === name).map(([, args]) => args),
+    type(text) { box.value = text; },
+  };
+}
+
+/** Нажатие, как его увидит обработчик. */
+function key(code, extra = {}) {
+  const e = {
+    code, key: extra.key || code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false,
+    repeat: false, isComposing: false, prevented: false,
+    preventDefault() { this.prevented = true; },
+    ...extra,
+  };
+  return e;
+}
+
+const plain = v => JSON.parse(JSON.stringify(v));
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('picker-ask открывает черновик проекта и ставит фокус в поле', () => {
+  const p = page();
+  p.ctx.askUi.drafts = { [PICKER]: { text: 'черновик', on: { autoclose: false } } };
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  assert.strictEqual(p.ctx.askOpen, true);
+  assert.strictEqual(p.ctx.askPanel.hidden, false);
+  assert.ok(p.classes.has('ask'));
+  assert.strictEqual(p.box.value, 'черновик');
+  assert.ok(p.box.focused > 0);
+  assert.strictEqual(p.ctx.askOn.autoclose, false);
+  assert.strictEqual(p.ctx.askOn.autopilot, true);
+});
+
+test('повторное нажатие на видимом окне гасит его, черновик сохранён', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: true });
+  assert.deepStrictEqual(p.calls('hide_picker').length, 1);
+  assert.strictEqual(p.ctx.askUi.drafts[HOME].text, 'дело');
+});
+
+test('смена проекта: у нового нет черновика — текст переходит, есть — каждый при своём', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  p.type('из пикера');
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: true });
+  assert.strictEqual(p.calls('hide_picker').length, 0, 'другой проект не гасит окно');
+  assert.strictEqual(p.ctx.askCwd, HOME);
+  assert.strictEqual(p.box.value, 'из пикера');
+  assert.strictEqual(p.ctx.askUi.drafts[PICKER], undefined);
+  assert.strictEqual(p.ctx.askOn['create-task'], true, 'у home свой модификатор по умолчанию');
+
+  p.ctx.askUi.drafts[PICKER] = { text: 'старый', on: {} };
+  p.type('набранное в home');
+  p.ctx.switchAsk(PICKER);
+  assert.strictEqual(p.box.value, 'старый');
+  assert.strictEqual(p.ctx.askUi.drafts[HOME].text, 'набранное в home');
+});
+
+test('Enter шлёт одну просьбу с собранным промптом, второй Enter до ответа — ничего', async () => {
+  let release;
+  const p = page({ invoke: cmd => cmd === 'new_session_mqtt' ? new Promise(r => { release = r; }) : Promise.resolve() });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('  сделай "x"; $HOME 🙂\n/вторая  ');
+  const enter = key('Enter');
+  assert.strictEqual(p.ctx.askKeydown(enter), true);
+  assert.strictEqual(enter.prevented, true);
+  p.ctx.askKeydown(key('Enter'));
+  const sent = p.calls('new_session_mqtt');
+  assert.strictEqual(sent.length, 1);
+  assert.deepStrictEqual(sent[0], {
+    cwd: HOME, name: 'home', base: 'base', http: 'manager:9722', noAutoplace: false,
+    prompt: 'сделай "x"; $HOME 🙂\n/вторая\n\n/create-task\n/head-session autopilot autoclose background',
+    background: true,
+  });
+  assert.strictEqual(p.box.readOnly, true, 'пока ждём ответа, поле не правится');
+  release();
+  await tick();
+  assert.strictEqual(p.box.readOnly, false);
+});
+
+test('успех: черновик уходит в запущенные, модификаторы по умолчанию, окно скрыто', async () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  p.ctx.askKeydown(key('Digit4', { altKey: true }));
+  p.type('дело');
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.ctx.askUi.drafts[PICKER], undefined);
+  assert.strictEqual(p.box.value, '');
+  assert.strictEqual(p.calls('hide_picker').length, 1);
+  p.ctx.closeAsk(); // это делает `picker-hidden`
+  const [sent] = p.ctx.askUi.pending;
+  assert.deepStrictEqual([sent.name, sent.cwd, sent.text, sent.on.autoclose], ['ccfzf-picker', PICKER, 'дело', false]);
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  assert.strictEqual(p.ctx.askOn.autoclose, true, 'после запуска — умолчания');
+  assert.strictEqual(p.box.value, '', 'минуты не прошло — текст не возвращается');
+
+  p.ctx.lastSessions = [{ title: 'ccfzf-picker', live: true }];
+  p.ctx.forgetSentTasks();
+  assert.deepStrictEqual(plain(p.ctx.askUi.pending), []);
+});
+
+test('имя не появилось за минуту — следующее открытие возвращает текст', () => {
+  const p = page();
+  p.ctx.askUi.pending = [{ name: 'home', cwd: HOME, text: 'пропавшая', on: { autoclose: false }, at: Date.now() - 61000 }];
+  // Старая закрытая тёзка из истории — не та сессия.
+  p.ctx.lastSessions = [{ title: 'home', live: false, mtime: (Date.now() - 86400000) / 1000 }];
+  p.ctx.forgetSentTasks();
+  assert.strictEqual(p.ctx.askUi.pending.length, 1);
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  assert.strictEqual(p.box.value, '', 'в чужой проект текст не едет');
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(p.box.value, 'пропавшая');
+  assert.strictEqual(p.ctx.askOn.autoclose, false);
+  assert.strictEqual(p.ctx.askError, 'The last task may not have started.');
+  assert.deepStrictEqual(plain(p.ctx.askUi.pending), []);
+});
+
+test('по списку, снятому до истечения минуты, задача не возвращается — ждём свежий', () => {
+  const p = page();
+  const at = Date.now() - 120000;
+  p.ctx.askUi.pending = [{ name: 'home', cwd: HOME, text: 'отправленная', on: {}, at }];
+  p.ctx.lastState = { generated: (at + 5000) / 1000 }; // лежал у скрытого окна
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(p.box.value, '');
+  assert.strictEqual(p.ctx.askError, '');
+  p.ctx.lastState = { generated: Date.now() / 1000 };
+  p.ctx.returnLostTask();
+  assert.strictEqual(p.box.value, 'отправленная');
+  assert.strictEqual(p.ctx.askError, 'The last task may not have started.');
+
+  p.ctx.askUi.pending = [{ name: 'home-2', cwd: HOME, text: 'вторая', on: {}, at }];
+  p.ctx.returnLostTask();
+  assert.strictEqual(p.box.value, 'отправленная', 'набранное не затирается');
+  assert.strictEqual(p.ctx.askUi.pending.length, 1);
+});
+
+test('отказ, пришедший после смены проекта, ждёт у своего', async () => {
+  let fail;
+  const p = page({ invoke: cmd => cmd === 'new_session_mqtt' ? new Promise((_, r) => { fail = r; }) : Promise.resolve() });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  const done = p.ctx.submitAsk();
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  fail('boom');
+  await done;
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.match(p.ctx.askError, /boom/);
+  assert.strictEqual(p.ctx.askErrorCwd, HOME);
+});
+
+test('сессия, открывшаяся и уже закрывшаяся, считается дошедшей', () => {
+  const p = page();
+  p.ctx.askUi.pending = [{ name: 'home', cwd: HOME, text: 't', on: {}, at: Date.now() - 61000 }];
+  p.ctx.lastSessions = [{ title: 'home', live: false, mtime: (Date.now() - 30000) / 1000 }];
+  p.ctx.forgetSentTasks();
+  assert.deepStrictEqual(plain(p.ctx.askUi.pending), []);
+});
+
+test('отказ и таймаут: окно на месте, текст цел, причина видна', async () => {
+  let failure = 'manager at m:1 refused /claude-wt/session-open: status 400: session-open: no cwd';
+  const p = page({ invoke: cmd => cmd === 'new_session_mqtt' ? Promise.reject(failure) : Promise.resolve() });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.ctx.askOpen, true);
+  assert.strictEqual(p.box.value, 'дело');
+  assert.strictEqual(p.ctx.askError, `Not started: ${failure}. The text is kept, Enter tries again.`);
+  assert.strictEqual(p.ctx.askUi.drafts[HOME].text, 'дело');
+  assert.strictEqual(p.calls('hide_picker').length, 0);
+  assert.deepStrictEqual(plain(p.ctx.askUi.pending), []);
+  assert.strictEqual(p.ctx.issuedNames.size, 0, 'имя отказанной сессии свободно');
+
+  failure = 'manager at m:1 refused /claude-wt/session-open: Network Error: timed out reading response';
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.ctx.askError,
+    'No answer from the manager. Check the list before trying again: the session may have started.');
+
+  failure = 'status 400: session-open: unsupported action terminal-prompt';
+  await p.ctx.submitAsk();
+  assert.match(p.ctx.askError, /update windows11-manager/);
+});
+
+test('пустой текст и промпт сверх предела не уходят', async () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('   \n ');
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.ctx.askError, '');
+  p.type('я'.repeat(5000));
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.match(p.ctx.askError, /the limit is 8192/);
+});
+
+test('без http-адреса менеджера или без менеджера MQTT не пробуется', async () => {
+  for (const options of [{ http: '' }, { action: 'local' }]) {
+    const p = page(options);
+    p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+    p.type('дело');
+    await p.ctx.submitAsk();
+    assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+    assert.match(p.ctx.askError, /manager/i);
+    assert.strictEqual(p.box.value, 'дело');
+  }
+});
+
+test('Alt+цифра и Alt+P работают в русской раскладке и ничего не печатают', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  const two = key('Digit2', { key: '2', altKey: true });
+  assert.strictEqual(p.ctx.askKeydown(two), true);
+  assert.strictEqual(two.prevented, true);
+  assert.strictEqual(p.ctx.askOn.brainstorming, true);
+  assert.strictEqual(p.ctx.askOn.background, false);
+  const sw = key('KeyP', { key: 'з', altKey: true });
+  p.ctx.askKeydown(sw);
+  assert.strictEqual(sw.prevented, true);
+  assert.strictEqual(p.ctx.askMenu, true);
+});
+
+test('Shift+Enter — новая строка; Esc закрывает сначала список, потом окно', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('черновик');
+  const newline = key('Enter', { shiftKey: true });
+  assert.strictEqual(p.ctx.askKeydown(newline), true);
+  assert.strictEqual(newline.prevented, false);
+  p.ctx.toggleAskMenu();
+  p.ctx.askKeydown(key('Escape'));
+  assert.strictEqual(p.ctx.askMenu, false);
+  assert.strictEqual(p.calls('hide_picker').length, 0);
+  p.ctx.askKeydown(key('Escape'));
+  assert.strictEqual(p.calls('hide_picker').length, 1);
+  assert.strictEqual(p.ctx.askUi.drafts[HOME].text, 'черновик');
+});
+
+test('список проектов: фильтр, стрелки и Enter выбирают проект', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.ctx.toggleAskMenu();
+  p.ctx.askFilterEl.value = 'ccf';
+  assert.deepStrictEqual(plain(p.ctx.askProjects().map(r => r.label)), ['ccfzf-picker']);
+  p.ctx.askKeydown(key('Enter'));
+  assert.strictEqual(p.ctx.askCwd, PICKER);
+  assert.strictEqual(p.ctx.askMenu, false);
+});
+
+test('Ctrl+W и Ctrl+R не доходят до webview, правка текста доходит', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  for (const code of ['KeyW', 'KeyR', 'KeyP']) {
+    const e = key(code, { ctrlKey: true });
+    assert.strictEqual(p.ctx.askKeydown(e), true);
+    assert.strictEqual(e.prevented, true, code);
+  }
+  for (const code of ['KeyA', 'KeyV', 'ArrowLeft', 'Backspace']) {
+    const e = key(code, { ctrlKey: true });
+    p.ctx.askKeydown(e);
+    assert.strictEqual(e.prevented, false, code);
+  }
+});
+
+test('черновик пишется с задержкой, пока окно открыто', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  const before = p.saved();
+  p.type('по ходу');
+  p.ctx.saveAskDraftSoon();
+  assert.strictEqual(p.saved(), before);
+  p.ctx.timer();
+  assert.strictEqual(p.saved(), before + 1);
+  assert.strictEqual(p.ctx.askUi.drafts[HOME].text, 'по ходу');
+});
+
+test('закрытое окно не перехватывает клавиши', () => {
+  const p = page();
+  assert.strictEqual(p.ctx.askKeydown(key('Enter')), false);
+});

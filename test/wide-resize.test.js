@@ -38,7 +38,7 @@ test('вход в режим ответов и выход из него прос
   assert.ok(src, 'onSearchInput не найдена в sessions.html');
   const calls = [];
   const ctx = {
-    fullscreen: false, answersFrame: false, active: 3, selectionReset: false, mode: 'sessions', error: '',
+    fullscreen: false, answersFrame: false, askOpen: false, active: 3, selectionReset: false, mode: 'sessions', error: '',
     shownModeAndQuery: () => ({ mode: ctx.mode }),
     invoke: (cmd, args) => { calls.push([cmd, JSON.parse(JSON.stringify(args))]); return Promise.resolve(); },
     regroup: () => {},
@@ -50,10 +50,10 @@ test('вход в режим ответов и выход из него прос
   ctx.mode = 'answers';
   ctx.onSearchInput();
   ctx.onSearchInput();
-  assert.deepStrictEqual(calls, [['set_picker_size', { fullscreen: false, answers: true }]]);
+  assert.deepStrictEqual(calls, [['set_picker_size', { fullscreen: false, answers: true, ask: false }]]);
   ctx.mode = 'sessions';
   ctx.onSearchInput();
-  assert.deepStrictEqual(calls[1], ['set_picker_size', { fullscreen: false, answers: false }]);
+  assert.deepStrictEqual(calls[1], ['set_picker_size', { fullscreen: false, answers: false, ask: false }]);
 });
 
 test('о новом размере узнаёт окно настроек, а пикер конфиг не перечитывает', () => {

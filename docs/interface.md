@@ -9,7 +9,7 @@
   of them are live (`125 · 1●`), a per-project hotkey (`Ctrl+F11` opens a
   terminal in the project directory, bypassing the picker; with
   a model set in Settings → Hotkeys (`projectHotkeyShiftModel`), the same key with `Shift` opens a new session
-  on that model) and how long ago it was last worked on. The circle on the left distinguishes three states: green —
+  on that model; with `Win` — the [task window](#task-window) for that project) and how long ago it was last worked on. The circle on the left distinguishes three states: green —
   there are live sessions, grey — there were, transparent — there never were
   any. Projects with live sessions come first, then the rest; each half is
   ordered by freshness.
@@ -146,6 +146,36 @@ happens after sending is a setting (`answersAfterSend`). Waiting sessions go
 oldest first; those whose questions you have already looked at are included
 unless `answersIncludeSeen` is off. The frame and the typing are done by windows11-manager on this machine; without its http address
 the panel says so.
+
+## Task window
+
+Windows only. Every per-project hotkey gets a `Win` twin (`Ctrl+F11` →
+`Win+Ctrl+F11`) that shows a small input window for that project — the same
+picker window in another shape. A combination already used by one of the
+picker's own hotkeys (show, projects, history, answers, tile, group layout) is
+not taken over: the picker's key wins, silently. `Alt+P` in the task window
+reaches such a project.
+
+- **`Enter`** starts a session with the typed task, **`Shift+Enter`** breaks the
+  line, **`Esc`** closes the project list first and then hides the window.
+- Pressing the same project's combination again hides the window; another
+  project's combination switches to it.
+- **`Alt+P`** or a click on the project name lists the projects, with a filter.
+  A project that has no text of its own takes over what is typed.
+- The buttons under the field are **modifiers**: each adds its command after the
+  text (`/create-task`, `/brainstorming`, `/head-session …`), one toggle per
+  `Alt+digit`. `background` also asks the manager not to bring the new window to
+  the front. They return to their defaults after a start. The list is set by
+  [`ask.modifiers`](settings.md#task-window) in `config.yaml`.
+- **The text is never lost by hiding**: each project keeps its own draft. It is
+  cleared only when the manager confirms the start; a refusal or a timeout
+  leaves it in place and names the reason. If the session does not show up in
+  the list within a minute, the next opening brings the text back with a note.
+- The height follows the text, up to 70% of the screen; `Alt+←/→` changes the
+  width, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` the text size. A task is at most 8 KB.
+
+It needs windows11-manager with an http address for this machine: without one
+the window says so and keeps the text.
 
 ## Status line
 

@@ -31,6 +31,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     wideSplit: 'equal',
     answersZoom: 100,
     pin: 'off',
+    ask: { zoom: 100, drafts: {}, pending: [] },
   });
   assert.deepStrictEqual(normalizeUiState(null, DEFAULTS), normalizeUiState({}, DEFAULTS));
   assert.deepStrictEqual(normalizeUiState('мусор', DEFAULTS), normalizeUiState({}, DEFAULTS));
@@ -52,6 +53,7 @@ test('сохранённый вид возвращается как был', () 
     wideSplit: 'twoThirds',
     answersZoom: 150,
     pin: 'always',
+    ask: { zoom: 90, drafts: { '/a': { text: 't', on: {} } }, pending: [] },
   };
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
 });
@@ -154,7 +156,8 @@ test('в файл уходит ровно то, что читается обра
   assert.deepStrictEqual(saved,
     { sort: 'name', toggles, fullscreen: false, collapsed: { narrow: {}, wide: {} },
       order: { narrow: [], wide: [[], [], [], [], []], types: [] },
-      hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off' });
+      hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off',
+      ask: { zoom: 100, drafts: {}, pending: [] } });
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.

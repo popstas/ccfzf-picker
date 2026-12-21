@@ -171,6 +171,27 @@ test('клавиши режима ответов — только там, где
   assert.ok(!titles({ annotateKey: 'Alt+Q' }).includes('Answers mode'));
 });
 
+test('окно ввода задачи — своим разделом и только на Windows, клавиши модификаторов из конфига', () => {
+  const { buildKeyReference } = require('../frontend-src/key-reference');
+  const modifiers = [{ name: 'brainstorming', key: 'Alt+2' }, { name: 'quiet', key: '' }];
+  const section = buildKeyReference({ answersHere: true, askModifiers: modifiers }).find(s => s.title === 'Task window');
+  const text = section.rows.map(r => `${r.key} — ${r.label}`).join('\n');
+  assert.match(text, /Win\+project hotkey — Open the task window/);
+  assert.match(text, /Alt\+P — Change the project/);
+  assert.match(text, /Alt\+2 — brainstorming/);
+  assert.doesNotMatch(text, /quiet/);
+  assert.ok(!buildKeyReference({ askModifiers: modifiers }).some(s => s.title === 'Task window'));
+});
+
+test('отказ по паре с Win не перечёркивает рабочую клавишу проекта', () => {
+  const projects = [{ cwd: '/p/a', label: 'a', hotkey: 'Ctrl+F10' }];
+  const rows = taken => buildKeyReference({ projects, hotkeysTaken: taken })
+    .find(s => s.title.startsWith('Global')).rows.filter(r => r.label === 'a').map(r => r.taken);
+  assert.deepStrictEqual(rows([{ cwd: '/p/a', hotkey: 'Super+Ctrl+F10' }]), [false]);
+  assert.deepStrictEqual(rows([{ cwd: '/p/a', hotkey: 'Ctrl+F10' }]), [true]);
+  assert.deepStrictEqual(rows([{ cwd: '/p/a' }]), [true]);
+});
+
 test('выключенные none основной хоткей, projects и history в справочник не попадают', () => {
   const sections = buildKeyReference({ hotkey: 'none', projectsHotkey: ' NONE', historyHotkey: 'none' });
   const text = JSON.stringify(sections);

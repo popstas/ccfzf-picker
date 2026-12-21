@@ -1,0 +1,206 @@
+// Loaded twice: as a <script> in sessions.html and settings.html and as a module
+// in the tests.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PickerAsk = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  /**
+   * Окно быстрого ввода задачи (режим `ask`): модификаторы, сборка промпта,
+   * черновики. Всё чистое — панель и клавиши живут в sessions.html.
+   */
+
+  /** Встроенные иконки модификаторов: содержимое svg 24×24, штрихом. */
+  const ICONS = {
+    'create-task': '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
+    brainstorming: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+    autopilot: '<path d="M21 3L3 10.5l7 3 3 7z"/>',
+    autoclose: '<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+    background: '<path d="M3 3l18 18M10.6 6.2A9.7 9.7 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-3 3.7M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.5 0 2.8-.3 4-.9"/>',
+  };
+
+  function modifier(name, text, key, extra) {
+    return {
+      name, text, key, on: false, projects: null, turnsOff: [], background: false,
+      icon: name, ...extra,
+    };
+  }
+
+  // Таблица «Модификаторы» дизайна. create-task ограничен проектами: скилл
+  // лежит только в вольтах, в репозиториях такой команды нет.
+  const DEFAULT_MODIFIERS = [
+    modifier('create-task', '/create-task', 'Alt+1', { on: true, projects: ['home', 'ExpertizeMe'] }),
+    modifier('brainstorming', '/brainstorming', 'Alt+2', { turnsOff: ['background'] }),
+    modifier('autopilot', '/head-session autopilot', 'Alt+3', { on: true }),
+    modifier('autoclose', '/head-session autoclose', 'Alt+4', { on: true }),
+    modifier('background', '/head-session background', 'Alt+5', { on: true, background: true }),
+  ];
+
+  // Alt+P занят сменой проекта.
+  const KEY_PATTERN = /^alt\+([a-oq-z0-9])$/i;
+
+  const isText = value => typeof value === 'string' && value.trim() !== '';
+  const isList = value => Array.isArray(value) && value.every(isText);
+
+  /**
+   * `ask.modifiers` из config.yaml. Нет ключа — встроенный список; пустой
+   * список — без модификаторов. Кривая запись выбрасывается с причиной в
+   * `problems`, остальные работают.
+   */
+  function normalizeModifiers(raw) {
+    if (raw === undefined || raw === null) return { modifiers: DEFAULT_MODIFIERS, problems: [] };
+    if (!Array.isArray(raw)) {
+      return { modifiers: DEFAULT_MODIFIERS, problems: ['ask.modifiers is not a list, using the built-in one'] };
+    }
+    const modifiers = [];
+    const problems = [];
+    const names = new Set();
+    const keys = new Set();
+    raw.forEach((item, i) => {
+      const src = item && typeof item === 'object' ? item : {};
+      const name = isText(src.name) ? src.name.trim() : '';
+      const drop = why => problems.push(`ask.modifiers ${name || `#${i + 1}`}: ${why}`);
+      if (!name || !isText(src.text)) return drop('needs both name and text');
+      if (names.has(name)) return drop('this name is already taken');
+      const key = isText(src.key) ? src.key.trim() : '';
+      const code = key.toLowerCase();
+      if (key && !KEY_PATTERN.test(key)) return drop(`key ${key} must be Alt+<letter or digit>, not Alt+P`);
+      if (key && keys.has(code)) return drop(`key ${key} is already taken`);
+      for (const field of ['projects', 'turnsOff']) {
+        if (src[field] !== undefined && src[field] !== null && !isList(src[field])) {
+          return drop(`${field} must be a list of names`);
+        }
+      }
+      names.add(name);
+      if (key) keys.add(code);
+      modifiers.push({
+        name,
+        text: src.text.trim(),
+        key,
+        on: src.on === true,
+        projects: src.projects ? src.projects.map(p => p.trim()) : null,
+        turnsOff: (src.turnsOff || []).map(n => n.trim()),
+        background: src.background === true,
+        icon: Object.prototype.hasOwnProperty.call(ICONS, src.icon) ? src.icon : '',
+      });
+    });
+    return { modifiers, problems };
+  }
+
+  /** Модификаторы, показанные в проекте: `projects` — полный cwd или имя каталога. */
+  function visibleModifiers(modifiers, cwd) {
+    const path = String(cwd || '').replace(/\/+$/, '');
+    const base = path.split('/').pop();
+    return modifiers.filter(m => !m.projects || m.projects.some(p => p === path || p === base));
+  }
+
+  function defaultsOn(modifiers) {
+    return Object.fromEntries(modifiers.map(m => [m.name, m.on]));
+  }
+
+  /** `turnsOff` срабатывает только при включении; руками выключенное включается обратно. */
+  function toggle(modifiers, on, name) {
+    const next = { ...on, [name]: !on[name] };
+    if (next[name]) {
+      for (const other of modifiers.find(m => m.name === name)?.turnsOff || []) next[other] = false;
+    }
+    return next;
+  }
+
+  /**
+   * Текст задачи, под ним команды включённых модификаторов — по строке на
+   * команду, в порядке списка; одна команда с разными аргументами склеивается.
+   * Текст первым намеренно: команда в начале забирает в аргументы всё
+   * сообщение, и команды под ней не срабатывают.
+   */
+  function buildPrompt(text, modifiers, on) {
+    const lines = [];
+    const commands = new Map();
+    for (const m of modifiers) {
+      if (!on[m.name]) continue;
+      if (!m.text.startsWith('/') || m.text.includes('\n')) {
+        lines.push({ text: m.text });
+        continue;
+      }
+      const [command, ...args] = m.text.split(/\s+/);
+      if (!commands.has(command)) {
+        const line = { command, args: [] };
+        commands.set(command, line);
+        lines.push(line);
+      }
+      const line = commands.get(command);
+      const joined = args.join(' ');
+      if (joined && !line.args.includes(joined)) line.args.push(joined);
+    }
+    const tail = lines.map(l => l.text || [l.command, ...l.args].join(' ')).join('\n');
+    return [String(text || '').trim(), tail].filter(Boolean).join('\n\n');
+  }
+
+  function isBackground(modifiers, on) {
+    return modifiers.some(m => m.background && on[m.name]);
+  }
+
+  function modifierByCode(modifiers, code) {
+    return modifiers.find(m => {
+      const found = KEY_PATTERN.exec(m.key || '');
+      if (!found) return false;
+      const key = found[1].toUpperCase();
+      return code === (/\d/.test(key) ? `Digit${key}` : `Key${key}`);
+    }) || null;
+  }
+
+  const flags = raw => Object.fromEntries(
+    Object.entries(raw && typeof raw === 'object' ? raw : {}).filter(([, v]) => typeof v === 'boolean'));
+
+  /** Черновики из ui.json: `{cwd: {text, on}}`, пустой текст — не черновик. */
+  function normalizeDrafts(raw) {
+    const out = {};
+    for (const [cwd, draft] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+      if (draft && isText(draft.text)) out[cwd] = { text: draft.text, on: flags(draft.on) };
+    }
+    return out;
+  }
+
+  function clearDraft(drafts, cwd) {
+    const out = { ...drafts };
+    delete out[cwd];
+    return out;
+  }
+
+  function setDraft(drafts, cwd, { text, on }) {
+    return isText(text) ? { ...drafts, [cwd]: { text, on: { ...on } } } : clearDraft(drafts, cwd);
+  }
+
+  /** Перенос черновика в другой проект; у того свой — не трогаем ничего. */
+  function moveDraft(drafts, from, to) {
+    if (!drafts[from] || drafts[to]) return drafts;
+    return { ...clearDraft(drafts, from), [to]: drafts[from] };
+  }
+
+  /** Отправленные, но ещё не появившиеся в списке задачи из ui.json. */
+  function normalizePending(raw) {
+    return (Array.isArray(raw) ? raw : [])
+      .filter(p => p && isText(p.name) && isText(p.cwd) && isText(p.text) && Number.isFinite(p.at))
+      .map(p => ({ name: p.name, cwd: p.cwd, text: p.text, on: flags(p.on), at: p.at }));
+  }
+
+  const PENDING_TIMEOUT_MS = 60000;
+
+  /**
+   * Имя появилось в списке — задача дошла, забываем. Старше минуты и имени нет —
+   * возвращаем текст (по одному), чтобы он не пропал.
+   */
+  function takePending(pending, sessionNames, now) {
+    const names = new Set(sessionNames);
+    const rest = pending.filter(p => !names.has(p.name));
+    const i = rest.findIndex(p => now - p.at > PENDING_TIMEOUT_MS);
+    if (i < 0) return { pending: rest, returned: null };
+    const [{ cwd, text, on }] = rest.splice(i, 1);
+    return { pending: rest, returned: { cwd, text, on } };
+  }
+
+  return {
+    ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, buildPrompt,
+    isBackground, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
+    takePending,
+  };
+});

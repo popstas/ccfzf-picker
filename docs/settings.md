@@ -80,7 +80,11 @@ a Mac). Tabs on the left, the page on the right.
   session on the model named in the *Model for Shift + per-project hotkey* field
   (`projectHotkeyShiftModel`, e.g. `sonnet` or a full name like
   `claude-sonnet-5-5`); empty means no twins, and a name with anything but
-  letters, digits, `.`, `_`, `-` is refused on save. A combination is not typed as text: click the field and
+  letters, digits, `.`, `_`, `-` is refused on save. On Windows each
+  per-project hotkey also gets a `Win` twin that opens the
+  [task window](#task-window). The picker's own hotkeys above win over both
+  twins: a `Win` combination they already use is silently left to them, and
+  `Alt+P` inside the task window reaches that project. A combination is not typed as text: click the field and
   press the keys; `Clear` switches the key off (`none`), `Reset` restores the
   built-in default. Also here: what a click and a middle click on the tray icon
   do — show the list, show projects, or tile the windows. The right button opens
@@ -110,6 +114,41 @@ a Mac). Tabs on the left, the page on the right.
 - **Paths** — the directory mapping (`pathMap`) between this machine and the
   remote one. Folder-opening actions are shown, but are edited only in
   `config.yaml`.
+
+## Task window
+
+The [task window](interface.md#task-window) has no tab here; two `config.yaml`
+keys shape it, and saving from this window keeps them.
+
+- `pickerSize.ask` — `width`, `minWidth`, `maxWidth`, like
+  `pickerSize.answers`; `0` is the default, 1080 px. There is no height: it
+  follows the text. `Alt+←/→` in the window writes the width.
+- `ask.modifiers` — the toggles under the field. Without the key the built-in
+  list is used; with it the list is replaced whole:
+
+  ```yaml
+  ask:
+    modifiers:
+      - name: create-task        # button label, unique
+        text: /create-task       # appended after the task, on its own line
+        key: Alt+1               # Alt+letter or digit; Alt+P is taken
+        on: true                 # default state
+        projects: [home]         # only there (folder name or full path)
+        icon: create-task        # create-task, brainstorming, autopilot, autoclose, background
+      - name: brainstorming
+        text: /brainstorming
+        key: Alt+2
+        turnsOff: [background]   # switched off together with turning this on
+      - name: background
+        text: /head-session background
+        key: Alt+5
+        on: true
+        background: true         # do not bring the new window to the front
+  ```
+
+  Modifiers with the same command are glued into one line
+  (`/head-session autopilot autoclose background`). A broken entry is dropped
+  and named in the Log tab.
 
 ## Saving
 

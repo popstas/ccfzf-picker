@@ -98,6 +98,31 @@
         #ans-reply { display: block; width: calc(100% - 28px); margin: 10px 14px 4px; box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; outline: none; }
         #ans-reply[hidden] { display: none; }
         #ans-box { position: absolute; left: 14px; width: calc(100% - 28px); box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; box-shadow: 0 4px 14px var(--shadow); outline: none; }
+        /* Окно быстрого ввода задачи (режим ask, макет v2): поле и панель кнопок,
+           остальное на странице скрыто. Высоту окну ставит Rust по fitAsk. */
+        body.ask { border-radius: 4px; }
+        body.ask > :is(#search, #list, #answers, #message, #statusline) { display: none !important; }
+        #ask { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; font-size: 14px; line-height: 1.45; }
+        #ask[hidden], #ask-err[hidden], #ask-menu[hidden] { display: none; }
+        #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
+        #ask-text::placeholder { color: var(--fg-dim); }
+        #ask-err { flex: 0 0 auto; padding: 0 14px 10px; color: var(--danger); font-size: calc(var(--ask-zoom, 1) * 13px); overflow-wrap: anywhere; }
+        #ask-bar { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 10px; }
+        .ask-t, .ask-proj { display: inline-flex; align-items: center; gap: 6px; min-height: calc(var(--ask-zoom, 1) * 26px); padding: 0 9px 0 7px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg-dim); background: transparent; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
+        .ask-t svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        .ask-t:hover, .ask-proj:hover { background: var(--row-hover); }
+        .ask-t[aria-pressed="true"] { color: var(--fg-strong); background: var(--row-active); box-shadow: inset 2px 0 0 var(--warn); }
+        .ask-t:focus-visible, .ask-proj:focus-visible { outline: 1px solid var(--warn); outline-offset: 1px; }
+        .ask-n { font: 11px/1 monospace; color: var(--fg-dimmer); }
+        .ask-proj { margin-right: 6px; color: var(--fg-strong); background: var(--surface); }
+        .ask-proj .winicon { margin: 0; }
+        .ask-dot { display: grid; place-items: center; width: 16px; height: 16px; font-size: 10px; font-weight: 700; color: var(--fg-strong); background: var(--row-active); border-radius: 3px; }
+        .ask-keys { margin-left: auto; font-size: 11px; color: var(--fg-dim); white-space: nowrap; }
+        #ask-menu { flex: 0 0 auto; width: 300px; margin: 0 14px 12px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+        #ask-filter { width: calc(100% - 12px); margin: 2px 6px 4px; padding: 4px 6px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; outline: 0; }
+        #ask-projects { max-height: 220px; overflow-y: auto; }
+        #ask-projects div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 10px; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg-soft); cursor: pointer; }
+        #ask-projects div.cur { color: var(--fg-strong); background: var(--row-active); }
         /* Широкий режим: блоки колонками, у каждого свой скролл. Свой
            overflow у самого списка гасится — иначе скроллов два вложенных, и
            колесо работает по тому, над которым курсор, то есть непредсказуемо.
@@ -1096,6 +1121,7 @@
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
 <div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea></div>
+<div id="ask" hidden><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div></div>
 <div id="message">Loading…</div>
 <div id="statusline">
   <span id="sort-control" title="Click to change sort"><span class="icon">⇅</span><span id="sort-label">cost</span></span>
@@ -1187,6 +1213,7 @@
 <script src="zellij-list.js"></script>
 <script src="open-transport.js"></script>
 <script src="session-groups.js"></script>
+<script src="picker-ask.js"></script>
 <!-- ui-state после session-groups: он берёт оттуда normalizeSort в момент
      загрузки, и в обратном порядке ему достался бы undefined. -->
 <script src="ui-state.js"></script>
@@ -1658,6 +1685,24 @@
   let wideSplit = 'equal';
   // Размер текста панели ответов, проценты (Ctrl+= / Ctrl+-).
   let answersZoom = 100;
+  // Окно быстрого ввода задачи: {zoom, drafts, pending}. Одиннадцатое поле
+  // ui.json. На `ui-changed` не перечитывается: черновики пишет только эта
+  // страница, и файл может отставать от набранного.
+  let askUi = { zoom: 100, drafts: {}, pending: [] };
+  // Показано окно ввода и для какого проекта; модификаторы — его же.
+  let askOpen = false;
+  let askCwd = '';
+  let askOn = {};
+  // Причина отказа — своего проекта: окно могли погасить до ответа менеджера.
+  let askError = '';
+  let askErrorCwd = '';
+  let askSending = false;
+  let askMenu = false;
+  let askMenuActive = 0;
+  let askSaveTimer = 0;
+  let askSentHeight = 0;
+  let askBarHtml = '';
+  let askMenuHtml = '';
   // Pin окна: 'off' | 'once' | 'always' (`PIN_MODES`). Десятое поле ui.json —
   // но в файл попадает только `always`.
   let pin = 'off';
@@ -1722,6 +1767,13 @@ let commentRow = null;
   const search = document.getElementById('search');
   const list = document.getElementById('list');
   const answersPanel = document.getElementById('answers');
+  const askPanel = document.getElementById('ask');
+  const askBox = document.getElementById('ask-text');
+  const askErr = document.getElementById('ask-err');
+  const askBar = document.getElementById('ask-bar');
+  const askMenuEl = document.getElementById('ask-menu');
+  const askFilterEl = document.getElementById('ask-filter');
+  const askProjectsEl = document.getElementById('ask-projects');
   // Переписывается только тело: поле комментария переживает перерисовку.
   const answersBody = document.getElementById('answers-body');
   const answersBox = document.getElementById('ans-box');
@@ -2132,7 +2184,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin) })
+    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi) })
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.
@@ -3024,7 +3076,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function requestWindowIcons() {
     if (windowIconsPending) return;
-    const paths = [...new Set(rows.map(r => String((r || {}).windowIcon || '')).filter(Boolean))];
+    // Значок проекта в окне ввода нужен и тогда, когда его строки в списке нет.
+    const shown = askOpen ? rows.concat(askRow(askCwd)) : rows;
+    const paths = [...new Set(shown.map(r => String((r || {}).windowIcon || '')).filter(Boolean))];
     if (!paths.length) return;
     const recheck = Date.now() - windowIconsCheckedAt > WINDOW_ICONS_RECHECK_MS;
     const ask = recheck ? paths : paths.filter(p => !windowIcons.has(p));
@@ -3039,7 +3093,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       if (recheck) windowIconsCheckedAt = Date.now();
       windowIconsPending = false;
-      if (changed) render();
+      if (changed) {
+        render();
+        askBarHtml = '';
+        paintAsk();
+      }
     };
     invoke('window_icons', { paths: ask }).then(apply, () => apply({}));
   }
@@ -3322,6 +3380,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     advanceSnoozeNow({ closedIds: closedSnoozeIds(state, payload), silent: true });
     sendWindowSets(state);
     regroup();
+    forgetSentTasks();
+    returnLostTask();
+    paintAsk();
     // Пункт трея «Reopen disconnected sessions» ждёт свежего ответа и, если
     // разорванных в нём нет, прогрева признака (см. requestReopenDisconnected).
     if (reopenWait && --reopenWait.left <= 0) {
@@ -5078,7 +5139,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const answers = shownModeAndQuery().mode === 'answers';
     if (answers !== answersFrame) {
       answersFrame = answers;
-      invoke('set_picker_size', { fullscreen, answers: answersFrame })
+      invoke('set_picker_size', { fullscreen, answers: answersFrame, ask: askOpen })
         .catch((err) => { error = String(err); });
     }
     regroup();
@@ -5110,7 +5171,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function toggleFullscreen() {
     fullscreen = !fullscreen;
-    invoke('set_picker_size', { fullscreen, answers: answersFrame })
+    invoke('set_picker_size', { fullscreen, answers: answersFrame, ask: askOpen })
       .catch((err) => { error = String(err); });
     saveUi();
     // Кнопку красит paintToggles, а `render` её не зовёт: на дороге от
@@ -5562,6 +5623,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       historyHotkey: CONFIG.historyHotkey,
       answersHotkey: CONFIG.answersHotkey,
       answersHere: answersHere(),
+      askModifiers: CONFIG.ask.modifiers,
       annotateKey: CONFIG.annotateKey,
       closeSessionKey: CONFIG.closeSessionKey,
       projects: projectRows,
@@ -6404,6 +6466,386 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintMenu();
   }
 
+  // ── Окно быстрого ввода задачи (режим ask) ─────────────────────────────
+  //
+  // Показывает его пара Win проектного хоткея (`picker-ask` из Rust). Всё
+  // чистое — в picker-ask.js; здесь панель, клавиши и отправка.
+
+  /** Строка проекта по каталогу — или заглушка: список мог ещё не приехать. */
+  function askRow(cwd) {
+    return projectRows.find(r => r.cwd === cwd)
+      || { cwd, label: String(cwd).replace(/\/+$/, '').split('/').pop() || cwd, source: '' };
+  }
+
+  function askModifiers() {
+    return window.PickerAsk.visibleModifiers(CONFIG.ask.modifiers, askCwd);
+  }
+
+  /** Набранное — в черновик своего проекта и сразу на диск. */
+  function flushAskDraft() {
+    clearTimeout(askSaveTimer);
+    if (!askOpen) return;
+    askUi.drafts = window.PickerAsk.setDraft(askUi.drafts, askCwd, { text: askBox.value, on: askOn });
+    saveUi();
+  }
+
+  function saveAskDraftSoon() {
+    clearTimeout(askSaveTimer);
+    askSaveTimer = setTimeout(flushAskDraft, 500);
+  }
+
+  /**
+   * Имена, под которыми список видел сессию не раньше `since`: живые и писавшие
+   * после. Давняя закрытая тёзка из истории отправленной задачей не считается.
+   */
+  function askSeenNames(since) {
+    const recent = (lastSessions || []).filter(s => s && (Number(s.mtime) || 0) * 1000 >= since);
+    return window.SessionName.liveSessionNames(lastSessions).concat(recent.map(s => s.title));
+  }
+
+  function forgetSentTasks() {
+    const left = askUi.pending.filter(p => !askSeenNames(p.at - 10000).includes(p.name));
+    if (left.length === askUi.pending.length) return;
+    askUi.pending = left;
+    saveUi();
+  }
+
+  /**
+   * Отправленная и не появившаяся задача возвращается — только в свой проект,
+   * в пустое поле и только по списку, снятому не раньше чем через минуту после
+   * отправки: лежавший у скрытого окна список про неё ещё не знает.
+   */
+  function returnLostTask() {
+    if (!askOpen || askSending || askBox.value || askUi.drafts[askCwd]) return;
+    const A = window.PickerAsk;
+    const taken = A.takePending(askUi.pending.filter(p => p.cwd === askCwd), [],
+      (lastState?.generated || 0) * 1000);
+    if (!taken.returned) return;
+    askUi.drafts = A.setDraft(askUi.drafts, askCwd, taken.returned);
+    askUi.pending = askUi.pending.filter(p => p.cwd !== askCwd).concat(taken.pending);
+    askOn = { ...A.defaultsOn(askModifiers()), ...taken.returned.on };
+    askBox.value = taken.returned.text;
+    askError = 'The last task may not have started.';
+    askErrorCwd = askCwd;
+    saveUi();
+  }
+
+  function openAsk(cwd) {
+    const A = window.PickerAsk;
+    closeMenu();
+    closeInfo();
+    closeKeys();
+    forgetSentTasks();
+    askCwd = cwd;
+    askMenu = false;
+    askSentHeight = 0;
+    const draft = askUi.drafts[cwd];
+    askOn = { ...A.defaultsOn(askModifiers()), ...(draft ? draft.on : {}) };
+    askBox.value = draft ? draft.text : '';
+    askBox.readOnly = askSending;
+    askOpen = true;
+    returnLostTask();
+    askPanel.hidden = false;
+    document.body.classList.add('ask');
+    // Окно могло стоять рамой списка; по скрытому Rust только запомнит.
+    invoke('set_picker_size', { fullscreen, answers: false, ask: true })
+      .catch((err) => { askError = String(err); askErrorCwd = cwd; });
+    paintAsk();
+    askBox.focus();
+  }
+
+  function closeAsk() {
+    if (!askOpen) return;
+    flushAskDraft();
+    askOpen = false;
+    askMenu = false;
+    askPanel.hidden = true;
+    document.body.classList.remove('ask');
+  }
+
+  /** Смена проекта: у нового нет черновика — набранное переезжает туда. */
+  function switchAsk(cwd) {
+    if (askSending || cwd === askCwd) {
+      askBox.focus();
+      return;
+    }
+    flushAskDraft();
+    askUi.drafts = window.PickerAsk.moveDraft(askUi.drafts, askCwd, cwd);
+    openAsk(cwd);
+    saveUi();
+  }
+
+  function onPickerAsk(payload) {
+    const cwd = payload?.cwd;
+    if (!cwd) return;
+    if (!askOpen) {
+      openAsk(cwd);
+    } else if (cwd !== askCwd) {
+      askMenu = false;
+      switchAsk(cwd);
+    } else if (payload.wasVisible) {
+      flushAskDraft();
+      invoke('hide_picker');
+    } else {
+      askBox.focus();
+    }
+  }
+
+  /** Что сказать после отказа: задача при этом цела. */
+  function askFailure(e) {
+    const text = String(e);
+    if (/unsupported action/.test(text)) {
+      return `The manager does not know prompts yet — update windows11-manager: ${text}`;
+    }
+    if (/timed out|timeout/i.test(text)) {
+      return 'No answer from the manager. Check the list before trying again: the session may have started.';
+    }
+    return `Not started: ${text}. The text is kept, Enter tries again.`;
+  }
+
+  async function submitAsk() {
+    const A = window.PickerAsk;
+    const text = askBox.value;
+    if (askSending || !text.trim()) return;
+    const cwd = askCwd;
+    const on = { ...askOn };
+    const modifiers = askModifiers();
+    const prompt = A.buildPrompt(text, modifiers, on);
+    const row = askRow(cwd);
+    const dir = window.OpenTransport.rowProjectDir(row);
+    const http = managerHttpHere();
+    // Имена отправленных, но ещё не появившихся задач тоже заняты.
+    const name = window.OpenStrategy.newSessionName(dir,
+      takenSessionNames().concat(askUi.pending.map(p => p.name)));
+    // Только http: у MQTT ответа нет, и черновик стёрся бы вслепую.
+    const reachable = http && window.OpenTransport.chooseProjectOpenAction(
+      row, openManagerHere(), CONFIG.windowHost, managerReachable()) === 'manager';
+    askErrorCwd = cwd;
+    askError = window.OpenStrategy.promptProblem(prompt)
+      || (reachable ? '' : 'No http address of the manager on this machine. The text is kept.')
+      || (name ? '' : window.OpenStrategy.pathProblem(dir) || 'Cannot name a session for this project.');
+    flushAskDraft();
+    if (askError) {
+      paintAsk();
+      return;
+    }
+    askSending = true;
+    askBox.readOnly = true;
+    issuedNames.set(name, Date.now());
+    paintAsk();
+    try {
+      await invoke('new_session_mqtt', {
+        cwd: dir, name, base: managerBase(), http, noAutoplace: false,
+        prompt, background: A.isBackground(modifiers, on),
+      });
+      askUi.drafts = A.clearDraft(askUi.drafts, cwd);
+      askUi.pending = askUi.pending.concat({ name, cwd, text, on, at: Date.now() });
+      if (askCwd === cwd) {
+        askBox.value = '';
+        askOn = A.defaultsOn(askModifiers());
+        if (askOpen) invoke('hide_picker');
+      }
+      saveUi();
+    } catch (e) {
+      // Отказ — имя не занято, черновик на месте.
+      issuedNames.delete(name);
+      askErrorCwd = cwd;
+      askError = askFailure(e);
+    } finally {
+      askSending = false;
+      askBox.readOnly = false;
+      if (askOpen) paintAsk();
+    }
+  }
+
+  /** Проекты списка смены под набранным фильтром. */
+  function askProjects() {
+    const query = askFilterEl.value.trim().toLowerCase();
+    return projectRows.filter(r => !query || `${r.label} ${r.cwd}`.toLowerCase().includes(query));
+  }
+
+  function toggleAskMenu() {
+    if (askSending) return;
+    askMenu = !askMenu;
+    askFilterEl.value = '';
+    askMenuActive = Math.max(0, askProjects().findIndex(r => r.cwd === askCwd));
+    paintAsk();
+    (askMenu ? askFilterEl : askBox).focus();
+  }
+
+  function pickAskProject(cwd) {
+    askMenu = false;
+    switchAsk(cwd);
+    paintAsk();
+  }
+
+  function toggleAskModifier(name) {
+    if (askSending) return;
+    askOn = window.PickerAsk.toggle(askModifiers(), askOn, name);
+    saveAskDraftSoon();
+    paintAsk();
+  }
+
+  /** Клавиши окна ввода: пока оно открыто, клавиши списка не работают. */
+  function askKeydown(e) {
+    if (!askOpen) return false;
+    if (e.isComposing) return true;
+    const ctrl = e.ctrlKey || e.metaKey;
+    const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
+    // Правка текста — полю; `^W`, `^R`, `^P` и F5 закрыли бы, перезагрузили бы
+    // или напечатали страницу. Ctrl+Alt — это AltGr, его не трогаем.
+    if ((ctrl && !e.altKey && !/^(Key[ACVXYZ]|Arrow\w+|Backspace|Delete|Insert|Home|End)$/.test(e.code))
+      || e.code === 'F5') e.preventDefault();
+    // Alt+буква по `e.code`: в русской раскладке `key` — другая буква.
+    if (e.altKey && !ctrl && !e.shiftKey && e.code === 'KeyP') {
+      e.preventDefault();
+      toggleAskMenu();
+      return true;
+    }
+    if (askMenu) {
+      const found = askProjects();
+      const at = Math.min(askMenuActive, Math.max(found.length - 1, 0));
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        toggleAskMenu();
+      } else if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.code === 'ArrowDown' ? 1 : -1;
+        askMenuActive = (at + step + found.length) % (found.length || 1);
+        paintAsk();
+      } else if (enter) {
+        e.preventDefault();
+        if (found[at]) pickAskProject(found[at].cwd);
+      }
+      return true;
+    }
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      flushAskDraft();
+      invoke('hide_picker');
+      return true;
+    }
+    // Enter на кнопке, на которую пришли Tab-ом, — её нажатие, а не запуск.
+    if (enter && !e.shiftKey && !ctrl && !e.altKey && e.target?.tagName !== 'BUTTON') {
+      e.preventDefault();
+      if (!e.repeat) submitAsk();
+      return true;
+    }
+    const zoom = window.PickerAnswers.zoomOfEvent(e);
+    if (zoom !== null) {
+      e.preventDefault();
+      applyAskZoom(zoom ? askUi.zoom + zoom * 10 : 100);
+      saveUi();
+      return true;
+    }
+    const resize = window.ActionHotkey.resizeOfEvent(e);
+    if (resize) {
+      e.preventDefault();
+      // Только ширина: высота идёт за текстом.
+      if (resize[0]) invoke('resize_picker', { dx: resize[0], dy: 0 }).catch((err) => { askError = String(err); askErrorCwd = askCwd; });
+      return true;
+    }
+    if (e.altKey && !ctrl && !e.shiftKey) {
+      const modifier = window.PickerAsk.modifierByCode(askModifiers(), e.code);
+      if (modifier) {
+        e.preventDefault();
+        toggleAskModifier(modifier.name);
+      }
+    }
+    return true;
+  }
+
+  /** Кривые записи `ask.modifiers` — в журнал пикера: на экране их просто нет. */
+  function logAskProblems() {
+    for (const line of CONFIG.ask.problems) invoke('page_log', { line }).catch(() => {});
+  }
+
+  function applyAskZoom(percent) {
+    askUi.zoom = window.UiState.normalizeZoom(percent);
+    askPanel.style.setProperty('--ask-zoom', askUi.zoom / 100);
+    paintAsk();
+  }
+
+  function paintAsk() {
+    if (!askOpen) return;
+    const row = askRow(askCwd);
+    const icon = windowIconHtml(row, windowIcons)
+      || `<span class="ask-dot">${escapeHtml(row.label.slice(0, 1).toUpperCase())}</span>`;
+    const buttons = askModifiers().map(m => {
+      const svg = m.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${window.PickerAsk.ICONS[m.icon]}</svg>` : '';
+      const key = m.key ? `<span class="ask-n">${escapeHtml(m.key.slice(4).toUpperCase())}</span>` : '';
+      return `<button type="button" class="ask-t" data-mod="${escapeHtml(m.name)}" aria-pressed="${Boolean(askOn[m.name])}">`
+        + `${svg}${escapeHtml(m.name)}${key}</button>`;
+    }).join('');
+    const bar = `<button type="button" class="ask-proj" data-project title="Change project (Alt+P)">${icon}${escapeHtml(row.label)}</button>`
+      + `${buttons}<span class="ask-keys">Enter start · Shift+Enter new line · Esc hide</span>`;
+    // Только по смене: перерисовка на каждый опрос сбивала бы фокус с кнопки.
+    if (bar !== askBarHtml) {
+      askBar.innerHTML = bar;
+      askBarHtml = bar;
+    }
+    askErr.textContent = askErrorCwd === askCwd ? askError : '';
+    askErr.hidden = !askErr.textContent;
+    askMenuEl.hidden = !askMenu;
+    if (askMenu) {
+      const found = askProjects();
+      const at = Math.min(askMenuActive, Math.max(found.length - 1, 0));
+      const items = found.map((r, i) =>
+        `<div data-cwd="${escapeHtml(r.cwd)}"${i === at ? ' class="cur"' : ''}><span>${escapeHtml(r.label)}</span>`
+        + `<span>${escapeHtml(r.hotkey || '')}</span></div>`).join('');
+      // Только по смене: опрос не должен возвращать прокрученный мышью список.
+      if (items !== askMenuHtml) {
+        askProjectsEl.innerHTML = items;
+        askMenuHtml = items;
+        askProjectsEl.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    requestWindowIcons();
+    fitAsk();
+  }
+
+  /** Высота окна — от содержимого; сверх 70% экрана режет Rust, и прокручивается поле. */
+  function fitAsk() {
+    if (!askOpen) return;
+    askBox.style.height = 'auto';
+    const text = askBox.scrollHeight;
+    askBox.style.height = `${text}px`;
+    let height = text + 2;
+    for (const el of [askErr, askBar, askMenuEl]) {
+      if (!el.hidden) height += el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom) || 0);
+    }
+    height = Math.ceil(height);
+    if (height === askSentHeight) return;
+    askSentHeight = height;
+    invoke('set_ask_height', { height }).catch((err) => { error = String(err); });
+  }
+
+  askBox.addEventListener('input', () => {
+    fitAsk();
+    saveAskDraftSoon();
+  });
+  // Щелчок по кнопке не уводит фокус из поля: печатать продолжают сразу.
+  askBar.addEventListener('mousedown', (e) => e.preventDefault());
+  askBar.addEventListener('click', (e) => {
+    const mod = e.target.closest('[data-mod]');
+    if (mod) {
+      toggleAskModifier(mod.dataset.mod);
+      // Кнопки перерисованы — нажатая с клавиатуры унесла бы фокус с собой.
+      askBox.focus();
+    } else if (e.target.closest('[data-project]')) toggleAskMenu();
+  });
+  askFilterEl.addEventListener('input', () => {
+    askMenuActive = 0;
+    paintAsk();
+  });
+  askProjectsEl.addEventListener('mousedown', (e) => e.preventDefault());
+  askProjectsEl.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-cwd]');
+    if (item) pickAskProject(item.dataset.cwd);
+  });
+  // Смена ширины переносит строки иначе — высоту мерить заново.
+  window.addEventListener('resize', fitAsk);
+
   search.addEventListener('input', onSearchInput);
 
   // Подсказка «что сделает Shift+клик» держится отдельно от основного
@@ -6427,6 +6869,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // строки без PR ^P просто ничего не делает.
 
   document.addEventListener('keydown', (e) => {
+    // Окно ввода задачи забирает все клавиши: списка под ним нет.
+    if (askKeydown(e)) return;
     // Третий оверлей — третья ветка, а не обобщение двух: у меню действий
     // есть выбор стрелками и запуск, а у двух статичных модалок — только
     // «закрыть». Общий код на три ветки пришлось бы разветвлять обратно.
@@ -6821,6 +7265,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // that raced ahead of this webview finishing DOMContentLoaded (see
   // start()).
   function beginShow() {
+    // Обычный показ — всегда список; окно ввода откроет идущий следом `picker-ask`.
+    closeAsk();
     closeMenu();
     closeInfo();
     closeKeys();
@@ -6953,6 +7399,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } catch (e) {
       error = String(e);
     }
+    logAskProblems();
     applyStaleOpacity();
     applyAnswersSpacing();
     applyTheme();
@@ -6981,6 +7428,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       tree = ui.tree;
       wideSplit = ui.wideSplit;
       applyAnswersZoom(ui.answersZoom);
+      askUi = ui.ask;
+      applyAskZoom(askUi.zoom);
       // Pin — безусловно, как и размер ниже: Rust стартует в off, `always`
       // из файла узнаёт только отсюда, а после перезагрузки страницы мог
       // остаться в once. Окно при этом обычно скрыто — Rust запомнит позицию
@@ -6995,7 +7444,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // скрытому окну — загрузка идёт до первого показа, — и Rust такую
       // просьбу откладывает до показа сам (`SizeRequest` в main.rs): на
       // скрытом окне центровка не работает.
-      invoke('set_picker_size', { fullscreen, answers: answersFrame })
+      invoke('set_picker_size', { fullscreen, answers: answersFrame, ask: askOpen })
         .catch((err) => { error = String(err); });
       // Набор вынесенных в статуслайн галок мог прийти из файла другим, чем
       // при первой отрисовке разметки (до загрузки uiToggles ещё нет) —
@@ -7034,6 +7483,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Хоткей ответов: режим на сессии окна, из которого нажали, а нечего ей
       // отвечать — на первой ждущей. Кадр спрашивается заново на каждый показ,
       // прошлый мог устареть, пока окно было скрыто.
+      closeAsk();
       if (event.payload === 'answers') openAnswers(null, { byHotkey: true });
       else showMode(event.payload);
     });
@@ -7101,7 +7551,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         // записью saveUi), и `if (fullscreen)` приводил бы ровно в то
         // состояние, ради ухода от которого чинили settings.html, — узкая
         // раскладка в широкой раме.
-        invoke('set_picker_size', { fullscreen, answers: answersFrame })
+        invoke('set_picker_size', { fullscreen, answers: answersFrame, ask: askOpen })
           .catch((err) => { error = String(err); });
       } catch (e) {
         error = String(e);
@@ -7128,6 +7578,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       applyAnswersSpacing();
       applyTheme();
       applyStatusline();
+      logAskProblems();
+      paintAsk();
       // regroup() иконок не читает — их читает только renderMenu; список не
       // обязан ждать похода за иконками, чтобы перерисоваться.
       regroup();
@@ -7142,7 +7594,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Fired by Rust every time the window is shown.
     await listen('picker-shown', beginShow);
 
+    // Пара Win проектного хоткея: окно ввода задачи.
+    await listen('picker-ask', (event) => {
+      // Из режима ответов — сначала в список, иначе его состояние осталось бы.
+      if (answersState) {
+        search.value = '';
+        onSearchInput();
+      }
+      onPickerAsk(event.payload);
+    });
+
     await listen('picker-hidden', () => {
+      closeAsk();
       closeMenu();
       closeInfo();
       // «До закрытия» кончился. Rust снял once сам, в hide_window, раньше

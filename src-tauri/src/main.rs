@@ -329,6 +329,33 @@ fn toggle_history(app: &tauri::AppHandle) {
 /// в `frontend-src/picker-mode.js` (`PREFIXES`).
 const ANSWERS_MODE: &str = "answers";
 
+/// Окно быстрого ввода задачи (пара с Win проектного хоткея). Не режим списка:
+/// страница получает не `picker-mode`, а `picker-ask` с каталогом.
+const ASK_MODE: &str = "ask";
+
+/// Пара с Win проектного хоткея. Скрытое окно показывается сразу рамой ввода;
+/// видимое не перепоказывается — показ чистит страницу, — а получает фокус.
+/// `wasVisible` — то нажатие, на котором страница вправе окно скрыть: видимое и
+/// не заслонённое (то же правило, что у хоткея пикера при pin).
+pub(crate) fn show_ask(app: &tauri::AppHandle, cwd: &str) {
+    let Some(window) = app.get_webview_window("picker") else { return };
+    let visible = window.is_visible().unwrap_or(false);
+    let focused = app
+        .try_state::<PickerFocus>()
+        .map(|s| {
+            let (focused, blurred_at) = *s.0.lock().unwrap();
+            seen_focused(focused, blurred_at, Instant::now())
+        })
+        .unwrap_or(true);
+    let was_visible = visible && toggle_action(true, false, focused, pin_now(app)) == Toggle::Hide;
+    if visible {
+        let _ = window.set_focus();
+    } else {
+        show_picker(app, Some(ASK_MODE));
+    }
+    let _ = app.emit("picker-ask", serde_json::json!({ "cwd": cwd, "wasVisible": was_visible }));
+}
+
 /// Пятый хоткей: переключение в режим ответов. Какую сессию показать, решает
 /// страница, спросив менеджера, — Rust называет режим и запоминает переднее
 /// окно (`AnswersForeground`, пишет `toggle_window`): его сессия идёт первой.
@@ -456,7 +483,9 @@ fn toggle_window(app: &tauri::AppHandle, mode: Option<&str>) {
 fn show_picker(app: &tauri::AppHandle, mode: Option<&str>) {
     let Some(window) = app.get_webview_window("picker") else { return };
     if let Some(state) = app.try_state::<PickerSize>() {
-        state.0.lock().unwrap().answers = mode == Some(ANSWERS_MODE);
+        let mut request = state.0.lock().unwrap();
+        request.answers = mode == Some(ANSWERS_MODE);
+        request.ask = mode == Some(ASK_MODE);
     }
     // Раскладка на момент показа — та, что запомнена с прошлого раза
     // (`SizeRequest.fullscreen`); просьба о размере со страницы может её
@@ -474,8 +503,12 @@ fn show_picker(app: &tauri::AppHandle, mode: Option<&str>) {
     // Отказ стоит строки в stderr, а не возврата: показ окна дороже размера, и
     // не показать его из-за неудавшейся центровки было бы хуже, чем показать не
     // той ширины.
-    let answers = current_answers(app);
-    if let Err(e) = apply_picker_size(app, &window, fullscreen, answers, picker_scale_now(app)) {
+    let placed = if current_ask(app) {
+        place_ask(&window, target_monitor(app, &window), picker_scale_now(app), ask_height_now(app))
+    } else {
+        apply_picker_size(app, &window, fullscreen, current_answers(app), picker_scale_now(app))
+    };
+    if let Err(e) = placed {
         ccfzf_log!("{e}");
     }
     let _ = window.show();
@@ -490,7 +523,7 @@ fn show_picker(app: &tauri::AppHandle, mode: Option<&str>) {
     if let Some(poller) = app.try_state::<poller::Poller>() {
         poller.shown();
     }
-    if let Some(mode) = mode {
+    if let Some(mode) = mode.filter(|m| *m != ASK_MODE) {
         emit_mode(app, mode);
     }
 }
@@ -576,6 +609,23 @@ struct PickerScale {
     /// сменили бы смысл.
     answers_min: f64,
     answers_max: f64,
+    /// Ширина окна ввода задачи и её границы (`pickerSize.ask`), те же форматы
+    /// и умолчания, что у ответов. Высоты нет: она от текста.
+    ask_width: f64,
+    ask_min: f64,
+    ask_max: f64,
+}
+
+impl PickerScale {
+    /// Рама ввода на месте рамы ответов — чтобы ширину считала одна формула.
+    fn as_ask(self) -> PickerScale {
+        PickerScale {
+            answers: (self.ask_width, 0.0),
+            answers_min: self.ask_min,
+            answers_max: self.ask_max,
+            ..self
+        }
+    }
 }
 
 /// Умолчание ширины рамы ответов и её нижней границы, точек (слово Стаса
@@ -638,9 +688,9 @@ fn picker_scale(config: &serde_json::Value) -> PickerScale {
             scale_axis(node.and_then(|v| v.get("height")), &format!("{half}.height")),
         )
     };
-    let bound = |key: &str| {
-        let node = config.get("pickerSize").and_then(|v| v.get("answers")).and_then(|v| v.get(key));
-        scale_axis(node, &format!("answers.{key}"))
+    let side = |half: &str, key: &str| {
+        let node = config.get("pickerSize").and_then(|v| v.get(half)).and_then(|v| v.get(key));
+        scale_axis(node, &format!("{half}.{key}"))
     };
     // Ноль и мусор (`scale_axis` их не различает) у ширины и min — Default,
     // 1080 точек; у max ноль так и остаётся нулём — «границы нет». Высота
@@ -652,8 +702,11 @@ fn picker_scale(config: &serde_json::Value) -> PickerScale {
         narrow: axes("narrow"),
         wide: axes("wide"),
         answers,
-        answers_min: or_default(bound("minWidth")),
-        answers_max: bound("maxWidth"),
+        answers_min: or_default(side("answers", "minWidth")),
+        answers_max: side("answers", "maxWidth"),
+        ask_width: or_default(side("ask", "width")),
+        ask_min: or_default(side("ask", "minWidth")),
+        ask_max: side("ask", "maxWidth"),
     }
 }
 
@@ -754,6 +807,65 @@ fn wanted_size(
         }
     }
     (width, axis(fitted.1, val.1, screen.1, false))
+}
+
+/// Верх окна ввода — доля высоты экрана: окно растёт вниз, верх стоит.
+const ASK_TOP: f64 = 0.25;
+/// Потолок высоты окна ввода, доля экрана; дальше прокручивается поле.
+const ASK_MAX_HEIGHT: f64 = 0.7;
+/// Высота до первой просьбы страницы: поле в одну строку и панель кнопок.
+const ASK_HEIGHT_DEFAULT: f64 = 130.0;
+
+fn ask_width(scale: PickerScale, screen: Option<(f64, f64)>) -> f64 {
+    wanted_size(false, true, scale.as_ask(), screen).0
+}
+
+/// Высота окна ввода по просьбе страницы; `screen` — высота экрана, ноль —
+/// неизвестна.
+fn ask_height(want: f64, screen: f64) -> f64 {
+    let want = if want > 0.0 { want } else { ASK_HEIGHT_DEFAULT };
+    if screen > 0.0 { want.min(screen * ASK_MAX_HEIGHT) } else { want }
+}
+
+/// Какую раму правят Alt+стрелки.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Frame {
+    Wide,
+    Answers,
+    Ask,
+}
+
+/// Шаг Alt+стрелки: новые доли и то, что дописать в `pickerSize` конфига.
+/// Высота окна ввода — от текста, `dy` для него ничего не значит.
+fn resize_step(
+    mut scale: PickerScale,
+    frame: Frame,
+    fullscreen: bool,
+    size: (f64, f64),
+    screen: (f64, f64),
+    (dx, dy): (i8, i8),
+) -> (PickerScale, serde_json::Value) {
+    let (key, before, next) = match frame {
+        Frame::Wide => ("wide", scale.wide, resized_half(scale.wide, size, screen, (dx, dy))),
+        Frame::Answers => ("answers", scale.answers, resized_answers(scale, fullscreen, size, screen, (dx, dy))),
+        Frame::Ask => ("ask", (scale.ask_width, 0.0), resized_answers(scale.as_ask(), false, size, screen, (dx, 0))),
+    };
+    let mut sides = serde_json::Map::new();
+    // Ширину, которую шаг не сдвинул (границы её держат), в конфиг не пишем.
+    if dx != 0 && next.0 != before.0 {
+        sides.insert("width".into(), (next.0 as u32).into());
+    }
+    if dy != 0 && frame != Frame::Ask {
+        sides.insert("height".into(), (next.1 as u32).into());
+    }
+    match frame {
+        Frame::Wide => scale.wide = next,
+        Frame::Answers => scale.answers = next,
+        Frame::Ask => scale.ask_width = next.0,
+    }
+    let mut halves = serde_json::Map::new();
+    halves.insert(key.into(), sides.into());
+    (scale, halves.into())
 }
 
 /// Шаг Alt+стрелок, процентов экрана.
@@ -999,6 +1111,34 @@ fn place_picker(
         .map_err(|e| format!("cannot center picker: {e}"))
 }
 
+/// Окно ввода задачи: ширина из `pickerSize.ask`, высота от текста, по центру
+/// по горизонтали и верхом на четверти экрана.
+fn place_ask(
+    window: &tauri::WebviewWindow,
+    monitor: Option<tauri::window::Monitor>,
+    scale: PickerScale,
+    height: f64,
+) -> Result<(), String> {
+    let screen = monitor.as_ref().and_then(monitor_logical_size);
+    let w = ask_width(scale, screen);
+    let h = ask_height(height, screen.map_or(0.0, |s| s.1));
+    window
+        .set_size(tauri::LogicalSize::new(w, h))
+        .map_err(|e| format!("cannot resize picker: {e}"))?;
+    let Some(monitor) = monitor else {
+        return window
+            .center()
+            .map_err(|e| format!("cannot center picker: {e}"));
+    };
+    let area = monitor.work_area();
+    let (left, top) = frame_inset(window);
+    let x = center_axis(w, monitor.scale_factor(), area.position.x, area.size.width) - left;
+    let y = area.position.y + (f64::from(area.size.height) * ASK_TOP) as i32 - top;
+    window
+        .set_position(tauri::PhysicalPosition::new(x, y))
+        .map_err(|e| format!("cannot place picker: {e}"))
+}
+
 /// Толщина невидимой рамки слева и сверху, физическими точками.
 ///
 /// `set_position` ставит угол рамки окна, а `center_axis` центрует его клиент.
@@ -1051,15 +1191,18 @@ struct SizeRequest {
     /// Показан режим ответов — рама `pickerSize.answers`. Ставит его показ
     /// окна (хоткей ответов, до `show()`), а дальше — страница на смене режима.
     answers: bool,
+    /// Показано окно ввода задачи — своя рама, см. `place_ask`.
+    ask: bool,
 }
 
 impl SizeRequest {
     /// Страница назвала режим. Отвечает режимом, если ставить размер надо
     /// сейчас, и `None`, если ставить его некуда — окно скрыто, и геометрию
     /// посчитает ближайший показ.
-    fn asked(&mut self, fullscreen: bool, answers: bool, visible: bool) -> Option<bool> {
+    fn asked(&mut self, fullscreen: bool, answers: bool, ask: bool, visible: bool) -> Option<bool> {
         self.fullscreen = fullscreen;
         self.answers = answers;
+        self.ask = ask;
         visible.then_some(fullscreen)
     }
 }
@@ -1067,6 +1210,40 @@ impl SizeRequest {
 /// Отложенная просьба о размере. См. `SizeRequest`.
 #[derive(Default)]
 struct PickerSize(Mutex<SizeRequest>);
+
+/// Высота окна ввода, названная страницей последней; ноль — ещё не называла.
+#[derive(Default)]
+struct AskHeight(Mutex<f64>);
+
+fn ask_height_now(app: &tauri::AppHandle) -> f64 {
+    app.try_state::<AskHeight>()
+        .map(|s| *s.0.lock().unwrap())
+        .unwrap_or_default()
+}
+
+/// Показано ли окно ввода задачи (`SizeRequest.ask`).
+fn current_ask(app: &tauri::AppHandle) -> bool {
+    app.try_state::<PickerSize>()
+        .map(|s| s.0.lock().unwrap().ask)
+        .unwrap_or(false)
+}
+
+/// Страница померила поле: поставить окну высоту. По скрытому окну только
+/// запоминается — поставит ближайший показ.
+#[tauri::command]
+fn set_ask_height(app: tauri::AppHandle, height: f64) -> Result<(), String> {
+    if let Some(state) = app.try_state::<AskHeight>() {
+        *state.0.lock().unwrap() = height;
+    }
+    let Some(window) = app.get_webview_window("picker") else {
+        return Err("picker window is gone".into());
+    };
+    if !window.is_visible().unwrap_or(false) || !current_ask(&app) {
+        return Ok(());
+    }
+    let monitor = window.current_monitor().ok().flatten().or_else(|| target_monitor(&app, &window));
+    place_ask(&window, monitor, picker_scale_now(&app), height)
+}
 
 /// Доли экрана, действующие прямо сейчас.
 ///
@@ -1272,7 +1449,7 @@ fn set_pin(app: tauri::AppHandle, mode: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_picker_size(app: tauri::AppHandle, fullscreen: bool, answers: bool) -> Result<(), String> {
+fn set_picker_size(app: tauri::AppHandle, fullscreen: bool, answers: bool, ask: bool) -> Result<(), String> {
     let Some(window) = app.get_webview_window("picker") else {
         return Err("picker window is gone".into());
     };
@@ -1281,7 +1458,7 @@ fn set_picker_size(app: tauri::AppHandle, fullscreen: bool, answers: bool) -> Re
     // никогда.
     let visible = window.is_visible().unwrap_or(false);
     let apply = match app.try_state::<PickerSize>() {
-        Some(state) => state.0.lock().unwrap().asked(fullscreen, answers, visible),
+        Some(state) => state.0.lock().unwrap().asked(fullscreen, answers, ask, visible),
         // Состояния нет только до конца `setup`, а страница до него не
         // загружается; правило при этом то же самое.
         None => visible.then_some(fullscreen),
@@ -1292,7 +1469,11 @@ fn set_picker_size(app: tauri::AppHandle, fullscreen: bool, answers: bool) -> Re
             // active display» спрашивает курсор, и `^F` или вход в режим ответов
             // переносили бы окно на экран, где мышь.
             let monitor = window.current_monitor().ok().flatten().or_else(|| target_monitor(&app, &window));
-            let result = place_picker(&window, monitor, fullscreen, answers, picker_scale_now(&app));
+            let result = if ask {
+                place_ask(&window, monitor, picker_scale_now(&app), ask_height_now(&app))
+            } else {
+                place_picker(&window, monitor, fullscreen, answers, picker_scale_now(&app))
+            };
             // Подложка пересчитывается тут же, а не ждёт следующего показа:
             // `^F` меняет раскладку у уже открытого окна, и без этого вызова
             // затемнение осталось бы от прежнего режима до следующего
@@ -1318,7 +1499,8 @@ fn resize_picker(app: tauri::AppHandle, dx: i8, dy: i8) -> Result<(), String> {
     };
     let fullscreen = current_fullscreen(&app);
     let answers = current_answers(&app);
-    if !(fullscreen || answers) || !window.is_visible().unwrap_or(false) {
+    let ask = current_ask(&app);
+    if !(fullscreen || answers || ask) || !window.is_visible().unwrap_or(false) {
         return Ok(());
     }
     let fail = |e: tauri::Error| format!("cannot resize picker: {e}");
@@ -1337,32 +1519,18 @@ fn resize_picker(app: tauri::AppHandle, dx: i8, dy: i8) -> Result<(), String> {
         .inner_size()
         .map_err(fail)?
         .to_logical::<f64>(window.scale_factor().map_err(fail)?);
-    let mut scale = picker_scale_now(&app);
-    let step = (dx, dy);
+    let frame = if ask { Frame::Ask } else if answers { Frame::Answers } else { Frame::Wide };
     let size = (actual.width, actual.height);
-    let before = if answers { scale.answers } else { scale.wide };
-    let next = if answers {
-        resized_answers(scale, fullscreen, size, screen, step)
-    } else {
-        resized_half(before, size, screen, step)
-    };
-    let key = if answers { "answers" } else { "wide" };
-    if answers { scale.answers = next } else { scale.wide = next }
-    let mut sides = serde_json::Map::new();
-    // Ширину, которую шаг не сдвинул (границы её держат), в конфиг не пишем.
-    if dx != 0 && next.0 != before.0 {
-        sides.insert("width".into(), (next.0 as u32).into());
-    }
-    if dy != 0 {
-        sides.insert("height".into(), (next.1 as u32).into());
-    }
-    let mut halves = serde_json::Map::new();
-    halves.insert(key.into(), sides.into());
+    let (scale, halves) = resize_step(picker_scale_now(&app), frame, fullscreen, size, screen, (dx, dy));
     write_config(&config_path()?, &serde_json::json!({ "pickerSize": halves }))?;
     if let Some(state) = app.try_state::<WindowScale>() {
         *state.0.lock().unwrap() = scale;
     }
-    let result = place_picker(&window, monitor, fullscreen, answers, scale);
+    let result = if ask {
+        place_ask(&window, monitor, scale, ask_height_now(&app))
+    } else {
+        place_picker(&window, monitor, fullscreen, answers, scale)
+    };
     // Тело называет, что сменилось: окно настроек перечитывает форму только по
     // нему, а странице пикера перечитывать нечего.
     let _ = app.emit("config-changed", "pickerSize");
@@ -2084,6 +2252,7 @@ async fn new_session_mqtt(
     base: Option<String>,
     http: Option<String>,
     no_autoplace: Option<bool>,
+    background: Option<bool>,
     poller: tauri::State<'_, poller::Poller>,
 ) -> Result<(), String> {
     allow_any_foreground();
@@ -2093,9 +2262,11 @@ async fn new_session_mqtt(
     let place = placement(&app, &raw, no_autoplace.unwrap_or(false));
     let endpoint = http.unwrap_or_default();
     let prompt = prompt.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+    // Только вместе с промптом: скрытой открывают задачу из окна ввода.
+    let background = background.unwrap_or(false);
     let result = match transport_for(&endpoint) {
         Transport::Http => tauri::async_runtime::spawn_blocking(move || match prompt {
-            Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, place),
+            Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, place, background),
             None => manager_http::open_new(&endpoint, &cwd, &name, "", place),
         })
         .await
@@ -2107,7 +2278,7 @@ async fn new_session_mqtt(
             // ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
             tauri::async_runtime::spawn_blocking(move || match prompt {
-                Some(prompt) => mqtt::open_prompt(&broker, &base, &cwd, &name, &prompt, place),
+                Some(prompt) => mqtt::open_prompt(&broker, &base, &cwd, &name, &prompt, place, background),
                 None => mqtt::open_new(&broker, &base, &cwd, &name, "", place),
             })
             .await
@@ -2813,6 +2984,12 @@ fn register_hotkeys(app: &tauri::AppHandle, config: &serde_json::Value) -> Hotke
 #[tauri::command]
 fn read_log() -> Vec<String> {
     log::lines()
+}
+
+/// Строка страницы в тот же журнал: консоли webview на Windows никто не видит.
+#[tauri::command]
+fn page_log(line: String) {
+    ccfzf_log!("{line}");
 }
 
 /// Что известно про сигнал оконного трекера этой машины.
@@ -3590,6 +3767,23 @@ pub(crate) fn picker_hotkey(config: &serde_json::Value) -> Option<(Shortcut, Str
     configured_hotkey(config, "hotkey", default_picker_shortcut(), DEFAULT_HOTKEY_ACCELERATOR)
 }
 
+/// Действующие клавиши самого пикера: проектные и их пары им уступают.
+pub(crate) fn picker_shortcuts(config: &serde_json::Value) -> Vec<Shortcut> {
+    let layout = layout_hotkeys::layout_hotkeys(config);
+    [
+        picker_hotkey(config),
+        projects_hotkey(config),
+        history_hotkey(config),
+        answers_hotkey(config),
+        layout.tile,
+        layout.group,
+    ]
+    .into_iter()
+    .flatten()
+    .map(|h| h.0)
+    .collect()
+}
+
 /// Общее чтение клавиши с встроенным умолчанием: пусто — встроенная, `none`
 /// (`layout_hotkeys::is_off`) — никакой, мусор — встроенная с записью в журнал.
 fn configured_hotkey(
@@ -4255,6 +4449,7 @@ fn main() {
         .manage(LastHidden(Mutex::new(None)))
         .manage(PickerSelection(Mutex::new(None)))
         .manage(AnswersForeground(Mutex::new(None)))
+        .manage(AskHeight::default())
         .plugin(tauri_plugin_shell::init())
         // Без общего with_handler: он зовётся на каждый зарегистрированный
         // хоткей, и одна ветка внутри него разбирала бы, чей это был. Здесь у
@@ -4262,7 +4457,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, app_version, set_picker_size, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            hide_picker, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
@@ -6640,12 +6835,46 @@ actions:
         assert!(wants_cursor(&on, true));
     }
 
+    /// Рама окна ввода задачи: своя половина `pickerSize.ask`, умолчание 1080;
+    /// рама ответов её не меняет.
+    #[test]
+    fn the_ask_frame_reads_its_own_half() {
+        let screen = Some((2560.0, 1440.0));
+        assert_eq!(ask_width(built_in_scale(), screen), 1080.0);
+        let conf = serde_json::json!({"pickerSize": {"ask": {"width": 900, "minWidth": 1}}});
+        assert_eq!(ask_width(picker_scale(&conf), screen), 900.0);
+        let conf = serde_json::json!({"pickerSize": {"answers": {"width": 1400}}});
+        assert_eq!(ask_width(picker_scale(&conf), screen), 1080.0);
+        assert_eq!(ask_width(built_in_scale(), Some((900.0, 700.0))), 900.0);
+    }
+
+    /// Высота окна ввода — от текста, но не выше 70% экрана.
+    #[test]
+    fn the_ask_height_stops_at_70_percent() {
+        assert_eq!(ask_height(600.0, 1000.0), 600.0);
+        assert_eq!(ask_height(900.0, 1000.0), 700.0);
+        assert_eq!(ask_height(900.0, 0.0), 900.0, "экран неизвестен — не зажимаем");
+    }
+
+    /// Alt+→ в окне ввода пишет `pickerSize.ask.width`, и только его.
+    #[test]
+    fn alt_arrows_in_ask_write_the_ask_width() {
+        let screen = (2560.0, 1440.0);
+        let (next, patch) = resize_step(built_in_scale(), Frame::Ask, false, (1080.0, 200.0), screen, (1, 1));
+        let width = patch["ask"]["width"].as_u64().unwrap();
+        assert!((43..=99).contains(&width), "{width}");
+        assert!(patch["ask"].get("height").is_none());
+        assert_eq!(patch.as_object().unwrap().len(), 1);
+        assert_eq!(next.answers, built_in_scale().answers);
+        assert!(ask_width(next, Some(screen)) > 1080.0);
+    }
+
     /// Показанному окну размер ставится на месте: `^F` на открытом пикере
     /// обязан сработать тем же нажатием, а не ждать следующего показа.
     #[test]
     fn a_shown_window_gets_the_size_at_once() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false, true), Some(true));
+        assert_eq!(req.asked(true, false, false, true), Some(true));
     }
 
     /// Скрытому — не ставится вовсе: `set_size` по невыведенному окну на macOS
@@ -6655,7 +6884,7 @@ actions:
     #[test]
     fn a_hidden_window_remembers_the_mode_instead() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false, false), None);
+        assert_eq!(req.asked(true, false, false, false), None);
         assert_eq!(req.fullscreen, true);
     }
 
@@ -6665,8 +6894,8 @@ actions:
     #[test]
     fn the_last_request_to_a_hidden_window_wins() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false, false), None);
-        assert_eq!(req.asked(false, false, false), None);
+        assert_eq!(req.asked(true, false, false, false), None);
+        assert_eq!(req.asked(false, false, false, false), None);
         assert_eq!(req.fullscreen, false);
     }
 
@@ -6676,7 +6905,7 @@ actions:
     #[test]
     fn the_mode_survives_a_show() {
         let mut req = SizeRequest::default();
-        req.asked(true, false, false);
+        req.asked(true, false, false, false);
         assert_eq!(req.fullscreen, true, "показ режима не съедает");
     }
 
@@ -6695,9 +6924,9 @@ actions:
     #[test]
     fn the_page_names_the_answers_frame() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(false, true, true), Some(false));
+        assert_eq!(req.asked(false, true, false, true), Some(false));
         assert!(req.answers);
-        req.asked(false, false, true);
+        req.asked(false, false, false, true);
         assert!(!req.answers, "выход из режима ответов обязан снять его раму");
     }
 

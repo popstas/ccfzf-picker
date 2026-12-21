@@ -109,8 +109,22 @@ fn refusal(host: &str, port: u16, route: &str, e: ureq::Error) -> String {
                 format!("manager at {host}:{port} refused {route}: status {code}: {reason}")
             }
         }
+        // Просьба ушла, ответа нет: Windows называет это своим системным
+        // текстом на языке системы, поэтому слово, по которому страница
+        // узнаёт таймаут, ставится здесь.
+        other if read_timed_out(&other) => {
+            format!("manager at {host}:{port} refused {route}: timed out: {other}")
+        }
         other => format!("manager at {host}:{port} refused {route}: {other}"),
     }
+}
+
+fn read_timed_out(e: &ureq::Error) -> bool {
+    use std::io::ErrorKind::{TimedOut, WouldBlock};
+    e.kind() == ureq::ErrorKind::Io
+        && std::error::Error::source(e)
+            .and_then(|s| s.downcast_ref::<std::io::Error>())
+            .is_some_and(|io| matches!(io.kind(), TimedOut | WouldBlock))
 }
 
 /// Причина из тела отказа менеджера, или None — тело не по контракту.
@@ -203,11 +217,12 @@ pub fn open_prompt(
     name: &str,
     prompt: &str,
     place: Placement,
+    background: bool,
 ) -> Result<(), String> {
     post(
         endpoint,
         "/claude-session-open",
-        open_prompt_payload(cwd, name, prompt, place),
+        open_prompt_payload(cwd, name, prompt, place, background),
     )
 }
 
@@ -326,6 +341,28 @@ pub fn terminal(endpoint: &str) -> Result<Option<ManagerTerminal>, String> {
 mod tests {
     use super::*;
 
+    /// Windows называет таймаут чтения системным текстом, на языке системы: по
+    /// нему страница не отличит «не ответил» от отказа и предложит повторить —
+    /// то есть завести вторую такую же сессию.
+    #[test]
+    fn read_timeout_is_named_whatever_the_system_calls_it() {
+        use std::io::{Error, ErrorKind};
+        let text = refusal(
+            "m",
+            1,
+            "/r",
+            ureq::Error::from(Error::new(ErrorKind::TimedOut, "os error 10060")),
+        );
+        assert!(text.contains("timed out"), "{text}");
+        let text = refusal(
+            "m",
+            1,
+            "/r",
+            ureq::Error::from(Error::new(ErrorKind::ConnectionReset, "reset")),
+        );
+        assert!(!text.contains("timed out"), "{text}");
+    }
+
     /// Адрес разбирается ровно в том виде, в каком его собрал фронтенд, и
     /// мусор отвергается **до** запроса: попытка по кривому адресу выглядела бы
     /// как «менеджер не отвечает» и увела бы расследование не туда.
@@ -411,7 +448,7 @@ mod tests {
             ("/claude-wt/session-open", open("bad", "id", "cwd", placement)),
             ("/claude-wt/session-open", open_project("bad", "cwd", placement)),
             ("/claude-wt/session-open", open_new("bad", "cwd", "name", "", placement)),
-            ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", placement)),
+            ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", placement, false)),
             ("/claude-wt/snapshot-restore", restore("bad", "id", &[])),
             ("/claude-wt/place", place("bad", "tile", &[])),
             ("/claude-wt/cache-warn", cache_warn("bad", "{}")),
