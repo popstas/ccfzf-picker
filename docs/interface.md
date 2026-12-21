@@ -82,6 +82,11 @@ The second screen lists `30m`, `1h`, `2h`, `3h`, `4h`, `8h`, `12h` and `16h`,
 each with the time it ends, then `Custom…`: a digit `1`–`9`, `Enter` or a click
 picks one; `Esc`, `←`, `Backspace` or `← Back` returns to the menu.
 
+`Custom…` turns its row into a text field: type `2h30m`, `2h 30m`, `90m` or `3h`
+(whole hours and minutes, not zero), the end time shows on the right, and `Enter`
+snoozes. Input that does not parse is highlighted and keeps the menu open; `Esc`
+returns to the list of periods.
+
 A snoozed session and its whole tree of child sessions leave your live sessions
 for the `Snoozed - N` sublist at the end of them (with grouping by project type,
 a section of its own). It is collapsed by default, and a non-empty search opens

@@ -968,6 +968,14 @@
             flex: 0 0 auto; margin-left: auto; padding-left: 12px;
             font-size: 11px; color: var(--fg-dim);
         }
+        /* Поле custom-срока живёт в строке меню на месте подписи: без рамки,
+           как у комментария. */
+        #snooze-custom-input {
+            width: 100%; box-sizing: border-box; padding: 0;
+            background: none; border: none; outline: none;
+            color: var(--fg); font: inherit;
+        }
+        #snooze-custom-input.bad, .action-hotkey.bad { color: var(--danger); }
         #actions-empty {
             display: none; padding: 16px; font-size: 13px; color: var(--fg-soft);
         }
@@ -6319,6 +6327,43 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (id === 'info') openInfo(row);
   }
 
+  function snoozeFromMenu(durationSec) {
+    const key = menuKey;
+    closeMenu();
+    snoozeRow(rows.find(r => rowKey(r) === key), durationSec);
+  }
+
+  /**
+   * Строка «Custom…» превращается в поле ввода срока, справа — живое
+   * `until HH:MM`. Повторный клик по строке только возвращает фокус в поле.
+   */
+  function openSnoozeCustom() {
+    const node = actionsList.querySelectorAll('.action-row')[menuActive];
+    let input = node.querySelector('#snooze-custom-input');
+    if (!input) {
+      node.querySelector('.action-label').innerHTML = '<input id="snooze-custom-input" type="text" '
+        + 'maxlength="16" spellcheck="false" autocomplete="off" placeholder="2h 30m" aria-label="Snooze for">';
+      input = node.querySelector('#snooze-custom-input');
+      node.querySelector('.action-hotkey').textContent = '';
+      input.addEventListener('input', () => paintSnoozeCustom(input, input.value.trim() !== ''));
+      paintMenu();
+    }
+    input.focus();
+  }
+
+  /** `complain` — подсказать формат, если набранное не разбирается. */
+  function paintSnoozeCustom(input, complain) {
+    const sec = window.SessionSnooze.parseSnoozeDuration(input.value);
+    const hint = input.closest('.action-row').querySelector('.action-hotkey');
+    const bad = !sec && complain;
+    input.classList.toggle('bad', bad);
+    input.setAttribute('aria-invalid', String(bad));
+    hint.classList.toggle('bad', bad);
+    hint.textContent = sec
+      ? window.SessionSnooze.formatUntilClock(Math.floor(Date.now() / 1000) + sec)
+      : (bad ? 'use 2h 30m' : '');
+  }
+
   function runMenuAction() {
     const action = menuActions[menuActive];
     if (!action || !menuKey) return;
@@ -6328,12 +6373,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
         else closeMenu();
         return;
       }
-      // Форма ввода срока ещё не выбрана: пока пункт ничего не делает и меню не закрывает.
-      if (action.id === 'snooze:custom') return;
-      const key = menuKey;
-      const durationSec = action.durationSec;
-      closeMenu();
-      snoozeRow(rows.find(r => rowKey(r) === key), durationSec);
+      if (action.id === 'snooze:custom') {
+        openSnoozeCustom();
+        return;
+      }
+      snoozeFromMenu(action.durationSec);
       return;
     }
     if (action.id === 'snooze') {
@@ -6409,6 +6453,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (menuOpen) {
+      // Открыто поле custom-срока: всё, кроме Enter, Esc и Tab, достаётся ему —
+      // иначе цифры выбирали бы сроки, а Backspace и ← уводили бы из меню.
+      const custom = menuSubmenu === 'snooze' && actionsList.querySelector('#snooze-custom-input');
+      if (custom) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          const index = menuActive;
+          renderSnoozeMenu(menuMainData);
+          menuActive = index;
+          paintMenu();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const sec = window.SessionSnooze.parseSnoozeDuration(custom.value);
+          if (sec) snoozeFromMenu(sec);
+          else paintSnoozeCustom(custom, true);
+        } else if (e.key === 'Tab') { e.preventDefault(); }
+        return;
+      }
       if (e.key === 'ArrowDown') { e.preventDefault(); moveMenu(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); moveMenu(-1); }
       else if (e.key === 'Enter') { e.preventDefault(); runMenuAction(); }

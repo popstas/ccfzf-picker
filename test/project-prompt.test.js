@@ -53,7 +53,7 @@ test('команда Rust принимает ключ prompt — тот, что 
 
 test('Tab гасится всегда, а не только на строке проекта', () => {
   // Иначе на строке сессии webview увёл бы фокус из поиска.
-  const at = html.indexOf("e.key === 'Tab'");
+  const at = html.indexOf("e.key === 'Tab' && !("); // ветка списка, не поля snooze
   assert.ok(at !== -1, 'ветки Tab нет');
   const branch = html.slice(at, html.indexOf('return;', at));
   const prevent = branch.indexOf('e.preventDefault()');
