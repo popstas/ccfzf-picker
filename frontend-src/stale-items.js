@@ -34,12 +34,25 @@
    * Продолженная (`lastActivity` новее сжатия) живёт по обычному порогу.
    * Только у сессии: у проекта своего сжатия нет.
    */
-  function isStale(row, nowSec, stale, kind, minimized) {
+  /**
+   * `snoozeOpts` — необязательный шестой довод `{ snoozed, wakeAt }` для строк
+   * сессий:
+   * - `snoozed: true` гасит отложенную сессию и всех её потомков;
+   * - `wakeAt > 0` сдвигает точку отсчёта свежести (не ниже `wakeAt`), снимая
+   *   возрастной и compact-`dimmed` с проснувшейся главной сессии, не трогая
+   *   `minimized`.
+   */
+  function isStale(row, nowSec, stale, kind, minimized, snoozeOpts) {
     if (!stale || stale.enabled !== true || !AGE_KINDS.has(kind)) return false;
     if (minimized === true) return true;
+    const snooze = kind === 'session' && snoozeOpts && typeof snoozeOpts === 'object' ? snoozeOpts : null;
+    if (snooze && snooze.snoozed === true) return true;
     const compactAt = kind === 'session' ? Number(row && row.agentCompactAt) : 0;
     const rawActivity = row && row.lastActivity;
-    const activity = typeof rawActivity === 'number' && Number.isFinite(rawActivity) ? rawActivity : 0;
+    const baseActivity = typeof rawActivity === 'number' && Number.isFinite(rawActivity) ? rawActivity : 0;
+    const rawWake = snooze ? Number(snooze.wakeAt) : 0;
+    const wakeAt = Number.isFinite(rawWake) && rawWake > 0 ? rawWake : 0;
+    const activity = wakeAt > 0 ? Math.max(baseActivity, wakeAt) : baseActivity;
     const compacted = Number.isFinite(compactAt) && compactAt > 0 && compactAt >= activity;
     const since = compacted ? compactAt : activity;
     const now = Number(nowSec);
@@ -57,8 +70,8 @@
       && now - since >= threshold;
   }
 
-  function staleClass(row, nowSec, stale, kind, minimized) {
-    return isStale(row, nowSec, stale, kind, minimized) ? ' stale' : '';
+  function staleClass(row, nowSec, stale, kind, minimized, snoozeOpts) {
+    return isStale(row, nowSec, stale, kind, minimized, snoozeOpts) ? ' stale' : '';
   }
 
   return { isStale, staleClass };

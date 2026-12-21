@@ -1216,3 +1216,61 @@ test('карточки одной сессии ребёнка — обе в ти
   assert.strictEqual(home.sessions.filter(s => s.id === 'child').length, 2);
 });
 
+// ── Snooze ──────────────────────────────────────────────────────────────────
+
+test('groupSessions выносит отложенные локальные живые в live.snoozed, в том числе при 0 обычных', () => {
+  const isSnoozed = r => r.id === 's1' || r.id === 's2';
+  const groups = groupSessions([
+    row({ id: 'a', label: 'a', live: true, lastActivity: 500 }),
+    row({ id: 's1', label: 's1', live: true, lastActivity: 300 }),
+    row({ id: 's2', label: 's2', live: true, lastActivity: 600 }),
+    row({ id: 'rem', label: 'rem', live: true, windowHost: 'other-host', lastActivity: 400 }),
+  ], 'recent', { isSnoozed });
+  const live = groups.find(g => g.key === 'live');
+  assert.deepStrictEqual(live.sessions.map(s => s.id), ['a']);
+  assert.deepStrictEqual(live.snoozed.map(s => s.id), ['s2', 's1']);
+
+  // Если все локальные отложены, live всё равно создаётся с пустым sessions и непустым snoozed.
+  const onlySnoozed = groupSessions([
+    row({ id: 's1', label: 's1', live: true }),
+  ], 'recent', { isSnoozed });
+  assert.strictEqual(onlySnoozed.length, 1);
+  assert.strictEqual(onlySnoozed[0].key, 'live');
+  assert.deepStrictEqual(onlySnoozed[0].sessions, []);
+  assert.deepStrictEqual(onlySnoozed[0].snoozed.map(s => s.id), ['s1']);
+});
+
+test('groupSessions в режиме groupByProjectType добавляет секцию snoozed в тот же typeBlock', () => {
+  const isSnoozed = r => r.id === 's1';
+  const groups = groupSessions([
+    row({ id: 'a', label: 'a', live: true, projectType: 'work' }),
+    row({ id: 's1', label: 's1', live: true, projectType: 'work' }),
+  ], 'recent', { groupByProjectType: true, isSnoozed });
+  assert.deepStrictEqual(groups.map(g => g.key), ['type:work', 'snoozed']);
+  const sn = groups[1];
+  assert.strictEqual(sn.label, 'Snoozed');
+  assert.strictEqual(sn.typeBlock, true);
+  assert.strictEqual(sn.snoozedGroup, true);
+  assert.deepStrictEqual(sn.sessions.map(s => s.id), ['s1']);
+});
+
+test('buildSessionsPayload при hideStale сохраняет отложенные локальные живые в Snoozed', () => {
+  const raw = {
+    ok: true,
+    seen: {},
+    sessions: [
+      { id: 'dim', title: 'dim', cwd: '/p/a', live: true },
+      { id: 'sn', title: 'sn', cwd: '/p/b', live: true },
+      { id: 'bright', title: 'bright', cwd: '/p/c', live: true },
+    ],
+  };
+  const payload = buildSessionsPayload(raw, 'name', {
+    hideStale: true,
+    isDimmed: r => r.id === 'dim' || r.id === 'sn',
+    isSnoozed: r => r.id === 'sn',
+  });
+  const live = payload.groups.find(g => g.key === 'live');
+  assert.deepStrictEqual(live.sessions.map(s => s.id), ['bright']);
+  assert.deepStrictEqual(live.snoozed.map(s => s.id), ['sn']);
+});
+

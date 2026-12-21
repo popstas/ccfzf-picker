@@ -90,6 +90,9 @@
   const LIVE_KEY = 'live';
   // Живые без окна при «only windowed» — `windowlessGroup` в session-groups.js.
   const NOWINDOW_KEY = 'nowindow';
+  // Ключ секции отложенных сессий в `groupByProjectType` и заголовка
+  // подсписка в обычной `live`.
+  const SNOOZED_KEY = 'snoozed';
   // Строка «N sessions waiting» — панель без строк списка и без заголовка.
   const WAITING_KEY = 'waiting';
 
@@ -117,6 +120,7 @@
    * с причиной.
    */
   function defaultCollapsed(section, layout) {
+    if (section.key === SNOOZED_KEY) return true;
     if (layout !== 'narrow') return false;
     return section.past === true || section.kind === 'projects' || section.kind === 'snapshots';
   }
@@ -164,13 +168,23 @@
     const mode = o.mode || 'sessions';
     const query = o.query || '';
     const wide = o.layout === 'wide';
+    const searching = String(query).trim() !== '';
     const override = o.collapsed && typeof o.collapsed === 'object' ? o.collapsed : {};
     const sections = [];
 
     if (SESSION_MODES.includes(mode)) {
       let remote = null;
-      for (const found of filterApi.filterSessions(o.groups || [], query)) {
-        if (!groupInMode(found, mode)) continue;
+      for (const raw of o.groups || []) {
+        if (!groupInMode(raw, mode)) continue;
+        const matchedSessions = filterApi.filterSessions(
+          [{ ...raw, sessions: Array.isArray(raw.sessions) ? raw.sessions : [] }], query,
+        )[0]?.sessions || [];
+        const rawSnoozed = Array.isArray(raw.snoozed) ? raw.snoozed : [];
+        const matchedSnoozed = rawSnoozed.length
+          ? (filterApi.filterSessions([{ ...raw, sessions: rawSnoozed }], query)[0]?.sessions || [])
+          : [];
+        if (searching && !matchedSessions.length && !matchedSnoozed.length) continue;
+        const found = { ...raw, sessions: matchedSessions };
         // `/l` — свои (`windowHost` пуст), `/r` — чужие: тот же признак, по
         // которому activeGroups делит живые по машинам.
         const byHost = found.typeBlock === true && (mode === 'local' || mode === 'remote');
@@ -205,9 +219,25 @@
           remote.count += group.sessions.length;
           continue;
         }
+        let sectionRows = group.sessions;
+        if (group.key === LIVE_KEY && matchedSnoozed.length) {
+          const snoozedCollapsed = !searching && o.snoozedCollapsed !== false;
+          sectionRows = [
+            ...group.sessions,
+            {
+              kind: 'snoozed-group',
+              key: SNOOZED_KEY,
+              label: 'Snoozed',
+              count: matchedSnoozed.length,
+              collapsed: snoozedCollapsed,
+              foldable: !searching,
+            },
+            ...(snoozedCollapsed ? [] : matchedSnoozed),
+          ];
+        }
         sections.push({
           key: group.key, label: group.label, kind: 'sessions',
-          rows: group.sessions, count: group.sessions.length,
+          rows: sectionRows, count: group.sessions.length,
           past: group.past === true,
           ...(group.typeBlock === true ? { typeBlock: true } : {}),
           ...(wide ? { column: group.past ? COLUMN_PAST : COLUMN_LIVE } : {}),
@@ -357,7 +387,6 @@
     // свёрнутости: секция, свёрнутая под запросом, прятала бы ровно то, что
     // человек только что искал, — а о том, что оно там, ему узнать неоткуда.
     // Причина та же, по которой разворачивает префикс.
-    const searching = String(query).trim() !== '';
     // Свернуть можно только ту секцию, чья свёрнутость не назначена сверху.
     // Под запросом и под префиксом она назначена, и Enter на заголовке не дал
     // бы ничего видимого: `collapsed: true` тут же затёрлось бы обратно.
@@ -437,9 +466,9 @@
    * или строку ключа: перетаскивание знает только ключ заголовка.
    */
   function orderKeyOf(section) {
-    if (typeof section === 'string') return section.startsWith('type:') ? LIVE_KEY : section;
+    if (typeof section === 'string') return section.startsWith('type:') || section === SNOOZED_KEY ? LIVE_KEY : section;
     const s = section || {};
-    return s.typeBlock === true ? LIVE_KEY : s.key;
+    return s.typeBlock === true || s.key === SNOOZED_KEY ? LIVE_KEY : s.key;
   }
 
   /**

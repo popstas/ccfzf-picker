@@ -249,6 +249,17 @@ test('ключи секций типа проекта из ui.json в списо
   }
 });
 
+test('ключ snoozed из ui.json в список панелей не попадает', () => {
+  const state = ui({
+    collapsed: { narrow: { snoozed: false }, wide: { snoozed: true } },
+    order: { narrow: ['live', 'snoozed'] },
+  });
+  for (const layout of ['narrow', 'wide']) {
+    assert.ok(!panelRows(state, layout).some(r => r.key === 'snoozed'), layout);
+    assert.strictEqual(defaultCollapsedFor('snoozed', layout), true);
+  }
+});
+
 test('withColumn не теряет порядок типов (order.types) при сохранении вкладки Panels', () => {
   // Окно настроек пишет order целиком: забудь withColumn поле — и первый же
   // перенос панели в настройках сбросил бы перетащенный порядок типов.

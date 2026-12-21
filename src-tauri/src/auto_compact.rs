@@ -205,7 +205,7 @@ pub fn extend_candidates(state: &Value, s: &Settings, window_host: &str, now: i6
     if !(s.enabled && s.extend) {
         return HashSet::new();
     }
-    let held = under_live_ancestor(state, window_host, &Stale { now_s: now as f64, ..s.stale });
+    let held = under_live_ancestor(state, window_host, &Stale { now_s: now as f64, ..s.stale.clone() });
     state
         .get("sessions")
         .and_then(|v| v.as_array())
@@ -606,7 +606,7 @@ mod tests {
             after: 58,
             extend: false,
             extend_after: 52,
-            stale: Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 0.0 },
+            stale: Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, ..Stale::default() },
         }
     }
 

@@ -150,3 +150,27 @@ test('сжатость подчиняется галке dim stale и не тр�
   assert.strictEqual(isStale({ lastActivity: NOW - 3600, agentCompactAt: NOW - 3600 }, NOW, STALE, 'project'), false);
   assert.strictEqual(isStale(row, NOW, STALE, 'zellij'), false);
 });
+
+test('snoozed гасит свежую сессию, но подчиняется галке dim stale и не трогает чужие виды', () => {
+  const fresh = { lastActivity: NOW - 10 };
+  assert.strictEqual(isStale(fresh, NOW, STALE, 'session', false, { snoozed: true }), true);
+  assert.strictEqual(staleClass(fresh, NOW, STALE, 'session', false, { snoozed: true }), ' stale');
+  assert.strictEqual(isStale(fresh, NOW, { ...STALE, enabled: false }, 'session', false, { snoozed: true }), false);
+  assert.strictEqual(isStale(fresh, NOW, STALE, 'project', false, { snoozed: true }), false);
+  assert.strictEqual(isStale(fresh, NOW, STALE, 'zellij', false, { snoozed: true }), false);
+});
+
+test('wakeAt снимает возрастной и compact-dimmed с проснувшейся сессии, не трогая minimized', () => {
+  const old = { lastActivity: NOW - 5 * 3600 };
+  // Без wakeAt сессия давно погашена; с недавним wakeAt — снова яркая.
+  assert.strictEqual(isStale(old, NOW, STALE, 'session', false), true);
+  assert.strictEqual(isStale(old, NOW, STALE, 'session', false, { wakeAt: NOW - 60 }), false);
+  // Через sessionHours после wakeAt снова гаснет.
+  assert.strictEqual(isStale(old, NOW, STALE, 'session', false, { wakeAt: NOW - 7200 }), true);
+  // Сжатая до пробуждения тоже перестаёт быть тусклой после wakeAt.
+  const compactedBeforeWake = { lastActivity: NOW - 5 * 3600, agentCompactAt: NOW - 20 * 60 };
+  assert.strictEqual(isStale(compactedBeforeWake, NOW, STALE, 'session', false), true);
+  assert.strictEqual(isStale(compactedBeforeWake, NOW, STALE, 'session', false, { wakeAt: NOW - 60 }), false);
+  // Свёрнутое окно wakeAt не отменяет.
+  assert.strictEqual(isStale(old, NOW, STALE, 'session', true, { wakeAt: NOW - 60 }), true);
+});

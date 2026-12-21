@@ -64,6 +64,18 @@ test('у pr значок GitHub, а не глиф', () => {
   assert.ok(icon.src.includes('viewBox'), 'в data-URI должен лежать разобранный svg');
 });
 
+test('у snooze и unsnooze монохромные SVG-значки под тему', () => {
+  for (const id of ['snooze', 'unsnooze']) {
+    const dark = actionIcon({ id }, {}, 'dark');
+    const light = actionIcon({ id }, {}, 'light');
+    assert.strictEqual(dark.kind, 'img', `${id} (dark) должен приезжать картинкой`);
+    assert.strictEqual(light.kind, 'img', `${id} (light) должен приезжать картинкой`);
+    assert.notStrictEqual(dark.src, light.src, `${id}: тёмная и светлая заливки должны отличаться`);
+    assert.ok(decodeURIComponent(dark.src).includes('#e6edf3'), `${id}: тёмная заливка #e6edf3`);
+    assert.ok(decodeURIComponent(light.src).includes('#1f2328'), `${id}: светлая заливка #1f2328`);
+  }
+});
+
 test('у codex-new и codex-continue значок OpenAI под тему', () => {
   for (const id of ['codex-new', 'codex-continue']) {
     const dark = actionIcon({ id }, {}, 'dark');

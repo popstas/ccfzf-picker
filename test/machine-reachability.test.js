@@ -156,6 +156,7 @@ test('placeWindows шлёт адрес машины окон, а не адрес
     lastState: {},
     CONFIG: { windowHost: 'mac' },
     staleSettings: () => ({ enabled: false }),
+    snoozeOptsFor: () => undefined,
     focusBase: () => 'windows/mac',
     // Разные значения — чтобы тест ловил именно подмену помощника, а не
     // случайное совпадение адресов.

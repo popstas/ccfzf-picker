@@ -383,7 +383,7 @@ test('меню решено для каждого вида строки, а не
     zellij: 'home', snapshotId: 'snap-1',
   };
   const decided = {
-    interactive: ['editor', 'explorer', 'pr', 'unread', 'attach', 'new', 'terminal', 'comment', 'info'],
+    interactive: ['editor', 'explorer', 'pr', 'unread', 'snooze', 'attach', 'new', 'terminal', 'comment', 'info'],
     // Комментария у зелийной строки нет намеренно: настоящего id сессии у
     // неё не бывает, а комментарий ключуется именно им — общий список на
     // машине агрегатора хранится по id.
@@ -428,6 +428,7 @@ test('каждый встроенный пункт меню обработан �
   const ids = new Set([
     ...availableActions(rich),
     ...availableActions({ ...rich, agentSeen: false }),
+    ...availableActions(rich, {}, { snoozedUntil: 1000 }),
     ...availableActions({ ...rich, disconnected: true }),
     ...availableActions({ kind: 'snapshot', id: 'snap-1' }),
     ...availableActions({ kind: 'project', id: '/p', cwd: '/p' }),
@@ -557,9 +558,9 @@ const WIN_ROW = {
 test('под Windows у своей строки не остаётся ни одного пункта через шелл', () => {
   const ids = availableActions(WIN_ROW, CONFIGURED, { os: 'windows' }).map(a => a.id);
   for (const id of SHELL_ITEMS) assert.ok(!ids.includes(id), `${id} остался: ${ids.join(',')}`);
-  // Пустым меню при этом не становится: настроенное действие с папкой и
-  // «Session info» работают там как прежде.
-  assert.deepStrictEqual(ids, ['editor', 'explorer', 'info']);
+  // Пустым меню при этом не становится: настроенное действие с папкой,
+  // Snooze и «Session info» работают там как прежде.
+  assert.deepStrictEqual(ids, ['editor', 'explorer', 'snooze', 'info']);
 });
 
 test('под Windows строка с ssh-источника пункты сохраняет', () => {
@@ -1029,5 +1030,34 @@ test('Open in Codex/Antigravity стоят у ssh-строки любого ве
     assert.ok(at >= 0, `${vendor || 'claude'}: ${ids.join(',')}`);
     assert.strictEqual(ids[at + 1], 'agy-new', `${vendor || 'claude'}: ${ids.join(',')}`);
     assert.ok(!ids.includes(`${vendor}-new`) || vendor === 'codex', `у неизвестного вендора нет своего Open in: ${ids.join(',')}`);
+  }
+});
+
+// ── Snooze / Unsnooze ───────────────────────────────────────────────────────
+
+test('Snooze… и Unsnooze — только у живой локальной сессии сразу после Mark unread / Mark seen', () => {
+  const localLive = { id: 's1', live: true, agentUpdated: 5, agentSeen: true };
+  const plain = availableActions(localLive).map(a => a.id);
+  assert.strictEqual(plain[plain.indexOf('unread') + 1], 'snooze');
+  assert.ok(!plain.includes('unsnooze'));
+
+  const snoozed = availableActions(localLive, {}, { snoozedUntil: 9999 }).map(a => a.id);
+  const at = snoozed.indexOf('unread');
+  assert.deepStrictEqual(snoozed.slice(at + 1, at + 3), ['unsnooze', 'snooze']);
+  assert.deepStrictEqual(
+    availableActions(localLive, {}, { snoozedUntil: 9999 }).filter(a => a.id === 'snooze' || a.id === 'unsnooze'),
+    [{ id: 'unsnooze', label: 'Unsnooze' }, { id: 'snooze', label: 'Snooze…' }],
+  );
+
+  for (const row of [
+    { id: 's1', live: false },
+    { id: 's1', live: true, windowHost: 'other-host' },
+    { id: '', live: true },
+    { kind: 'project', id: '/p', cwd: '/p', live: true },
+    { kind: 'zellij', id: 'z1', live: true },
+    { kind: 'snapshot', id: 'sn1', live: true },
+  ]) {
+    const ids = availableActions(row, {}, { snoozedUntil: 9999 }).map(a => a.id);
+    assert.ok(!ids.includes('snooze') && !ids.includes('unsnooze'), JSON.stringify(row));
   }
 });

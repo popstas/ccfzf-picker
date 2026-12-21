@@ -23,6 +23,7 @@ const { availableActions } = require('../frontend-src/session-actions');
 const StaleItems = require('../frontend-src/stale-items');
 const SessionWindows = require('../frontend-src/session-windows');
 const SessionTree = require('../frontend-src/session-tree');
+const SessionSnooze = require('../frontend-src/session-snooze');
 
 // Форма — с живого ответа `ccfzf --state` (см. scripts/check-state.js), поля
 // в том же порядке и с теми же именами.
@@ -1514,10 +1515,13 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
   // и копия в regroup разошлась бы с ним молча.
   const dimmedSource = SESSIONS_HTML.match(/\n {2}function dimmedAt\(nowSec\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(dimmedSource, 'dimmedAt не найден в sessions.html — тест сторожит не то');
+  const snoozeSources = pageFunctions(
+    'refreshSnoozeResolved(nowSec, sourceRows)', 'snoozeOptsFor(row)');
   let opts = null;
   const ctx = {
     window: {
       StaleItems,
+      SessionSnooze,
       SessionGroups: {
         activeFilters: Groups.activeFilters,
         payloadSource: Groups.payloadSource,
@@ -1536,6 +1540,9 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
     shownModeAndQuery: () => shown,
     lastSessions: [],
     lastState,
+    rowsOf: () => [],
+    snoozeState: SessionSnooze.normalizeSnoozeState(config.snoozeState || null),
+    snoozeResolved: { snoozedIds: new Set(), rootOf: new Map(), untilOf: new Map(), wakeAtOf: new Map() },
     seen: {},
     localUnread: {},
     sortMode: 'recent',
@@ -1546,7 +1553,7 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
     render: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(`${staleSource[0]}\n${dimmedSource[0]}\n${source[0]}\nregroup();`, ctx, { filename: 'sessions.html' });
+  vm.runInContext(`${staleSource[0]}\n${snoozeSources}\n${dimmedSource[0]}\n${source[0]}\nregroup();`, ctx, { filename: 'sessions.html' });
   assert.ok(opts, 'buildSessionsPayload не позван');
   return opts;
 }
@@ -1860,6 +1867,7 @@ function sectionsForWith(projectRows, toggles, mode = 'sessions', query = '') {
     trackerIsHere: () => false,
     snapshotsUnavailableHere: () => null,
     waitingNow: () => 0,
+    snoozedCollapsed: true,
     collapsed: { narrow: {}, wide: {} },
     order: { narrow: [], wide: [] },
     hidden: { narrow: {}, wide: {} },
@@ -2081,8 +2089,9 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   // от неё зависит класс `markable`, то есть обещание про Shift+клик, и копия
   // разошлась бы с настоящим правилом молча.
   const source = pageFunctions(
-    'markToggleId(row)', 'rowKey(session)', "sessionNameHtml(session, depth, tail = '')", 'sessionItem(session, nowSec)', 'subheadItem(row)',
-    'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
+    'markToggleId(row)', 'rowKey(session)', 'snoozeOptsFor(row)', 'snoozeBadgeHtml(session, nowSec)',
+    "sessionNameHtml(session, depth, tail = '')", 'sessionItem(session, nowSec)', 'subheadItem(row)',
+    'snoozedGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
@@ -2098,9 +2107,12 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       StaleItems,
       SessionWindows,
       SessionTree,
+      SessionSnooze,
       // sectionsFor спрашивает activeFilters, прятать ли погашенные проекты.
       SessionGroups: Groups,
     },
+    snoozeResolved: extra.snoozeResolved || { snoozedIds: new Set(), rootOf: new Map(), untilOf: new Map(), wakeAtOf: new Map() },
+    snoozedCollapsed: extra.snoozedCollapsed !== undefined ? extra.snoozedCollapsed : true,
     CONFIG: {
       stale: staleConfig,
       vendorMark: extra.vendorMark,
@@ -2724,8 +2736,8 @@ test('сброс выбора уводит его с заголовка, а на
   // память о панели, см. отдельный тест ниже.
   assert.ok(source.includes('window.PickerSections.firstRowInPanel(rows, activePanel, HEADER_KINDS)'),
     'сброс обязан искать первую строку, которая не заголовок, через firstRowInPanel');
-  assert.match(SESSIONS_HTML, /const HEADER_KINDS = new Set\(\['section', 'snapshot-day'\]\)/,
-    'оба вида заголовков обязаны стоять в HEADER_KINDS');
+  assert.match(SESSIONS_HTML, /const HEADER_KINDS = new Set\(\['section', 'snapshot-day', 'snoozed-group'\]\)/,
+    'все виды заголовков-переключателей обязаны стоять в HEADER_KINDS');
   // Просят сброс ровно два места, и оба — начало нового отбора: новая строка
   // поиска и новый показ окна.
   for (const fn of ['onSearchInput()', 'beginShow()']) {
@@ -3707,4 +3719,46 @@ test('гашение по проекту гасит строки субаген�
   vm.runInContext(`${pageFunctions('paintProjectDim()')}
     paintProjectDim();`, ctx, { filename: 'sessions.html' });
   assert.deepStrictEqual(subs.map(n => n['dim-other']), [true, false]);
+});
+
+test('snooze: бейдж оставшегося времени и заголовок snoozed-group рисуются в списке', () => {
+  const until = NOW + 6300; // 1h 45m
+  const snoozeResolved = SessionSnooze.resolveSnoozed(
+    [{ id: 'sn-1', title: 'sn-1', live: true }],
+    { active: { 'sn-1': until }, woken: {} },
+    NOW,
+  );
+  const state = {
+    ok: true,
+    seen: {},
+    sessions: [
+      aggregatorSession({ id: 'live-1', title: 'live-1', live: true }),
+      aggregatorSession({ id: 'sn-1', title: 'sn-1', live: true }),
+    ],
+  };
+  const { items } = renderSessionRows(state, '', { showPaths: true, dimStale: true }, false,
+    { enabled: true, sessionHours: 2, compactMinutes: 10, projectHours: 24, opacity: 0.5 }, {
+      snoozeResolved,
+      snoozedCollapsed: false,
+      payload: { isSnoozed: r => snoozeResolved.snoozedIds.has(r.id) },
+    });
+  const header = items.find(i => i.key === 'sg:snoozed');
+  assert.ok(header, 'нет заголовка snoozed-group');
+  assert.ok(header.html.includes('▾ Snoozed - 1'), header.html);
+  const snRow = items.find(i => i.key === 's:sn-1');
+  assert.ok(snRow, 'нет строки отложенной сессии');
+  assert.ok(snRow.html.includes(' stale'), 'отложенная строка должна быть погашена');
+  assert.ok(snRow.html.includes('class="snooze-until"'), snRow.html);
+  assert.ok(snRow.html.includes('>1h 45m<'), snRow.html);
+  assert.ok(snRow.html.includes('title="Snoozed until '), snRow.html);
+});
+
+test('snooze: второй экран меню, команды сохранения и событие snooze-due связаны на странице', () => {
+  assert.match(SESSIONS_HTML, /invoke\('load_snooze'\)/);
+  assert.match(SESSIONS_HTML, /invoke\('save_snooze'/);
+  assert.match(SESSIONS_HTML, /listen\('snooze-due'/);
+  assert.match(SESSIONS_HTML, /function renderSnoozeMenu\(data\)/);
+  assert.match(SESSIONS_HTML, /e\.code\.match\(\/\^Digit\(\[1-5\]\)\$\/\)/);
+  // На заголовке snoozed-group контекстное меню не открывается.
+  assert.match(SESSIONS_HTML, /session\.kind === 'section' \|\| session\.kind === 'snoozed-group'/);
 });

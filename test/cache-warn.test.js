@@ -177,3 +177,46 @@ test('blinkingIds: только сессии, чей кеш мигает сей�
   ], STATE, 10);
   assert.deepStrictEqual([...blinkingIds(sets, now)].sort(), ['warn']);
 });
+
+test('cacheWarnSets подмешивает wakes для трекеров строки, в том числе при warnMin 0', () => {
+  const sets = cacheWarnSets(
+    [
+      row('b', { agentState: 'active', agentCacheAt: 0 }),
+      row('a', { agentCacheAt: 0 }),
+      row('a', { agentCacheAt: 0 }),
+      row('no-win', { sessionWindows: [] }),
+    ],
+    STATE,
+    0,
+    [{ id: 'b', at: 2000 }, { id: 'a', at: 1000 }, { id: 'no-win', at: 3000 }],
+  );
+  assert.deepStrictEqual(only(sets).map(s => s.body), [{
+    warnMin: 0,
+    sessions: [],
+    wakes: [{ id: 'a', at: 1000 }, { id: 'b', at: 2000 }],
+  }]);
+  // Без wakes ключа `wakes` в body нет вовсе.
+  const plain = cacheWarnSets([row('a')], STATE, 10, []);
+  assert.strictEqual('wakes' in only(plain)[0].body, false);
+});
+
+test('blinkingIds учитывает wakes в окне [at, at + SNOOZE_BLINK_TTL_SEC)', () => {
+  const now = 100_000;
+  const sets = cacheWarnSets(
+    [
+      row('before', { agentCacheAt: 0 }),
+      row('exact', { agentCacheAt: 0 }),
+      row('during', { agentCacheAt: 0 }),
+      row('expired', { agentCacheAt: 0 }),
+    ],
+    STATE,
+    0,
+    [
+      { id: 'before', at: now + 1 },
+      { id: 'exact', at: now },
+      { id: 'during', at: now - 3599 },
+      { id: 'expired', at: now - 3600 },
+    ],
+  );
+  assert.deepStrictEqual([...blinkingIds(sets, now)].sort(), ['during', 'exact']);
+});

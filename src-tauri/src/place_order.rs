@@ -306,18 +306,26 @@ fn compacted_at(agent: &Value) -> f64 {
 /// галки; `session_hours` и `compact_minutes` — пороги возраста из конфига.
 /// `now_s` передаётся, а не спрашивается у часов внутри: иначе тест про порог
 /// зависел бы от минуты, в которую его запустили.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+///
+/// `snoozed` и `woken` — из `snooze.json` (через `with_snooze`): активно
+/// отложенная сессия и все её потомки по дереву `headId`/`head` считаются
+/// тусклыми, а у проснувшейся главной сессии (`woken`) сдвигается порог
+/// свежести от `wakeAt` (детей `woken` не трогает).
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Stale {
     pub enabled: bool,
     pub session_hours: f64,
     pub compact_minutes: f64,
     pub now_s: f64,
+    pub snoozed: HashMap<String, f64>,
+    pub woken: HashMap<String, f64>,
 }
 
 impl Stale {
     /// Затемнение выключено: раскладка группы берёт строки без отсева.
-    pub const OFF: Stale =
-        Stale { enabled: false, session_hours: 0.0, compact_minutes: 0.0, now_s: 0.0 };
+    pub fn off() -> Stale {
+        Stale::default()
+    }
 
     /// Пороги из ключа `stale` конфига; `enabled` решает вызывающий: у плитки
     /// это галка `dim stale`, у продления кеша — всегда `true`.
@@ -337,34 +345,98 @@ impl Stale {
             session_hours: threshold("sessionHours", 2.0),
             compact_minutes: threshold("compactMinutes", 10.0),
             now_s,
+            snoozed: HashMap::new(),
+            woken: HashMap::new(),
         }
     }
 
-    /// Тускла ли строка: свёрнута здесь или молчит дольше порога. У сжатой и
-    /// не продолженной (`compact_at` не старше `last_activity`) порог свой —
-    /// `compact_minutes` от сжатия.
+    /// Примешать состояние `snooze.json` (`active` и `woken`).
     ///
-    /// Порт `StaleItems.isStale`, и порядок проверок тот же: свёрнутость —
-    /// факт, а не догадка по времени, и возраст у такой строки не спрашивается
-    /// вовсе. Выключенная галка гасит все правила: строка, выпадающая из
-    /// раскладки вопреки снятой галке, выглядела бы поломкой хоткея.
-    fn hides(&self, minimized: bool, compact_at: f64, last_activity: f64) -> bool {
+    /// Запись `active`, чей срок уже истёк (`until <= now_s`), сразу считается
+    /// проснувшейся (`woken` на `until`): скрытая страница могла ещё не
+    /// пересохранить файл, а хоткей плитки обязан вернуть главную сессию сразу.
+    pub fn with_snooze(mut self, snooze: &Value) -> Self {
+        if let Some(active) = snooze.get("active").and_then(|v| v.as_object()) {
+            for (id, val) in active {
+                if id.trim().is_empty() {
+                    continue;
+                }
+                let Some(until) = val.as_f64().filter(|n| n.is_finite() && *n > 0.0) else {
+                    continue;
+                };
+                if until > self.now_s {
+                    self.snoozed.insert(id.clone(), until);
+                } else {
+                    self.woken.entry(id.clone()).or_insert(until);
+                }
+            }
+        }
+        if let Some(woken) = snooze.get("woken").and_then(|v| v.as_object()) {
+            for (id, entry) in woken {
+                if id.trim().is_empty() || self.snoozed.contains_key(id) {
+                    continue;
+                }
+                let Some(at) = entry
+                    .get("at")
+                    .and_then(|v| v.as_f64())
+                    .filter(|n| n.is_finite() && *n > 0.0)
+                else {
+                    continue;
+                };
+                self.woken.insert(id.clone(), at);
+            }
+        }
+        self
+    }
+
+    fn is_directly_snoozed(&self, id: &str) -> bool {
+        self.snoozed.get(id).is_some_and(|&until| until > self.now_s)
+    }
+
+    /// Тускла ли строка: свёрнута здесь, отложена (`snoozed`), либо молчит
+    /// дольше порога. У проснувшейся главной сессии (`wake_at > 0`) порог
+    /// свежести сдвигается от `wake_at`, не трогая `minimized`. У сжатой и не
+    /// продолженной (`compact_at` не старше эффективной активности) порог свой
+    /// — `compact_minutes` от сжатия.
+    ///
+    /// Порт `StaleItems.isStale`, и порядок проверок тот же: свёрнутость и
+    /// snooze — факт, а не догадка по времени. Выключенная галка гасит все
+    /// правила: строка, выпадающая из раскладки вопреки снятой галке,
+    /// выглядела бы поломкой хоткея.
+    pub fn is_stale(
+        &self,
+        minimized: bool,
+        compact_at: f64,
+        last_activity: f64,
+        snoozed: bool,
+        wake_at: f64,
+    ) -> bool {
         if !self.enabled {
             return false;
         }
-        if minimized {
+        if minimized || snoozed {
             return true;
         }
-        let (since, threshold) = if compact_at > 0.0 && compact_at >= last_activity {
+        let activity = if wake_at.is_finite() && wake_at > 0.0 {
+            last_activity.max(wake_at)
+        } else {
+            last_activity
+        };
+        let (since, threshold) = if compact_at > 0.0 && compact_at >= activity {
             (compact_at, self.compact_minutes * 60.0)
         } else {
-            (last_activity, self.session_hours * 3600.0)
+            (activity, self.session_hours * 3600.0)
         };
         threshold.is_finite()
             && threshold > 0.0
             && since > 0.0
             && self.now_s >= since
             && self.now_s - since >= threshold
+    }
+
+    #[cfg(test)]
+    fn hides(&self, minimized: bool, compact_at: f64, last_activity: f64) -> bool {
+        self.is_stale(minimized, compact_at, last_activity, false, 0.0)
     }
 }
 
@@ -398,6 +470,27 @@ pub fn tile_ids(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> 
     out
 }
 
+/// Все id, которые сами активно отложены или имеют активно отложенного предка
+/// по дереву `headId`/`head` — порт распространения в `resolveSnoozed`.
+fn snoozed_in_tree(rows: &[Row], stale: &Stale) -> HashSet<String> {
+    if stale.snoozed.is_empty() {
+        return HashSet::new();
+    }
+    let parent = parent_index(rows);
+    let mut out = HashSet::new();
+    for (i, row) in rows.iter().enumerate() {
+        let mut cur = Some(i);
+        while let Some(u) = cur {
+            if stale.is_directly_snoozed(&rows[u].id) {
+                out.insert(row.id.clone());
+                break;
+            }
+            cur = parent[u];
+        }
+    }
+    out
+}
+
 /// Строки своей машины в порядке выбранной сортировки — общее у плитки и у
 /// группы. Отбор и сортировка описаны у `tile_ids`.
 fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> Vec<Row> {
@@ -406,7 +499,12 @@ fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> V
         return Vec::new();
     }
     let mut rows = all_rows(state, &mine, sort);
-    rows.retain(|r| r.own_window && !stale.hides(r.minimized, r.compact_at, r.last_activity));
+    let snoozed_set = if stale.enabled { snoozed_in_tree(&rows, stale) } else { HashSet::new() };
+    rows.retain(|r| {
+        let is_snoozed = r.live && snoozed_set.contains(&r.id);
+        let wake_at = if r.live { stale.woken.get(&r.id).copied().unwrap_or(0.0) } else { 0.0 };
+        r.own_window && !stale.is_stale(r.minimized, r.compact_at, r.last_activity, is_snoozed, wake_at)
+    });
     rows
 }
 
@@ -553,7 +651,7 @@ fn parent_index(rows: &[Row]) -> Vec<Option<usize>> {
 /// может проверить, а группу на странице никто не собирает.
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn head_parents(state: &Value, config_host: &str, sort: &str) -> std::collections::BTreeMap<String, String> {
-    let rows = sorted_rows(state, config_host, sort, &Stale::OFF);
+    let rows = sorted_rows(state, config_host, sort, &Stale::off());
     parent_index(&rows)
         .into_iter()
         .enumerate()
@@ -570,7 +668,12 @@ pub fn head_parents(state: &Value, config_host: &str, sort: &str) -> std::collec
 pub fn under_live_ancestor(state: &Value, config_host: &str, stale: &Stale) -> HashSet<String> {
     let rows = all_rows(state, &config_host.trim().to_lowercase(), "recent");
     let parent = parent_index(&rows);
-    let holds = |r: &Row| r.live && !stale.hides(r.minimized, r.compact_at, r.last_activity);
+    let snoozed_set = if stale.enabled { snoozed_in_tree(&rows, stale) } else { HashSet::new() };
+    let holds = |r: &Row| {
+        let is_snoozed = r.live && snoozed_set.contains(&r.id);
+        let wake_at = if r.live { stale.woken.get(&r.id).copied().unwrap_or(0.0) } else { 0.0 };
+        r.live && !stale.is_stale(r.minimized, r.compact_at, r.last_activity, is_snoozed, wake_at)
+    };
     let mut out = HashSet::new();
     for (i, row) in rows.iter().enumerate() {
         // После `parent_index` циклов нет, и подъём конечен.
@@ -605,7 +708,7 @@ pub fn under_live_ancestor(state: &Value, config_host: &str, stale: &Stale) -> H
 /// его есть что. Тусклые строки не отсеваются: head, молчавший дольше порога,
 /// пропал бы из своей же группы. Свёрнутые окна менеджер пропускает сам.
 pub fn group_ids(state: &Value, config_host: &str, sort: &str) -> Vec<Vec<String>> {
-    let rows = sorted_rows(state, config_host, sort, &Stale::OFF);
+    let rows = sorted_rows(state, config_host, sort, &Stale::off());
     let parent = parent_index(&rows);
     // Глубина — число предков. После `parent_index` циклов нет, и подъём
     // конечен.
@@ -719,7 +822,9 @@ mod tests {
 
     /// Затемнение выключено: так пикер открывается по умолчанию, и так вёл
     /// себя порядок до появления отсева.
-    const OFF: Stale = Stale::OFF;
+    fn off() -> Stale {
+        Stale::off()
+    }
 
     /// Сессия с окном на нашей машине — с полями, которых просит сортировка.
     fn session(id: &str, host: &str, pid: i64, updated: i64) -> Value {
@@ -761,7 +866,7 @@ mod tests {
                 .iter()
                 .map(|v| v.as_str().unwrap().to_string())
                 .collect();
-            assert_eq!(tile_ids(state, host, mode, &OFF), want, "сортировка {mode}");
+            assert_eq!(tile_ids(state, host, mode, &off()), want, "сортировка {mode}");
         }
         // Адрес просьбы — из той же фикстуры: топик называет трекер своей
         // машины, а не конфиг пикера.
@@ -785,7 +890,7 @@ mod tests {
         for case in cases {
             let name = &case["name"];
             let state = json!({ "sessions": case["sessions"] });
-            assert_eq!(json!(tile_ids(&state, host, sort, &OFF)), case["order"], "{name}: порядок");
+            assert_eq!(json!(tile_ids(&state, host, sort, &off())), case["order"], "{name}: порядок");
             assert_eq!(json!(head_parents(&state, host, sort)), case["parents"], "{name}: родители");
             let groups = group_ids(&state, host, sort);
             assert_eq!(json!(groups), case["groups"], "{name}: группы");
@@ -851,7 +956,7 @@ mod tests {
         let basic = f["cases"].as_array().unwrap().iter().find(|c| c["name"] == "basic").unwrap();
         let state = json!({ "sessions": basic["sessions"] });
         // Сутки спустя все строки фикстуры тусклые.
-        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 600000.0 + 86400.0 };
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 600000.0 + 86400.0, ..Stale::default() };
         assert!(tile_ids(&state, "pc", "recent", &stale).is_empty(), "плитка тусклые отсевает");
         assert_eq!(json!(group_ids(&state, "pc", "recent")), basic["groups"]);
     }
@@ -886,7 +991,7 @@ mod tests {
         // Решение Стаса 18.12.2026: у сжатой и не продолженной сессии свой
         // порог от сжатия, а не `session_hours`, как бы ни была стара отметка
         // хука.
-        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 100_000.0 };
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 100_000.0, ..Stale::default() };
         let old = 100_000.0 - 5.0 * 3600.0;
         assert!(!stale.hides(false, 100_000.0 - 540.0, old));
         assert!(!stale.hides(false, 100_000.0 - 599.0, old));
@@ -901,7 +1006,7 @@ mod tests {
 
     #[test]
     fn a_row_continued_after_compaction_keeps_the_ordinary_threshold() {
-        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 100_000.0 };
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 100_000.0, ..Stale::default() };
         assert!(!stale.hides(false, 100_000.0 - 1200.0, 100_000.0 - 660.0));
         assert!(stale.hides(false, 100_000.0 - 10_800.0, 100_000.0 - 7200.0));
     }
@@ -920,7 +1025,7 @@ mod tests {
         // (`now - lastActivity >= sessionHours * 3600`), и разойдись они,
         // строка на самой границе гасла бы в списке и раскладывалась бы
         // клавишей.
-        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 10_000.0 };
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: 10_000.0, ..Stale::default() };
         assert!(!stale.hides(false, 0.0, 10_000.0 - 7_199.0));
         assert!(stale.hides(false, 0.0, 10_000.0 - 7_200.0));
         // Ноль — «времени нет», а не «бесконечно старая»: то же правило, что
@@ -956,6 +1061,7 @@ mod tests {
                 .as_f64()
                 .expect("в фикстуре нет stale.compactMinutes"),
             now_s: f["nowSec"].as_f64().expect("в фикстуре нет nowSec"),
+            ..Stale::default()
         };
         let expected = f["expectedStale"].as_object().expect("в фикстуре нет expectedStale");
         assert!(!expected.is_empty(), "в фикстуре не задано ни одной сортировки");
@@ -990,7 +1096,7 @@ mod tests {
             session("mine", "pc", 10, 100),
             session("theirs", "mac", 10, 200),
         ]);
-        assert_eq!(tile_ids(&s, "pc", "recent", &OFF), vec!["mine".to_string()]);
+        assert_eq!(tile_ids(&s, "pc", "recent", &off()), vec!["mine".to_string()]);
     }
 
     /// Регистр и пробелы в имени машины не значат ничего — одну сторону
@@ -998,7 +1104,7 @@ mod tests {
     #[test]
     fn host_comparison_ignores_case_and_spaces() {
         let s = state(vec![session("a", "POPSTAS-PC", 10, 100)]);
-        assert_eq!(tile_ids(&s, "  popstas-pc ", "recent", &OFF), vec!["a".to_string()]);
+        assert_eq!(tile_ids(&s, "  popstas-pc ", "recent", &off()), vec!["a".to_string()]);
     }
 
     /// Пустой `windowHost` в конфиге значит «фокуса не бывает»: просить
@@ -1006,7 +1112,7 @@ mod tests {
     #[test]
     fn an_empty_config_host_asks_for_nothing() {
         let s = state(vec![session("a", "pc", 10, 100)]);
-        assert!(tile_ids(&s, "", "recent", &OFF).is_empty());
+        assert!(tile_ids(&s, "", "recent", &off()).is_empty());
     }
 
     /// Трекер, не умеющий поднимать, и нулевой pid — признаки мёртвой или
@@ -1021,7 +1127,7 @@ mod tests {
             "id": "b", "title": "b",
             "windows": [{ "host": "pc", "pid": 0 }],
         });
-        assert!(tile_ids(&state(vec![no_focus, no_pid]), "pc", "recent", &OFF).is_empty());
+        assert!(tile_ids(&state(vec![no_focus, no_pid]), "pc", "recent", &off()).is_empty());
     }
 
     /// Свежайшее первым, а строка без активности — в конце, а не в начале:
@@ -1034,7 +1140,7 @@ mod tests {
             session("fresh", "pc", 10, 6000),
         ]);
         assert_eq!(
-            tile_ids(&s, "pc", "recent", &OFF),
+            tile_ids(&s, "pc", "recent", &off()),
             vec!["fresh".to_string(), "old".to_string(), "silent".to_string()]
         );
     }
@@ -1048,7 +1154,7 @@ mod tests {
             session("aaa", "pc", 10, 6000),
         ]);
         assert_eq!(
-            tile_ids(&s, "pc", "recent", &OFF),
+            tile_ids(&s, "pc", "recent", &off()),
             vec!["aaa".to_string(), "bbb".to_string()]
         );
     }
@@ -1062,7 +1168,7 @@ mod tests {
             session("young", "pc", 10, 30),
         ]);
         assert_eq!(
-            tile_ids(&s, "pc", "recent", &OFF),
+            tile_ids(&s, "pc", "recent", &off()),
             vec!["young".to_string(), "silent".to_string()]
         );
     }
@@ -1083,23 +1189,23 @@ mod tests {
         });
         let s = state(vec![cheap, pricey]);
         assert_eq!(
-            tile_ids(&s, "pc", "cost", &OFF),
+            tile_ids(&s, "pc", "cost", &off()),
             vec!["pricey".to_string(), "cheap".to_string()]
         );
         assert_eq!(
-            tile_ids(&s, "pc", "oldest", &OFF),
+            tile_ids(&s, "pc", "oldest", &off()),
             vec!["pricey".to_string(), "cheap".to_string()]
         );
         assert_eq!(
-            tile_ids(&s, "pc", "newest", &OFF),
+            tile_ids(&s, "pc", "newest", &off()),
             vec!["cheap".to_string(), "pricey".to_string()]
         );
         assert_eq!(
-            tile_ids(&s, "pc", "name", &OFF),
+            tile_ids(&s, "pc", "name", &off()),
             vec!["cheap".to_string(), "pricey".to_string()]
         );
         // Незнакомое имя — тот же ответ, что и у `recent`.
-        assert_eq!(tile_ids(&s, "pc", "mosaic", &OFF), tile_ids(&s, "pc", "recent", &OFF));
+        assert_eq!(tile_ids(&s, "pc", "mosaic", &off()), tile_ids(&s, "pc", "recent", &off()));
     }
 
     /// У фонового форка бывает окно, и достаётся оно строке родителя: сам
@@ -1114,7 +1220,7 @@ mod tests {
             "agent": { "updated": 500 },
         });
         assert_eq!(
-            tile_ids(&state(vec![parent, fork]), "pc", "recent", &OFF),
+            tile_ids(&state(vec![parent, fork]), "pc", "recent", &off()),
             vec!["parent".to_string()]
         );
     }
@@ -1134,7 +1240,7 @@ mod tests {
             "agent": { "updated": 500 },
         });
         assert_eq!(
-            tile_ids(&state(vec![parent, fork]), "pc", "recent", &OFF),
+            tile_ids(&state(vec![parent, fork]), "pc", "recent", &off()),
             vec!["parent".to_string()]
         );
     }
@@ -1149,7 +1255,7 @@ mod tests {
             "windowPid": 42,
             "sessions": [{ "id": "a", "title": "a", "window": { "slot": 1 }, "agent": { "updated": 1 } }],
         });
-        assert_eq!(tile_ids(&s, "pc", "recent", &OFF), vec!["a".to_string()]);
+        assert_eq!(tile_ids(&s, "pc", "recent", &off()), vec!["a".to_string()]);
     }
 
     /// Адрес просьбы называет трекер своей машины, а не конфиг пикера:
@@ -1241,7 +1347,7 @@ mod tests {
     }
 
     fn under(sessions: Vec<Value>) -> Vec<String> {
-        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: KIN_NOW as f64 };
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: KIN_NOW as f64, ..Stale::default() };
         let mut ids: Vec<String> = under_live_ancestor(&json!({"sessions": sessions}), "this-host", &stale)
             .into_iter()
             .collect();
@@ -1313,5 +1419,67 @@ mod tests {
         assert_eq!((d.enabled, d.session_hours, d.compact_minutes, d.now_s), (true, 2.0, 10.0, 5.0));
         let c = Stale::from_config(&json!({"stale": {"sessionHours": 3, "compactMinutes": -1}}), true, 5.0);
         assert_eq!((c.session_hours, c.compact_minutes), (3.0, 10.0));
+    }
+
+    #[test]
+    fn snoozed_session_and_descendants_are_skipped_by_tile() {
+        let now = 200_000.0;
+        let head = json!({
+            "id": "head", "title": "lead", "live": true,
+            "windows": [{ "host": "pc", "pid": 10 }],
+            "agent": { "updated": now - 60.0 },
+        });
+        let coord = json!({
+            "id": "coord", "title": "lead-coord", "live": true, "headId": "head",
+            "windows": [{ "host": "pc", "pid": 10 }],
+            "agent": { "updated": now - 30.0 },
+        });
+        let exec = json!({
+            "id": "exec", "title": "lead-exec", "live": true, "headId": "coord",
+            "windows": [{ "host": "pc", "pid": 10 }],
+            "agent": { "updated": now - 10.0 },
+        });
+        let other = json!({
+            "id": "other", "title": "other", "live": true,
+            "windows": [{ "host": "pc", "pid": 10 }],
+            "agent": { "updated": now - 60.0 },
+        });
+        let st = state(vec![head, coord, exec, other]);
+        let snooze = json!({ "active": { "head": now + 1800.0 }, "woken": {} });
+        let stale = Stale::from_config(&json!({}), true, now).with_snooze(&snooze);
+        assert_eq!(tile_ids(&st, "pc", "recent", &stale), vec!["other".to_string()]);
+        // Снятая галка `dim stale` отключает и отсев snoozed.
+        let disabled = Stale::from_config(&json!({}), false, now).with_snooze(&snooze);
+        assert_eq!(tile_ids(&st, "pc", "recent", &disabled).len(), 4);
+    }
+
+    #[test]
+    fn woken_lifts_age_and_compact_dim_only_for_main_session_not_children_or_minimized() {
+        let now = 200_000.0;
+        let old = now - 5.0 * 3600.0;
+        let head = json!({
+            "id": "head", "title": "lead", "live": true,
+            "windows": [{ "host": "pc", "pid": 10 }],
+            "agent": { "state": "idle", "updated": old, "compactAt": now - 20.0 * 60.0 },
+        });
+        let child = json!({
+            "id": "child", "title": "lead-child", "live": true, "headId": "head",
+            "windows": [{ "host": "pc", "pid": 10 }],
+            "agent": { "state": "idle", "updated": old },
+        });
+        let min_head = json!({
+            "id": "min-head", "title": "min", "live": true,
+            "windows": [{ "host": "pc", "pid": 10, "minimized": true }],
+            "agent": { "state": "idle", "updated": old },
+        });
+        let st = state(vec![head, child, min_head]);
+        // Проснулись `head` (через `woken`) и `min-head` (истёкший `active`, ещё не сброшенный страницей).
+        let snooze = json!({
+            "active": { "min-head": now - 60.0 },
+            "woken": { "head": { "at": now - 60.0, "blink": true } },
+        });
+        let stale = Stale::from_config(&json!({}), true, now).with_snooze(&snooze);
+        // `head` вернулась, старый `child` остался тусклым, свёрнутая `min-head` — тоже.
+        assert_eq!(tile_ids(&st, "pc", "recent", &stale), vec!["head".to_string()]);
     }
 }

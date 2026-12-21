@@ -35,7 +35,7 @@ test('порядок тегов таков, что каждый модуль н�
   // прототипы, и deepStrictEqual сравнивает в том числе их.
   assert.deepStrictEqual(
     [...ctx.SessionActions.availableActions({ id: 'a', live: true, pid: 42 }).map(a => a.id)],
-    ['attach', 'comment', 'info'],
+    ['snooze', 'attach', 'comment', 'info'],
   );
   assert.strictEqual(
     ctx.SessionGroups.buildSessionsPayload(
@@ -120,6 +120,13 @@ test('порядок тегов таков, что каждый модуль н�
       .flatMap(s => s.rows).map(r => r.key)].includes('^K'),
     'справочник клавиш не собрался — похоже, разъехался порядок тегов',
   );
+  // session-snooze берёт SessionTree.linkNodes на загрузке.
+  const sn = ctx.SessionSnooze.resolveSnoozed(
+    [{ id: 'p', title: 'lead' }, { id: 'c', title: 'kid', headId: 'p' }],
+    { active: { p: 2000 }, woken: {} },
+    1000,
+  );
+  assert.strictEqual(sn.snoozedIds.has('c'), true);
 });
 
 test('обратный порядок ломается — то есть тест и правда сторожит', () => {
