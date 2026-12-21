@@ -88,7 +88,8 @@ and a session opens in the terminal of your choice.
   window. A digit or a click answers an AskUserQuestion dialog, Tab walks the
   waiting sessions. Select any text and press `Alt+Q` to comment on it, or `r`
   to write a reply of your own: both are sent along with the answer, or on their
-  own, and `✎` edits them. Whatever you picked or typed stays until it is sent,
+  own, and `✎` edits them. `http://` and `https://` links in the agent's text
+  (not in questions or options) open in your browser on click. Whatever you picked or typed stays until it is sent,
   even if you switch away (not across a restart of the picker). `Esc` goes back
   to the list, or hides the picker when the mode was opened by its hotkey (a
   setting on the Answers tab). `Ctrl+=` / `Ctrl+-` change the text size of this
@@ -107,6 +108,12 @@ and a session opens in the terminal of your choice.
   without closing the picker; moving the mouse highlights the row under the
   pointer, while arrow keys take selection back. Running (`active`) sessions are
   skipped with a statusline notice.
+- **Snooze a session** — `^K` / right-click → **Snooze…** puts a live session
+  of this machine aside for 30m, 1h, 2h, 4h, 8h, 12h or 16h (keys `1`–`7`),
+  child sessions included. It moves into the `Snoozed` sublist, collapsed by
+  default, until the time is up or you pick **Unsnooze**. On waking, with
+  windows11-manager on this machine, the taskbar button of its window blinks
+  yellow; its HTML dashboard leaves snoozed sessions out.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
   `Alt+←/→` changes its width and `Alt+↑/↓` its height; the size is remembered.

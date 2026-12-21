@@ -916,13 +916,17 @@
             width: min(360px, 100%); background: var(--surface);
             border: 1px solid var(--border); border-radius: 10px;
             box-shadow: 0 12px 40px var(--shadow); overflow: hidden;
+            /* Пунктов бывает больше, чем влезает в окно: заголовок стоит,
+               прокручивается список под ним. */
+            max-height: 100%; display: flex; flex-direction: column;
         }
         #actions-title {
+            flex: 0 0 auto;
             padding: 12px 16px 8px; font-size: 11px; color: var(--fg-dim);
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
             border-bottom: 1px solid var(--border);
         }
-        #actions-list { padding: 6px 0; }
+        #actions-list { padding: 6px 0; min-height: 0; overflow-y: auto; }
         /* flex, а не блок: подпись клавиши прижимается вправо тем же приёмом,
            что и колонка статуса в строке списка (margin-left: auto), а не
            текстом внутри одной строки — иначе делить их пришлось бы вручную. */
@@ -5586,6 +5590,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function paintMenu() {
     const nodes = actionsList.querySelectorAll('.action-row');
     nodes.forEach((node, i) => node.classList.toggle('active', i === menuActive));
+    if (nodes[menuActive]) nodes[menuActive].scrollIntoView({ block: 'nearest' });
   }
 
   function renderMenu(data) {
@@ -5629,6 +5634,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     menuOpen = true;
     actionsBackdrop.classList.add('open');
     actionsBackdrop.setAttribute('aria-hidden', 'false');
+    actionsList.scrollTop = 0;
     search.blur();
   }
 
@@ -5674,6 +5680,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     menuOpen = true;
     actionsBackdrop.classList.add('open');
     actionsBackdrop.setAttribute('aria-hidden', 'false');
+    actionsList.scrollTop = 0;
     search.blur();
   }
 
