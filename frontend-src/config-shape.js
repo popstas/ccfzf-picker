@@ -11,6 +11,9 @@
   const askApi = typeof module === 'object' && module.exports
     ? require('./picker-ask')
     : globalThis.PickerAsk;
+  const strategyApi = typeof module === 'object' && module.exports
+    ? require('./open-strategy')
+    : globalThis.OpenStrategy;
 
   const DEFAULTS = {
     // Умолчания нет намеренно: любое значение здесь — либо чужое имя машины,
@@ -571,6 +574,10 @@
       editorSshRemote: src.editorSshRemote === true,
       pickerSize: normalizePickerSize(src.pickerSize),
       ask: askApi.normalizeModifiers((src.ask || {}).modifiers),
+      // Модель Ctrl+Enter окна ввода; негодную называет в журнале Rust (`shift_model`).
+      projectHotkeyShiftModel: typeof src.projectHotkeyShiftModel === 'string'
+        && !strategyApi.modelProblem(src.projectHotkeyShiftModel)
+        ? src.projectHotkeyShiftModel.trim() : '',
       stale: normalizeStale(src.stale),
       contextLevels: normalizeContextLevels(src.contextLevels),
       // Тысячи токенов; потолок — 10M токенов.

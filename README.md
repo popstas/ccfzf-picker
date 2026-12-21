@@ -106,6 +106,8 @@ and a session opens in the terminal of your choice.
   has a `Win` twin (`Win+Ctrl+F11` for a project on `Ctrl+F11`) that opens a
   small input window: type the task, `Enter` starts a session with it,
   `Shift+Enter` breaks the line, `Esc` hides the window and keeps the text.
+  `Ctrl+Enter` starts the same task on another model — the one in
+  `projectHotkeyShiftModel`, e.g. `opus`; without it the key does nothing.
   Toggles under the field (`Alt+1`…) append commands such as `/create-task` or
   `/brainstorming` and can start the session in the background; `Alt+P` changes
   the project. A combination the picker's own hotkey already uses stays with the

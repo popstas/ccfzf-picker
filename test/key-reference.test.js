@@ -224,3 +224,12 @@ test('Close session показывается в секции Session с наст
     );
   }
 });
+
+test('окно ввода задачи: Ctrl+Enter — после Enter и только когда модель есть', () => {
+  const { buildKeyReference } = require('../frontend-src/key-reference');
+  const rows = askModel => buildKeyReference({ answersHere: true, askModel })
+    .find(s => s.title === 'Task window').rows.map(r => `${r.key} — ${r.label}`);
+  const withModel = rows('opus');
+  assert.strictEqual(withModel[withModel.findIndex(r => r.startsWith('Enter ')) + 1], 'Ctrl+Enter — Start it on opus');
+  assert.ok(!rows('').some(r => r.startsWith('Ctrl+Enter')));
+});

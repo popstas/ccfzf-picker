@@ -216,13 +216,14 @@ pub fn open_prompt(
     cwd: &str,
     name: &str,
     prompt: &str,
+    model: &str,
     place: Placement,
     background: bool,
 ) -> Result<(), String> {
     post(
         endpoint,
         "/claude-session-open",
-        open_prompt_payload(cwd, name, prompt, place, background),
+        open_prompt_payload(cwd, name, prompt, model, place, background),
     )
 }
 
@@ -448,7 +449,7 @@ mod tests {
             ("/claude-wt/session-open", open("bad", "id", "cwd", placement)),
             ("/claude-wt/session-open", open_project("bad", "cwd", placement)),
             ("/claude-wt/session-open", open_new("bad", "cwd", "name", "", placement)),
-            ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", placement, false)),
+            ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", "", placement, false)),
             ("/claude-wt/snapshot-restore", restore("bad", "id", &[])),
             ("/claude-wt/place", place("bad", "tile", &[])),
             ("/claude-wt/cache-warn", cache_warn("bad", "{}")),

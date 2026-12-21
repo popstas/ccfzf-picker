@@ -118,6 +118,7 @@
         rows: o.answersHere === true ? [
           row('Win+project hotkey', 'Open the task window of that project; press again to hide'),
           row('Enter', 'Start a session with the task'),
+          ...(o.askModel ? [row('Ctrl+Enter', `Start it on ${o.askModel}`)] : []),
           row('Shift+Enter', 'New line'),
           row('Esc', 'Close the project list, then hide (the text is kept)'),
           row('Alt+P', 'Change the project'),

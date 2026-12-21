@@ -158,6 +158,10 @@ reaches such a project.
 
 - **`Enter`** starts a session with the typed task, **`Shift+Enter`** breaks the
   line, **`Esc`** closes the project list first and then hides the window.
+- **`Ctrl+Enter`** starts the same task on the model named in
+  [`projectHotkeyShiftModel`](settings.md), and the hint under the field names it
+  (`Ctrl+Enter opus`). A failed start of this kind is retried with `Ctrl+Enter`
+  again. Without the key there is no hint and `Ctrl+Enter` does nothing.
 - Pressing the same project's combination again hides the window; another
   project's combination switches to it.
 - **`Alt+P`** or a click on the project name lists the projects, with a filter.

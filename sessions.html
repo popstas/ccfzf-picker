@@ -5624,6 +5624,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersHotkey: CONFIG.answersHotkey,
       answersHere: answersHere(),
       askModifiers: CONFIG.ask.modifiers,
+      askModel: CONFIG.projectHotkeyShiftModel,
       annotateKey: CONFIG.annotateKey,
       closeSessionKey: CONFIG.closeSessionKey,
       projects: projectRows,
@@ -6592,7 +6593,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /** Что сказать после отказа: задача при этом цела. */
-  function askFailure(e) {
+  function askFailure(e, model) {
     const text = String(e);
     if (/unsupported action/.test(text)) {
       return `The manager does not know prompts yet — update windows11-manager: ${text}`;
@@ -6600,10 +6601,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (/timed out|timeout/i.test(text)) {
       return 'No answer from the manager. Check the list before trying again: the session may have started.';
     }
-    return `Not started: ${text}. The text is kept, Enter tries again.`;
+    return `Not started: ${text}. The text is kept, ${model ? 'Ctrl+Enter' : 'Enter'} tries again.`;
   }
 
-  async function submitAsk() {
+  async function submitAsk(model = '') {
     const A = window.PickerAsk;
     const text = askBox.value;
     if (askSending || !text.trim()) return;
@@ -6636,7 +6637,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     try {
       await invoke('new_session_mqtt', {
         cwd: dir, name, base: managerBase(), http, noAutoplace: false,
-        prompt, background: A.isBackground(modifiers, on),
+        prompt, background: A.isBackground(modifiers, on), ...(model && { model }),
       });
       askUi.drafts = A.clearDraft(askUi.drafts, cwd);
       askUi.pending = askUi.pending.concat({ name, cwd, text, on, at: Date.now() });
@@ -6650,7 +6651,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Отказ — имя не занято, черновик на месте.
       issuedNames.delete(name);
       askErrorCwd = cwd;
-      askError = askFailure(e);
+      askError = askFailure(e, model);
     } finally {
       askSending = false;
       askBox.readOnly = false;
@@ -6725,6 +6726,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       invoke('hide_picker');
       return true;
     }
+    // Ctrl+Enter — тот же запуск на другой модели, и с кнопки тоже. Только Ctrl: Win не в счёт.
+    if (enter && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      const model = CONFIG.projectHotkeyShiftModel;
+      if (model && !e.repeat) submitAsk(model);
+      return true;
+    }
     // Enter на кнопке, на которую пришли Tab-ом, — её нажатие, а не запуск.
     if (enter && !e.shiftKey && !ctrl && !e.altKey && e.target?.tagName !== 'BUTTON') {
       e.preventDefault();
@@ -6777,8 +6785,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return `<button type="button" class="ask-t" data-mod="${escapeHtml(m.name)}" aria-pressed="${Boolean(askOn[m.name])}">`
         + `${svg}${escapeHtml(m.name)}${key}</button>`;
     }).join('');
+    const model = CONFIG.projectHotkeyShiftModel;
+    const alt = model ? `Ctrl+Enter ${escapeHtml(model)} · ` : '';
     const bar = `<button type="button" class="ask-proj" data-project title="Change project (Alt+P)">${icon}${escapeHtml(row.label)}</button>`
-      + `${buttons}<span class="ask-keys">Enter start · Shift+Enter new line · Esc hide</span>`;
+      + `${buttons}<span class="ask-keys">Enter start · ${alt}Shift+Enter new line · Esc hide</span>`;
     // Только по смене: перерисовка на каждый опрос сбивала бы фокус с кнопки.
     if (bar !== askBarHtml) {
       askBar.innerHTML = bar;

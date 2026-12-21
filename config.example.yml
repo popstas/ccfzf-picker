@@ -122,6 +122,7 @@ projectHotkeyAction: new
 # в журнале. Клавиша, где Shift уже есть, пары не получает.
 # То же поле есть в окне настроек: Hotkeys → «Model for Shift + per-project
 # hotkey»; оно не даёт сохранить негодное имя.
+# На Windows эта же модель у Ctrl+Enter в окне ввода задачи.
 # projectHotkeyShiftModel: sonnet
 
 # Чем открывать сессию. file — путь к бинарю терминала, args — его аргументы
