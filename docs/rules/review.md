@@ -47,7 +47,7 @@ AGENTS.md, «Правила, за которые уже заплачено»: п
 - Новый файл `frontend-src/` - в списке `FILES` у `scripts/prepare-frontend.js` (`test/frontend-load.test.js`).
 - Видимая строка - вместе с тестом, который с ней сверяется.
 - Новое поле конфига - с комментарием в `config.example.yml`: там описано каждое поле (`docs/configuration.md`).
-- Правило в `docs/rules/` - со счётом в указателе AGENTS.md.
+- Правило в `docs/rules/` - со счётом в указателе `docs/rules/index.md`.
 - `vendor/ccfzf` - сабмодуль, вшитый `include_str!`; поля `--state`, которые читает пикер, меняются вместе с ccfzf.
 
 ### Не проверено руками
