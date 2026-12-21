@@ -164,6 +164,19 @@ test('emptyOf решает, что получает пропавшая цель'
   assert.deepStrictEqual(sent[1], { target, body: { sessions: [] } });
 });
 
+test('from стоит в непустом теле и в пустом для пропавшей цели', async () => {
+  // Служба хранит wakes по отправителю: пустое тело без from не сняло бы свои.
+  const { s, sent } = sender();
+  await s.update(cacheWarnSets([row('a')], STATE, 10, [], 'mac'));
+  await s.update(new Map());
+  assert.deepStrictEqual(sent.map(x => x.body), [
+    { warnMin: 10, sessions: [{ id: 'a', cacheAt: 100 }], from: 'mac' },
+    { warnMin: 10, sessions: [], from: 'mac' },
+  ]);
+  // Без windowHost поля нет вовсе.
+  assert.strictEqual('from' in only(cacheWarnSets([row('a')], STATE, 10, [], ''))[0].body, false);
+});
+
 test('blinkingIds: только сессии, чей кеш мигает сейчас', () => {
   // Метка кеша — время последнего ответа, и с остыванием кеша она не пропадает:
   // в наборе мигания стоит почти всякая неработающая сессия. Мигает же из них

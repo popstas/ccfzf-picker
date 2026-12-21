@@ -457,9 +457,9 @@
   локальных сессий (`row.id && row.live && !row.windowHost`) сразу после `Mark
   unread` / `Mark seen`: у уже отложенной сначала `Unsnooze`, затем `Snooze…`
   для продления; монохромные SVG-иконки живут в `action-icons.js` по
-  `MONO_FILL[theme]`. Выбор срока (`30m`, `1h`, `2h`, `4h`, `8h`) открывается
+  `MONO_FILL[theme]`. Выбор срока (`30m`, `1h`, `2h`, `4h`, `8h`, `12h`, `16h`) открывается
   вторым экраном внутри `#actions-backdrop` (`menuSubmenu = 'snooze'`): справа
-  подписаны `until HH:MM` и цифра `1`–`5`, внизу `← Back`; клавиши — `↑/↓`,
-  `Enter`, `Digit1`–`Digit5` (по `e.code`), а `Esc` / `ArrowLeft` / `Backspace`
+  подписаны `until HH:MM` и цифра `1`–`7`, внизу `← Back`; клавиши — `↑/↓`,
+  `Enter`, `Digit1`–`Digit7` (по `e.code`), а `Esc` / `ArrowLeft` / `Backspace`
   возвращают на главный экран меню. На заголовке `snoozed-group` меню не
   открывается, как на `section`.

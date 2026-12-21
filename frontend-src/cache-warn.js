@@ -54,10 +54,13 @@
    * целевым трекерам (по `unreadTargets`), в том числе при `warnMin === 0`.
    * Поле `wakes` попадает в `body` только когда не пусто, отсортировано по `id`.
    *
+   * `from` — имя этой машины (`windowHost`): служба хранит `wakes` по
+   * отправителям, и набор без них не стирает чужие. Пустое — поля нет.
+   *
    * `warnMin` 0 без `wakes` — пустая карта: погасить уже мигающее — дело
    * отправителя, он шлёт пустой список целям, которых в карте не стало.
    */
-  function cacheWarnSets(rows, state, warnMin, wakes = []) {
+  function cacheWarnSets(rows, state, warnMin, wakes = [], from = '') {
     const out = new Map();
     const warnOn = warnMin > 0;
     const wakeById = new Map();
@@ -68,9 +71,10 @@
     }
     if (!warnOn && wakeById.size === 0) return out;
     const normalizedWarnMin = warnOn ? warnMin : 0;
+    const sender = from ? { from } : {};
     const ensure = (target) => {
       const key = targetKey(target);
-      if (!out.has(key)) out.set(key, { target, body: { warnMin: normalizedWarnMin, sessions: [] } });
+      if (!out.has(key)) out.set(key, { target, body: { warnMin: normalizedWarnMin, sessions: [], ...sender } });
       return out.get(key);
     };
     const seen = new Set();
@@ -157,12 +161,14 @@
    * а ответы опроса приходят каждую.
    *
    * `emptyOf(body)` — что получает пропавшая цель, по последнему ушедшему ей
-   * телу. Умолчание — `{warnMin, sessions: []}` мигания; тем же отправителем
+   * телу. Умолчание — `{warnMin, sessions: []}` мигания (плюс его `from`: без
+   * него ручной Unsnooze не снял бы срок у службы); тем же отправителем
    * ездит набор для панели задач, и его пустое тело — `{sessions: []}`.
    */
   function createCacheWarnSender({
     send, onError = () => {}, nowMs = Date.now, heartbeatMs = CACHE_WARN_HEARTBEAT_MS,
-    retryMs = CACHE_WARN_RETRY_MS, emptyOf = body => ({ warnMin: body.warnMin, sessions: [] }),
+    retryMs = CACHE_WARN_RETRY_MS,
+    emptyOf = body => ({ warnMin: body.warnMin, sessions: [], ...(body.from ? { from: body.from } : {}) }),
   }) {
     const sent = new Map();
     const pending = new Set();
