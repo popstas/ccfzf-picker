@@ -120,6 +120,9 @@ The Columns and Layout panels tabs write `~/.config/ccfzf-picker/ui.json`, the
 rest write `~/.config/ccfzf-picker/config.yaml`. Changes apply at once, hotkeys
 included: no restart needed.
 
+Snoozed sessions are not a setting: the picker keeps them next to these files,
+in `snooze.json` (see [Snooze](interface.md#snooze)).
+
 **`config.yaml` loses its comments after the first save from the window.** The
 file is rewritten in full, and there is nothing to preserve the notes with. The
 previous file is left next to it as `config.yaml.bak`, and a description of

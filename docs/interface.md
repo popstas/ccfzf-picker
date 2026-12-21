@@ -74,6 +74,27 @@ route remains as the `Resume in terminal` item in the `^K` menu. This works for
 sessions of this machine: the app resumes a session by its transcript, and the
 transcript lies where the session was opened.
 
+## Snooze
+
+**`Snooze…`** in the `^K` menu (or a right click) puts a session aside for a
+while. It is offered for live sessions of this machine only and has no hotkey.
+The second screen lists `30m`, `1h`, `2h`, `4h`, `8h`, `12h` and `16h`, each
+with the time it ends: a digit `1`–`7`, `Enter` or a click picks one; `Esc`,
+`←`, `Backspace` or `← Back` returns to the menu.
+
+A snoozed session and its whole tree of child sessions leave your live sessions
+for the `Snoozed - N` sublist at the end of them (with grouping by project type,
+a section of its own). It is collapsed by default, and a non-empty search opens
+it. Snoozed rows are dimmed, so `hide dimmed windows` and tiling skip them,
+while a question or an unseen result still calls for you; `hide dimmed` keeps
+the sublist. Opening a snoozed session does not wake it.
+
+**`Unsnooze`** wakes the whole tree at once, silently. When the time runs out
+instead, the tree comes back and the taskbar button of the session you snoozed
+blinks yellow for up to an hour (windows11-manager, a session with a window).
+Its HTML dashboard does not show snoozed sessions at all. Snoozes survive a
+restart of the picker.
+
 ## Keys
 
 **The `^K` menu** — actions on a session; an item fires on a bare letter,
@@ -110,7 +131,9 @@ it and, once every question is answered, sends. In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
 When the agent's last message is too long to fit on screen, the questions are
-repeated below it, so you can answer without scrolling back up. `Tab` / `Shift+Tab`
+repeated below it, so you can answer without scrolling back up. `http://` and
+`https://` links in the agent's text (not in questions or options) open in your
+browser on click. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` goes back to the list — or hides
 the picker when the mode was opened by its global hotkey (setting
 `answersHotkeyEscCloses`, on by default). What
