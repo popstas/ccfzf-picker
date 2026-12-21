@@ -102,6 +102,15 @@ and a session opens in the terminal of your choice.
   machine) and moves on the same way; `e` jumps to the session's window. The panel header is the session's list row.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
   Tab moves on and keeps what you typed).
+- **Start a task without opening a terminal** (Windows) — every project hotkey
+  has a `Win` twin (`Win+Ctrl+F11` for a project on `Ctrl+F11`) that opens a
+  small input window: type the task, `Enter` starts a session with it,
+  `Shift+Enter` breaks the line, `Esc` hides the window and keeps the text.
+  Toggles under the field (`Alt+1`…) append commands such as `/create-task` or
+  `/brainstorming` and can start the session in the background; `Alt+P` changes
+  the project. A combination the picker's own hotkey already uses stays with the
+  picker — reach that project through `Alt+P`. The text is cleared only after
+  the manager confirms the start. Needs windows11-manager with its http address.
 - **Close sessions from the list** — `Ctrl+W` (configurable in **Settings →
   Hotkeys**, `none` disables) or `^K` / right-click → **Close session** ends
   the highlighted live SSH session (Claude Code, Codex or `agy`) right away

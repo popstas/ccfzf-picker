@@ -273,6 +273,7 @@ function makeKeydownPage(overrides = {}) {
     infoOpen: false,
     menuOpen: false,
     answersState: null,
+    askKeydown: () => false,
     answersKeydown: () => false,
     isKeysHotkey: () => false,
     runAction: (row, id) => log.actions.push({ row, id }),

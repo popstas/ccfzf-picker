@@ -2986,6 +2986,12 @@ fn read_log() -> Vec<String> {
     log::lines()
 }
 
+/// Строка страницы в тот же журнал: консоли webview на Windows никто не видит.
+#[tauri::command]
+fn page_log(line: String) {
+    ccfzf_log!("{line}");
+}
+
 /// Что известно про сигнал оконного трекера этой машины.
 ///
 /// Диагностика, а не настройка: ни ключа в конфиге, ни сохранения. Путь и
@@ -4451,7 +4457,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, app_version, set_picker_size, set_ask_height, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            hide_picker, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
