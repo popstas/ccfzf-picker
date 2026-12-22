@@ -37,7 +37,12 @@
     'диалог с несколькими ответами не поддерживается': 'multi-select dialogs are not supported',
     'диалог разрешения не поддерживается': 'permission dialogs are not supported',
     'идёт другая отправка': 'another answer is being sent',
+    // Пункт истории ответов: `readOnly` и отказ на отправку.
     'есть вопросы новее': 'newer questions are waiting',
+    'после этого сообщения уже был ответ': 'already answered after this message',
+    'открыт диалог в окне сессии': 'a dialog is open in the session window',
+    'сессия не ждёт ответа': 'the session is not waiting for an answer',
+    'состояние сессии не прочитано': 'the session state could not be read',
     // Уточнение контракта 06.12: причина — свободная строка, список растёт.
     // Таблица только переводит знакомое, логика на причинах не держится.
     'ответ отправлен': 'answer sent',

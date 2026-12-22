@@ -199,7 +199,7 @@ test('409 с кадром другого пункта не переносит н
 });
 
 /** Страница: `invoke` отдаёт кадр по `entry` из `frames`. */
-function page(frames = {}, first = frameOf()) {
+function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
   const calls = [];
   const list = { '9f': frameOf({ entry: '9f', version: 'v0', history: history({ index: 1, prev: null, next: 'a1' }) }), a1: first, ...frames };
   const box = { value: '', hidden: true };
@@ -221,7 +221,7 @@ function page(frames = {}, first = frameOf()) {
     CONFIG: { answersIncludeSeen: false, annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
     invoke: async (cmd, args) => {
       calls.push({ cmd, args });
-      return cmd === 'answers_press' ? { result: 'sent' } : list[args.entry || 'a1'];
+      return cmd === 'answers_press' ? pressed : list[args.entry || 'a1'];
     },
     render: () => {},
     focusSearch: () => {},
@@ -330,4 +330,23 @@ test('отправка с live чистит черновики его пункт
   assert.strictEqual(ctx.answersPicks.size, 1);
   await press('Enter', 'Enter');
   assert.strictEqual(ctx.answersPicks.size, 0);
+});
+
+test('refused на пункте остаётся на нём: выборы на месте, причина переведена', async () => {
+  const { ctx, press } = page({}, frameOf(), { result: 'refused', reason: 'сессия не ждёт ответа', frame: frameOf() });
+  await press('KeyA', 'a');
+  await press('KeyA', 'a');
+  await press('Enter', 'Enter');
+  assert.strictEqual(ctx.answersState.frame.entry, 'a1');
+  assert.strictEqual(ctx.answersState.picks.length, 2);
+  assert.strictEqual(ctx.answersState.hint, 'the session is not waiting for an answer');
+});
+
+test('причины readOnly и отказов пункта переведены все', () => {
+  for (const reason of [
+    'после этого сообщения уже был ответ', 'есть вопросы новее', 'окна нет', 'не WezTerm', 'в окне другая сессия',
+    'у сессии есть тёзка, окно не однозначно', 'агент работает', 'открыт диалог в окне сессии', 'сессия не ждёт ответа',
+    'окно сессии сменилось', 'состояние сессии не прочитано', 'окна не сверены, окно не однозначно', 'экран не прочитан',
+    'в окне не та панель или их несколько', 'на экране нет поля ввода', 'поле ввода не пустое',
+  ]) assert.doesNotMatch(A.reasonText(reason), /[а-яё]/i, reason);
 });
