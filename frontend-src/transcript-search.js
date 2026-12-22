@@ -59,5 +59,68 @@
       .replace(/\u0003/g, '</mark>');
   }
 
-  return { request, unknownSessions, rows, snippetHtml };
+  /** Вторая строка результата: чья реплика и фрагмент. */
+  function lineHtml(found) {
+    const who = found.role === 'user' ? 'you' : 'agent';
+    return `<div class="found"><span class="found-who">${who}:</span> ${snippetHtml(found.snippet)}</div>`;
+  }
+
+  const DELAY_MS = 400;
+
+  /**
+   * Запросы одной строки поиска: таймер и номер. Ответ с чужим номером
+   * отбрасывается, прежние результаты стоят до нового ответа. `send` — вызов
+   * команды, `changed` — перерисовать.
+   */
+  function createSearch({ send, changed }) {
+    const empty = () => ({ results: [], more: false, answered: false, error: '' });
+    let state = empty();
+    let seq = 0;
+    let timer = null;
+    const cancel = () => {
+      seq++;
+      clearTimeout(timer);
+    };
+    return {
+      state: () => state,
+      input(query) {
+        cancel();
+        const ask = request(query);
+        if (!ask) {
+          state = empty();
+          return;
+        }
+        state = { ...state, answered: false, error: '' };
+        const mine = seq;
+        timer = setTimeout(async () => {
+          let answer;
+          try {
+            const res = await send(ask);
+            answer = { results: list(res.results), more: res.more === true, error: '' };
+          } catch (e) {
+            answer = { results: [], more: false, error: String(e) };
+          }
+          if (mine !== seq) return;
+          state = { ...answer, answered: true };
+          changed();
+        }, DELAY_MS);
+      },
+      reset() {
+        cancel();
+        state = empty();
+      },
+    };
+  }
+
+  /** Подпись под списком в режиме поиска; пустая — сказать нечего. */
+  function status(source, state, query) {
+    if (!source) return 'Transcript search needs a remote source';
+    if (!request(query)) return 'Type at least 3 characters';
+    if (!state.answered) return 'Searching transcripts…';
+    if (state.error) return state.error;
+    if (!state.results.length) return 'Nothing found in transcripts.';
+    return state.more ? 'More than 50 sessions, add a word' : '';
+  }
+
+  return { request, unknownSessions, rows, snippetHtml, lineHtml, createSearch, status };
 });

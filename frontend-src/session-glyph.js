@@ -823,6 +823,8 @@
 
   /** Тот же возраст голым текстом: им меряется ширина колонки у проектов. */
   function ageText(session, nowSec) {
+    // Строка выдачи поиска по транскриптам: дата — той реплики, что нашлась.
+    if (session && session.found) return formatAge(session.found.at, nowSec);
     const working = Boolean(session) && session.agentState === 'active';
     const turnAt = working && Number.isFinite(session.agentTurnAt) ? session.agentTurnAt : 0;
     return formatAge(turnAt || (session && session.lastActivity), nowSec);

@@ -421,7 +421,7 @@ function hideAndShow(p) {
     activePanel: '', hoverProjectCwd: '', projectRows: [], hotkeysTaken: [], fullscreen: false, error: '', rows: [], message: {},
     closeAsk: noop, closeMenu: noop, closeInfo: noop, closeKeys: noop, paintToggles: noop, renderAnswers: noop,
     advanceSnoozeNow: () => false, resendWindowSets: noop, regroup: noop, applyUsage: noop, paintUsage: noop,
-    refreshBell: noop, selectionSync: { reset: noop },
+    refreshBell: noop, selectionSync: { reset: noop }, transcriptSearch: { reset: noop },
     search: { value: '/a ', focus: noop, select: noop },
     shownModeAndQuery: () => ({ mode: ctx.search.value.startsWith('/a') ? 'answers' : 'sessions' }),
     showMode: () => { ctx.search.value = '/a '; ctx.render(); },
