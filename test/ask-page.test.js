@@ -846,3 +846,18 @@ test('@: иконки просятся и для сессий, которых в
   p.ctx.requestWindowIcons();
   assert.deepStrictEqual(p.calls('window_icons'), [{ paths: ['live.ico'] }]);
 });
+
+test('@: прокрутка идёт за переехавшей подсветкой, а простой опрос её не трогает', () => {
+  const p = withSessions();
+  let scrolls = 0;
+  p.ctx.askSkillsEl.querySelector = () => ({ scrollIntoView: () => { scrolls++; } });
+  const poll = sessions => {
+    p.ctx.lastState = { ...p.ctx.lastState, sessions };
+    p.ctx.paintAskSkills();
+  };
+  poll(SESSIONS.map(s => ({ ...s, task: { text: 'new task' } })));
+  assert.strictEqual(scrolls, 0, 'строки на местах');
+  poll([...SESSIONS, { id: 'h0', title: 'a-new', live: true }]);
+  assert.strictEqual(current(p), 'h1');
+  assert.strictEqual(scrolls, 1, 'подсвеченная переехала ниже');
+});

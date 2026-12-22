@@ -1801,7 +1801,8 @@
   // Ключ выбранной строки (имя команды или id сессии): опрос переставляет
   // сессии под открытым списком, и номер указал бы на соседнюю.
   let askSkillPick = '';
-  // Выбор, к которому список уже прокручен: опрос не возвращает прокрученное мышью.
+  // Выбор и его место, к которым список уже прокручен: опрос не возвращает
+  // прокрученное мышью, пока подсвеченная строка не переехала.
   let askSkillScrolled = '';
   let askLive = { state: null, rows: [] };
   let askSkillMoved = false;
@@ -7004,7 +7005,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       askSkillsEl.innerHTML = items;
       askSkillsHtml = items;
     }
-    const picked = `${askSkillWord}|${askSkillPick}`;
+    const picked = `${askSkillWord}|${askSkillPick}|${found.active}`;
     if (picked !== askSkillScrolled) {
       askSkillScrolled = picked;
       askSkillsEl.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
