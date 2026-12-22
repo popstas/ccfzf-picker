@@ -85,6 +85,10 @@
     return out === low ? '' : out;
   }
 
+  function foldYo(text) {
+    return text.replace(/ё/g, 'е');
+  }
+
   /**
    * Единственный отбор по тексту на весь пикер: сессии, проекты и снимки.
    *
@@ -96,12 +100,15 @@
    *
    * `q` приходит уже приведённым к нижнему регистру и обрезанным — так его
    * готовят все три звонящих.
+   *
+   * «ё» сводится к «е» и в стогу, и в слове. Слово — после puntoRu: клавиша «ё»
+   * это `` ` ``, и сведённое до перекладки легло бы в `t`.
    */
   function matchesText(text, q) {
     if (!q) return true;
-    const hay = String(text ?? '').toLowerCase();
+    const hay = foldYo(String(text ?? '').toLowerCase());
     return words(q).every((word) => {
-      if (hay.includes(word)) return true;
+      if (hay.includes(foldYo(word))) return true;
       const punto = puntoRu(word);
       return Boolean(punto) && hay.includes(punto);
     });

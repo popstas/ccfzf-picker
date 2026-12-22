@@ -30,7 +30,8 @@ separate there.
 
 A single line at the top filters every panel at once. Five mode prefixes
 (`/l`, `/r`, `/h`, `/p`, `/s`) leave one panel on screen. A forgotten keyboard
-layout is not a problem: `зшслук` finds `picker`.
+layout is not a problem: `зшслук` finds `picker`. `е` and `ё` are one letter,
+both ways: `отчет` finds `отчёт`.
 
 Words separated by spaces must all match, in any order: `picker snooze` and
 `snooze picker` give the same rows. Sessions are also searched by the last
@@ -48,6 +49,8 @@ are Codex and agy sessions or the local sessions of this machine.
 - The query is sent 0.4 s after the last keystroke, from 3 characters on.
 - A word matches by its beginning, case does not matter, and all words must be
   in one message. A forgotten layout works both ways: `gfhcth` finds `парсер`.
+  `е` and `ё` are one letter here too, with a ccfzf on the host new enough to
+  know it.
 - Up to 50 sessions, the freshest match first, one row per session. The second
   line is `you:` or `agent:` and the fragment with the words highlighted; the
   age on the right is the age of that message.
