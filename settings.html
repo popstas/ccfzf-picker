@@ -129,6 +129,7 @@
     showComment: 'comment',
     // Задача вольта — подпись после имени сессии.
     showTask: 'task',
+    showTaskTitle: 'task title',
     showHotkey: 'hotkeys', showEvent: 'events', showId: 'id',
     // Буква модели исполнителя head — под id.
     showModel: 'model',
@@ -178,6 +179,7 @@
       showPaths: { list: true, statusline: true },
       showComment: { list: true, statusline: false },
       showTask: { list: true, statusline: false },
+      showTaskTitle: { list: false, statusline: false },
       showHotkey: { list: true, statusline: false },
       showEvent: { list: false, statusline: false },
       showId: { list: false, statusline: true },
@@ -498,6 +500,8 @@
     // Флажок — «отмеченная задача»; ✓ занят самой подписью закрытой задачи, а
     // ☑ — колонкой todo.
     showTask: '⚑',
+    // Три черты: крупный заголовок строки.
+    showTaskTitle: '☰',
     showCost: '$',
     showContext: '≡',
     // Секундомер с просьбой о текстовом начертании (U+FE0E) — по той же
@@ -536,6 +540,8 @@
       + 'under the session id. Hover the letter for the full model id',
     showTask: 'The vault task this session was recorded under (sess2task). '
       + '✓ — the task is done',
+    showTaskTitle: 'Show the vault task as the row title, larger than the session name, '
+      + 'which moves to the line below. Needs the task column; sessions without a task look the same',
     // «cache» само по себе не говорит ни что считается, ни почему у части
     // строк пусто — а пусто у большинства.
     showCache: 'Minutes left on the one-hour prompt cache since the last reply. '

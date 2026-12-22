@@ -1165,16 +1165,36 @@
    * раздвигает строку. `show === false` — галка `showTask` выключена.
    */
   function taskNameHtml(session, show = true) {
-    if (show === false) return '';
+    const task = show === false ? null : taskParts(session);
+    if (!task) return '';
+    return `<span class="task${task.done}" title="${task.title}">${task.text}`
+      + `${task.more ? ` <span class="more">+${task.more}</span>` : ''}</span>`;
+  }
+
+  /**
+   * Та же задача заголовком строки (галка `task title`). `+N` — соседом, а не
+   * внутри: заголовок режется на двух строках, и счёт пропал бы вместе с хвостом.
+   */
+  function taskTitleHtml(session) {
+    const task = taskParts(session);
+    if (!task) return '';
+    return `<span class="label ttl${task.done}" title="${task.title}">${task.text}</span>`
+      + (task.more ? `<span class="more">+${task.more}</span>` : '');
+  }
+
+  /** Разбор поля `task` для обеих подписей; строки уже экранированы. */
+  function taskParts(session) {
     const task = session?.task;
     const text = typeof task?.text === 'string' ? task.text.trim() : '';
-    if (!text) return '';
+    if (!text) return null;
     const more = Number.isInteger(task.more) && task.more > 0 ? task.more : 0;
     const vault = typeof task.vault === 'string' && task.vault ? `${task.vault}: ` : '';
-    const title = `${vault}${text}${more ? ` (+${more} more)` : ''}`;
-    return `<span class="task${task.done === true ? ' done' : ''}" title="${escapeHtml(title)}">`
-      + `${task.done === true ? '✓ ' : ''}${escapeHtml(text)}`
-      + `${more ? ` <span class="more">+${more}</span>` : ''}</span>`;
+    return {
+      more,
+      done: task.done === true ? ' done' : '',
+      title: escapeHtml(`${vault}${text}${more ? ` (+${more} more)` : ''}`),
+      text: `${task.done === true ? '✓ ' : ''}${escapeHtml(text)}`,
+    };
   }
 
   /**
@@ -1396,7 +1416,7 @@
     todoHtml, todoText, projectCountHtml, projectCountText, projectColumnWidths, ageText,
     TERMINAL_GLYPHS, terminalOf,
     shortPath, rowTitle, titleAttr, escapeHtml,
-    prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml,
+    prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml,
     worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, snapshotNameHtml,
     DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,

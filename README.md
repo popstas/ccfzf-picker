@@ -22,6 +22,9 @@ and a session opens in the terminal of your choice.
   (lighter from 15%, yellow from 30%, red from 40%; thresholds in settings),
   minutes left on the prompt cache (yellow under 30, red under 15), and the age
   of the last activity.
+- **The vault task as the row title** — with the `task title` column on, a
+  session that has a task is listed by it, larger than the session name, which
+  moves to the line below. Off by default.
 - **Subagents under their session** — a session that launched subagents shows
   a `↳` row for each below it: description, status (when not `completed`),
   model family and cost `≈$4.48` (an estimate from token prices, already

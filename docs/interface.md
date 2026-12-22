@@ -36,6 +36,12 @@ layout is not a problem: `зшслук` finds `picker`.
 
 Name, project, the human's last request and the agent's reply.
 
+A session recorded under a vault task shows the task after its name. With the
+`task title` column on (it needs `task`) the task takes the name's place —
+larger, up to two lines, a closed one green with `✓` — and the name moves to the
+line below, next to the project. Rows without a task and the compact rows of
+child sessions look the same either way.
+
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. Dimmed rows are also
 excluded from a tile layout.

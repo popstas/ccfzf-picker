@@ -775,6 +775,28 @@
             margin-left: 6px; font-size: 11px; color: color-mix(in srgb, currentColor 50%, var(--fg-dim)); font-weight: normal;
         }
         .name .task.done { color: var(--ok); }
+        /* Галка `task title` (Стас 22.12, макет C): задача на месте имени,
+           крупнее, до двух строк. Значки и id стоят по первой строке:
+           `baseline` берёт её сам, а у картинок и кружка базовой линии нет —
+           они встают от верха со своим отступом до середины строки в 19px. */
+        .row.session .name .label.ttl {
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+            white-space: normal; overflow-wrap: anywhere;
+            font-size: 15px; font-weight: 600; line-height: 19px;
+        }
+        .row.session .name .ttl.done { color: var(--ok); }
+        .name .ttl + .more { flex: 0 0 auto; margin-left: 6px; font-size: 11px; color: var(--fg-dim); }
+        /* Уступает только задача: в карточке `.name` переносит строки, и
+           сжатая метка PR разваливалась на две. */
+        .row.task-title .name > :not(.ttl) { flex-shrink: 0; white-space: nowrap; }
+        .row.task-title .name .winicon { align-self: flex-start; margin-top: 1.5px; }
+        .row.task-title .name .deploy { align-self: flex-start; margin-top: 2.5px; }
+        .row.task-title .name .vicon { align-self: flex-start; margin-top: 3px; }
+        .row.task-title .name .wtname { align-self: flex-start; margin-top: 4px; }
+        /* Вторая строка: имя сессии, его подписи и проект. */
+        .sub { font-size: 11px; color: var(--fg-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sub .who { color: var(--fg-hover); }
+        .sub .wname, .sub .zname, .sub .hname { margin-left: 6px; color: var(--fg-dim); }
         /* Правые колонки одной группой: статус, id, контекст с деньгами,
            возраст. Прижимает их сюда именно она — раньше это делала `.state`
            своим margin-left: auto, и выключенный чекбокс события уносил
@@ -1557,6 +1579,7 @@
     // Задача вольта — подпись в строке имени, то есть тоже «слева», рядом с
     // комментарием: оба говорят, чем сессия занята, словами человека.
     { key: 'showTask', label: 'task', side: 'left' },
+    { key: 'showTaskTitle', label: 'task title', side: 'left' },
     { key: 'showEvent', label: 'events', side: 'right' },
     { key: 'showCost', label: 'cost', side: 'right' },
     { key: 'showContext', label: 'context', side: 'right' },
@@ -1624,6 +1647,7 @@
     // Включена: ради подписи и заводили — видеть задачу сессии и замечать
     // живые сессии с закрытой. В статуслайн не вынесена — место внизу кончилось.
     showTask: { list: true, statusline: false },
+    showTaskTitle: { list: false, statusline: false },
     showHotkey: { list: true, statusline: false },
     showEvent: { list: false, statusline: false },
     showId: { list: false, statusline: true },
@@ -1985,7 +2009,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     projectCountHtml, projectColumnWidths,
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
-    windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, snapshotNameHtml,
+    windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml, snapshotNameHtml,
     worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
     visibleSubagents, subagentRowHtml, subagentMoreHtml,
   } = window.SessionGlyph;
@@ -2451,17 +2475,37 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * Подписи имени строки: второе имя, zellij, head. Отдельно от строки имени:
+   * с `task title` они переезжают во вторую строку, под задачу.
+   */
+  function nameTagsHtml(session, depth) {
+    return (
+      // Второе имя строки — то, которым сессию завёл человек. Рисуется, только
+      // когда расходится с первым: см. windowNameHtml.
+      `${windowNameHtml(session)}` +
+      // Сессия внутри zellij: Enter на ней присоединяется, а не продолжает
+      // сессию заново, — см. zellijNameHtml.
+      `${zellijNameHtml(session)}` +
+      // Сессию открыла head-сессия под свою задачу — см. headNameHtml. В
+      // иерархии у вложенной строки подписи нет: родитель стоит под ней.
+      `${depth > 0 ? '' : headNameHtml(session)}`
+    );
+  }
+
+  /**
    * Содержимое `.name` строки сессии: иконка окна, имя, «?», метки, id.
    * Общая у строки списка и шапки режима ответов — вторая сборка разошлась бы
    * с первой на первой же новой метке. Чистая: в `rows` ничего не кладёт.
    * `depth` — глубина в дереве head-сессий (у вложенной подписи `head:` нет).
+   * `title` — задача на месте имени (taskTitleHtml); имя с подписями тогда
+   * рисует sessionItem второй строкой.
    */
-  function sessionNameHtml(session, depth, tail = '') {
+  function sessionNameHtml(session, depth, tail = '', title = '') {
     return (
       // Иконка окна этой машины — 16×16 перед именем; нет её — ничего, имя
       // не сдвигается. См. windowIconHtml и requestWindowIcons.
       windowIconHtml(session, windowIcons) +
-      `<span class="label">${escapeHtml(session.label)}</span>` +
+      (title || `<span class="label">${escapeHtml(session.label)}</span>`) +
       // Вопросы в последнем ответе — раньше всех подписей: в узком списке
       // видно то, что ближе к имени. См. asksNameHtml. На Windows у сессии,
       // на которую можно ответить, «?» — кнопка режима ответов.
@@ -2476,19 +2520,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Сессия из git worktree — значок вплотную к имени, ветка и путь в
       // подсказке: см. worktreeNameHtml.
       worktreeNameHtml(session) +
-      // Второе имя строки — то, которым сессию завёл человек. Рисуется, только
-      // когда расходится с первым: см. windowNameHtml.
-      `${windowNameHtml(session)}` +
-      // Сессия внутри zellij: Enter на ней присоединяется, а не продолжает
-      // сессию заново, — см. zellijNameHtml.
-      `${zellijNameHtml(session)}` +
-      // Сессию открыла head-сессия под свою задачу — см. headNameHtml. В
-      // иерархии у вложенной строки подписи нет: родитель стоит под ней.
-      `${depth > 0 ? '' : headNameHtml(session)}` +
       // Задача вольта, под которой сессию записал sess2task, — см.
       // taskNameHtml. После имени и подписей родства: опознают строку по
-      // имени, задача уточняет, чем она занята.
-      taskNameHtml(session, toggles.showTask) +
+      // имени, задача уточняет, чем она занята. С заголовком-задачей здесь
+      // только snooze: он в первой строке перед PR.
+      (title ? tail : nameTagsHtml(session, depth) + taskNameHtml(session, toggles.showTask)) +
       `${prBadgeHtml(session)}` +
       // Значок «есть спека или план» — рядом с PR и той же природы: оба
       // говорят, что у сессии есть бумага снаружи транскрипта, и оба ведут в
@@ -2498,7 +2534,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // зацепку для поиска (по началу id пикер искать умеет).
       // `tail` — остаток срока snooze и проект сжатой строки ребёнка: перед id,
       // иначе id ушёл бы с правого края и разошлись бы правила `.sid + .cost/.model`.
-      tail +
+      (title ? '' : tail) +
       sessionIdHtml(session, toggles.showId)
     );
   }
@@ -2553,10 +2589,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // уровня знают только стили (`--depth`).
     const depth = tree ? Number(session.treeDepth) || 0 : 0;
     const indent = depth > 0 ? ` style="--depth: ${depth}"` : '';
+    // Галка `task title`: задача на месте имени, имя — второй строкой. Без
+    // задачи, без галки `task` и у сжатого ребёнка строка прежняя.
+    const title = toggles.showTaskTitle && toggles.showTask && rowKind === 'session' && !compact
+      ? taskTitleHtml(session) : '';
     // Тело строки — собирается заранее: от того, есть ли оно, зависит место
     // метки модели.
     const body =
-      (sessionCwdLine && !compact ? `<div class="cwd">${escapeHtml(sessionCwdLine)}</div>` : '') +
+      (title
+        ? `<div class="sub"><span class="who">${escapeHtml(session.label)}</span>${nameTagsHtml(session, depth)}`
+          + `${sessionCwdLine ? ` · <span class="proj">${escapeHtml(sessionCwdLine)}</span>` : ''}</div>`
+        : '') +
+      (sessionCwdLine && !compact && !title ? `<div class="cwd">${escapeHtml(sessionCwdLine)}</div>` : '') +
       // Две строки под карточкой: что спросили и чем ответили. Пустой div
       // всё равно занял бы высоту, поэтому рисуем только то, что есть.
       // Склейку «сводка, а у работающей — предыдущая» считает
@@ -2585,7 +2629,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // раньше. Перепутать их местами — значит развернуть пару.
     const model = modelNameHtml(session, toggles.showModel);
     const cost = costHtml(session, toggles.showCost);
-    const html = `<div class="row ${rowKind}${session.live ? '' : ' closed'}${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}${compact ? ' compact' : ''}${stale}" data-index="${index}"${indent}${titleAttr(session)}>` +
+    const html = `<div class="row ${rowKind}${session.live ? '' : ' closed'}${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}${compact ? ' compact' : ''}${title ? ' task-title' : ''}${stale}" data-index="${index}"${indent}${titleAttr(session)}>` +
       // Режим звонка гасит «непросмотрено» у дочерних строк (решение Стаса
       // 05.12, `quietUnseen` в session-glyph.js).
       statusDotHtml(session, bellMode) +
@@ -2596,7 +2640,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       `<div class="text"><div class="name">` +
       sessionNameHtml(session, depth,
         snoozeBadgeHtml(session, nowSec)
-        + (compact && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : '')) +
+        + (compact && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : ''), title) +
       (body ? '' : cost + model) +
       `</div>` +
       (body ? model + cost + body : '') +
