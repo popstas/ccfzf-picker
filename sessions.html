@@ -4749,6 +4749,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // не тот ответ, что печатается. Tab и Esc (`go`) работают.
     if (!out.go && sendingThis()) return;
     const changed = out.state !== answersState;
+    // Тронут последний вопрос (выбран или стал текущим) — нужна и строка с Send под ним.
+    const last = out.state.frame?.questions?.at(-1)?.n;
+    const lastPick = state => state.picks.find(p => p.n === last);
+    const atLast = out.state.current === last || lastPick(out.state) !== lastPick(answersState);
     // Поле ответа здесь закрывает только Esc — это отмена, черновик убирается.
     if (answersState.reply && !out.state.reply) answersReplies.delete(window.PickerAnswers.draftKey(out.state.frame));
     answersState = out.state;
@@ -4785,7 +4789,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
     // должен быть на виду. Клавиша, ничего не изменившая, чтение не сбивает.
-    if (changed && !out.still) shownQuestions().querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
+    if (changed && !out.still) {
+      // Раз: после прокрутки shownQuestions() может отдать другую копию.
+      const shown = shownQuestions();
+      // Send первой: не помещается вместе с текущим вопросом — важнее он.
+      if (atLast) shown.querySelector('.ans-line')?.scrollIntoView({ block: 'nearest' });
+      shown.querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
+    }
     // После перерисовки: поле встаёт под свежую строку ответа.
     if (out.write) writeReply();
   }
