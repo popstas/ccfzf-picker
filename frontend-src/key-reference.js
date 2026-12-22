@@ -72,6 +72,7 @@
       row('Ctrl+N', 'Only create-task'),
       row('Ctrl+F', 'All toggles'),
       row('Ctrl+D', 'Default toggles'),
+      row('Ctrl+O', 'All toggles off'),
     ];
   }
 

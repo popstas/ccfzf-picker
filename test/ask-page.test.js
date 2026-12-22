@@ -322,7 +322,7 @@ test('Alt+цифра и Alt+P работают в русской расклад�
 const enabled = p => Object.keys(p.ctx.askOn).filter(name => p.ctx.askOn[name]);
 const ALL = ['create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'];
 
-test('Ctrl+N, Ctrl+F и Ctrl+D ставят пресет и в русской раскладке, черновик его помнит', () => {
+test('Ctrl+N, Ctrl+F, Ctrl+D и Ctrl+O ставят пресет и в русской раскладке, черновик его помнит', () => {
   const p = page();
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
   p.type('дело');
@@ -330,6 +330,9 @@ test('Ctrl+N, Ctrl+F и Ctrl+D ставят пресет и в русской р
     ['KeyN', 'т', ['create-task']],
     ['KeyF', 'а', ALL],
     ['KeyD', 'в', ['create-task', 'autopilot', 'autoclose', 'background']],
+    ['KeyO', 'щ', []],
+    // Повторное нажатие ничего не возвращает.
+    ['KeyO', 'щ', []],
   ]) {
     const e = key(code, { key: ru, ctrlKey: true });
     assert.strictEqual(p.ctx.askKeydown(e), true);
@@ -560,6 +563,7 @@ test('клавиши окна названы подсказкой знака «?
       'Ctrl+N — Only create-task',
       'Ctrl+F — All toggles',
       'Ctrl+D — Default toggles',
+      'Ctrl+O — All toggles off',
     ]);
     assert.doesNotMatch(html, /ask-keys|ask-n\b|\(Alt\+P\)/);
     assert.match(html, /title="Change project"/);

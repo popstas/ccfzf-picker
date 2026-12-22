@@ -135,9 +135,10 @@ and a session opens in the terminal of your choice.
   Toggles under the field (`Alt+1`…) append commands such as `/create-task` or
   `/brainstorming` and can start the session in the background; `Ctrl+N` leaves
   only `/create-task` on, `Ctrl+F` turns them all on, `Ctrl+D` brings the defaults
-  back. `Alt+P` changes the project, and hovering the `?` in the corner lists every
-  key of the window. A combination the picker's own hotkey already uses stays with the
-  picker — reach that project through `Alt+P`. The text is cleared only after
+  back, `Ctrl+O` turns them all off. `Alt+P` changes the project, and hovering
+  the `?` in the corner lists every key of the window. A combination the picker's
+  own hotkey already uses stays with the picker — reach that project through
+  `Alt+P`. The text is cleared only after
   the manager confirms the start. Needs windows11-manager with its http address.
 - **Close sessions from the list** — `Ctrl+W` (configurable in **Settings →
   Hotkeys**, `none` disables) or `^K` / right-click → **Close session** ends

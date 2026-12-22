@@ -278,7 +278,8 @@ reaches such a project.
 - **Presets** for the toggles: **`Ctrl+N`** leaves only `create-task` on (all off
   in a project that does not show it), **`Ctrl+F`** turns on every toggle of the
   project, `brainstorming` and `background` together, **`Ctrl+D`** brings the
-  defaults back.
+  defaults back, **`Ctrl+O`** turns every toggle off (it does not switch them
+  back).
 - The keys are not written on the window: hover the **`?`** in its bottom right
   corner to see them all.
 - **The text is never lost by hiding**: each project keeps its own draft. It is
