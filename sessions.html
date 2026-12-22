@@ -674,6 +674,11 @@
            не опознание — строку ищут глазами по названию и каталогу. */
         .summary { font-size: 11px; color: var(--fg-dimmer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .prompt { font-size: 11px; color: var(--fg-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        /* Фрагмент поиска по транскриптам — до двух строк: в одной совпадение
+           из середины фрагмента уходило бы за многоточие. */
+        .found { font-size: 11px; color: var(--fg-soft); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+        .found-who { color: var(--fg-hover); }
+        .found mark { background: var(--note-mark); color: var(--fg); }
         .bgshell { font-size: 11px; color: var(--fg-dimmer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         /* Метка PR — той же тусклостью, что и колонка хоткея: опознают строку
            по имени и пути, это подсказка рядом. */
@@ -1313,6 +1318,8 @@
 <script src="session-actions.js"></script>
 <script src="config-shape.js"></script>
 <script src="picker-filter.js"></script>
+<!-- Поиск по транскриптам (`*слова`): разбор ответа. Берёт swapLayout у picker-filter. -->
+<script src="transcript-search.js"></script>
 <script src="picker-snapshots.js"></script>
 <script src="picker-mode.js"></script>
 <script src="picker-answers.js"></script>
@@ -1323,6 +1330,12 @@
 <script>
   let groups = [];
   let rows = [];
+  // Поиск по транскриптам (`*слова`): таймер, номер запроса и последний ответ.
+  const transcriptSearch = window.TranscriptSearch.createSearch({
+    send: ask => invoke('search_transcripts', { source: CONFIG.sshHost, query: ask.query, alt: ask.alt }),
+    // Новая выдача — выбор на первую находку.
+    changed: () => { active = 0; selectionReset = true; render(); },
+  });
   // Погашенные по набору, ушедшему менеджеру (sendWindowSets): их он ждущими
   // не считает, и счёт строки ждущих — тоже.
   let dimmedSent = new Set();
@@ -2562,7 +2575,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // убранная в Dock, на экране не стоит, сколько бы секунд назад она ни
     // отвечала. Про машину знает SessionWindows, а не StaleItems, поэтому
     // ответ считается здесь и передаётся доводом.
-    const stale = window.StaleItems.staleClass(
+    // Находки поиска почти все старые: бледной там значит только «каталога нет».
+    const found = session.found;
+    const stale = found ? (session.missing ? ' stale' : '') : window.StaleItems.staleClass(
       session,
       nowSec,
       staleSettings(),
@@ -2582,7 +2597,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const sessionCwdLine = toggles.showPaths ? projectLine(session.label, session.cwd, session) : '';
     // Сжатая строка ребёнка head: без ответа, проект — в конце строки имени,
     // отступ до правой группы в карточке меньше (`.row.session.compact`).
-    const compact = Boolean(childRows !== 'full' && (session.head || session.headId));
+    const compact = !found && Boolean(childRows !== 'full' && (session.head || session.headId));
     // Глубина в дереве head-сессий — только в режиме иерархии и только у
     // строки, чей родитель стоит в той же секции (nestByHead). У неё подпись
     // `head:` не рисуется: родство уже сказано местом и отступом. Ширину
@@ -2591,11 +2606,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const indent = depth > 0 ? ` style="--depth: ${depth}"` : '';
     // Галка `task title`: задача на месте имени, имя — второй строкой. Без
     // задачи, без галки `task` и у сжатого ребёнка строка прежняя.
-    const title = toggles.showTaskTitle && toggles.showTask && rowKind === 'session' && !compact
+    const title = toggles.showTaskTitle && toggles.showTask && rowKind === 'session' && !compact && !found
       ? taskTitleHtml(session) : '';
     // Тело строки — собирается заранее: от того, есть ли оно, зависит место
     // метки модели.
-    const body =
+    // У находки вместо тела строки — фрагмент, а проект уходит в строку имени,
+    // как у сжатой.
+    const body = found ? window.TranscriptSearch.lineHtml(found) :
       (title
         ? `<div class="sub"><span class="who">${escapeHtml(session.label)}</span>${nameTagsHtml(session, depth)}`
           + `${sessionCwdLine ? ` · <span class="proj">${escapeHtml(sessionCwdLine)}</span>` : ''}</div>`
@@ -2640,7 +2657,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       `<div class="text"><div class="name">` +
       sessionNameHtml(session, depth,
         snoozeBadgeHtml(session, nowSec)
-        + (compact && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : ''), title) +
+        + ((compact || found) && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : ''), title) +
       (body ? '' : cost + model) +
       `</div>` +
       (body ? model + cost + body : '') +
@@ -2662,11 +2679,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // ставит никто — хоткей есть у каталога, а не у разговора, — и колонка
       // была рядом пустых `div` у каждой строки списка. У проекта он теперь
       // подпись в строке имени, а не колонка.
-      usageHtml(session, {
+      // У находки вне `--state` ни контекста, ни числа промптов нет, а «0k» и
+      // «0» читались бы как факт. Сессия с репликами без единого промпта не
+      // бывает, так что ноль здесь значит «не знаем».
+      (found && !session.promptCount ? '' : usageHtml(session, {
         ...toggles, contextLevels: CONFIG.contextLevels,
         contextTokenLevels: CONFIG.contextTokenLevels, contextUnit: CONFIG.contextUnit,
       }, nowSec) +
-      promptsHtml(session, toggles.showPrompts) +
+      promptsHtml(session, toggles.showPrompts)) +
       ageHtml(session, nowSec) +
       `</div></div>`;
     return { key: rowKey(session), html };
@@ -2946,6 +2966,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const sections = window.PickerSections.buildSections({
       groups, projects, snapshots: snapshotItemsFor(query),
       mode, query, trackerHere: trackerIsHere(),
+      found: mode === 'transcripts' ? transcriptRows() : [],
       snapshotsUnavailable: snapshotsUnavailableHere(),
       waitingCount: waitingNow(),
       snoozedCollapsed,
@@ -2963,7 +2984,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // кружок. Сворачивается уже отобранное, так что спрятанный hide dimmed
     // ребёнок в строку не попадает, а ребёнок без родителя в секции стоит сам.
     const folding = childRows === 'minimal' && mode === 'sessions' && !String(query).trim();
-    if (!tree && !folding) return sections;
+    // Выдачу поиска по транскриптам дерево не переставляет: порядок — по дате реплики.
+    if ((!tree && !folding) || mode === 'transcripts') return sections;
     return sections.map((s) => {
       if (s.kind !== 'sessions') return s;
       const nested = tree ? window.SessionTree.nestByHead(s.rows) : s.rows;
@@ -3049,6 +3071,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /** Строки выдачи поиска по транскриптам: ответ поиска на свежих данных опроса. */
+  function transcriptRows() {
+    const found = transcriptSearch.state().results;
+    if (!found.length) return [];
+    const sessions = lastState.sessions || [];
+    const results = window.TranscriptSearch.foldForks(found, sessions);
+    const unknown = window.TranscriptSearch.unknownSessions(results, sessions, CONFIG.sshHost);
+    const built = window.SessionGroups.labelSessions(
+      rowsOf({ ...lastState, sessions: [...sessions, ...unknown] }));
+    return window.TranscriptSearch.rows(results, built, unknown);
+  }
+
   /**
    * Режим и строка отбора, которые показаны на самом деле.
    *
@@ -3109,6 +3143,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // отдельным событием — не в такт опросу, который перестраивает projectRows.
     window.ProjectList.markHotkeysTaken(projectRows, hotkeysTaken);
     const { mode, query } = shownModeAndQuery();
+    // Здесь, а не на каждом из выходов из режима: строку поиска чистят и мимо
+    // onSearchInput (beginShow).
+    if (mode !== 'transcripts') transcriptSearch.reset();
+    const searchStatus = mode === 'transcripts'
+      ? window.TranscriptSearch.status(CONFIG.sshHost, transcriptSearch.state(), query) : '';
     if (mode === 'answers') {
       // Набранный руками `/a` спрашивает первую ждущую; остальные входы
       // ставят состояние до перерисовки (openAnswers).
@@ -3154,6 +3193,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } else if (error) {
       message.style.display = 'block';
       message.textContent = error;
+    } else if (searchStatus) {
+      message.style.display = 'block';
+      message.textContent = searchStatus;
     } else if (projectPromptTarget()) {
       // Подсказка режима промпта: что сделает Enter и с каким проектом. Без
       // неё `/p pick fix it` выглядел бы обычным фильтром, а Enter сделал бы
@@ -5130,6 +5172,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return source === 'local' ? 'this machine' : source;
   }
 
+  /** Находка поиска, чей каталог удалён: запускать негде. */
+  function showGone(row) {
+    showNotice(`Cannot open "${sessionName(row)}": its directory is gone (${row.cwd})`);
+  }
+
   /**
    * Открыть сессию в новом окне kitty.
    *
@@ -5161,6 +5208,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Окно уже открыто, и поднять его умеет только эта дорога: она гасит пикер
     // до публикации и выдаёт трекеру право на передний план.
     if (action === 'focus') return focusSession(row);
+    if (row.missing) return showGone(row);
     // Живая не-Claude, чьё окно отсюда не поднять: продолжение подняло бы
     // второй процесс на той же сессии, а перехвата у неё нет (решение coord
     // 02.12). Ничего не запускаем — только говорим, почему.
@@ -5281,6 +5329,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     await markSeen(row.id, Math.floor(Date.now() / 1000));
   }
 
+  /**
+   * Выбрана находка прошлого запроса: её строки стоят до нового ответа, и Enter
+   * сразу после правки открыл бы чужую. Клика это не касается — он по увиденной
+   * строке.
+   */
+  function staleFound() {
+    return Boolean((rows[active] || {}).found) && !transcriptSearch.state().answered;
+  }
+
   function choose(opts = {}) {
     const row = rows[active];
     if (!row) return;
@@ -5356,7 +5413,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Вход в режим ответов и выход из него меняют раму: у режима свой размер.
     // Все входы и выходы (хоткей, «?», `^K`, `/a`, Esc, стёртый префикс)
     // проходят здесь.
-    const answers = shownModeAndQuery().mode === 'answers';
+    const shown = shownModeAndQuery();
+    if (shown.mode === 'transcripts' && CONFIG.sshHost) transcriptSearch.input(shown.query);
+    const answers = shown.mode === 'answers';
     if (answers !== answersFrame) {
       answersFrame = answers;
       invoke('set_picker_size', { fullscreen, answers: answersFrame, ask: askOpen })
@@ -5480,6 +5539,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function openComment(row) {
     if (!row || !row.id) return;
+    // Сюда ведёт и прямая клавиша, мимо меню: см. `outside` в availableActions.
+    if (row.outside) return showNotice('Comment is unavailable: this session is older than the list');
     commentRow = row;
     commentTitle.textContent = `${sessionName(row)} — comment`;
     commentInput.value = row.comment || '';
@@ -6446,6 +6507,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // У строки детей есть cwd, и настроенные действия приняли бы её за сессию.
     if (!row || row.kind === 'child-strip') return;
     if (!actionsFor(row).some(a => a.id === id)) return;
+    // Эти три запускают в каталоге мимо openSession.
+    if (row.missing && ['new', 'terminal', 'open-remote'].includes(id)) return showGone(row);
     // Настроенные действия проверяются первыми: встроенных id немного, но
     // конфиг им не подчинён, и одинаковое имя не должно молча уводить в
     // встроенную ветку. Путь уже переведён — иначе действия не было бы в списке.
@@ -7366,7 +7429,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // живёт Ctrl+клик, и второе разошлось бы с первым молча.
     else if (e.key === 'Enter') {
       e.preventDefault();
-      choose({ noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
+      if (!staleFound()) choose({ noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
     }
     else if (e.key === 'Escape') { e.preventDefault(); onEscape(); }
   });

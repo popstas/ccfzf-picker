@@ -317,7 +317,9 @@ const CONSUMERS = [
 // у неё так и назван, и выборка ниже её больше не видит. Поле это понятие
 // windows11-manager (список claudeWt.projects), у сессии его не ставит никто,
 // и колонки у неё тоже не осталось.
-const NO_SOURCE = new Set(['desktop']);
+// `found` есть только у строки выдачи поиска по транскриптам: его вешает
+// TranscriptSearch.rows поверх строки сборщика.
+const NO_SOURCE = new Set(['desktop', 'found']);
 
 function readsOfConsumers() {
   const names = new Set();

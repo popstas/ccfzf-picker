@@ -37,6 +37,37 @@ Words separated by spaces must all match, in any order: `picker snooze` and
 request and the agent's reply, even with the prompt and answer columns off — the
 row tooltip shows both. A session is found by the start of its id too.
 
+### Transcript search
+
+A line starting with `*` — `*parser price` — searches what was said instead of
+what the list shows: your messages and the agent's replies in every Claude
+session on the ssh host from the config (`sshHost`), including those far older
+than the list reaches. Tool output, thinking and subagents are not searched, nor
+are Codex and agy sessions or the local sessions of this machine.
+
+- The query is sent 0.4 s after the last keystroke, from 3 characters on.
+- A word matches by its beginning, case does not matter, and all words must be
+  in one message. A forgotten layout works both ways: `gfhcth` finds `парсер`.
+- Up to 50 sessions, the freshest match first, one row per session. The second
+  line is `you:` or `agent:` and the fragment with the words highlighted; the
+  age on the right is the age of that message.
+- Enter does nothing until the answer to the line as typed has arrived; the rows
+  of the previous query stay on screen meanwhile and can be clicked.
+- A session older than the list reaches has no `Edit comment` and no `Type:` —
+  its comment and project directory are not known here.
+- Enter opens the session as usual. A session whose directory is gone is dimmed,
+  and Enter only says why — unless it is running and its window can be raised.
+  `New session`, `Open terminal` and `Open on <host>` say the same.
+- A match inside a background fork shows as the row of the session it came from,
+  with the fork's fragment.
+- Deleting the `*` brings the list back.
+
+Under the list: `Type at least 3 characters`, `Searching transcripts…` (the
+first query builds the index and takes about a minute), `Nothing found in
+transcripts.`, `More than 50 sessions, add a word`, or `Transcript search needs
+a remote source` when the config has no `sshHost`. It needs a ccfzf on that host
+that has `ccfzf --search`.
+
 ## The session row
 
 Name, project, the human's last request and the agent's reply.

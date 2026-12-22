@@ -71,6 +71,20 @@
     return has ? out : '';
   }
 
+  const PUNTO_EN = Object.fromEntries(Object.entries(PUNTO_RU).map(([ru, en]) => [en, ru]));
+
+  /**
+   * Запрос в другой раскладке, в обе стороны, посимвольно, — или пустая строка,
+   * если переложить нечего. Только для поиска по транскриптам: в репликах есть
+   * кириллица, поэтому там нужна и обратная половина, которой нет у puntoRu.
+   * Пробелы не трогаются — число слов то же.
+   */
+  function swapLayout(q) {
+    const low = String(q ?? '').toLowerCase();
+    const out = Array.from(low, ch => PUNTO_RU[ch] || PUNTO_EN[ch] || ch).join('');
+    return out === low ? '' : out;
+  }
+
   /**
    * Единственный отбор по тексту на весь пикер: сессии, проекты и снимки.
    *
@@ -151,5 +165,5 @@
     return list.filter(r => matchesText(`${r.label} ${searchableCwd(r.cwd)}`, q));
   }
 
-  return { filterSessions, filterProjects, searchableCwd, matchesText };
+  return { filterSessions, filterProjects, searchableCwd, matchesText, swapLayout };
 });

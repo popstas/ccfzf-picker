@@ -184,3 +184,13 @@ test('не разобрать никак — пустая строка', () => {
   ];
   assert.strictEqual(projectToken(same[0], same), '');
 });
+
+test('звёздочка включает поиск по транскриптам', () => {
+  assert.deepStrictEqual(parseQuery('*парсер'), { mode: 'transcripts', query: 'парсер' });
+  assert.deepStrictEqual(parseQuery(' * парсер прайс '), { mode: 'transcripts', query: 'парсер прайс' });
+  assert.deepStrictEqual(parseQuery('*'), { mode: 'transcripts', query: '' });
+  assert.deepStrictEqual(parseQuery('a*b'), { mode: 'sessions', query: 'a*b' });
+  assert.deepStrictEqual(parseQuery('/h *x'), { mode: 'history', query: '*x' });
+  assert.strictEqual(withPrefix('*x', 'history'), '/h x');
+  assert.strictEqual(withPrefix('/h x', 'transcripts'), '*x');
+});

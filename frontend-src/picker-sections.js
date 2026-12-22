@@ -172,6 +172,16 @@
     const override = o.collapsed && typeof o.collapsed === 'object' ? o.collapsed : {};
     const sections = [];
 
+    // Выдача поиска по транскриптам: уже отобрана и упорядочена той стороной,
+    // поэтому ни filterSessions, ни группировка её не трогают.
+    if (mode === 'transcripts' && (o.found || []).length) {
+      sections.push({
+        key: 'transcripts', label: 'Transcripts', kind: 'sessions',
+        rows: o.found, count: o.found.length, past: false,
+        ...(wide ? { column: COLUMN_LIVE } : {}),
+      });
+    }
+
     if (SESSION_MODES.includes(mode)) {
       let remote = null;
       for (const raw of o.groups || []) {

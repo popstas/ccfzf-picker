@@ -86,7 +86,9 @@
    */
   function projectTypeTarget(row) {
     const r = row || {};
-    if (r.kind === 'zellij' || r.kind === 'snapshot') return '';
+    // `outside` — находка поиска вне `--state`: каталог проекта не известен, а
+    // cwd у сессии из git worktree — не он.
+    if (r.kind === 'zellij' || r.kind === 'snapshot' || r.outside) return '';
     const cwd = r.kind === 'project' ? r.cwd : r.projectCwd;
     return typeof cwd === 'string' && cwd.startsWith('/') ? cwd : '';
   }
@@ -371,7 +373,9 @@
     // с нулём — то есть пикер отказа не видит и рисует комментарий
     // сохранённым. Через ssh пункт по-прежнему работает, поэтому мерка по
     // строке, а не по системе.
-    if (row && row.id && !winLocal) actions.push({ id: 'comment', label: 'Edit comment' });
+    // У находки поиска вне `--state` (`outside`) комментарий не известен, а
+    // пустое поле по Enter стёрло бы его.
+    if (row && row.id && !winLocal && !row.outside) actions.push({ id: 'comment', label: 'Edit comment' });
     // Автокомпакт одной сессии: подпись — текущее состояние, нажатие его
     // переворачивает. Флаг живёт там же, где комментарий, и мерка у пункта та
     // же; сверху — включённый режим (без таймера флаг ничего не значит) и
