@@ -171,7 +171,7 @@ test('окно ввода задачи — своим разделом и тол
   assert.match(text, /Win\+project hotkey — Open the task window/);
   assert.match(text, /Alt\+P — Change the project/);
   assert.match(text, /Alt\+2 — brainstorming/);
-  assert.match(text, /Ctrl\+N — Only create-task\nCtrl\+F — All toggles\nCtrl\+D — Default toggles/);
+  assert.match(text, /Ctrl\+N — Only create-task\nCtrl\+F — All toggles\nCtrl\+D — Default toggles\nCtrl\+O — All toggles off/);
   assert.doesNotMatch(text, /quiet/);
   assert.ok(!buildKeyReference({ askModifiers: modifiers }).some(s => s.title === 'Task window'));
 });
