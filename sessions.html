@@ -114,11 +114,10 @@
         .ask-t:hover, .ask-proj:hover { background: var(--row-hover); }
         .ask-t[aria-pressed="true"] { color: var(--fg-strong); background: var(--row-active); box-shadow: inset 2px 0 0 var(--warn); }
         .ask-t:focus-visible, .ask-proj:focus-visible { outline: 1px solid var(--warn); outline-offset: 1px; }
-        .ask-n { font: 11px/1 monospace; color: var(--fg-dimmer); }
         .ask-proj { margin-right: 6px; color: var(--fg-strong); background: var(--surface); }
         .ask-proj .winicon { margin: 0; }
         .ask-dot { display: grid; place-items: center; width: 16px; height: 16px; font-size: 10px; font-weight: 700; color: var(--fg-strong); background: var(--row-active); border-radius: 3px; }
-        .ask-keys { margin-left: auto; font-size: 11px; color: var(--fg-dim); white-space: nowrap; }
+        .ask-help { display: grid; place-items: center; width: 18px; height: 18px; margin-left: auto; align-self: flex-end; font-size: 11px; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 50%; cursor: help; }
         #ask-menu { flex: 0 0 auto; width: 300px; margin: 0 14px 12px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
         #ask-filter { width: calc(100% - 12px); margin: 2px 6px 4px; padding: 4px 6px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; outline: 0; }
         #ask-projects { max-height: 220px; overflow-y: auto; }
@@ -6870,6 +6869,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return window.OpenStrategy.altModel(CONFIG.projectHotkeyShiftModel, CONFIG.projectHotkeyBackupModel, lastState.defaultModel);
   }
 
+  function applyAskPreset(code) {
+    const on = window.PickerAsk.preset(askModifiers(), code);
+    if (!on || askSending) return;
+    askOn = on;
+    saveAskDraftSoon();
+    paintAsk();
+  }
+
   /** Клавиши окна ввода: пока оно открыто, клавиши списка не работают. */
   function askKeydown(e) {
     if (!askOpen) return false;
@@ -6936,6 +6943,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (resize[0]) invoke('resize_picker', { dx: resize[0], dy: 0 }).catch((err) => { askError = String(err); askErrorCwd = askCwd; });
       return true;
     }
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) applyAskPreset(e.code);
     if (e.altKey && !ctrl && !e.shiftKey) {
       const modifier = window.PickerAsk.modifierByCode(askModifiers(), e.code);
       if (modifier) {
@@ -6964,14 +6972,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       || `<span class="ask-dot">${escapeHtml(row.label.slice(0, 1).toUpperCase())}</span>`;
     const buttons = askModifiers().map(m => {
       const svg = m.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${window.PickerAsk.ICONS[m.icon]}</svg>` : '';
-      const key = m.key ? `<span class="ask-n">${escapeHtml(m.key.slice(4).toUpperCase())}</span>` : '';
       return `<button type="button" class="ask-t" data-mod="${escapeHtml(m.name)}" aria-pressed="${Boolean(askOn[m.name])}">`
-        + `${svg}${escapeHtml(m.name)}${key}</button>`;
+        + `${svg}${escapeHtml(m.name)}</button>`;
     }).join('');
-    const model = altModel();
-    const alt = model ? `Ctrl+Enter ${escapeHtml(model)} · ` : '';
-    const bar = `<button type="button" class="ask-proj" data-project title="Change project (Alt+P)">${icon}${escapeHtml(row.label)}</button>`
-      + `${buttons}<span class="ask-keys">Enter start · ${alt}Shift+Enter new line · Esc hide</span>`;
+    // title, а не свой блок: окно низкое, блок внутри него обрезался бы.
+    const keys = escapeHtml(window.KeyReference.askKeys(altModel(), askModifiers())
+      .map(r => `${r.key} — ${r.label}`).join('\n'));
+    const bar = `<button type="button" class="ask-proj" data-project title="Change project">${icon}${escapeHtml(row.label)}</button>`
+      + `${buttons}<span class="ask-help" role="img" title="${keys}" aria-label="${keys}">?</span>`;
     // Только по смене: перерисовка на каждый опрос сбивала бы фокус с кнопки.
     if (bar !== askBarHtml) {
       askBar.innerHTML = bar;

@@ -138,7 +138,9 @@ keys shape it, and saving from this window keeps them.
   `pickerSize.answers`; `0` is the default, 1080 px. There is no height: it
   follows the text. `Alt+←/→` in the window writes the width.
 - `ask.modifiers` — the toggles under the field. Without the key the built-in
-  list is used; with it the list is replaced whole:
+  list is used; with it the list is replaced whole. The
+  [`Ctrl+N` preset](interface.md#task-window) looks for the name `create-task`:
+  without such an entry it turns every toggle off.
 
   ```yaml
   ask:
