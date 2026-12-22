@@ -366,3 +366,9 @@ test('строка сессии снимка несёт иконку своег�
   assert.deepStrictEqual(buildSnapshotRows([SNAP], new Set(), '', {})
     .filter(r => r.kind === 'snapshot-session').map(r => r.windowIcon), ['', '']);
 });
+
+test('снимки ищутся по двум словам в любом порядке', () => {
+  const found = rowsUnderDays([SNAP], undefined, 'picker js')
+    .filter(r => r.kind === 'snapshot-session');
+  assert.deepEqual(found.map(r => r.id), ['aaa']);
+});

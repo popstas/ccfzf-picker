@@ -90,6 +90,13 @@ test('строка с настоящего пути доезжает до име
   assert.strictEqual(filterSessions(groups, 'нет такой сессии').length, 0);
 });
 
+test('запрос человека из ответа агрегатора доезжает до поиска', () => {
+  const groups = buildSessionsPayload({ ok: true, sessions: [aggregatorSession()] }, 'cost').groups;
+  // Оба слова есть только в agent.prompt / agent.summary, не в имени и пути.
+  assert.strictEqual(filterSessions(groups, 'почини')[0].sessions.length, 1);
+  assert.strictEqual(filterSessions(groups, 'зелёная почини')[0].sessions.length, 1);
+});
+
 test('строка доезжает до правых колонок глифа', () => {
   const row = firstRow([aggregatorSession()]);
   assert.strictEqual(Glyph.statusDotHtml(row), '<div class="dot review"></div>');

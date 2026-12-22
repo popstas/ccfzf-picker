@@ -32,6 +32,11 @@ A single line at the top filters every panel at once. Five mode prefixes
 (`/l`, `/r`, `/h`, `/p`, `/s`) leave one panel on screen. A forgotten keyboard
 layout is not a problem: `зшслук` finds `picker`.
 
+Words separated by spaces must all match, in any order: `picker snooze` and
+`snooze picker` give the same rows. Sessions are also searched by the last
+request and the agent's reply, even with the prompt and answer columns off — the
+row tooltip shows both. A session is found by the start of its id too.
+
 ## The session row
 
 Name, project, the human's last request and the agent's reply.

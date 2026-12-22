@@ -183,3 +183,59 @@ test('сессия из worktree находится по основному пр
   ];
   assert.deepStrictEqual(filterRows(rows, 'site').map(r => r.label), ['child']);
 });
+
+// ── Несколько слов и поиск по запросу и ответу ─────────────────────────────
+
+const WORDS = [{
+  key: 'live', label: 'Active', sessions: [
+    {
+      id: '4380f1c2-aaaa-bbbb-cccc-000000000021', label: 'picker-search',
+      cwd: '/home/user/projects/js/snooze-ui',
+      agentPrompt: 'почини сборку', agentDescription: 'Зелёные тесты',
+    },
+    { id: '9911aaaa-4380-bbbb-cccc-000000000022', label: 'picker', cwd: '/home/user/projects/js/demo' },
+  ],
+}];
+
+const found = q => filterSessions(WORDS, q).flatMap(g => g.sessions.map(s => s.label));
+
+test('слова ищутся в любом порядке и в разных полях', () => {
+  assert.deepStrictEqual(found('snooze picker'), ['picker-search']);
+  assert.deepStrictEqual(found('picker snooze'), ['picker-search']);
+});
+
+test('не нашлось одно слово из двух — строки нет', () => {
+  assert.deepStrictEqual(found('picker нетслова'), []);
+});
+
+test('несколько пробелов между словами не мешают', () => {
+  assert.deepStrictEqual(found('picker    snooze'), ['picker-search']);
+});
+
+test('раскладка переводится у каждого слова отдельно', () => {
+  // `зшслук` — это `picker`, набранный на тех же клавишах.
+  assert.deepStrictEqual(found('зшслук snooze'), ['picker-search']);
+});
+
+test('сессия находится по словам из запроса человека и ответа агента', () => {
+  assert.deepStrictEqual(found('сборку зелёные'), ['picker-search']);
+});
+
+test('строка без запроса и ответа не находится по undefined и null', () => {
+  const rows = [
+    { label: 'x', cwd: '/home/user/x' },
+    { label: 'y', cwd: '/home/user/y', agentPrompt: null, agentDescription: null },
+  ];
+  assert.deepStrictEqual(filterRows(rows, 'undefined'), []);
+  assert.deepStrictEqual(filterRows(rows, 'null'), []);
+});
+
+test('начало id вместе со словом имени находит, середина id — нет', () => {
+  assert.deepStrictEqual(labels(filterSessions(GROUPS, '4380 setup')), ['macos-claude-setup']);
+  assert.deepStrictEqual(labels(filterSessions(GROUPS, '4380 demo')), []);
+});
+
+test('проекты ищутся по двум словам', () => {
+  assert.deepStrictEqual(filterProjects(ROWS, 'js demo').map(r => r.label), ['demo']);
+  assert.deepStrictEqual(filterProjects(ROWS, 'demo shell'), []);
+});

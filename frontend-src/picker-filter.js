@@ -26,6 +26,11 @@
     return String(cwd ?? '').replace(/^\/home(?=\/|$)/i, '');
   }
 
+  /** Слова запроса: найтись обязано каждое, в любом порядке. */
+  function words(q) {
+    return q.split(/\s+/);
+  }
+
   // Id участвует в отборе только началом, в отличие от имени и пути: он
   // длинный и случайный, и вхождение посередине давало бы ложные попадания.
   function matchesId(id, q) {
@@ -69,7 +74,8 @@
   /**
    * Единственный отбор по тексту на весь пикер: сессии, проекты и снимки.
    *
-   * Совпадение по «исходный ИЛИ переложенный» — иначе `home`, набранное
+   * Запрос делится на слова по пробелам, и совпадение — когда найдено каждое.
+   * Слово совпадает по «исходное ИЛИ переложенное» — иначе `home`, набранное
    * верно, перестало бы находить само себя. Три копии `includes(q)` тут и
    * были причиной завести общую функцию: перевод, положенный в две из трёх,
    * дал бы поиск, который работает в сессиях и молчит в снимках.
@@ -80,9 +86,11 @@
   function matchesText(text, q) {
     if (!q) return true;
     const hay = String(text ?? '').toLowerCase();
-    if (hay.includes(q)) return true;
-    const punto = puntoRu(q);
-    return Boolean(punto) && hay.includes(punto);
+    return words(q).every((word) => {
+      if (hay.includes(word)) return true;
+      const punto = puntoRu(word);
+      return Boolean(punto) && hay.includes(punto);
+    });
   }
 
   function filterSessions(groups, query) {
@@ -113,13 +121,19 @@
       // (vendorNameHtml): запрос `codex` находит все codex-сессии разом. У
       // Claude в стоге пусто — метки у неё нет.
       //
+      // Последний запрос человека и ответ агента — десятым и одиннадцатым: оба
+      // стоят в строке и в её подсказке (rowTitle), а показанное обязано и
+      // находиться. Выключенные колонки поиск не сужают: подсказка есть всегда.
+      //
       // `?? ''` обязателен у всех: ни окна, ни комментария, ни zellij у строки
       // может не быть вовсе, и undefined уехало бы в стог словом, которое нашло бы
       // разом всю историю.
-      .map(g => ({ ...g, sessions: g.sessions.filter(s =>
-        matchesText(
-          `${s.label} ${searchableCwd(s.cwd)} ${s.windowTitle ?? ''} ${s.comment ?? ''} ${s.zellij ?? ''} ${s.head ? `head:${s.head}` : ''} ${s.task?.text ?? ''} ${s.worktree ? searchableCwd(s.projectCwd) : ''} ${vendorWords(s)}`, q)
-        || matchesId(s.id, q)) }))
+      .map(g => ({ ...g, sessions: g.sessions.filter((s) => {
+        const hay = `${s.label} ${searchableCwd(s.cwd)} ${s.windowTitle ?? ''} ${s.comment ?? ''} ${s.zellij ?? ''} ${s.head ? `head:${s.head}` : ''} ${s.task?.text ?? ''} ${s.worktree ? searchableCwd(s.projectCwd) : ''} ${vendorWords(s)} ${s.agentPrompt ?? ''} ${s.agentDescription ?? ''}`;
+        // По словам, а не всем запросом: одно слово может быть началом id,
+        // остальные — из стога.
+        return words(q).every(word => matchesText(hay, word) || matchesId(s.id, word));
+      }) }))
       .filter(g => g.sessions.length > 0);
   }
 

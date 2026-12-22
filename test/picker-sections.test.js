@@ -1031,3 +1031,19 @@ test('секция snoozed в groupByProjectType: orderKeyOf = live, свёрн�
     ['home', 'work'],
   );
 });
+
+test('отложенная сессия находится по словам запроса человека', () => {
+  const groups = [{
+    key: 'live',
+    label: 'Active sessions',
+    sessions: [session('other', { label: 'other' })],
+    snoozed: [session('sn1', { label: 'alpha', agentPrompt: 'чини биллинг' }), session('sn2', { label: 'docs' })],
+    remote: false,
+  }];
+  const [live] = buildSections(base({
+    groups, projects: [], snapshots: [], query: 'биллинг alpha', snoozedCollapsed: true,
+  }));
+  assert.deepStrictEqual(
+    live.rows.map(r => (r.kind === 'snoozed-group' ? r.kind : r.id)), ['snoozed-group', 'sn1'],
+  );
+});
