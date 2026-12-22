@@ -4689,6 +4689,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * `s`: экран сроков из `^K`. Главного меню под ним нет (`actions` не
+   * передаются), поэтому «назад» его закрывает и оставляет кадр как был.
+   */
+  function openAnswersSnooze(id) {
+    const row = answersRow(id) || { id, label: answersState.frame.name };
+    renderSnoozeMenu({ key: id, label: sessionName(row), answers: id });
+  }
+
+  /**
+   * Отложить из Answer и уйти к следующей ждущей, как по `w`; просмотренной не
+   * делает (Стас 21.12). Кадр под открытым экраном сменился — его не трогаем.
+   */
+  function snoozeFromAnswers(id, durationSec) {
+    snoozeRow(answersRow(id) || { id }, durationSec);
+    answersDone.add(id);
+    if (answersState?.frame?.id === id) goToNeighbour(answersState.frame, id, 1, { closeOnLast: true });
+    render();
+  }
+
+  /**
    * `e`: перейти в окно сессии — той же дорогой, что Enter в списке (подъём
    * окна, менеджер или местный терминал; пикер гасится там же). Из режима
    * выходим до открытия: иначе при следующем показе пикер застрял бы в кадре, а
@@ -4725,6 +4745,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (out.send) sendAnswers(out.send);
     else if (out.end) endFromAnswers(out.end);
+    else if (out.snooze) openAnswersSnooze(out.snooze);
     else if (out.go === 'next' || out.go === 'prev') {
       goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1, { closeOnLast: !!out.seen });
     }
@@ -6688,8 +6709,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   function snoozeFromMenu(durationSec) {
     const key = menuKey;
+    // Открыт из Answer: `rows` там пуст, сессия — та, для которой открыли экран.
+    const answersId = menuMainData?.answers;
     closeMenu();
-    snoozeRow(rows.find(r => rowKey(r) === key), durationSec);
+    if (answersId) snoozeFromAnswers(answersId, durationSec);
+    else snoozeRow(rows.find(r => rowKey(r) === key), durationSec);
   }
 
   /**
@@ -6728,7 +6752,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!action || !menuKey) return;
     if (menuSubmenu === 'snooze') {
       if (action.id === 'snooze:back') {
-        if (menuMainData) renderMenu(menuMainData);
+        if (menuMainData?.actions) renderMenu(menuMainData);
         else closeMenu();
         return;
       }
@@ -7239,7 +7263,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else if (e.key === 'Enter') { e.preventDefault(); runMenuAction(); }
       else if (menuSubmenu === 'snooze' && (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'Backspace')) {
         e.preventDefault();
-        if (menuMainData) renderMenu(menuMainData);
+        if (menuMainData?.actions) renderMenu(menuMainData);
         else closeMenu();
       }
       else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }

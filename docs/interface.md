@@ -139,7 +139,9 @@ transcript lies where the session was opened.
 ## Snooze
 
 **`Snooze…`** in the `^K` menu (or a right click) puts a session aside for a
-while. It is offered for live sessions of this machine only and has no hotkey.
+while. In the list it is offered for live sessions of this machine only and has
+no hotkey; in answers mode `s` opens the same list of periods for the session on
+screen.
 The second screen lists `30m`, `1h`, `2h`, `3h`, `4h`, `8h`, `12h` and `16h`,
 each with the time it ends, then `Custom…`: a digit `1`–`9`, `Enter` or a click
 picks one; `Esc`, `←`, `Backspace` or `← Back` returns to the menu.
@@ -227,7 +229,11 @@ is never handed to its default program, because the path comes from the agent's
 text. Masks (`*.png`), paths with `..`, a bare file name, code blocks and the
 text of questions and options are not links.
 
-`Tab` / `Shift+Tab`
+`s` puts the session on screen aside: it opens the same list of periods as
+[Snooze](#snooze), with the same keys. Picking one snoozes the session and moves
+to the next waiting one (on the last one the picker hides) without marking it
+seen; `Esc`, `←`, `Backspace`, `← Back` or a click outside returns to the same
+answer. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` goes back to the list — or hides
 the picker when the mode was opened by its global hotkey (setting
 `answersHotkeyEscCloses`, on by default). What

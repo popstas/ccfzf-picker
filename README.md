@@ -119,7 +119,9 @@ and a session opens in the terminal of your choice.
   reply. `q` marks the session seen (everywhere in this mode) and moves to the next
   one — on the last one it hides the picker; Tab only browses and leaves it unseen.
   `w` ends a session that is not working (`claude-wt session end` on the aggregator
-  machine) and moves on the same way; `e` jumps to the session's window. The panel header is the session's list row.
+  machine) and moves on the same way; `e` jumps to the session's window;
+  `s` snoozes the session for a chosen time and moves on without marking it seen.
+  The panel header is the session's list row.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
   Tab moves on and keeps what you typed).
 - **Start a task without opening a terminal** (Windows) — every project hotkey
@@ -143,8 +145,8 @@ and a session opens in the terminal of your choice.
   without closing the picker; moving the mouse highlights the row under the
   pointer, while arrow keys take selection back. Running (`active`) sessions are
   skipped with a statusline notice.
-- **Snooze a session** — `^K` / right-click → **Snooze…** puts a live session
-  of this machine aside for 30m, 1h, 2h, 3h, 4h, 8h, 12h, 16h or a custom time (keys `1`–`9`),
+- **Snooze a session** — `^K` / right-click → **Snooze…** (or `s` in answers
+  mode) puts a live session of this machine aside for 30m, 1h, 2h, 3h, 4h, 8h, 12h, 16h or a custom time (keys `1`–`9`),
   child sessions included. It moves into the `Snoozed` sublist, collapsed by
   default, until the time is up or you pick **Unsnooze**. On waking, with
   windows11-manager on this machine, the taskbar button of its window blinks
