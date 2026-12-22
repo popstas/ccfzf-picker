@@ -38,6 +38,7 @@ const FILES = [
   'frontend-src/session-actions.js',
   'frontend-src/config-shape.js',
   'frontend-src/picker-filter.js',
+  'frontend-src/transcript-search.js',
   'frontend-src/picker-snapshots.js',
   'frontend-src/picker-mode.js',
   'frontend-src/picker-answers.js',
