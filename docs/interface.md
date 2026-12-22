@@ -51,6 +51,10 @@ are Codex and agy sessions or the local sessions of this machine.
 - Up to 50 sessions, the freshest match first, one row per session. The second
   line is `you:` or `agent:` and the fragment with the words highlighted; the
   age on the right is the age of that message.
+- Enter does nothing until the answer to the line as typed has arrived; the rows
+  of the previous query stay on screen meanwhile and can be clicked.
+- A session older than the list reaches has no `Edit comment` and no `Type:` —
+  its comment and project directory are not known here.
 - Enter opens the session as usual. A session whose directory is gone is dimmed,
   and Enter only says why — unless it is running and its window can be raised.
 - Deleting the `*` brings the list back.

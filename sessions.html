@@ -3096,7 +3096,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const unknown = window.TranscriptSearch.unknownSessions(results, sessions, CONFIG.sshHost);
     const built = window.SessionGroups.labelSessions(
       rowsOf({ ...lastState, sessions: [...sessions, ...unknown] }));
-    return window.TranscriptSearch.rows(results, built);
+    return window.TranscriptSearch.rows(results, built, unknown);
   }
 
   function shownModeAndQuery() {
@@ -5327,6 +5327,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     await markSeen(row.id, Math.floor(Date.now() / 1000));
   }
 
+  /**
+   * Выбрана находка прошлого запроса: её строки стоят до нового ответа, и Enter
+   * сразу после правки открыл бы чужую. Клика это не касается — он по увиденной
+   * строке.
+   */
+  function staleFound() {
+    return Boolean((rows[active] || {}).found) && !transcriptSearch.state().answered;
+  }
+
   function choose(opts = {}) {
     const row = rows[active];
     if (!row) return;
@@ -5528,6 +5537,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function openComment(row) {
     if (!row || !row.id) return;
+    // Сюда ведёт и прямая клавиша, мимо меню: см. `outside` в availableActions.
+    if (row.outside) return showNotice('Comment is unavailable: this session is older than the list');
     commentRow = row;
     commentTitle.textContent = `${sessionName(row)} — comment`;
     commentInput.value = row.comment || '';
@@ -7414,7 +7425,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // живёт Ctrl+клик, и второе разошлось бы с первым молча.
     else if (e.key === 'Enter') {
       e.preventDefault();
-      choose({ noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
+      if (!staleFound()) choose({ noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
     }
     else if (e.key === 'Escape') { e.preventDefault(); onEscape(); }
   });

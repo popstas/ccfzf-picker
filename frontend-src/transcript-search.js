@@ -16,7 +16,12 @@
   function request(query) {
     const q = String(query ?? '').trim();
     if (q.length < MIN_LENGTH) return null;
-    return { query: q, alt: filterApi.swapLayout(q) };
+    // Отдельный знак (`[`, `;`) в другой раскладке стал бы буквой — и
+    // обязательным словом, которого в реплике нет.
+    const words = q.split(/\s+/);
+    const swapped = words.map(w => (/[\p{L}\p{N}]/u.test(w) ? filterApi.swapLayout(w) : ''));
+    const alt = swapped.some(Boolean) ? swapped.map((s, i) => s || words[i]).join(' ') : '';
+    return { query: q, alt };
   }
 
   const list = results => (Array.isArray(results) ? results : []);
@@ -37,16 +42,21 @@
       }));
   }
 
-  /** Строки выдачи: в порядке ответа, с фрагментом и пометкой каталога. */
-  function rows(results, sessionRows) {
-    const byId = new Map((sessionRows || []).map(s => [s.id, s]));
-    return list(results)
-      .filter(r => byId.has(r.id))
-      .map(r => ({
-        ...byId.get(r.id),
-        found: { at: r.at, role: r.role, snippet: r.snippet },
-        missing: r.missing === true,
-      }));
+  /**
+   * Строки выдачи: в порядке ответа, с фрагментом и пометками. Карточек у
+   * сессии столько же, сколько в списке (по одной на окно). `outside` — сессия
+   * из `unknown`: ни комментария, ни каталога проекта о ней не известно.
+   */
+  function rows(results, sessionRows, unknown) {
+    const byId = new Map();
+    for (const row of sessionRows || []) byId.set(row.id, [...(byId.get(row.id) || []), row]);
+    const outside = new Set((unknown || []).map(s => s.id));
+    return list(results).flatMap(r => (byId.get(r.id) || []).map(row => ({
+      ...row,
+      found: { at: r.at, role: r.role, snippet: r.snippet },
+      missing: r.missing === true,
+      outside: outside.has(r.id),
+    })));
   }
 
   const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

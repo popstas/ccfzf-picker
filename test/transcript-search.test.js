@@ -33,7 +33,8 @@ test('строки идут в порядке ответа, известная �
   const built = buildSessionList({
     sessions: [...state, ...unknownSessions(RESULTS, state, 'remote-host')], state: {},
   });
-  const out = rows(RESULTS, built);
+  const out = rows(RESULTS, built, unknownSessions(RESULTS, state, 'remote-host'));
+  assert.deepStrictEqual(out.map(r => r.outside), [true, false]);
   assert.deepStrictEqual(out.map(r => r.id), ['a', 'b']);
   assert.strictEqual(out[0].cwd, '/home/user/a');
   assert.strictEqual(out[0].source, 'remote-host');
@@ -147,4 +148,15 @@ test('подпись под списком', () => {
   assert.strictEqual(status('h', { ...done, results: [] }, 'abc'), 'Nothing found in transcripts.');
   assert.strictEqual(status('h', { ...done, more: true }, 'abc'), 'More than 50 sessions, add a word');
   assert.strictEqual(status('h', done, 'abc'), '');
+});
+
+test('сессия с окнами на двух машинах отдаёт обе карточки, как в списке', () => {
+  // Одна из двух — та, чьё окно здесь: потеряй её, и Enter завёл бы второй процесс.
+  const cards = [{ id: 'b', windowHost: 'mac' }, { id: 'b', windowHost: 'win' }];
+  assert.deepStrictEqual(rows(RESULTS, cards).map(r => r.windowHost), ['mac', 'win']);
+});
+
+test('отдельно стоящий знак не становится словом другой раскладки', () => {
+  assert.strictEqual(request('rows [ active ]').alt, 'кщцы [ фсешму ]');
+  assert.strictEqual(request('[ ] ;').alt, '');
 });

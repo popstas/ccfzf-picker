@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { buildSections } = require('../frontend-src/picker-sections');
 const { ageText } = require('../frontend-src/session-glyph');
+const { availableActions } = require('../frontend-src/session-actions');
 
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
@@ -79,4 +80,37 @@ test('страница зовёт поиск из ввода и снимает �
   assert.match(pageFunction('render'), /mode !== 'transcripts'\) transcriptSearch\.reset\(\)/);
   assert.match(pageFunction('render'), /TranscriptSearch\.status\(/);
   assert.match(HTML, /invoke\('search_transcripts', \{ source: CONFIG\.sshHost, query: ask\.query, alt: ask\.alt \}\)/);
+});
+
+test('у находки вне --state нет Edit comment и Type: комментарий и каталог проекта неизвестны', () => {
+  // Пустое поле комментария по Enter стёрло бы тот, что лежит на той стороне.
+  const row = { id: 'a', cwd: '/home/user/x', projectCwd: '/home/user/x', kind: 'interactive', source: 'remote-host' };
+  const ids = r => availableActions(r, {}, { projectTypes: ['work'] }).map(a => a.id)
+    .filter(id => id === 'comment' || id.startsWith('type:'));
+  assert.deepStrictEqual(ids(row), ['type:work', 'comment']);
+  assert.deepStrictEqual(ids({ ...row, outside: true }), []);
+});
+
+test('клавиша комментария у такой находки называет причину, а не открывает пустое поле', () => {
+  const seen = [];
+  const context = { showNotice: text => seen.push(text) };
+  vm.createContext(context);
+  vm.runInContext(pageFunction('openComment'), context);
+  context.openComment({ id: 'a', outside: true });
+  assert.deepStrictEqual(seen, ['Comment is unavailable: this session is older than the list']);
+});
+
+test('Enter до ответа на новый запрос не открывает находку прошлого', () => {
+  let answered = false;
+  const context = { rows: [{ id: 'a', found: {} }, { id: 'b' }], active: 0, transcriptSearch: { state: () => ({ answered }) } };
+  vm.createContext(context);
+  vm.runInContext(pageFunction('staleFound'), context);
+  assert.strictEqual(context.staleFound(), true);
+  context.active = 1;
+  assert.strictEqual(context.staleFound(), false, 'обычной строки это не касается');
+  context.active = 0;
+  answered = true;
+  assert.strictEqual(context.staleFound(), false);
+  // Проводка: спрашивает только клавиша, клик зовёт choose как звал.
+  assert.match(HTML, /if \(!staleFound\(\)\) choose\(\{ noAutoplace/);
 });
