@@ -441,6 +441,10 @@
           default: true,
           hint: 'Esc in answers mode opened by its global hotkey hides the picker '
             + 'instead of going back to the session list.' },
+        { id: 'answersAllowCommands', label: 'Allow replies starting with /', type: 'bool',
+          default: false,
+          hint: 'Claude Code runs such a reply as a command, as if you typed it in the session '
+            + 'window. Claude Code sessions only; a reply starting with ! is always refused.' },
         { id: 'answersLineHeight', label: 'Review text line height', type: 'text',
           decimal: true, default: 1.5,
           hint: 'Line spacing of the text in answers mode: a number from 0.8 to 3.' },

@@ -105,8 +105,10 @@ and a session opens in the terminal of your choice.
   earlier questions and marked summaries (answered ones are read only).
   Select any text and press `Alt+Q` to comment on it, or `r`
   to write a reply of your own: both are sent along with the answer, or on their
-  own, and `✎` edits them. `http://` and `https://` links in the agent's text
-  (not in questions or options) open in your browser on click. A path to a file
+  own, and `✎` edits them. A reply starting with `/` is run by Claude Code as a
+  command only if you allow it on the Answers tab; `!` is always refused.
+  `http://` and `https://` links in the agent's text (not in questions or
+  options) open in your browser on click. A path to a file
   there (`~/tmp/shot.png`, `docs/notes.md`) that `pathMap` can reach from this
   machine opens in PowerToys Peek on click (a folder in Explorer) and in Obsidian
   on `Shift`+click. Whatever you picked or typed stays until it is sent,
