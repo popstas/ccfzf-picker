@@ -156,6 +156,9 @@ pub fn open(path: &str, app: &str) -> Result<(), String> {
                 tries -= 1;
                 std::thread::sleep(Duration::from_millis(300));
             }
+            // Уже запущенный Obsidian поднимает окно сам, а без права от
+            // переднего процесса (пикер: клик наш) только мигает на панели задач.
+            crate::allow_any_foreground();
             crate::open_http_url(&obsidian_uri(&local))
         }
         _ => Err(format!("unknown app: {app}")),
