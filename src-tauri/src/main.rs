@@ -1602,6 +1602,18 @@ async fn set_comment(
     .map_err(|e| format!("comment task failed: {e}"))?
 }
 
+/// Поиск по транскриптам (`*слова` в строке поиска).
+///
+/// `async` — по той же причине, что у `set_comment`: первый запрос строит
+/// индекс и идёт около минуты.
+#[tauri::command]
+async fn search_transcripts(source: String, query: String, alt: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    tauri::async_runtime::spawn_blocking(move || state_source::search_transcripts(&source, &query, &alt))
+        .await
+        .map_err(|e| format!("search task failed: {e}"))?
+}
+
 /// Включить или выключить автокомпакт одной сессии на машине её источника.
 ///
 /// Флаг живёт рядом с комментарием (`ccfzf --auto-compact`) и приезжает в
@@ -4477,7 +4489,7 @@ fn main() {
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
             new_session_mqtt, vendor_new_mqtt,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
-            set_comment, set_auto_compact, answers_end, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
+            set_comment, set_auto_compact, search_transcripts, answers_end, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh

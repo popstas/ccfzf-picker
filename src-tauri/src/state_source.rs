@@ -238,6 +238,51 @@ fn ssh(ssh_host: &str) -> std::process::Command {
     cmd
 }
 
+/// Вызов ccfzf, которому текст отдаётся на stdin, а не аргументом.
+fn output_with_stdin(
+    source: &Source,
+    args: Vec<String>,
+    input: &str,
+) -> Result<std::process::Output, String> {
+    let mut child = command_for(source, false)?
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("failed to start: {e}"))?;
+    child
+        .stdin
+        .take()
+        .ok_or_else(|| "ssh has no stdin".to_string())?
+        .write_all(input.as_bytes())
+        .map_err(|e| format!("cannot write to ccfzf: {e}"))?;
+    child.wait_with_output().map_err(|e| format!("ccfzf failed: {e}"))
+}
+
+fn search_args(source: &Source) -> Vec<String> {
+    ccfzf_args(source, &["--search"])
+}
+
+/// Две строки контракта `ccfzf --search`: запрос и он же в другой раскладке.
+fn search_stdin(query: &str, alt: &str) -> String {
+    let line = |s: &str| s.replace(['\n', '\r'], " ");
+    format!("{}\n{}\n", line(query), line(alt))
+}
+
+/// Поиск по транскриптам машины источника (`ccfzf --search`).
+///
+/// Запрос — слова человека, поэтому едет через stdin по той же причине, что и
+/// комментарий (`set_comment`).
+pub fn search_transcripts(source: &Source, query: &str, alt: &str) -> Result<serde_json::Value, String> {
+    let out = output_with_stdin(source, search_args(source), &search_stdin(query, alt))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --search: {e}"))
+}
+
 /// Записать комментарий к сессии на машине её источника.
 ///
 /// Текст уходит на **stdin**, а не аргументом, и это не удобство. `ssh host
@@ -255,22 +300,7 @@ pub fn set_comment(source: &Source, id: &str, text: &str, from: &str) -> Result<
     if !looks_like_session_id(id) {
         return Err("not a session id".into());
     }
-    let mut child = command_for(source, false)?
-        .args(comment_args(source, id, from))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("failed to start: {e}"))?;
-    child
-        .stdin
-        .take()
-        .ok_or_else(|| "ssh has no stdin".to_string())?
-        .write_all(text.as_bytes())
-        .map_err(|e| format!("cannot send the comment: {e}"))?;
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("ccfzf failed: {e}"))?;
+    let out = output_with_stdin(source, comment_args(source, id, from), text)?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
@@ -449,7 +479,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, sources_from,
+        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, sources_from,
         state_args, Source, DUMP_ENV,
     };
 
@@ -708,5 +738,22 @@ mod tests {
             comment_args(&Source::Local, id, "mac"),
             vec!["--comment".to_string(), id.to_string(), "mac".to_string()]
         );
+    }
+
+    #[test]
+    fn search_args_differ_by_transport() {
+        assert_eq!(
+            search_args(&Source::Ssh("remote-host".into())),
+            vec!["ccfzf".to_string(), "--search".to_string()]
+        );
+        assert_eq!(search_args(&Source::Local), vec!["--search".to_string()]);
+    }
+
+    #[test]
+    fn search_stdin_is_always_two_lines() {
+        // Перевод строки внутри запроса стал бы второй раскладкой, а внутри
+        // второй — третьей строкой, о которой контракт не знает.
+        assert_eq!(search_stdin("gfhcth x", "парсер x"), "gfhcth x\nпарсер x\n");
+        assert_eq!(search_stdin("a\nb\r\nc", "d\ne"), "a b  c\nd e\n");
     }
 }
