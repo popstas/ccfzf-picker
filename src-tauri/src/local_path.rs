@@ -7,13 +7,16 @@ use std::time::Duration;
 
 use crate::editor::Os;
 
-/// Путь со страницы: только абсолютный и без управляющих символов — иначе он
-/// сошёл бы программе за ключ или считался бы от чужого каталога. UNC
+/// Путь со страницы: только абсолютный, без управляющих символов и без
+/// сегментов из точек и пробелов — иначе он сошёл бы программе за ключ,
+/// считался бы от чужого каталога или значил бы не то, что написано (`a.bat\.`
+/// Win32 читает как `a.bat`, а «папкой файла» такой строки был бы сам файл). UNC
 /// пропускается: им бывает сам корень `pathMap`, а чужой хост из текста агента
 /// отсекает `mapTextPath`.
 fn check_path(path: &str) -> Result<(), String> {
     let drive = matches!(path.as_bytes(), [d, b':', b'\\' | b'/', ..] if d.is_ascii_alphabetic());
-    if (drive || path.starts_with('/') || path.starts_with(r"\\")) && !path.chars().any(char::is_control) {
+    let dots = path.split(['\\', '/']).any(|s| !s.is_empty() && s.trim_end_matches(['.', ' ']).is_empty());
+    if (drive || path.starts_with('/') || path.starts_with(r"\\")) && !dots && !path.chars().any(char::is_control) {
         Ok(())
     } else {
         Err(format!("not an absolute path: {path}"))
@@ -35,9 +38,6 @@ fn parent(path: &str) -> String {
 
 /// argv просмотра. Папка — файловый менеджер, файл — Peek или Quick Look; нет
 /// просмотрщика — папка файла, но не сам файл.
-///
-/// shortcut: explorer.exe режет аргумент по запятой, если в пути нет пробела
-/// (тогда он без кавычек); понадобится — `raw_arg` с кавычками.
 fn preview_argv(path: &str, is_dir: bool, os: Os, peek: Option<String>) -> Vec<String> {
     let argv = |parts: &[&str]| parts.iter().map(|p| p.to_string()).collect();
     match os {
@@ -57,6 +57,26 @@ fn preview_argv(path: &str, is_dir: bool, os: Os, peek: Option<String>) -> Vec<S
         Os::Other if is_dir => argv(&["xdg-open", path]),
         Os::Other => argv(&["xdg-open", &parent(path)]),
     }
+}
+
+/// Последняя проверка перед запуском: проводник и `xdg-open` открывают файл
+/// программой по умолчанию, поэтому им отдаётся только настоящий каталог.
+///
+/// shortcut: папка с запятой и без пробела в пути не открывается вовсе —
+/// аргумент уходит без кавычек, и explorer режет его по запятой; понадобится —
+/// `raw_arg` с кавычками.
+fn guard(argv: Vec<String>) -> Result<Vec<String>, String> {
+    if let [app, dir] = argv.as_slice() {
+        if app == "explorer.exe" || app == "xdg-open" {
+            if !Path::new(dir).is_dir() {
+                return Err(format!("not a folder: {dir}"));
+            }
+            if app == "explorer.exe" && dir.contains(',') && !dir.contains([' ', '\t']) {
+                return Err(format!("cannot open a folder with a comma in its path: {dir}"));
+            }
+        }
+    }
+    Ok(argv)
 }
 
 /// Пути вольтов из `obsidian.json` самого Obsidian.
@@ -121,7 +141,7 @@ pub fn open(path: &str, app: &str) -> Result<(), String> {
     check_path(path)?;
     let meta = std::fs::metadata(path).map_err(|_| format!("not found: {path}"))?;
     match app {
-        "preview" => crate::spawn_detached_argv(preview_argv(path, meta.is_dir(), Os::current(), peek_exe()), None),
+        "preview" => crate::spawn_detached_argv(guard(preview_argv(path, meta.is_dir(), Os::current(), peek_exe()))?, None),
         "obsidian" => {
             if meta.is_dir() {
                 return Err(format!("not a file: {path}"));
@@ -180,11 +200,40 @@ mod tests {
     fn путь_со_страницы_обязан_быть_абсолютным() {
         // UNC пропускается: им бывает сам корень pathMap, а путь на чужой хост
         // из текста агента отсекает `mapTextPath`.
-        for ok in [r"x:\a", "x:/a", "/a", r"\\nas\home\a.md"] {
+        for ok in [r"x:\a", "x:/a", "/a", r"\\nas\home\a.md", r"x:\.config\a..b", "x:\\"] {
             assert!(check_path(ok).is_ok(), "{ok}");
         }
-        for bad in ["", "a.md", "-p", "x:", "x:a", "/a\n", "https://e.com"] {
+        // Сегменты из точек и пробелов Win32 выбрасывает: `a.bat\.` — это `a.bat`.
+        for bad in ["", "a.md", "-p", "x:", "x:a", "/a\n", "https://e.com", r"x:\d\a.bat\.", r"x:\x\..\a", "/a/./b", r"x:\a\. ."] {
             assert!(check_path(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn проводнику_отдаётся_только_каталог() {
+        let dir = std::env::temp_dir();
+        let file = std::env::current_exe().unwrap();
+        let argv = |app: &str, path: &Path| vec![app.to_string(), path.to_string_lossy().into_owned()];
+        for app in ["explorer.exe", "xdg-open"] {
+            assert!(guard(argv(app, &dir)).is_ok(), "{app}");
+            assert!(guard(argv(app, &file)).is_err(), "{app}");
+        }
+        // Просмотрщику файл и положен.
+        assert!(guard(argv("qlmanage", &file)).is_ok());
+    }
+
+    #[test]
+    fn запятая_без_пробела_до_проводника_не_доезжает() {
+        // Без пробела аргумент уходит без кавычек, и проводник режет его по запятой.
+        let dir = std::env::temp_dir().join(format!("ccfzf,{}", std::process::id()));
+        let spaced = std::env::temp_dir().join(format!("ccfzf, {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&spaced).unwrap();
+        let argv = |path: &Path| vec!["explorer.exe".to_string(), path.to_string_lossy().into_owned()];
+        let (bare, quoted) = (guard(argv(&dir)), guard(argv(&spaced)));
+        let _ = std::fs::remove_dir(&dir);
+        let _ = std::fs::remove_dir(&spaced);
+        assert!(bare.is_err());
+        assert!(quoted.is_ok());
     }
 }

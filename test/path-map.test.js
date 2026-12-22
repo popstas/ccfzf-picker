@@ -321,3 +321,13 @@ test('mapTextPath: UNC из текста агента — не путь, UNC-к�
   }
   assert.strictEqual(mapTextPath('~/a.md', HOST_ROW, WIN), '\\\\nas\\home\\a.md');
 });
+
+// `x:\d\a.bat\.` Win32 читает как сам файл, а «папка файла» от такой строки —
+// уже `a.bat`: проводник запустил бы его.
+test('mapTextPath: сегменты из точек отсекаются при обоих разделителях', () => {
+  for (const raw of ['~/d/a.bat/.', '~/d/a.bat\\.', '~/x\\..\\..\\s\\a.md', '/home/user/d/./a.md',
+    '~/d/a.bat/. .', './\\\\evil\\a.md', './/evil/a.md']) {
+    assert.strictEqual(mapTextPath(raw, HOST_ROW, DISK), null, raw);
+  }
+  assert.strictEqual(mapTextPath('~/.config/a..b.md', HOST_ROW, DISK), 'x:\\.config\\a..b.md');
+});

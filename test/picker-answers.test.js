@@ -909,3 +909,11 @@ test('render: путь кликается в тексте хода, в текс�
     assert.strictEqual(html.split('data-path=').length, 2, html);
   }
 });
+
+test('пунктуация перед закрывающим выделением в путь не входит', () => {
+  const md = s => A.markdown(s, raw => (raw.startsWith('~/') ? raw : null));
+  for (const [text, path] of [['**~/tmp/a.png:**', '~/tmp/a.png'], ['**(~/tmp/a.png)**', '~/tmp/a.png'],
+    ['**~/a.md:12.**', '~/a.md:12'], ['**Отчёт: ~/tmp/a.png.**', '~/tmp/a.png']]) {
+    assert.ok(md(text).includes(`data-path="${path}"`), `${text} → ${md(text)}`);
+  }
+});

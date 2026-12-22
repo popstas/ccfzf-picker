@@ -661,8 +661,10 @@
         // иначе это маска (`shot_*`) или часть имени (`__init__`).
         const mark = /(\*+|_+)$/.exec(path)?.[1];
         if (mark && line.slice(0, at).includes(mark) && !path.endsWith(`/${mark}`)) {
-          path = path.slice(0, -mark.length);
-          tail = mark + tail;
+          // Под выделением могла остаться своя пунктуация: `**~/a.png:**`.
+          const [cut, more] = splitUrlTail(path.slice(0, -mark.length));
+          path = cut;
+          tail = more + mark + tail;
         }
         const html = pathHtml(path, path, pathOf);
         return html ? keep(html) + tail : match;
