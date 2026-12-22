@@ -3438,9 +3438,14 @@ test('ребёнок head в worktree встаёт под head в секции �
 // Кружок дочерней строки в тихом режиме звонка гасит настоящий sessionItem, а
 // не только глиф: страница обязана передать ему свой режим (решение Стаса 05.12).
 test('sessionItem передаёт режим звонка в кружок дочерней строки', () => {
-  const child = { ok: true, sessions: [aggregatorSession({ headId: 'head-uuid', head: 'boss' })] };
+  // Живой родитель обязателен: сироту тихий режим не гасит. Он работает, чтобы
+  // оранжевым мог быть только ребёнок.
+  const child = { ok: true, sessions: [
+    aggregatorSession({ headId: 'head-uuid', head: 'boss' }),
+    aggregatorSession({ id: 'head-uuid', title: 'boss', agent: { state: 'active', updated: 1 } }),
+  ] };
   const dotOf = (mode) => renderSessionRows(child, '', undefined, undefined, false, { bellMode: mode })
-    .items.find(i => i.key.startsWith('s:')).html.match(/class="dot (\w+)/)[1];
+    .items.find(i => i.key.startsWith('s:f8ef5e26')).html.match(/class="dot (\w+)/)[1];
   assert.strictEqual(dotOf('all'), 'review');
   assert.strictEqual(dotOf(null), 'review');
   assert.strictEqual(dotOf('noChildren'), 'idle');

@@ -822,6 +822,12 @@ test('дети head и погашенные зовут только диалог
   }
 });
 
+test('ребёнок без живого родителя ждёт как обычная сессия, погашенный — нет', () => {
+  const orphan = waiting({ headId: 'boss', headGone: true });
+  assert.deepStrictEqual(both(orphan), [true, true]);
+  assert.deepStrictEqual(both(orphan, { dimmed: new Set(['a']) }), [false, false]);
+});
+
 test('«непросмотрено», поставленное руками, сильнее детей и погашенных', () => {
   const marked = waiting({ headId: 'boss', agentMarkedUnread: true });
   assert.deepStrictEqual(both(marked, { dimmed: new Set(['a']) }), [true, true]);

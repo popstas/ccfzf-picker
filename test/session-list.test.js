@@ -870,8 +870,9 @@ test('метка продления кеша: только явное true', () 
 // карточки и taskbar-hide.
 test('agentMarkedUnread — это unreadAt новее взгляда, отдельно от agentSeen', () => {
   const win = (focusedAt, unreadAt) => ({ title: 'wt', desktop: 1, lastSeen: 900, focusedAt, unreadAt });
+  const head = state({ id: 'h', live: true });
   const row = (w, seen) => buildSessionList({
-    sessions: [state({ id: 'a', headId: 'h', agent: { state: 'review', updated: 500 }, window: w })], seen,
+    sessions: [state({ id: 'a', headId: 'h', agent: { state: 'review', updated: 500 }, window: w }), head], seen,
   })[0];
   // Помечено после взгляда: оба говорят «не видел».
   const marked = row(win(600, 800), {});
@@ -896,7 +897,7 @@ test('местное «непросмотрено» красит ребёнка 
   const Glyph = require('../frontend-src/session-glyph');
   // Трекер окна без unreadAt (как на маке), взгляд на окно — 400.
   const sessions = (focusedAt) => [state({ id: 'a', headId: 'h', live: true, agent: { state: 'review', updated: 500 },
-    window: { title: 'wt', desktop: 1, lastSeen: 900, focusedAt } })];
+    window: { title: 'wt', desktop: 1, lastSeen: 900, focusedAt } }), state({ id: 'h', live: true })];
   const dotOf = (focusedAt, seen, unread) => Glyph.statusDotHtml(
     { ...buildSessionList({ sessions: sessions(focusedAt), seen, unread })[0], live: true }, 'noChildren')
     .match(/dot (\w+)/)[1];
@@ -990,4 +991,45 @@ test('деньги субагента не попадают ни в стоимо
   });
   assert.strictEqual(row.agentCostUsd, 2);
   assert.strictEqual(row.treeCost, null);
+});
+
+// Ребёнок глушится в тихом режиме звонка, только пока жив его прямой родитель
+// (решение Стаса 22.12): `headGone` — родителя в `--state` нет или он закрыт.
+test('headGone: по прямому родителю из полного списка', () => {
+  const gone = (sessions) => buildSessionList({ sessions }).find(r => r.id === 'c').headGone;
+  const child = (extra) => state({ id: 'c', headId: 'h', live: true, ...extra });
+  assert.strictEqual(gone([state({ id: 'h', live: false }), child()]), true, 'родитель закрыт');
+  assert.strictEqual(gone([child()]), true, 'строки родителя нет');
+  assert.strictEqual(gone([state({ id: 'h', live: true }), child()]), false, 'родитель жив');
+  // Цепочку предков не смотрим: дед жив, прямой родитель закрыт.
+  assert.strictEqual(gone([state({ id: 'g', live: true }), state({ id: 'h', headId: 'g' }), child()]), true);
+  for (const vendor of ['codex', 'agy']) {
+    assert.strictEqual(gone([state({ id: 'h' }), child({ vendor })]), true, `${vendor}: родитель закрыт`);
+    assert.strictEqual(gone([state({ id: 'h', live: true }), child({ vendor })]), false, `${vendor}: родитель жив`);
+  }
+  // Без родителя осиротеть нечему.
+  assert.strictEqual(gone([child({ headId: '' })]), false);
+  // Список без поля live — данных нет, глушим как прежде.
+  assert.strictEqual(gone([{ id: 'h' }, { id: 'c', headId: 'h' }]), false);
+});
+
+// Работу родителя ведёт фоновый форк — его строка живая, ребёнок не сирота.
+test('headGone: родитель, за которого работает фоновый форк, жив', () => {
+  const [, child] = buildSessionList({ sessions: [
+    state({ id: 'h', agent: { state: 'active', updated: 1 } }),
+    state({ id: 'c', headId: 'h', live: true }),
+    state({ id: 'fork', kind: 'background', parent: 'h', live: true, agent: { state: 'active', updated: 2 } }),
+  ] });
+  assert.strictEqual(child.headGone, false);
+});
+
+// Отсев списка не делает родителя мёртвым: считается по ответу до фильтров.
+test('headGone: живой родитель, спрятанный фильтром, не сиротит', () => {
+  const { buildSessionsPayload } = require('../frontend-src/session-groups');
+  const res = { ok: true, sessions: [
+    state({ id: 'h', live: true, entrypoint: 'claude-desktop' }),
+    state({ id: 'c', headId: 'h', live: true }),
+  ] };
+  const rows = buildSessionsPayload(res, undefined, { hideDesktop: true }).groups.flatMap(g => g.sessions);
+  assert.deepStrictEqual(rows.map(r => [r.id, r.headGone]), [['c', false]]);
 });
