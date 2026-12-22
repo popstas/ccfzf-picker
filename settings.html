@@ -149,8 +149,6 @@
     // кнопки погашенных на панели задач. Сюда по тому же правилу, что и
     // dimStale: всё, что не FILTER_LABELS.
     hideDimmedWindows: 'hide dimmed windows',
-    // Не колонка: ужимает строки детей head (`side: 'dim'` в sessions.html).
-    compactChildren: 'compact children rows',
   };
   const FILTER_LABELS = {
     onlyWindow: 'only sessions with a window',
@@ -210,7 +208,6 @@
       // показывало бы галку не в том состоянии, в каком её видит человек в
       // списке, — ровно та болезнь, которой уже болел dimStale.
       dimProject: { list: true, statusline: false },
-      compactChildren: { list: false, statusline: false },
       // `list` — плейсхолдер, как у dimStale: настоящее умолчание выводит из
       // `hideDimmedFromTaskbar` строка ниже, после загрузки config (миграция,
       // см. toggleDefaults в sessions.html).
@@ -525,14 +522,11 @@
     dimProject: '◐',
     // Кнопка на панели задач.
     hideDimmedWindows: '▭',
-    compactChildren: '↧',
   };
 
   // Подсказка на подписи — только там, где название колонки само не говорит,
   // что рисуется: остальные подписи однозначны без неё.
   const COLUMN_HINTS = {
-    compactChildren: 'Rows of a head\u2019s child sessions drop the answer line, move the project '
-      + 'to the end of the name line and sit closer to their context line.',
     showEvent: "The agent's last event, such as stop, fail, or waiting for input",
     showWindow: 'The glyph marking whether a window is open for this session',
     showWindowHost: 'The name of the machine that owns the open window',
@@ -1336,7 +1330,8 @@
         await invoke('save_ui', {
           ui: window.UiState.uiStateToSave(
             fresh.sort, fresh.toggles, fresh.fullscreen, fresh.collapsed, fresh.order,
-            fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin, fresh.ask),
+            fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin, fresh.ask,
+            fresh.childRows),
         });
         if (window.__TAURI__) await window.__TAURI__.event.emit('ui-changed');
         // Правка, случившаяся, пока мы ждали запись, — уже не в fresh:
@@ -1371,7 +1366,8 @@
         await invoke('save_ui', {
           ui: window.UiState.uiStateToSave(
             fresh.sort, fresh.toggles, fresh.fullscreen, fresh.collapsed, fresh.order,
-            fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin, fresh.ask),
+            fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin, fresh.ask,
+            fresh.childRows),
         });
         // Пикер — другое окно, своего ui.json он не перечитает. Событие
         // рассылается всем окнам, и подписан на него только он.

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { normalizeUiState, uiStateToSave, listColumns } = require('../frontend-src/ui-state');
+const { normalizeUiState, uiStateToSave, listColumns, nextChildRows } = require('../frontend-src/ui-state');
 // Целиком — ради самого объявления числа колонок: оно живёт здесь, и сверяться
 // с ним другим модулям неоткуда больше.
 const UiState = require('../frontend-src/ui-state');
@@ -32,6 +32,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     answersZoom: 100,
     pin: 'off',
     ask: { zoom: 100, drafts: {}, pending: [] },
+    childRows: 'full',
   });
   assert.deepStrictEqual(normalizeUiState(null, DEFAULTS), normalizeUiState({}, DEFAULTS));
   assert.deepStrictEqual(normalizeUiState('мусор', DEFAULTS), normalizeUiState({}, DEFAULTS));
@@ -54,6 +55,7 @@ test('сохранённый вид возвращается как был', () 
     answersZoom: 150,
     pin: 'always',
     ask: { zoom: 90, drafts: { '/a': { text: 't', on: {} } }, pending: [] },
+    childRows: 'minimal',
   };
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
 });
@@ -157,7 +159,7 @@ test('в файл уходит ровно то, что читается обра
     { sort: 'name', toggles, fullscreen: false, collapsed: { narrow: {}, wide: {} },
       order: { narrow: [], wide: [[], [], [], [], []], types: [] },
       hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off',
-      ask: { zoom: 100, drafts: {}, pending: [] } });
+      ask: { zoom: 100, drafts: {}, pending: [] }, childRows: 'full' });
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.
@@ -343,4 +345,21 @@ test('ui.json помнит только pin always: once и мусор чита�
   assert.strictEqual(normalizeUiState({ pin: 5 }, {}).pin, 'off');
   assert.strictEqual(uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'once').pin, 'off');
   assert.strictEqual(uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'always').pin, 'always');
+});
+
+test('прежняя галка compact children rows читается как compact', () => {
+  const old = list => ({ toggles: { compactChildren: { list, statusline: false } } });
+  assert.strictEqual(normalizeUiState(old(true), DEFAULTS).childRows, 'compact');
+  assert.strictEqual(normalizeUiState({ toggles: { compactChildren: true } }, DEFAULTS).childRows, 'compact');
+  assert.strictEqual(normalizeUiState(old(false), DEFAULTS).childRows, 'full');
+  // Записанное положение главнее галки; незнакомое слово — full, а не галка.
+  assert.strictEqual(normalizeUiState({ ...old(true), childRows: 'full' }, DEFAULTS).childRows, 'full');
+  assert.strictEqual(normalizeUiState({ ...old(true), childRows: 'мусор' }, DEFAULTS).childRows, 'full');
+});
+
+test('кнопка строк детей ходит по кругу full → compact → minimal → full', () => {
+  assert.deepStrictEqual(['full', 'compact', 'minimal', 'мусор'].map(nextChildRows),
+    ['compact', 'minimal', 'full', 'compact']);
+  assert.strictEqual(uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'off', {}, 'minimal').childRows,
+    'minimal');
 });

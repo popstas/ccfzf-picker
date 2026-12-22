@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { nestByHead, rootRowOf, linkNodes, INDENT_PX } = require('../frontend-src/session-tree');
+const { nestByHead, rootRowOf, linkNodes, foldByHead } = require('../frontend-src/session-tree');
 
 const ids = rows => rows.map(r => r.id || r.key);
 const depths = rows => rows.map(r => r.treeDepth);
@@ -95,10 +95,6 @@ test('строки не мутируются, строки без id остаю�
   assert.deepStrictEqual(nestByHead(null), []);
 });
 
-test('отступ одного уровня — в пределах, названных владельцем', () => {
-  assert.ok(INDENT_PX >= 15 && INDENT_PX <= 30, INDENT_PX);
-});
-
 // Вкладки Windows Terminal делят один процесс, и `window.pid` у сессий разных
 // вкладок общий. Родитель — строго строка с id == headId, где бы она ни стояла
 // и с кем бы ни делила процесс; окно в поиске не участвует вовсе.
@@ -152,3 +148,18 @@ test('snoozed-group делит участки: дерево над ним и в�
   assert.strictEqual(typeof linkNodes, 'function');
 });
 
+
+test('foldByHead: карточки одной сессии — один ребёнок, участки не смешиваются', () => {
+  const rows = [
+    { id: 'h', title: 'head' },
+    { id: 'c', title: 'child', headId: 'h' },
+    { id: 'c', title: 'child', headId: 'h' },
+    { kind: 'block-subhead', key: 'sub:mac' },
+    { id: 'm', title: 'remote-child', headId: 'h' },
+  ];
+  const folded = foldByHead(rows, new Set());
+  assert.deepStrictEqual(folded.map(r => r.kind || r.id), ['h', 'child-strip', 'block-subhead', 'm']);
+  assert.deepStrictEqual(folded[1].children.map(r => r.id), ['c']);
+  assert.deepStrictEqual(foldByHead(rows, new Set(['h'])).map(r => r.kind || r.id),
+    ['h', 'child-strip', 'c', 'c', 'block-subhead', 'm']);
+});

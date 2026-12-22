@@ -25,6 +25,9 @@ a Mac). Tabs on the left, the page on the right.
 - **Columns** — two checkboxes per column: `list` — whether to draw the column
   in the row, `statusline` — whether to put its checkbox in the line at the
   bottom. Space in the status line is limited, and what goes there is your call.
+  The former `compact children rows` checkbox is now the three-position child
+  sessions button in the status line (the `childRows` key of `ui.json`: `full`,
+  `compact`, `minimal`); a checkbox that was on is read as `compact`.
   On Windows the `Other` table also holds `hide dimmed windows`: it hides the
   taskbar buttons of this machine's dimmed sessions and leaves their rows in
   the list, while `hide dimmed` hides the rows and leaves the buttons — the two

@@ -30,6 +30,11 @@ and a session opens in the terminal of your choice.
   session's window. They are the current turn's only: they disappear after the
   next prompt from you or a head session. Needs a `ccfzf` that reports
   `subagents`; the last 8 are shown, older ones as `+N more`.
+- **Child sessions, three ways** — a button in the status line cycles the rows
+  of a head's child sessions: `full` (like any other row), `compact` (no reply,
+  project at the end of the name line) and `minimal` — one row under the head
+  with a status circle (and the deploy mark) per descendant; a click on the row
+  unfolds it, a click on a circle opens that session.
 - **Claude usage in the statusline** — `5h: 43% -117m 54m left | week: 87% +1.4d`:
   how far you run ahead of an even pace in the five-hour window and the week,
   red when the five-hour lead passes 15 minutes, grey when the data is stale.
