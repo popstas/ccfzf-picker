@@ -29,7 +29,7 @@ const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
-  'loadAskSkills', 'askSuggest', 'paintAskSkills', 'insertAskSkill',
+  'loadAskSkills', 'askTyped', 'askSuggest', 'paintAskSkills', 'insertAskSkill',
 ];
 
 const HOME = '/p/home';
@@ -73,6 +73,7 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     askSkillActive: 0,
     askSkillMoved: false,
     askSkillDismissed: -1,
+    askSkillTyped: -1,
     askSkillsHtml: '',
     askSkillsEl: { hidden: true, innerHTML: '', querySelector: () => null },
     escapeHtml: v => String(v).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`),
@@ -113,7 +114,8 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     ctx, box, invoked, classes,
     saved: () => saved,
     calls: name => invoked.filter(([cmd]) => cmd === name).map(([, args]) => args),
-    type(text) { box.value = text; },
+    // Набор: значение и то, что делает обработчик `input`.
+    type(text) { box.value = text; ctx.askTyped(); },
   };
 }
 
@@ -726,4 +728,20 @@ test('описание скилла экранировано', async () => {
   p.ctx.paintAskSkills();
   assert.ok(!p.ctx.askSkillsEl.innerHTML.includes('<b>'));
   assert.ok(p.ctx.askSkillsEl.innerHTML.includes('&#60;b&#62;&#34;x&#34;&#38;'));
+});
+
+test('курсор, пришедший к `/имя` без набора, и черновик при открытии список не открывают', async () => {
+  const p = await withSkills();
+  p.type('/do\nещё');
+  p.box.setSelectionRange(3, 3); // ArrowUp из второй строки
+  p.ctx.paintAskSkills();
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
+  assert.strictEqual(press(p, 'ArrowUp').prevented, false);
+  p.ctx.closeAsk();
+  p.ctx.askUi.drafts = { [HOME]: { text: 'сделай /do', on: {} } };
+  p.ctx.openAsk(HOME);
+  await tick();
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
+  press(p, 'Enter');
+  assert.strictEqual(p.calls('new_session_mqtt').length, 1);
 });

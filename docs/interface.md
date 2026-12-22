@@ -260,7 +260,7 @@ reaches such a project.
 
 - **`Enter`** starts a session with the typed task, **`Shift+Enter`** breaks the
   line, **`Esc`** closes an open list first and then hides the window.
-- **`/`** at the start of a line or after a space lists the skills and commands
+- Typing **`/`** at the start of a line or after a space lists the skills and commands
   of the project and of `~/.claude` under the buttons, the most used in the
   project first; built-in commands of Claude Code and plugin skills are not
   listed. `↑`/`↓` choose, **`Tab`** or **`Enter`** (or a click) insert

@@ -1799,6 +1799,8 @@
   let askSkillMoved = false;
   // Начало слова, на котором список закрыли Esc.
   let askSkillDismissed = -1;
+  // Начало слова, дописанного набором: только на нём список открыт.
+  let askSkillTyped = -1;
   let askSkillsHtml = '';
   // Pin окна: 'off' | 'once' | 'always' (`PIN_MODES`). Десятое поле ui.json —
   // но в файл попадает только `always`.
@@ -6884,6 +6886,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askOpen = true;
     askSkillWord = '';
     askSkillDismissed = -1;
+    askSkillTyped = -1;
     returnLostTask();
     askPanel.hidden = false;
     document.body.classList.add('ask');
@@ -6908,12 +6911,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /** Список открывает только набор: курсор, пришедший к `/имя` стрелками, его не зовёт. */
+  function askTyped() {
+    askSkillTyped = window.PickerAsk.commandAt(askBox.value, askBox.selectionStart)?.start ?? -1;
+  }
+
   /** Что подсказывать сейчас: слово `/…` под курсором и подходящие имена, или null. */
   function askSuggest() {
     if (!askOpen || askMenu || askSending || askBox.selectionStart !== askBox.selectionEnd) return null;
     const at = window.PickerAsk.commandAt(askBox.value, askBox.selectionStart);
     if (!at) {
       askSkillDismissed = -1;
+      askSkillTyped = -1;
       return null;
     }
     const word = `${at.start}:${at.query}`;
@@ -6922,7 +6931,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       askSkillActive = 0;
       askSkillMoved = false;
     }
-    if (at.start === askSkillDismissed) return null;
+    if (at.start !== askSkillTyped || at.start === askSkillDismissed) return null;
     const list = window.PickerAsk.matchCommands(askSkills.get(askCwd) || [], at.query);
     if (!list.length) return null;
     return { ...at, list, active: Math.min(askSkillActive, list.length - 1) };
@@ -7267,6 +7276,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   askBox.addEventListener('input', () => {
+    askTyped();
     paintAskSkills();
     fitAsk();
     saveAskDraftSoon();
@@ -7290,7 +7300,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const item = e.target.closest('[data-cwd]');
     if (item) pickAskProject(item.dataset.cwd);
   });
-  // Курсор ушёл из слова или вернулся в него без набора.
+  // Курсор ушёл из слова — список гаснет.
   document.addEventListener('selectionchange', () => {
     if (!askOpen) return;
     const before = [askSkillsEl.hidden, askSkillsHtml];
