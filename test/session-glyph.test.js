@@ -9,7 +9,6 @@ const {
   cacheRemainingSec, cacheLevel, cacheText,
   subagentModelShort, visibleSubagents, subagentRowHtml, subagentMoreHtml,
 } = require('../frontend-src/session-glyph');
-const { INDENT_PX } = require('../frontend-src/session-tree');
 
 test('shortPath collapses the agent home directory, and survives a missing path', () => {
   // The list shows it too, not just the tooltip, so the rule lives in one place.
@@ -1637,7 +1636,7 @@ test('строка субагента: описание, модель, день�
   assert.ok(!html.includes('<check>'), html);
   assert.ok(html.includes('<span class="sub-model">opus</span>'), html);
   assert.ok(html.includes('≈$4.48'), html);
-  assert.ok(html.includes(`margin-left: ${2 * INDENT_PX}px`), html);
+  assert.ok(html.includes('style="--depth: 2"'), html);
   assert.ok(html.includes(
     'title="Subagent · general-purpose · claude-opus-5-5 · running · ≈$4.48 (estimate from token prices)"'), html);
 });
@@ -1664,5 +1663,5 @@ test('строка «ещё N» субагентов ведёт в родите�
   assert.ok(html.includes('+3 more'), html);
   assert.ok(html.includes('data-index="5"'), html);
   assert.ok(html.includes('class="subagent-row more"'), html);
-  assert.ok(html.includes(`margin-left: ${INDENT_PX}px`), html);
+  assert.ok(html.includes('style="--depth: 1"'), html);
 });

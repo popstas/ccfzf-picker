@@ -270,8 +270,8 @@
            Метаданные уходят под текст, а не вправо — в колонке 420px правая
            группа отобрала бы у имени почти всю ширину. */
         #list.blocks .row.session {
-            align-items: flex-start; flex-wrap: wrap; gap: 8px;
-            padding: 8px 12px; border-radius: 6px;
+            align-items: flex-start; flex-wrap: wrap;
+            padding: 8px var(--row-pad); border-radius: 6px;
         }
         /* basis: 0%, а не 100% — со 100% .text просился бы на всю ширину
            строки один, не помещался бы рядом с кружком (гипотетический размер
@@ -425,9 +425,21 @@
             padding: 8px 18px 4px; font-size: 10px; letter-spacing: .08em;
             text-transform: uppercase; color: var(--fg-dim);
         }
+        /* Кружок, зазор и поле строки — отсюда же берётся ширина уровня дерева:
+           кружок ребёнка стоит ровно на левом крае текста родителя, то есть
+           уровень — это кружок плюс зазор. У карточки широкой раскладки они
+           свои, и отступ следует за ними сам. */
+        :root { --dot-size: 9px; --row-gap: 12px; --row-pad: 18px; }
+        #list.blocks .row.session, #list.blocks .row.child-strip, #list.blocks .subagent-row {
+            --row-gap: 8px; --row-pad: 12px;
+        }
         .row {
-            display: flex; align-items: center; gap: 12px;
-            padding: 7px 18px; cursor: pointer;
+            display: flex; align-items: center; gap: var(--row-gap);
+            padding: 7px var(--row-pad); cursor: pointer;
+        }
+        /* `--depth` строка получает инлайном: уровень, а не пиксели. */
+        .row.tree-child, .row.child-strip, .subagent-row {
+            margin-left: calc(var(--depth) * (var(--dot-size) + var(--row-gap)));
         }
         /* Строка под курсором мыши. Тусклее выбранной намеренно: выбор один и
            решает, что откроет Enter, а подсветка под мышью обещает только то,
@@ -485,7 +497,9 @@
         /* Дети head одной строкой (`minimal`). Переноса нет: лишние кружки
            прячет fitChildStrips под счёт «+N». */
         .row.child-strip { gap: 8px; padding-top: 2px; padding-bottom: 2px; font-size: 11px; color: var(--fg-soft); }
-        .child-dots { display: flex; gap: 2px; min-width: 0; overflow: hidden; }
+        /* Выравнивается сам кружок, а не его поле под наведение: поле первого
+           выезжает влево. */
+        .child-dots { display: flex; gap: 2px; min-width: 0; overflow: hidden; margin-left: -4px; }
         .child-dot { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; min-height: 14px; padding: 0 4px; }
         .child-dot[hidden] { display: none; }
         .child-strip .child-dot .deploy { margin-left: 0; }
@@ -500,7 +514,7 @@
            Класс не `.row`, поэтому одна разметка на обе раскладки. */
         .subagent-row {
             display: flex; align-items: baseline; gap: 8px;
-            padding: 2px 18px; cursor: pointer;
+            padding: 2px var(--row-pad); cursor: pointer;
             font-size: 11px; color: var(--fg-soft);
         }
         .subagent-row:hover { background: var(--row-hover); }
@@ -551,7 +565,7 @@
            (`.dot.disconnected`), и одно правило контура годится всем
            состояниям. Токеном палитры `--dot` не является — в theme.css её нет. */
         .dot {
-            flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%;
+            flex: 0 0 auto; width: var(--dot-size); height: var(--dot-size); border-radius: 50%;
             --dot: var(--idle);
             background: var(--dot);
         }
@@ -2526,11 +2540,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const compact = Boolean(childRows !== 'full' && (session.head || session.headId));
     // Глубина в дереве head-сессий — только в режиме иерархии и только у
     // строки, чей родитель стоит в той же секции (nestByHead). У неё подпись
-    // `head:` не рисуется: родство уже сказано местом и отступом. Отступ —
-    // числом из session-tree.js, а не вторым литералом в стилях.
+    // `head:` не рисуется: родство уже сказано местом и отступом. Ширину
+    // уровня знают только стили (`--depth`).
     const depth = tree ? Number(session.treeDepth) || 0 : 0;
-    const indent = depth > 0
-      ? ` style="margin-left: ${depth * window.SessionTree.INDENT_PX}px"` : '';
+    const indent = depth > 0 ? ` style="--depth: ${depth}"` : '';
     // Тело строки — собирается заранее: от того, есть ли оно, зависит место
     // метки модели.
     const body =
@@ -2769,8 +2782,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       + statusDotHtml(child, bellMode) + deployNameHtml(child) + '</span>').join('');
     return {
       key: `cs:${rowKey(row.head)}`,
-      html: `<div class="row child-strip${stale}" data-index="${index}" style="margin-left: ${depth * window.SessionTree.INDENT_PX}px">`
-        + `<span class="child-toggle">${row.collapsed ? '▸' : '▾'}</span>`
+      // Треугольника нет: состояние и действие говорит подсказка строки.
+      html: `<div class="row child-strip${stale}" data-index="${index}" style="--depth: ${depth}" title="${
+        row.collapsed ? 'Child sessions hidden - click or Enter to show them'
+          : 'Child sessions shown below - click or Enter to hide them'}">`
         + `<span class="child-dots">${dots}</span><span class="child-more"></span></div>`,
     };
   }

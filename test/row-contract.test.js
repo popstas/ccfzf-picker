@@ -819,7 +819,7 @@ test('снимок отделён от соседа сильнее, чем ег�
     assert.ok(found, `правило не найдено: ${re}`);
     return Number(found[1]);
   };
-  const base = px(/\.row \{[^}]*padding: (\d+)px \d+px;/);
+  const base = px(/\.row \{[^}]*padding: (\d+)px var\(--row-pad\);/);
   const between = px(/\.row\.snapshot \{ padding-top: (\d+)px; \}/);
   const inside = px(/\.row\.snapshot-session \{ padding-top: (\d+)px;/);
   assert.ok(between > base, `между снимками (${between}) должно быть больше базового (${base})`);
@@ -3025,7 +3025,7 @@ test('в режиме иерархии ребёнок стоит после ро
   const { items, rows } = renderSessionRows(headFamily(), '', null, null, true);
   assert.deepStrictEqual(labels(items), ['lead', 'zz-child', 'mid']);
   const child = items.find(i => i.html.includes('>zz-child<'));
-  assert.ok(child.html.includes('style="margin-left: 20px"'), child.html);
+  assert.ok(child.html.includes('style="--depth: 1"'), child.html);
   assert.ok(child.html.includes(' tree-child'), child.html);
   assert.ok(!child.html.includes('hname'), child.html);
   const parent = items.find(i => i.html.includes('>lead<'));
@@ -3582,7 +3582,9 @@ test('minimal: дети и внуки head — одна строка кружк�
   assert.strictEqual(html.match(/class="dot /g).length, 2);
   assert.strictEqual(html.match(/class="deploy"/g).length, 1);
   assert.match(html, /title="coord"/);
-  assert.match(html, /▸/);
+  // Треугольника нет: состояние и действие — в подсказке строки.
+  assert.doesNotMatch(html, /[▸▾]/);
+  assert.match(html, /title="Child sessions hidden - click or Enter to show them"/);
   assert.doesNotMatch(html, /class="name"|class="meta"|winicon/);
   // Строка стоит сразу под своим head и занимает одну позицию в rows.
   const at = drawn.rows.findIndex(r => r.kind === 'child-strip');
@@ -3594,8 +3596,8 @@ test('minimal: дети и внуки head — одна строка кружк�
 
 test('minimal: развёрнутый head показывает детей сжатыми строками под строкой кружков', () => {
   const drawn = drawFamily({ expandedChildren: new Set([FAMILY.id(1)]) }, { tree: true });
-  assert.match(stripOf(drawn).html, /▾/);
-  assert.match(stripOf(drawn).html, /margin-left: 20px/);
+  assert.match(stripOf(drawn).html, /title="Child sessions shown below - click or Enter to hide them"/);
+  assert.match(stripOf(drawn).html, /style="--depth: 1"/);
   const at = drawn.rows.findIndex(r => r.kind === 'child-strip');
   assert.deepStrictEqual(drawn.rows.slice(at + 1, at + 3).map(r => r.title), ['coord', 'executor']);
   assert.match(drawn.items.find(i => i.html.includes('>executor<')).html, / compact/);
@@ -3630,6 +3632,15 @@ test('minimal: Enter на строке детей разворачивает и 
   assert.strictEqual(ctx.expandedChildren.size, 0);
 });
 
+test('уровень дерева — кружок плюс зазор строки, свои у карточки широкой раскладки', () => {
+  // Кружок ребёнка стоит на левом крае текста родителя (Стас 22.12): отступ
+  // обязан считаться из тех же чисел, что кружок и зазор, а не литералом.
+  assert.match(SESSIONS_HTML, /\.row\.tree-child, \.row\.child-strip, \.subagent-row \{\s*margin-left: calc\(var\(--depth\) \* \(var\(--dot-size\) \+ var\(--row-gap\)\)\);/);
+  assert.match(SESSIONS_HTML, /#list\.blocks \.row\.session, #list\.blocks \.row\.child-strip, #list\.blocks \.subagent-row \{\s*--row-gap: 8px; --row-pad: 12px;/);
+  assert.match(SESSIONS_HTML, /\.row \{\s*display: flex; align-items: center; gap: var\(--row-gap\);\s*padding: 7px var\(--row-pad\);/);
+  assert.match(SESSIONS_HTML, /width: var\(--dot-size\); height: var\(--dot-size\)/);
+});
+
 // ── Субагенты — строки под родителем, только для информации ─────────────────
 
 const SUBS = [
@@ -3661,7 +3672,7 @@ test('строки субагентов идут сразу под родите�
   const parent = rows.findIndex(r => r.id === HEAD_ID);
   for (const item of subItems(items)) {
     assert.ok(item.html.includes(`data-index="${parent}"`), item.html);
-    assert.ok(item.html.includes('style="margin-left: 20px"'), item.html);
+    assert.ok(item.html.includes('style="--depth: 1"'), item.html);
   }
 });
 
@@ -3670,14 +3681,14 @@ test('субагенты ребёнка дерева стоят уровнем �
   state.sessions[2] = aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000003', title: 'zz-child',
     mtime: 200, head: 'lead', headId: HEAD_ID, subagents: SUBS });
   const { items } = renderSessionRows(state, '', null, null, true);
-  assert.ok(subItems(items)[0].html.includes('style="margin-left: 40px"'), subItems(items)[0].html);
+  assert.ok(subItems(items)[0].html.includes('style="--depth: 2"'), subItems(items)[0].html);
 });
 
 test('строки субагентов есть и без режима иерархии, а галка cost снимает их деньги', () => {
   const { items } = renderSessionRows(familyWithSubagents());
   const lead = `s:${HEAD_ID}`;
   assert.deepStrictEqual(listKeys(items).slice(0, 3), [lead, `sa:${lead}:a1`, `sa:${lead}:a2`]);
-  assert.ok(subItems(items)[0].html.includes('style="margin-left: 20px"'));
+  assert.ok(subItems(items)[0].html.includes('style="--depth: 1"'));
   assert.ok(subItems(items)[0].html.includes('≈$4.48'));
   const off = renderSessionRows(familyWithSubagents(), '', { showCost: false });
   assert.ok(!subItems(off.items)[0].html.includes('≈$'), subItems(off.items)[0].html);

@@ -75,10 +75,11 @@ hierarchy one in the status line cycles three views of their rows (remembered in
 - `full` — rows like any other;
 - `compact` — no agent reply, the project moves to the end of the name line;
 - `minimal` — all descendants of a top head (coordinators, executors,
-  grandchildren) that stand in the same panel become one row under it: `▸` and a
-  status circle per session, with the deploy mark where it holds a target. `▸`
-  or Enter unfolds compact rows below, `▾` folds them; a click on a circle opens
-  that session (Shift+click marks it seen or unseen), its name is in the
+  grandchildren) that stand in the same panel become one row under it: a status
+  circle per session, lined up with the head's text, with the deploy mark where
+  it holds a target. A click on the row past the circles or Enter unfolds
+  compact rows below and folds them again (the row's tooltip says which); a
+  click on a circle opens that session (Shift+click marks it seen or unseen), its name is in the
   tooltip. Circles that do not fit are counted as `+N`; a closed session is an
   empty ring. A dimmed head dims the row, and a child hidden by `hide dimmed`
   is not in it. A child whose head is not in the panel stays a compact row.

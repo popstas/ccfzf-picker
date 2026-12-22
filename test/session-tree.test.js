@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { nestByHead, rootRowOf, linkNodes, INDENT_PX, foldByHead } = require('../frontend-src/session-tree');
+const { nestByHead, rootRowOf, linkNodes, foldByHead } = require('../frontend-src/session-tree');
 
 const ids = rows => rows.map(r => r.id || r.key);
 const depths = rows => rows.map(r => r.treeDepth);
@@ -93,10 +93,6 @@ test('строки не мутируются, строки без id остаю�
   assert.deepStrictEqual(ids(out).map(String), ['p', 'c', 'undefined']);
   assert.strictEqual(rows[0].treeDepth, undefined);
   assert.deepStrictEqual(nestByHead(null), []);
-});
-
-test('отступ одного уровня — в пределах, названных владельцем', () => {
-  assert.ok(INDENT_PX >= 15 && INDENT_PX <= 30, INDENT_PX);
 });
 
 // Вкладки Windows Terminal делят один процесс, и `window.pid` у сессий разных

@@ -4,13 +4,6 @@
   else root.SessionTree = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   /**
-   * Отступ одного уровня дерева, в пикселях. Одно число на обе раскладки:
-   * в карточке широкого режима он виден так же, как в узком списке, а двух
-   * значений об одном и том же никто бы не держал в согласии.
-   */
-  const INDENT_PX = 20;
-
-  /**
    * Строки секции в порядке дерева head-сессий: дети стоят непосредственно
    * **после** родительской строки, внуки — после своего ребёнка.
    *
@@ -184,5 +177,5 @@
     });
   }
 
-  return { nestByHead, foldByHead, rootRowOf, linkNodes, INDENT_PX };
+  return { nestByHead, foldByHead, rootRowOf, linkNodes };
 });

@@ -19,11 +19,6 @@
   const iconsApi = typeof module === 'object' && module.exports
     ? require('./action-icons')
     : globalThis.ActionIcons;
-  // Отступ уровня дерева — общий со строками детей head. Берётся в момент
-  // отрисовки, а не загрузки: session-tree.js в sessions.html стоит позже.
-  const treeApi = () => (typeof module === 'object' && module.exports
-    ? require('./session-tree')
-    : globalThis.SessionTree);
 
   // Состояние агента приходит в поле `agent` ответа `ccfzf --state`: агрегатор
   // читает его из <id>.state.json, куда пишет хук на стороне сессии. Ключи
@@ -1355,8 +1350,8 @@
   // `.row` по номеру позиции, и лишняя `.row` сдвинула бы подсветку. `data-index`
   // — номер строки родителя, по нему клик открывает его окно.
   function subagentOpenTag(kind, { parentIndex, depth, stale }) {
-    const margin = ((depth || 0) + 1) * treeApi().INDENT_PX;
-    return `<div class="subagent-row ${kind}${stale ? ' stale' : ''}" data-index="${Number(parentIndex)}" style="margin-left: ${margin}px"`;
+    // Уровень, а не пиксели: ширина уровня у раскладок разная и считается в CSS.
+    return `<div class="subagent-row ${kind}${stale ? ' stale' : ''}" data-index="${Number(parentIndex)}" style="--depth: ${(depth || 0) + 1}"`;
   }
 
   /**
