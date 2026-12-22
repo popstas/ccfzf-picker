@@ -1744,9 +1744,6 @@ mod tests {
         Project { cwd: cwd.into(), hotkey: hotkey.into(), model: String::new(), ask: false }
     }
 
-    /// Ключ конфига проходит тот же образец, что и у менеджера: http на 9722 без
-    /// авторизации, а модель встаёт в командную строку, — всё, что не прошло,
-    /// значит «пары нет», а не «пара с обрезком».
     /// Таблица общая с JS (`test/open-strategy.test.js`).
     #[test]
     fn the_backup_model_replaces_the_alternative_equal_to_the_default() {
@@ -1779,6 +1776,9 @@ mod tests {
         assert_eq!(press_model(&Value::Null, &Value::Null, "opus"), "opus");
     }
 
+    /// Ключ конфига проходит тот же образец, что и у менеджера: http на 9722 без
+    /// авторизации, а модель встаёт в командную строку, — всё, что не прошло,
+    /// значит «пары нет», а не «пара с обрезком».
     #[test]
     fn the_shift_model_comes_from_config_by_the_pattern() {
         use serde_json::json;
