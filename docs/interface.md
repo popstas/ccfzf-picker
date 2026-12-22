@@ -142,10 +142,11 @@ transcript lies where the session was opened.
 in the `^K` menu (or a right click), puts a session aside for a while. It is
 offered for live sessions of this machine only; on a session already snoozed it
 sets a new period. In answers mode the key is `s`, for the session on screen.
-The second screen lists `30m`, `1h`, `2h`, `3h`, `4h`, `8h`, `12h` and `16h`,
-each with the time it ends, then `Custom…`: a digit `1`–`9`, `Enter` or a click
-picks one; `Esc`, `←`, `Backspace` or `← Back` returns to the menu, or closes
-the screen when a key opened it.
+The second screen lists `30m`, `1h`, `2h`, `3h`, `4h`, `6h` and `8h`, each with
+the time it ends, then `Custom…`. The key of a period is its number of hours:
+`1`, `2`, `3`, `4`, `6`, `8`, with `0` for `30m`; `c` is `Custom…`. That key,
+`Enter` or a click picks one; `Esc`, `←`, `Backspace` or `← Back` returns to the
+menu, or closes the screen when a key opened it.
 
 Snoozing marks the session seen, so its taskbar button can be hidden at once;
 its child sessions are not marked. A turn the agent finishes during the snooze

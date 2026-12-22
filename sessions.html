@@ -6024,7 +6024,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     search.blur();
   }
 
-  /** Второй экран контекстного меню: выбор периода snooze (1–8), «Custom…» (9) и «← Back». */
+  /** Второй экран контекстного меню: выбор периода snooze, «Custom…» (`c`) и «← Back». */
   function renderSnoozeMenu(data) {
     menuSubmenu = 'snooze';
     menuMainData = data;
@@ -6034,14 +6034,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     actionsTitle.textContent = `${name} — Snooze`;
     const durations = window.SessionSnooze.SNOOZE_DURATIONS;
     menuActions = [
-      ...durations.map((d, i) => ({
+      ...durations.map(d => ({
         id: `snooze:${d.id}`,
         label: d.label,
         durationSec: d.sec,
-        digit: String(i + 1),
+        key: d.key,
         until: window.SessionSnooze.formatUntilClock(nowSec + d.sec),
       })),
-      { id: 'snooze:custom', label: 'Custom…', digit: String(durations.length + 1) },
+      { id: 'snooze:custom', label: 'Custom…', key: 'c' },
       { id: 'snooze:back', label: '← Back' },
     ];
     menuKeysShown = [];
@@ -6059,7 +6059,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
           + `<span class="action-label">${escapeHtml(item.label)}</span>`
           + '<span class="action-hotkey">Esc</span></div>';
       }
-      const right = item.until ? `${item.until} · ${item.digit}` : item.digit;
+      const right = item.until ? `${item.until} · ${item.key}` : item.key;
       return `<div class="action-row${i === 0 ? ' active' : ''}" data-index="${i}" role="menuitem">`
         + `${snoozeIconHtml}<span class="action-label">${escapeHtml(item.label)}</span>`
         + `<span class="action-hotkey">${escapeHtml(right)}</span></div>`;
@@ -7272,14 +7272,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
       else if (menuSubmenu === 'snooze' && !(e.ctrlKey || e.metaKey || e.altKey)) {
         e.preventDefault();
-        const digit = e.code.match(/^Digit([1-9])$/);
-        if (digit) {
-          const idx = Number(digit[1]) - 1;
-          // Последняя цифра — «Custom…»; «← Back» цифры не носит.
-          if (menuActions[idx]?.digit) {
-            menuActive = idx;
-            runMenuAction();
-          }
+        // По `code`, чтобы `c` работала и в русской раскладке. У «← Back»
+        // клавиши нет; цифры без срока (5, 7, 9) только гасятся.
+        const key = /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.code === 'KeyC' ? 'c' : '';
+        const index = menuActions.findIndex(a => a.key === key);
+        if (index !== -1) {
+          menuActive = index;
+          runMenuAction();
         }
       }
       else if (!(e.ctrlKey || e.metaKey || e.altKey)) {

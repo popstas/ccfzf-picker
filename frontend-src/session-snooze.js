@@ -11,18 +11,18 @@
     : globalThis.SessionTree;
 
   /**
-   * Периоды snooze, выбранные владельцем (21.12.2026).
+   * Периоды snooze, выбранные владельцем (22.12.2026).
    * Подписи короткие и английские — они же идут в пункты второго экрана меню.
+   * `key` — клавиша пункта: число часов, `0` — полчаса.
    */
   const SNOOZE_DURATIONS = Object.freeze([
-    Object.freeze({ id: '30m', label: '30m', sec: 1800 }),
-    Object.freeze({ id: '1h', label: '1h', sec: 3600 }),
-    Object.freeze({ id: '2h', label: '2h', sec: 7200 }),
-    Object.freeze({ id: '3h', label: '3h', sec: 10800 }),
-    Object.freeze({ id: '4h', label: '4h', sec: 14400 }),
-    Object.freeze({ id: '8h', label: '8h', sec: 28800 }),
-    Object.freeze({ id: '12h', label: '12h', sec: 43200 }),
-    Object.freeze({ id: '16h', label: '16h', sec: 57600 }),
+    Object.freeze({ id: '30m', label: '30m', sec: 1800, key: '0' }),
+    Object.freeze({ id: '1h', label: '1h', sec: 3600, key: '1' }),
+    Object.freeze({ id: '2h', label: '2h', sec: 7200, key: '2' }),
+    Object.freeze({ id: '3h', label: '3h', sec: 10800, key: '3' }),
+    Object.freeze({ id: '4h', label: '4h', sec: 14400, key: '4' }),
+    Object.freeze({ id: '6h', label: '6h', sec: 21600, key: '6' }),
+    Object.freeze({ id: '8h', label: '8h', sec: 28800, key: '8' }),
   ]);
 
   /** Сколько секунд после окончания snooze кнопка окна мигает жёлтым. */
