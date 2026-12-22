@@ -90,9 +90,9 @@ fn vault_paths(json: &str) -> Vec<String> {
         .collect()
 }
 
-/// Тот же файл в локальной копии вольта. Вольт узнаётся по двум последним
-/// каталогам своего пути: копия лежит в другом месте, чем оригинал.
-fn vault_file(path: &str, vaults: &[String]) -> Option<String> {
+/// Тот же файл в локальной копии вольта и имя вольта. Вольт узнаётся по двум
+/// последним каталогам своего пути: копия лежит в другом месте, чем оригинал.
+fn vault_file(path: &str, vaults: &[String]) -> Option<(String, String)> {
     let parts = |p: &str| p.split(['\\', '/']).filter(|s| !s.is_empty()).map(str::to_string).collect::<Vec<_>>();
     let file = parts(path);
     vaults.iter().find_map(|vault| {
@@ -101,7 +101,8 @@ fn vault_file(path: &str, vaults: &[String]) -> Option<String> {
         // Хвост после пары каталогов не пуст: сам вольт файлом не является.
         let at = file.windows(2).rposition(|pair| pair == tail).filter(|at| at + 2 < file.len())?;
         let sep = if vault.contains('\\') { "\\" } else { "/" };
-        Some(format!("{}{sep}{}", vault.trim_end_matches(['\\', '/']), file[at + 2..].join(sep)))
+        let local = format!("{}{sep}{}", vault.trim_end_matches(['\\', '/']), file[at + 2..].join(sep));
+        Some((local, tail[1].clone()))
     })
 }
 
@@ -115,6 +116,65 @@ fn obsidian_uri(path: &str) -> String {
         .collect();
     format!("obsidian://open?path={encoded}&paneType=tab")
 }
+
+/// Окно этой заметки по заголовку `<имя> - <вольт> - Obsidian <версия>`. Имя —
+/// без расширения (`.md` Obsidian не показывает); у не-md бывает и с ним.
+#[cfg(any(target_os = "windows", test))]
+fn is_note_window(title: &str, file: &str, vault: &str) -> bool {
+    let name = file.rsplit(['\\', '/']).next().unwrap_or(file);
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    [stem, name].iter().any(|n| title.starts_with(&format!("{n} - {vault} - Obsidian")))
+}
+
+/// Поднять окно заметки: сам Obsidian этого не делает даже с правом переднего
+/// плана (живая проверка 22.12), а пикер передний после клика и вправе. Окна
+/// ждём до 3 с; не нашлось — молча, файл уже открыт.
+#[cfg(target_os = "windows")]
+fn raise(file: &str, vault: &str) {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextW, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
+    struct Search<'a> {
+        file: &'a str,
+        vault: &'a str,
+        found: Option<HWND>,
+    }
+
+    unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
+        let search = unsafe { &mut *(data.0 as *mut Search) };
+        let mut buf = [0u16; 512];
+        let len = unsafe { GetWindowTextW(hwnd, &mut buf) }.max(0) as usize;
+        if unsafe { IsWindowVisible(hwnd) }.as_bool()
+            && is_note_window(&String::from_utf16_lossy(&buf[..len]), search.file, search.vault)
+        {
+            search.found = Some(hwnd);
+            return false.into();
+        }
+        true.into()
+    }
+
+    for _ in 0..15 {
+        let mut search = Search { file, vault, found: None };
+        // Остановленный перебор `EnumWindows` отдаёт ошибкой — это не отказ.
+        let _ = unsafe { EnumWindows(Some(visit), LPARAM(&mut search as *mut Search as isize)) };
+        if let Some(hwnd) = search.found {
+            unsafe {
+                if IsIconic(hwnd).as_bool() {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(hwnd);
+            }
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn raise(_file: &str, _vault: &str) {}
 
 /// Peek из PowerToys: установка на машину, затем на пользователя.
 fn peek_exe() -> Option<String> {
@@ -146,7 +206,8 @@ pub fn open(path: &str, app: &str) -> Result<(), String> {
             if meta.is_dir() {
                 return Err(format!("not a file: {path}"));
             }
-            let local = vault_file(path, &vaults()).ok_or_else(|| format!("not in an Obsidian vault: {path}"))?;
+            let (local, vault) =
+                vault_file(path, &vaults()).ok_or_else(|| format!("not in an Obsidian vault: {path}"))?;
             // Копия вольта могла ещё не доехать: ждём до 3 с.
             let mut tries = 10;
             while !Path::new(&local).is_file() {
@@ -156,10 +217,9 @@ pub fn open(path: &str, app: &str) -> Result<(), String> {
                 tries -= 1;
                 std::thread::sleep(Duration::from_millis(300));
             }
-            // Уже запущенный Obsidian поднимает окно сам, а без права от
-            // переднего процесса (пикер: клик наш) только мигает на панели задач.
-            crate::allow_any_foreground();
-            crate::open_http_url(&obsidian_uri(&local))
+            crate::open_http_url(&obsidian_uri(&local))?;
+            raise(&local, &vault);
+            Ok(())
         }
         _ => Err(format!("unknown app: {app}")),
     }
@@ -186,10 +246,25 @@ mod tests {
     #[test]
     fn вольт_узнаётся_по_двум_последним_каталогам() {
         let v = vec![r"Y:\p\obsidian\home".to_string(), "/Users/user/obsidian/work/".to_string()];
-        assert_eq!(vault_file(r"x:\p\obsidian\home\N\a.md", &v).as_deref(), Some(r"Y:\p\obsidian\home\N\a.md"));
-        assert_eq!(vault_file("/Volumes/r/obsidian/work/a.md", &v).as_deref(), Some("/Users/user/obsidian/work/a.md"));
+        let found = |file: &str, vault: &str| Some((file.to_string(), vault.to_string()));
+        assert_eq!(vault_file(r"x:\p\obsidian\home\N\a.md", &v), found(r"Y:\p\obsidian\home\N\a.md", "home"));
+        assert_eq!(vault_file("/Volumes/r/obsidian/work/a.md", &v), found("/Users/user/obsidian/work/a.md", "work"));
         assert_eq!(vault_file(r"x:\p\obsidian\home2\a.md", &v), None);
         assert_eq!(vault_file(r"x:\tmp\a.md", &v), None);
+    }
+
+    #[test]
+    fn окно_заметки_узнаётся_по_заголовку() {
+        let note = r"Y:\p\home\N\Очередь выкаток - head.md";
+        assert!(is_note_window("Очередь выкаток - head - home - Obsidian 1.15.1", note, "home"));
+        // Не-md Obsidian может назвать и с расширением, и без.
+        for title in ["a.b.png - home - Obsidian 1.15.1", "a.b - home - Obsidian 1.15.1"] {
+            assert!(is_note_window(title, "/v/home/a.b.png", "home"), "{title}");
+        }
+        for title in ["Очередь выкаток - head - work - Obsidian 1.15.1", "Другая - home - Obsidian 1.15.1",
+            "Очередь выкаток - head - home - Visual Studio Code", "head - home - Obsidian 1.15.1", ""] {
+            assert!(!is_note_window(title, note, "home"), "{title}");
+        }
     }
 
     #[test]
