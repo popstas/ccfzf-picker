@@ -67,6 +67,7 @@
       ...(model ? [row('Ctrl+Enter', `Start it on ${model}`)] : []),
       row('Shift+Enter', 'New line'),
       row('/', 'Suggest a skill of the project (Tab or Enter inserts)'),
+      row('@', 'Mention a live session (Tab or Enter inserts)'),
       row('Esc', 'Close the open list, then hide (the text is kept)'),
       row('Alt+P', 'Change the project'),
       ...(modifiers || []).filter(m => m.key).map(m => row(m.key, m.name)),
