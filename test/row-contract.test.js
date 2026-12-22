@@ -2538,6 +2538,17 @@ test('вид строки назван классом: сессия — session,
   assert.ok(!row.html.includes('row session'), row.html);
 });
 
+test('без колонки окна пустая колонка карточки не занимает места', () => {
+  // Пустые `.winhost`/`.state`/`.usage` держали padding и gap и уводили контекст
+  // от левого края текста (без колонки окна первой встаёт как раз `.winhost`).
+  assert.match(SESSIONS_HTML,
+    /#list\.blocks \.row\.session \.meta:not\(:has\(> \.win\)\) > :is\(\.winhost, \.state, \.usage\):empty \{ display: none; \}/);
+  // `:empty` держится только на разметке без единого пробела внутри.
+  assert.strictEqual(Glyph.windowHostHtml({}, true), '<div class="winhost"></div>');
+  assert.strictEqual(Glyph.stateHtml({}, true), '<div class="state"></div>');
+  assert.strictEqual(Glyph.usageHtml({ entrypoint: 'claude-desktop' }, {}, 0), '<div class="usage"></div>');
+});
+
 test('renderWide: номер строки в разметке совпадает с её местом в rows', () => {
   // По индексу строки ходит клик, по номеру секции — `←/→`. Подзаголовок
   // машины при этом элемент без строки, и арифметика «строк ровно столько же,
