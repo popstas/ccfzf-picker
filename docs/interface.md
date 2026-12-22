@@ -266,6 +266,14 @@ reaches such a project.
 
 - **`Enter`** starts a session with the typed task, **`Shift+Enter`** breaks the
   line, **`Esc`** closes an open list first and then hides the window.
+- The session is **named after the task**, 2–3 English words such as
+  `picker-snooze`, with `-head` when the task has a `/head-session` line (a
+  toggle or typed by hand); a taken name gets `-2`. The name is asked from the
+  session host before the start (`ccfzf --session-name`, which sends the task
+  text to the Anthropic API; key and model are set there, see the `ccfzf`
+  README) — the text is dimmed while the task is being sent. No key, an older
+  `ccfzf`, an error or no answer in 4 seconds, and the session is named after
+  the project directory, as `^N` does.
 - Typing **`/`** at the start of a line or after a space lists the skills and commands
   of the project and of `~/.claude` under the buttons, the most used in the
   project first and a name typed in full on top; built-in commands of Claude

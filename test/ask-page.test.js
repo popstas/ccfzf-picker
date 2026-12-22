@@ -27,7 +27,7 @@ function sourceOf(name) {
 
 const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
-  'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'submitAsk', 'askProjects',
+  'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
   'loadAskSkills', 'askTyped', 'askSuggest', 'paintAskSkills', 'insertAskSkill',
 ];
@@ -182,6 +182,7 @@ test('Enter шлёт одну просьбу с собранным промпт�
   assert.strictEqual(p.ctx.askKeydown(enter), true);
   assert.strictEqual(enter.prevented, true);
   p.ctx.askKeydown(key('Enter'));
+  await tick();
   const sent = p.calls('new_session_mqtt');
   assert.strictEqual(sent.length, 1);
   assert.deepStrictEqual(sent[0], {
@@ -260,6 +261,7 @@ test('отказ, пришедший после смены проекта, жд�
   const done = p.ctx.submitAsk();
   p.ctx.closeAsk();
   p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  await tick();
   fail('boom');
   await done;
   p.ctx.closeAsk();
@@ -469,6 +471,7 @@ test('Ctrl+Enter шлёт тот же запуск с моделью из projec
     assert.strictEqual(e.prevented, true);
     p.ctx.askKeydown(ctrlEnter());
     p.ctx.askKeydown(key('Enter'));
+    await tick();
     const sent = p.calls('new_session_mqtt');
     assert.strictEqual(sent.length, 1);
     assert.strictEqual(sent[0].model, 'opus');
@@ -680,6 +683,7 @@ test('имя набрано целиком — Enter запускает, пос�
   assert.strictEqual(p.calls('new_session_mqtt').length, 0);
   p.type('и /do');
   press(p, 'Enter');
+  await tick();
   assert.strictEqual(p.calls('new_session_mqtt').length, 1);
 });
 
@@ -745,5 +749,92 @@ test('курсор, пришедший к `/имя` без набора, и че
   await tick();
   assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
   press(p, 'Enter');
+  await tick();
   assert.strictEqual(p.calls('new_session_mqtt').length, 1);
+});
+
+// ── Имя сессии по задаче (`ccfzf --session-name`) ───────────────────────────
+
+const named = (name, extra = () => Promise.resolve()) => (cmd, args) =>
+  cmd === 'suggest_session_name' ? Promise.resolve({ name }) : extra(cmd, args);
+
+async function send(p, text = 'дело') {
+  if (!p.ctx.askOpen) p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type(text);
+  await p.ctx.submitAsk();
+}
+
+test('имя из ответа уходит в new_session_mqtt; спрашивается текст поля без модификаторов', async () => {
+  const p = page({ invoke: named('picker-snooze-head') });
+  await send(p, 'отложить "сессию"; rm -rf ~\nответь «да»');
+  assert.deepStrictEqual(p.calls('suggest_session_name'),
+    [{ source: '', text: 'отложить "сессию"; rm -rf ~\nответь «да»', head: true }]);
+  assert.strictEqual(p.calls('new_session_mqtt')[0].name, 'picker-snooze-head');
+  assert.deepStrictEqual(plain(p.ctx.askUi.pending.map(x => x.name)), ['picker-snooze-head']);
+  assert.deepStrictEqual([...p.ctx.issuedNames.keys()], ['picker-snooze-head']);
+});
+
+test('head — только строка /head-session в промпте: модификатором или руками', async () => {
+  for (const [text, on, head] of [
+    ['дело', false, false],
+    ['дело про /head-session', false, false],
+    ['/head-session-x', false, false],
+    ['/head-session a\nдело', false, true],
+    ['дело', true, true],
+  ]) {
+    const p = page({ invoke: named('x') });
+    p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+    if (!on) p.ctx.askOn = {};
+    await send(p, text);
+    assert.strictEqual(p.calls('suggest_session_name')[0].head, head, text);
+  }
+});
+
+test('занятое имя получает -2: две задачи одной сути подряд', async () => {
+  const p = page({ invoke: named('krisp-subscription') });
+  await send(p);
+  p.ctx.issuedNames.clear(); // минута прошла, но задача ещё не в списке
+  await send(p);
+  await send(p);
+  assert.deepStrictEqual(p.calls('new_session_mqtt').map(x => x.name),
+    ['krisp-subscription', 'krisp-subscription-2', 'krisp-subscription-3']);
+});
+
+test('ошибка и негодный ответ — имя по каталогу, запуск идёт, в журнале причина без задачи', async () => {
+  for (const reply of [
+    () => Promise.reject('ccfzf exited with exit status: 1: no key'),
+    () => Promise.resolve(),
+    () => Promise.resolve({ name: 'a; rm -rf ~' }),
+  ]) {
+    const p = page({ invoke: cmd => cmd === 'suggest_session_name' ? reply() : Promise.resolve() });
+    await send(p, 'секретная задача');
+    assert.strictEqual(p.calls('new_session_mqtt')[0].name, 'home');
+    const [log] = p.calls('page_log');
+    assert.match(log.line, /^session name: /);
+    assert.doesNotMatch(log.line, /секретная/);
+    assert.strictEqual(p.ctx.askError, '');
+  }
+});
+
+test('таймаут имени — запуск по каталогу; до него второй Enter ничего не шлёт', async () => {
+  const p = page({ invoke: cmd => cmd === 'suggest_session_name' ? new Promise(() => {}) : Promise.resolve() });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  const done = p.ctx.submitAsk();
+  p.ctx.askKeydown(key('Enter'));
+  p.ctx.submitAsk();
+  await tick();
+  assert.strictEqual(p.box.readOnly, true);
+  assert.strictEqual(p.calls('suggest_session_name').length, 1);
+  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  p.ctx.timer(); // истекли 4 с
+  await done;
+  assert.deepStrictEqual(p.calls('new_session_mqtt').map(x => x.name), ['home']);
+  assert.strictEqual(p.box.value, '');
+});
+
+test('отказ до запроса имени не ждёт API', async () => {
+  const p = page({ http: '' });
+  await send(p);
+  assert.strictEqual(p.calls('suggest_session_name').length, 0);
 });

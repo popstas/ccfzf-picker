@@ -112,6 +112,8 @@
         #ask[hidden], #ask-err[hidden], #ask-menu[hidden], #ask-skills[hidden] { display: none; }
         #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
         #ask-text::placeholder { color: var(--fg-dim); }
+        /* Задача отправляется: поле не правится и видно это. */
+        #ask-text:read-only { color: var(--fg-dim); }
         #ask-err { flex: 0 0 auto; padding: 0 14px 10px; color: var(--danger); font-size: calc(var(--ask-zoom, 1) * 13px); overflow-wrap: anywhere; }
         #ask-bar { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 10px; }
         .ask-t, .ask-proj { display: inline-flex; align-items: center; gap: 6px; min-height: calc(var(--ask-zoom, 1) * 26px); padding: 0 9px 0 7px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg-dim); background: transparent; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
@@ -7020,6 +7022,29 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return `Not started: ${text}. The text is kept, ${model ? 'Ctrl+Enter' : 'Enter'} tries again.`;
   }
 
+  /**
+   * Имя сессии по задаче (`ccfzf --session-name`); пустое — берите по каталогу.
+   * Предел здесь, на всю дорогу вместе с ssh: ждать имя дольше нечего.
+   */
+  async function askSessionName(text, head) {
+    let timer;
+    try {
+      const reply = await Promise.race([
+        invoke('suggest_session_name', { source: CONFIG.sshHost, text, head }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject('no answer in 4 s'), 4000); }),
+      ]);
+      // Имя уезжает в командную строку: чужой ответ проверяется и здесь.
+      const name = typeof reply?.name === 'string' ? reply.name : '';
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) throw 'no name in the answer';
+      return name;
+    } catch (e) {
+      invoke('page_log', { line: `session name: ${e}` }).catch(() => {});
+      return '';
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function submitAsk(model = '') {
     const A = window.PickerAsk;
     const text = askBox.value;
@@ -7032,25 +7057,33 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const dir = window.OpenTransport.rowProjectDir(row);
     const http = managerHttpHere();
     // Имена отправленных, но ещё не появившихся задач тоже заняты.
-    const name = window.OpenStrategy.newSessionName(dir,
-      takenSessionNames().concat(askUi.pending.map(p => p.name)));
+    const taken = () => takenSessionNames().concat(askUi.pending.map(p => p.name));
+    // По каталогу: нужно отказу до всякого запроса и запуску без имени по задаче.
+    const byDir = window.OpenStrategy.newSessionName(dir, taken());
     // Только http: у MQTT ответа нет, и черновик стёрся бы вслепую.
     const reachable = http && window.OpenTransport.chooseProjectOpenAction(
       row, openManagerHere(), CONFIG.windowHost, managerReachable()) === 'manager';
     askErrorCwd = cwd;
     askError = window.OpenStrategy.promptProblem(prompt)
       || (reachable ? '' : 'No http address of the manager on this machine. The text is kept.')
-      || (name ? '' : window.OpenStrategy.pathProblem(dir) || 'Cannot name a session for this project.');
+      || (byDir ? '' : window.OpenStrategy.pathProblem(dir) || 'Cannot name a session for this project.');
     flushAskDraft();
     if (askError) {
       paintAsk();
       return;
     }
+    // До запроса имени: второй Enter не должен открыть вторую сессию.
     askSending = true;
     askBox.readOnly = true;
-    issuedNames.set(name, Date.now());
     paintAsk();
+    let name = '';
     try {
+      const suggested = await askSessionName(text, /^\/head-session(\s|$)/m.test(prompt));
+      // Занятые — после ответа: пока ждали, `^N` мог занять ещё одно.
+      name = suggested
+        ? window.SessionName.uniqueSessionName(suggested, taken())
+        : window.OpenStrategy.newSessionName(dir, taken());
+      issuedNames.set(name, Date.now());
       await invoke('new_session_mqtt', {
         cwd: dir, name, base: managerBase(), http, noAutoplace: false,
         prompt, background: A.isBackground(modifiers, on), ...(model && { model }),
