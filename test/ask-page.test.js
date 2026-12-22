@@ -375,3 +375,90 @@ test('закрытое окно не перехватывает клавиши',
   const p = page();
   assert.strictEqual(p.ctx.askKeydown(key('Enter')), false);
 });
+
+/** Окно с настроенной моделью Ctrl+Enter, уже с набранной задачей. */
+function altPage(model = 'opus', options) {
+  const p = page(options);
+  p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', projectHotkeyShiftModel: model });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  return p;
+}
+
+const ctrlEnter = (extra = {}) => key('Enter', { ctrlKey: true, ...extra });
+
+test('Ctrl+Enter шлёт тот же запуск с моделью из projectHotkeyShiftModel, один раз', async () => {
+  for (const code of ['Enter', 'NumpadEnter']) {
+    let release;
+    const p = altPage('opus', { invoke: cmd => cmd === 'new_session_mqtt' ? new Promise(r => { release = r; }) : Promise.resolve() });
+    // Фокус на кнопке, пришли Tab-ом: Ctrl+Enter — всё равно запуск.
+    const e = key(code, { ctrlKey: true, target: { tagName: 'BUTTON' } });
+    assert.strictEqual(p.ctx.askKeydown(e), true);
+    assert.strictEqual(e.prevented, true);
+    p.ctx.askKeydown(ctrlEnter());
+    p.ctx.askKeydown(key('Enter'));
+    const sent = p.calls('new_session_mqtt');
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0].model, 'opus');
+    assert.strictEqual(sent[0].prompt, 'дело\n\n/create-task\n/head-session autopilot autoclose background');
+    assert.strictEqual(sent[0].background, true);
+    release();
+    await tick();
+  }
+});
+
+test('Enter при настроенной модели ключа model не шлёт', async () => {
+  const p = altPage();
+  p.ctx.askKeydown(key('Enter'));
+  await tick();
+  const [sent] = p.calls('new_session_mqtt');
+  assert.ok(!('model' in sent));
+});
+
+test('Ctrl+Enter не запускает: нет модели, повтор клавиши, лишний модификатор', () => {
+  const none = altPage('');
+  const e = ctrlEnter();
+  assert.strictEqual(none.ctx.askKeydown(e), true);
+  assert.strictEqual(e.prevented, true, 'и новой строки в поле нет');
+  assert.strictEqual(none.calls('new_session_mqtt').length, 0);
+
+  const p = altPage();
+  for (const extra of [{ repeat: true }, { shiftKey: true }, { altKey: true }, { metaKey: true }]) {
+    p.ctx.askKeydown(ctrlEnter(extra));
+  }
+  p.ctx.askKeydown(key('Enter', { metaKey: true }));
+  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+});
+
+test('в открытом списке проектов Ctrl+Enter выбирает проект, а не запускает', () => {
+  const p = altPage();
+  p.ctx.toggleAskMenu();
+  p.ctx.askFilterEl.value = 'ccf';
+  p.ctx.askKeydown(ctrlEnter());
+  assert.strictEqual(p.ctx.askCwd, PICKER);
+  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+});
+
+test('отказ запуска с моделью зовёт повторить Ctrl+Enter', async () => {
+  const p = altPage('opus', { invoke: cmd => cmd === 'new_session_mqtt' ? Promise.reject('boom') : Promise.resolve() });
+  p.ctx.askKeydown(ctrlEnter());
+  await tick();
+  assert.strictEqual(p.ctx.askError, 'Not started: boom. The text is kept, Ctrl+Enter tries again.');
+  assert.strictEqual(p.box.value, 'дело');
+});
+
+test('подсказка называет модель Ctrl+Enter, без модели строка прежняя', () => {
+  for (const [model, hint] of [
+    ['opus', 'Enter start · Ctrl+Enter opus · Shift+Enter new line · Esc hide'],
+    ['', 'Enter start · Shift+Enter new line · Esc hide'],
+  ]) {
+    const p = altPage(model);
+    Object.assign(p.ctx, {
+      askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {},
+      windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
+    });
+    vm.runInContext(sourceOf('paintAsk'), p.ctx);
+    p.ctx.paintAsk();
+    assert.ok(p.ctx.askBar.innerHTML.includes(`<span class="ask-keys">${hint}</span>`), p.ctx.askBar.innerHTML);
+  }
+});

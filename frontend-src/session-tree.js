@@ -4,13 +4,6 @@
   else root.SessionTree = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   /**
-   * Отступ одного уровня дерева, в пикселях. Одно число на обе раскладки:
-   * в карточке широкого режима он виден так же, как в узком списке, а двух
-   * значений об одном и том же никто бы не держал в согласии.
-   */
-  const INDENT_PX = 20;
-
-  /**
    * Строки секции в порядке дерева head-сессий: дети стоят непосредственно
    * **после** родительской строки, внуки — после своего ребёнка.
    *
@@ -43,11 +36,16 @@
    * спрашивает его у всякой строки и не должен гадать про `undefined`.
    */
   function nestByHead(rows) {
+    return bySegment(rows, nestSegment);
+  }
+
+  /** Участки секции между подзаголовками: родство их не перешагивает. */
+  function bySegment(rows, arrange) {
     const src = Array.isArray(rows) ? rows : [];
     const out = [];
     let segment = [];
     const flush = () => {
-      for (const row of nestSegment(segment)) out.push(row);
+      for (const row of arrange(segment)) out.push(row);
       segment = [];
     };
     for (const row of src) {
@@ -141,5 +139,43 @@
     return out;
   }
 
-  return { nestByHead, rootRowOf, linkNodes, INDENT_PX };
+  /**
+   * Режим `minimal`: все потомки корневого head уходят из строк участка, а
+   * после последней карточки корня встаёт одна строка `child-strip` на всех.
+   * `children` — по строке на сессию, в порядке дерева. Id корня из
+   * `expanded` — под строкой следом стоят и сами карточки детей.
+   */
+  function foldByHead(rows, expanded) {
+    return bySegment(rows, (segment) => {
+      const nodes = linkNodes(segment);
+      for (const node of nodes) if (node.parent) node.parent.children.push(node);
+      const under = node => node.children.flatMap(child => [child, ...under(child)]);
+      const folded = new Set();
+      const strips = new Map();
+      for (const root of nodes) {
+        if (root.parent || !root.children.length) continue;
+        const kids = under(root);
+        const key = root.row.id || root.row.title;
+        const open = Boolean(expanded && expanded.has(key));
+        const cards = kids.flatMap(kid => kid.cards);
+        for (const card of cards) folded.add(card);
+        strips.set(root.cards[root.cards.length - 1], [
+          {
+            kind: 'child-strip', key, head: root.row, children: kids.map(kid => kid.row),
+            // По cwd гашение по проекту гасит строку вместе с head.
+            cwd: root.row.cwd, collapsed: !open,
+          },
+          ...(open ? cards : []),
+        ]);
+      }
+      const out = [];
+      for (const row of segment) {
+        if (folded.has(row)) continue;
+        out.push(row, ...(strips.get(row) || []));
+      }
+      return out;
+    });
+  }
+
+  return { nestByHead, foldByHead, rootRowOf, linkNodes };
 });

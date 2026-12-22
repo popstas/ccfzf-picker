@@ -819,7 +819,7 @@ test('снимок отделён от соседа сильнее, чем ег�
     assert.ok(found, `правило не найдено: ${re}`);
     return Number(found[1]);
   };
-  const base = px(/\.row \{[^}]*padding: (\d+)px \d+px;/);
+  const base = px(/\.row \{[^}]*padding: (\d+)px var\(--row-pad\);/);
   const between = px(/\.row\.snapshot \{ padding-top: (\d+)px; \}/);
   const inside = px(/\.row\.snapshot-session \{ padding-top: (\d+)px;/);
   assert.ok(between > base, `между снимками (${between}) должно быть больше базового (${base})`);
@@ -1115,6 +1115,7 @@ function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit, pinMode) {
     hidden: { narrow: {}, wide: {} },
     // Седьмой — режим иерархии head-сессий, кнопка рядом с ^F.
     tree: Boolean(treeMode),
+    childRows: 'full',
     // Восьмой — доли ширины широкой раскладки; ставят его настройки, а пишет
     // и пикер — при каждой смене сортировки.
     wideSplit: wideSplit || 'equal',
@@ -1151,6 +1152,7 @@ test('saveUi пишет двухосный uiToggles, ось statusline не т�
     hidden: { narrow: {}, wide: {} },
     // Иерархию не включали — режим выключен.
     tree: false,
+    childRows: 'full',
     // Переключатель ширины не трогали — поровну.
     wideSplit: 'equal',
     answersZoom: 130,
@@ -1863,6 +1865,7 @@ function sectionsForWith(projectRows, toggles, mode = 'sessions', query = '') {
     CONFIG: DIM_CONFIG,
     toggles,
     tree: false,
+    childRows: 'full',
     fullscreen: false,
     groups: [],
     projectRows,
@@ -2096,7 +2099,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     "sessionNameHtml(session, depth, tail = '')", 'sessionItem(session, nowSec)', 'subheadItem(row)',
     'snoozedGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
-    'sectionsFor(mode, query)', 'layoutName()');
+    'sectionsFor(mode, query)', 'layoutName()', 'childStripItem(row, nowSec)');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
   // Та же подстановка умолчания, что и в renderProjectRows: тест, назвавший
   // только stale.enabled, не должен молча получить погашенную галку.
@@ -2126,6 +2129,9 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     // живёт там, и копия в тесте сторожила бы не её. Без режима — прежний
     // прямой buildSections, на котором стоят остальные тесты.
     tree: Boolean(treeMode),
+    childRows: extra.childRows || 'full',
+    expandedChildren: extra.expandedChildren || new Set(),
+    sessionName: Glyph.sessionName,
     fullscreen: false,
     // Режим звонка WezTerm страницы: им sessionItem красит кружки детей.
     bellMode: extra.bellMode ?? null,
@@ -2189,7 +2195,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     nowSec: NOW,
   };
   vm.createContext(ctx);
-  const sections = treeMode
+  const sections = treeMode || extra.childRows
     ? 'sectionsFor(\'sessions\', query)'
     : "window.PickerSections.buildSections({ groups, mode: 'sessions', query, layout: 'narrow', collapsed: { past: false } })";
   const items = vm.runInContext(`${source}
@@ -2532,6 +2538,17 @@ test('вид строки назван классом: сессия — session,
   assert.ok(!row.html.includes('row session'), row.html);
 });
 
+test('без колонки окна пустая колонка карточки не занимает места', () => {
+  // Пустые `.winhost`/`.state`/`.usage` держали padding и gap и уводили контекст
+  // от левого края текста (без колонки окна первой встаёт как раз `.winhost`).
+  assert.match(SESSIONS_HTML,
+    /#list\.blocks \.row\.session \.meta:not\(:has\(> \.win\)\) > :is\(\.winhost, \.state, \.usage\):empty \{ display: none; \}/);
+  // `:empty` держится только на разметке без единого пробела внутри.
+  assert.strictEqual(Glyph.windowHostHtml({}, true), '<div class="winhost"></div>');
+  assert.strictEqual(Glyph.stateHtml({}, true), '<div class="state"></div>');
+  assert.strictEqual(Glyph.usageHtml({ entrypoint: 'claude-desktop' }, {}, 0), '<div class="usage"></div>');
+});
+
 test('renderWide: номер строки в разметке совпадает с её местом в rows', () => {
   // По индексу строки ходит клик, по номеру секции — `←/→`. Подзаголовок
   // машины при этом элемент без строки, и арифметика «строк ровно столько же,
@@ -2585,6 +2602,7 @@ test('renderWide: номер строки в разметке совпадает
     // Субагентов у этих строк нет — их порядок сторожат тесты ниже по файлу.
     subagentItems: () => [],
     tree: false,
+    childRows: 'full',
     applyPlan: () => {},
     sessionItem: stubItem,
     projectItem: stubItem,
@@ -3018,7 +3036,7 @@ test('в режиме иерархии ребёнок стоит после ро
   const { items, rows } = renderSessionRows(headFamily(), '', null, null, true);
   assert.deepStrictEqual(labels(items), ['lead', 'zz-child', 'mid']);
   const child = items.find(i => i.html.includes('>zz-child<'));
-  assert.ok(child.html.includes('style="margin-left: 20px"'), child.html);
+  assert.ok(child.html.includes('style="--depth: 1"'), child.html);
   assert.ok(child.html.includes(' tree-child'), child.html);
   assert.ok(!child.html.includes('hname'), child.html);
   const parent = items.find(i => i.html.includes('>lead<'));
@@ -3261,7 +3279,7 @@ test('метка выкатки — у живого держателя, сраз
 
 test('метка выкатки — залитый круг, не сжимается, цвета — токены', () => {
   const style = SESSIONS_HTML.match(/<style>[\s\S]*?<\/style>/)[0];
-  const rule = style.match(/\.name \.deploy \{[^}]*\}/);
+  const rule = style.match(/\.name \.deploy, \.child-dot \.deploy \{[^}]*\}/);
   assert.ok(rule, 'нет правила .name .deploy');
   assert.match(rule[0], /flex: 0 0 auto/);
   assert.match(rule[0], /border-radius: 50%/);
@@ -3519,25 +3537,119 @@ test('compact children: у ребёнка head нет ответа, проект
   };
   const flags = { showPaths: true, showPrompt: true, showAnswer: true };
   const html = (items, title) => items.find(i => i.html.includes(`>${title}<`)).html;
-  const on = renderSessionRows(state, '', { ...flags, compactChildren: true }).items;
+  const draw = (childRows, extraFlags = {}, st = state) =>
+    renderSessionRows(st, '', { ...flags, ...extraFlags }, null, false, { childRows }).items;
+  const on = draw('compact');
   const child = html(on, 'executor');
   assert.match(child, /class="row session[^"]* compact/);
   assert.doesNotMatch(child, /class="summary"|<div class="cwd">/);
   assert.match(child, /<span class="cwd">[^<]+<\/span><\/div>/);
   // С id проект стоит перед ним: id остаётся у правого края.
-  const withId = html(renderSessionRows(state, '', { ...flags, showId: true, compactChildren: true }).items, 'executor');
+  const withId = html(draw('compact', { showId: true }), 'executor');
   assert.match(withId, /<span class="cwd">[^<]+<\/span><span class="sid">/);
   // Без тела буква модели по-прежнему вплотную за id.
   const agent = { ...aggregatorSession().agent, model: 'claude-sonnet-5-5', modelFamily: 'sonnet' };
-  const bare = renderSessionRows({ ok: true, sessions: [aggregatorSession({
-    id: 'aaaa0000-0000-4000-8000-000000000073', title: 'leafy', leaf: true,
-    headId: 'aaaa0000-0000-4000-8000-000000000071', head: 'lead', agent })] },
-  '', { showPaths: true, showAnswer: true, showId: true, showModel: true, showCost: false, compactChildren: true }).items;
+  const bare = draw('compact', { showPrompt: false, showId: true, showModel: true, showCost: false },
+    { ok: true, sessions: [aggregatorSession({
+      id: 'aaaa0000-0000-4000-8000-000000000073', title: 'leafy', leaf: true,
+      headId: 'aaaa0000-0000-4000-8000-000000000071', head: 'lead', agent })] });
   assert.match(html(bare, 'leafy'), /<span class="sid">[^<]*<\/span><span class="model"[^>]*>S<\/span><\/div><\/div>/);
-  // Родитель и строки при снятой галке — как были.
+  // Родитель и строки в положении `full` — как были.
   assert.doesNotMatch(html(on, 'lead'), / compact|<span class="cwd">/);
-  const off = renderSessionRows(state, '', { ...flags, compactChildren: false }).items;
+  const off = draw('full');
   assert.doesNotMatch(html(off, 'executor'), / compact|<span class="cwd">/);
+});
+
+// ── Дети head одной строкой (`minimal`) ────────────────────────────────────
+
+const FAMILY = (() => {
+  const id = n => `bbbb0000-0000-4000-8000-00000000000${n}`;
+  const child = (n, title, head, more = {}) => aggregatorSession({
+    id: id(n), title, headId: id(head), head: 'x', ...more });
+  return {
+    id,
+    state: { ok: true, sessions: [
+      aggregatorSession({ id: id(1), title: 'lead' }),
+      child(2, 'coord', 1),
+      child(3, 'executor', 2, { deploy: [{ target: 'nb:picker', branch: 'feat/x' }] }),
+      // Родителя в списке нет — стоит сам.
+      child(4, 'orphan', 9),
+    ] },
+  };
+})();
+
+function drawFamily(extra = {}, { query = '', tree = false, flags = {} } = {}) {
+  return renderSessionRows(FAMILY.state, query, { showPaths: true, ...flags }, null, tree,
+    { childRows: 'minimal', ...extra });
+}
+const stripOf = drawn => drawn.items.find(i => i.html.includes('child-strip'));
+const namesOf = drawn => drawn.rows.filter(r => r.title).map(r => r.title).sort();
+
+test('minimal: дети и внуки head — одна строка кружков, сирота стоит сжатой строкой', () => {
+  const drawn = drawFamily();
+  assert.deepStrictEqual(namesOf(drawn), ['lead', 'orphan']);
+  const { html } = stripOf(drawn);
+  assert.strictEqual(html.match(/class="child-dot"/g).length, 2);
+  assert.strictEqual(html.match(/class="dot /g).length, 2);
+  assert.strictEqual(html.match(/class="deploy"/g).length, 1);
+  assert.match(html, /title="coord"/);
+  // Треугольника нет: состояние и действие — в подсказке строки.
+  assert.doesNotMatch(html, /[▸▾]/);
+  assert.match(html, /title="Child sessions hidden - click or Enter to show them"/);
+  assert.doesNotMatch(html, /class="name"|class="meta"|winicon/);
+  // Строка стоит сразу под своим head и занимает одну позицию в rows.
+  const at = drawn.rows.findIndex(r => r.kind === 'child-strip');
+  assert.strictEqual(drawn.rows[at - 1].title, 'lead');
+  assert.match(drawn.items.find(i => i.html.includes('>orphan<')).html, / compact/);
+  // Счёт секции от сворачивания не меняется.
+  assert.match(drawn.items[0].html, /- 4</);
+});
+
+test('minimal: развёрнутый head показывает детей сжатыми строками под строкой кружков', () => {
+  const drawn = drawFamily({ expandedChildren: new Set([FAMILY.id(1)]) }, { tree: true });
+  assert.match(stripOf(drawn).html, /title="Child sessions shown below - click or Enter to hide them"/);
+  assert.match(stripOf(drawn).html, /style="--depth: 1"/);
+  const at = drawn.rows.findIndex(r => r.kind === 'child-strip');
+  assert.deepStrictEqual(drawn.rows.slice(at + 1, at + 3).map(r => r.title), ['coord', 'executor']);
+  assert.match(drawn.items.find(i => i.html.includes('>executor<')).html, / compact/);
+});
+
+test('minimal: под запросом ничего не свёрнуто', () => {
+  const drawn = drawFamily({}, { query: 'e' });
+  assert.strictEqual(stripOf(drawn), undefined);
+  assert.match(drawn.items.find(i => i.html.includes('>executor<')).html, / compact/);
+});
+
+test('minimal: погашенный head гасит и строку детей', () => {
+  const state = { ok: true, sessions: FAMILY.state.sessions.map(s => (s.title === 'lead'
+    ? { ...s, agent: { ...s.agent, updated: NOW - 100 * 3600 }, updated: NOW - 100 * 3600 } : s)) };
+  const drawn = renderSessionRows(state, '', { showPaths: true },
+    { enabled: true, sessionHours: 2, projectHours: 24, opacity: 0.5 }, false, { childRows: 'minimal' });
+  assert.match(drawn.items.find(i => i.html.includes('>lead<')).html, / stale/);
+  assert.match(stripOf(drawn).html, /child-strip stale/);
+});
+
+test('minimal: Enter на строке детей разворачивает и сворачивает, а действий у неё нет', () => {
+  const ctx = {
+    rows: [{ kind: 'child-strip', key: 'h', cwd: '/x', children: [] }], active: 0,
+    expandedChildren: new Set(), render: () => {},
+    actionsFor: () => { throw new Error('строка детей дошла до действий'); },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(pageFunctions('choose(opts = {})', 'runAction(row, id)'), ctx, { filename: 'sessions.html' });
+  vm.runInContext('runAction(rows[0], "open"); choose();', ctx);
+  assert.ok(ctx.expandedChildren.has('h'));
+  vm.runInContext('choose();', ctx);
+  assert.strictEqual(ctx.expandedChildren.size, 0);
+});
+
+test('уровень дерева — кружок плюс зазор строки, свои у карточки широкой раскладки', () => {
+  // Кружок ребёнка стоит на левом крае текста родителя (Стас 22.12): отступ
+  // обязан считаться из тех же чисел, что кружок и зазор, а не литералом.
+  assert.match(SESSIONS_HTML, /\.row\.tree-child, \.row\.child-strip, \.subagent-row \{\s*margin-left: calc\(var\(--depth\) \* \(var\(--dot-size\) \+ var\(--row-gap\)\)\);/);
+  assert.match(SESSIONS_HTML, /#list\.blocks \.row\.session, #list\.blocks \.row\.child-strip, #list\.blocks \.subagent-row \{\s*--row-gap: 8px; --row-pad: 12px;/);
+  assert.match(SESSIONS_HTML, /\.row \{\s*display: flex; align-items: center; gap: var\(--row-gap\);\s*padding: 7px var\(--row-pad\);/);
+  assert.match(SESSIONS_HTML, /width: var\(--dot-size\); height: var\(--dot-size\)/);
 });
 
 // ── Субагенты — строки под родителем, только для информации ─────────────────
@@ -3571,7 +3683,7 @@ test('строки субагентов идут сразу под родите�
   const parent = rows.findIndex(r => r.id === HEAD_ID);
   for (const item of subItems(items)) {
     assert.ok(item.html.includes(`data-index="${parent}"`), item.html);
-    assert.ok(item.html.includes('style="margin-left: 20px"'), item.html);
+    assert.ok(item.html.includes('style="--depth: 1"'), item.html);
   }
 });
 
@@ -3580,14 +3692,14 @@ test('субагенты ребёнка дерева стоят уровнем �
   state.sessions[2] = aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000003', title: 'zz-child',
     mtime: 200, head: 'lead', headId: HEAD_ID, subagents: SUBS });
   const { items } = renderSessionRows(state, '', null, null, true);
-  assert.ok(subItems(items)[0].html.includes('style="margin-left: 40px"'), subItems(items)[0].html);
+  assert.ok(subItems(items)[0].html.includes('style="--depth: 2"'), subItems(items)[0].html);
 });
 
 test('строки субагентов есть и без режима иерархии, а галка cost снимает их деньги', () => {
   const { items } = renderSessionRows(familyWithSubagents());
   const lead = `s:${HEAD_ID}`;
   assert.deepStrictEqual(listKeys(items).slice(0, 3), [lead, `sa:${lead}:a1`, `sa:${lead}:a2`]);
-  assert.ok(subItems(items)[0].html.includes('style="margin-left: 20px"'));
+  assert.ok(subItems(items)[0].html.includes('style="--depth: 1"'));
   assert.ok(subItems(items)[0].html.includes('≈$4.48'));
   const off = renderSessionRows(familyWithSubagents(), '', { showCost: false });
   assert.ok(!subItems(off.items)[0].html.includes('≈$'), subItems(off.items)[0].html);

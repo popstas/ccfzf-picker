@@ -706,3 +706,12 @@ test('vendorMark: по умолчанию значок, text — слово, м�
   assert.strictEqual(normalizeConfig({ vendorMark: 'word' }).vendorMark, 'icon');
   assert.strictEqual(normalizeConfig({ vendorMark: true }).vendorMark, 'icon');
 });
+
+test('projectHotkeyShiftModel: обрезанное имя модели, всё прочее — пусто', () => {
+  const { normalizeConfig } = require('../frontend-src/config-shape');
+  const model = v => normalizeConfig({ projectHotkeyShiftModel: v }).projectHotkeyShiftModel;
+  assert.strictEqual(model(' opus '), 'opus');
+  for (const bad of [undefined, 7, '', '  ', 'opus; rm', '--resume']) {
+    assert.strictEqual(model(bad), '', String(bad));
+  }
+});

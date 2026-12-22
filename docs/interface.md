@@ -68,6 +68,23 @@ descendant's cost is unknown, so the sum is a lower bound. The `Σ` sign is half
 numbers. The `cost` column
 checkbox hides both numbers.
 
+**Child sessions** — sessions a head session opened. The button next to the
+hierarchy one in the status line cycles three views of their rows (remembered in
+`ui.json`, `full` by default):
+
+- `full` — rows like any other;
+- `compact` — no agent reply, the project moves to the end of the name line;
+- `minimal` — all descendants of a top head (coordinators, executors,
+  grandchildren) that stand in the same panel become one row under it: a status
+  circle per session, lined up with the head's text, with the deploy mark where
+  it holds a target. A click on the row past the circles or Enter unfolds
+  compact rows below and folds them again (the row's tooltip says which); a
+  click on a circle opens that session (Shift+click marks it seen or unseen), its name is in the
+  tooltip. Circles that do not fit are counted as `+N`; a closed session is an
+  empty ring. A dimmed head dims the row, and a child hidden by `hide dimmed`
+  is not in it. A child whose head is not in the panel stays a compact row.
+  While the search field is not empty nothing is folded.
+
 **Claude Desktop sessions** are marked with a `c` in the window column, and
 Enter returns them to the app itself rather than opening a terminal. The old
 route remains as the `Resume in terminal` item in the `^K` menu. This works for
@@ -165,6 +182,10 @@ reaches such a project.
 
 - **`Enter`** starts a session with the typed task, **`Shift+Enter`** breaks the
   line, **`Esc`** closes the project list first and then hides the window.
+- **`Ctrl+Enter`** starts the same task on the model named in
+  [`projectHotkeyShiftModel`](settings.md), and the hint under the field names it
+  (`Ctrl+Enter opus`). A failed start of this kind is retried with `Ctrl+Enter`
+  again. Without the key there is no hint and `Ctrl+Enter` does nothing.
 - Pressing the same project's combination again hides the window; another
   project's combination switches to it.
 - **`Alt+P`** or a click on the project name lists the projects, with a filter.
@@ -187,5 +208,5 @@ the window says so and keeps the text.
 ## Status line
 
 Sorting, the `^K` menu hint, filter checkboxes (`project`, `only windowed`,
-`show all`, `dim stale`), the key reference, the wide-mode switch and the
-settings gear.
+`show all`, `dim stale`), the key reference, the wide-mode switch, pin, the
+hierarchy and [child sessions](#the-session-row) buttons and the settings gear.
