@@ -207,7 +207,24 @@ restarting it does not lose them (the 50 most recently edited messages; the
 When the agent's last message is too long to fit on screen, the questions are
 repeated below it, so you can answer without scrolling back up. `http://` and
 `https://` links in the agent's text (not in questions or options) open in your
-browser on click. `Tab` / `Shift+Tab`
+browser on click.
+
+File paths in the same text are links too. A path counts when `pathMap` can
+translate it to this machine: an absolute one under the mapped root (`~/…` is
+that root), or a relative one with a folder and an extension, taken from the
+session's folder. It has to be in inline code or be the target of a
+`[text](path)` link; an absolute one also works as plain text. A `:12` line
+suffix is ignored. Click opens a file in PowerToys Peek and a folder in
+Explorer. `Shift`+click opens a file that lies in an Obsidian vault in Obsidian,
+in a new tab: the vault is matched by the last two folders of its path, so a
+local synced copy of the remote vault works, and the picker waits up to 3 s for
+the file to arrive. A missing file says `not found: …`, a file outside every
+vault says so too. Without PowerToys the file's folder opens instead — the file
+is never handed to its default program, because the path comes from the agent's
+text. Masks (`*.png`), paths with `..`, a bare file name, code blocks and the
+text of questions and options are not links.
+
+`Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` goes back to the list — or hides
 the picker when the mode was opened by its global hotkey (setting
 `answersHotkeyEscCloses`, on by default). What

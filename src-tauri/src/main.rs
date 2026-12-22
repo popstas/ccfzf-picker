@@ -18,6 +18,7 @@ mod desktop_store;
 mod editor;
 mod icons;
 mod local_ccfzf;
+mod local_path;
 // `#[macro_use]`, а не `use` по файлам: `ccfzf_log!` зовут четыре модуля из
 // пяти ниже, и все они объявлены после этой строки — макрос виден им всем.
 #[macro_use]
@@ -3319,6 +3320,15 @@ async fn open_url(url: String) -> Result<(), String> {
         .map_err(|e| format!("open_url task failed: {e}"))?
 }
 
+/// Открыть файл или папку по пути из текста хода (`local_path.rs`). В стороне
+/// от главного потока: сетевой диск может не отвечать секундами.
+#[tauri::command]
+async fn open_local_path(path: String, app: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || local_path::open(&path, &app))
+        .await
+        .map_err(|e| format!("open_local_path task failed: {e}"))?
+}
+
 /// Путь папки в том виде, в каком его понимает открывашка этой системы.
 ///
 /// На Windows папку открывают тем же `cmd /c start ""`, что и ссылку, а он
@@ -4483,7 +4493,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            hide_picker, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,

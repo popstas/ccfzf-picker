@@ -571,10 +571,27 @@
     return /^https?:\/\/[^/\s?#]+/i.test(escapedUrl.replace(/&amp;/g, '&'));
   }
 
-  /** Разметка ссылки без `<a>`: переход возможен лишь через `data-url` для http(s). */
-  function linkHtml(text, escapedUrl) {
+  /** Обратное к `esc`; `&amp;` последней, иначе `&amp;lt;` стал бы `<`. */
+  function unesc(s) {
+    return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  }
+
+  /** Ссылка на файл этой машины, или null: `pathOf` получает неэкранированный текст. */
+  function pathHtml(escaped, label, pathOf) {
+    const path = pathOf ? pathOf(unesc(escaped)) : null;
+    return path ? `<span class="md-link" data-path="${esc(path)}" title="${esc(path)}">${label}</span>` : null;
+  }
+
+  /**
+   * Разметка ссылки без `<a>`: переход возможен лишь через `data-url` для http(s)
+   * и `data-path` для пути.
+   */
+  function linkHtml(text, escapedUrl, pathOf) {
     const label = text || escapedUrl;
-    const data = isHttpUrl(escapedUrl) ? ` data-url="${escapedUrl}"` : '';
+    const web = isHttpUrl(escapedUrl);
+    const file = web ? null : pathHtml(escapedUrl, label, pathOf);
+    if (file) return file;
+    const data = web ? ` data-url="${escapedUrl}"` : '';
     return `<span class="md-link"${data} title="${escapedUrl}">${label}</span>`;
   }
 
@@ -612,11 +629,11 @@
   }
 
   /**
-   * Строка внутри блока: `код`, ссылка, голый URL, жирный, курсив. Получает уже
-   * экранированный текст. Код и ссылки прячутся в заглушки, чтобы звёздочки и
-   * подчёркивания в них не разбирались.
+   * Строка внутри блока: `код`, ссылка, голый URL или путь, жирный, курсив.
+   * Получает уже экранированный текст. Код и ссылки прячутся в заглушки, чтобы
+   * звёздочки и подчёркивания в них не разбирались.
    */
-  function inline(escaped) {
+  function inline(escaped, pathOf) {
     const kept = [];
     const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
     const back = s => s.replace(/\u0000(\d+)\u0000/g, (_, i) => back(kept[i]));
@@ -624,11 +641,33 @@
       // Закрывает серия той же длины: так внутри кода живёт сама кавычка.
       .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
       // Перехода внутри webview нет намеренно: http(s) открывает оболочка по `data-url`.
-      .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(linkHtml(text, url)))
+      .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(linkHtml(text, url, pathOf)))
+      // Код-путь оборачивается после ссылок: код из подписи `[…](url)` к этому
+      // месту уже внутри неё и своей ссылки не получает.
+      .replace(/\u0000(\d+)\u0000/g, (slot, i) => {
+        const code = /^<code>(.*)<\/code>$/.exec(kept[i]);
+        if (code) kept[i] = pathHtml(code[1], kept[i], pathOf) || kept[i];
+        return slot;
+      })
       // Голые URL — до жирного и курсива, чтобы `_` и `*` в адресе не стали `<em>`.
       .replace(/(?<![\p{L}\p{N}_])https?:\/\/(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000])+/giu, match => {
         const [url, tail] = splitUrlTail(match);
         return isHttpUrl(url) ? keep(linkHtml(url, url)) + tail : match;
+      })
+      // Голый путь: от `~/` или от корня, не из середины слова и не после схемы.
+      .replace(/(?<![\p{L}\p{N}_./~:-])~?\/(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000«»“”…])+/gu, (match, at, line) => {
+        let [path, tail] = splitUrlTail(match);
+        // `*` и `_` в хвосте — конец выделения, только если оно открыто раньше:
+        // иначе это маска (`shot_*`) или часть имени (`__init__`).
+        const mark = /(\*+|_+)$/.exec(path)?.[1];
+        if (mark && line.slice(0, at).includes(mark) && !path.endsWith(`/${mark}`)) {
+          // Под выделением могла остаться своя пунктуация: `**~/a.png:**`.
+          const [cut, more] = splitUrlTail(path.slice(0, -mark.length));
+          path = cut;
+          tail = more + mark + tail;
+        }
+        const html = pathHtml(path, path, pathOf);
+        return html ? keep(html) + tail : match;
       })
       // Тройные раньше двойных: иначе теги перекрестились бы.
       .replace(/\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*/g, '<strong><em>$1</em></strong>')
@@ -677,7 +716,7 @@
    * колонок, `|` в обеих строках), дальше тело до пустой строки или строки без
    * `|`. Не таблица — null, и строка остаётся абзацем.
    */
-  function table(lines, i) {
+  function table(lines, i, pathOf) {
     const head = lines[i];
     const sep = lines[i + 1];
     if (sep == null || !head.includes('|') || !sep.includes('|')) return null;
@@ -685,7 +724,7 @@
     const seps = splitRow(sep);
     if (!heads.length || heads.length !== seps.length || !seps.every(c => /^:?-+:?$/.test(c))) return null;
     const align = seps.map(c => (c.startsWith(':') ? (c.endsWith(':') ? 'center' : 'left') : (c.endsWith(':') ? 'right' : '')));
-    const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text)}</${tag}>`;
+    const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text, pathOf)}</${tag}>`;
     const rows = [];
     let next = i + 2;
     while (next < lines.length && lines[next].trim() && lines[next].includes('|')) {
@@ -704,7 +743,7 @@
    * списки, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
    * CSP у окна выключен, и тег из сообщения выполнился бы.
    */
-  function markdown(text) {
+  function markdown(text, pathOf) {
     const out = [];
     let para = [];
     let item = null;
@@ -713,8 +752,8 @@
     // два нельзя, у вложенного под `9.` и под `10.` их разное число.
     let indents = [];
     const flush = () => {
-      if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`);
-      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '))}</span></div>`);
+      if (para.length) out.push(`<p>${para.map(line => inline(line, pathOf)).join('<br>')}</p>`);
+      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '), pathOf)}</span></div>`);
       para = [];
       item = null;
     };
@@ -736,15 +775,15 @@
       const li = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/);
       if (fence) { flush(); code = { fence: fence[1] || fence[2], indent: line.search(/\S/), lines: [] }; }
       else if (!line.trim()) flush();
-      else if (head) { flush(); indents = []; out.push(`<div class="md-h">${inline(head[1])}</div>`); }
+      else if (head) { flush(); indents = []; out.push(`<div class="md-h">${inline(head[1], pathOf)}</div>`); }
       else if (li) {
         flush();
         while (indents.length && indents[indents.length - 1] >= li[1].length) indents.pop();
         item = { depth: Math.min(3, indents.push(li[1].length) - 1), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
       } else if (item && /^\s/.test(line)) item.text.push(line.trim());
-      else if (table(lines, i)) {
+      else if (table(lines, i, pathOf)) {
         // Таблица прерывает абзац; в пункте (с отступом) её нет — выше.
-        const t = table(lines, i);
+        const t = table(lines, i, pathOf);
         flush();
         indents = [];
         out.push(t.html);
@@ -803,7 +842,7 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes = [], noteKey = '', headHtml = '' } = {}) {
+  function render(state, nowMs = Date.now(), { notes = [], noteKey = '', headHtml = '', pathOf } = {}) {
     const f = state.frame || {};
     const head = [];
     if (headHtml) {
@@ -863,7 +902,7 @@
       // Текст — содержимое кадра, а не хвост под вопросами: сверху, до подсказки.
       if (f.textFrom === 'summary') out.push('<div class="ans-note">summary only - the full answer was not saved</div>');
       out.push(typeof f.text === 'string' && f.text.trim()
-        ? `<div class="ans-msg ans-review">${markdown(f.text)}</div>`
+        ? `<div class="ans-msg ans-review">${markdown(f.text, pathOf)}</div>`
         : '<div class="ans-note">no text</div>');
       const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
@@ -880,7 +919,7 @@
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
     // вытолкнул бы вопросы и подсказку из окна.
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
-      out.push(`<div class="ans-msg">${markdown(f.message)}</div>`);
+      out.push(`<div class="ans-msg">${markdown(f.message, pathOf)}</div>`);
     }
     if (f.kind === 'choices' || f.kind === 'review') out.push(notesHtml(notes));
     // Последним: страница прячет повтор, пока начало вопросов ещё на виду.

@@ -75,7 +75,9 @@
         #answers .ans-msg code { font-family: monospace; color: var(--fg-strong); background: var(--surface); }
         #answers .ans-msg pre { margin: var(--ans-par-space) 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; }
         #answers .ans-msg .md-link { text-decoration: underline; }
+        #answers .ans-msg .md-link[data-path],
         #answers .ans-msg .md-link[data-url] { color: var(--link); cursor: pointer; }
+        #answers .ans-msg .md-link[data-path]:hover,
         #answers .ans-msg .md-link[data-url]:hover { text-decoration-thickness: 2px; }
         /* Широкая таблица прокручивается вбок внутри обёртки; перенос в ячейках вернуть — только здесь. */
         #answers .ans-msg .md-table { margin: var(--ans-par-space) 0; overflow-x: auto; }
@@ -4750,9 +4752,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Двойное нажатие по варианту слово под курсором не выделяет: выделение
    * нужно только для комментария, а двойной клик здесь — выбор и отправка.
    * Одиночное нажатие и протяжка не трогаются, текст вопроса и `message` — тоже.
+   * Shift по пути — это «открыть в Obsidian», а не продление выделения.
    */
   function answersMouseDown(e) {
-    if (e.detail > 1 && e.target.closest('.ans-opt')) e.preventDefault();
+    if ((e.detail > 1 && e.target.closest('.ans-opt'))
+      || (e.shiftKey && e.target.closest('.md-link[data-path]'))) e.preventDefault();
   }
 
   /** Клик по варианту, вопросу или кнопке Send (`PickerAnswers.onClick`). */
@@ -4772,9 +4776,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const el = e.target.closest('.md-link, .ans-edit, .ans-del, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
     if (el.classList.contains('md-link')) {
-      const url = el.dataset.url;
-      if (!url || second || String(window.getSelection())) return;
-      invoke('open_url', { url }).catch(err => showNotice(String(err)));
+      const { url, path } = el.dataset;
+      // Shift по пути выделения не тянет (mousedown погашен): выделенное здесь
+      // прежнее и открытию не помеха.
+      if ((!url && !path) || second || (!(path && e.shiftKey) && String(window.getSelection()))) return;
+      const opened = path
+        ? invoke('open_local_path', { path, app: e.shiftKey ? 'obsidian' : 'preview' })
+        : invoke('open_url', { url });
+      opened.catch(err => showNotice(String(err)));
       return;
     }
     const frame = answersState.frame || {};
@@ -4847,8 +4856,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     selectionSync.sync(null);
     list.style.display = 'none';
     answersPanel.style.display = '';
+    // Строка кадра — ради путей в тексте хода: относительные считаются от её каталога.
+    const row = answersRow(answersState.frame?.id);
     const html = window.PickerAnswers.render(answersState, Date.now(), {
       notes: notesNow(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
+      pathOf: raw => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap),
     });
     // Та же разметка заново не пишется: переписанная панель теряла бы клик,
     // начатый на прежнем узле, и выделение в комментарии.

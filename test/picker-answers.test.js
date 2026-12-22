@@ -866,3 +866,54 @@ test('render: без message, с пустым, в review и none повтора 
   assert.ok(!A.render(A.initialState({ kind: 'review', id: 's1', version: 'r', text: 'x', message: 'x', waiting: [] }), 0).includes('ans-again'));
   assert.ok(!A.render(A.initialState({ kind: 'none', reason: 'x', waiting: [], message: 'x' }), 0).includes('ans-again'));
 });
+
+// Путь в тексте хода: `pathOf` получает неэкранированный текст и решает, путь ли это.
+const pathOf = raw => (/^(~|docs)\/[^*]+$/.test(raw) ? `x:\\${raw.replace(/^~\//, '')}` : null);
+const pathLink = (p, label) => `<span class="md-link" data-path="${p}" title="${p}">${label}</span>`;
+
+test('путь в коде, голый и целью ссылки', () => {
+  const md = s => A.markdown(s, pathOf);
+  assert.strictEqual(md('см. `~/a.md`'), `<p>см. ${pathLink('x:\\a.md', '<code>~/a.md</code>')}</p>`);
+  assert.strictEqual(md('[план](docs/a.md)'), `<p>${pathLink('x:\\docs/a.md', 'план')}</p>`);
+  assert.strictEqual(md('(~/a_b_c.png).'), `<p>(${pathLink('x:\\a_b_c.png', '~/a_b_c.png')}).</p>`);
+  assert.strictEqual(md('«~/a.png»'), `<p>«${pathLink('x:\\a.png', '~/a.png')}»</p>`);
+  assert.strictEqual(md('"~/a.png"'), `<p>&quot;${pathLink('x:\\a.png', '~/a.png')}&quot;</p>`);
+  assert.strictEqual(md('**~/a.png**'), `<p><strong>${pathLink('x:\\a.png', '~/a.png')}</strong></p>`);
+  assert.strictEqual(md('_см. ~/a.png_'), `<p><em>см. ${pathLink('x:\\a.png', '~/a.png')}</em></p>`);
+  assert.strictEqual(md('~/x/__init__'), `<p>${pathLink('x:\\x/__init__', '~/x/__init__')}</p>`);
+  assert.strictEqual(md('`~/a&b.md`'), `<p>${pathLink('x:\\a&amp;b.md', '<code>~/a&amp;b.md</code>')}</p>`);
+});
+
+test('что путём не становится', () => {
+  const md = s => A.markdown(s, pathOf);
+  for (const text of ['~/x/*.png', '~/x/*', '~/tmp/shot_*', 'docs/a.md без кавычек', '```\n~/a.md\n```', 'a~/a.md', 'file:~/a.md']) {
+    assert.ok(!md(text).includes('data-path'), text);
+  }
+  assert.ok(!A.markdown('`~/a.md` и ~/b.md и [c](~/c.md)').includes('data-path'));
+  const web = md('[`docs/a.md`](https://example.com)');
+  assert.ok(web.includes('data-url="https://example.com"') && !web.includes('data-path'), web);
+});
+
+test('путь в таблице кликается', () => {
+  assert.ok(A.markdown('| a |\n|---|\n| `~/a.md` |', pathOf).includes('data-path'));
+});
+
+test('render: путь кликается в тексте хода, в тексте вопроса и варианта — нет', () => {
+  const choices = {
+    kind: 'choices', id: 's1', version: 'v', waiting: [], message: 'см. `~/a.md`',
+    questions: [{ n: 1, text: '`~/a.md`', options: [{ letter: 'a', text: '~/a.md' }] }],
+  };
+  const review = { kind: 'review', id: 's1', version: 'v', waiting: [], text: 'см. ~/a.md' };
+  for (const frame of [choices, review]) {
+    const html = A.render(A.initialState(frame), 0, { pathOf });
+    assert.strictEqual(html.split('data-path=').length, 2, html);
+  }
+});
+
+test('пунктуация перед закрывающим выделением в путь не входит', () => {
+  const md = s => A.markdown(s, raw => (raw.startsWith('~/') ? raw : null));
+  for (const [text, path] of [['**~/tmp/a.png:**', '~/tmp/a.png'], ['**(~/tmp/a.png)**', '~/tmp/a.png'],
+    ['**~/a.md:12.**', '~/a.md:12'], ['**Отчёт: ~/tmp/a.png.**', '~/tmp/a.png']]) {
+    assert.ok(md(text).includes(`data-path="${path}"`), `${text} → ${md(text)}`);
+  }
+});

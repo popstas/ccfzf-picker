@@ -233,6 +233,7 @@ test('тик с той же разметкой не пишет панель за
     syncAgain: () => {},
     answersBody: { set innerHTML(v) { writes++; } },
     answersHeadHtml: () => head,
+    answersRow: () => undefined,
     notesNow: () => [],
     paintNotes: () => {},
     CONFIG: {},
@@ -430,4 +431,93 @@ test('CSS помечает кликабельную .md-link[data-url] цвет�
   assert.ok(m, 'правило #answers .ans-msg .md-link[data-url] не найдено');
   assert.match(m[1], /color:\s*var\(--link\)/);
   assert.match(m[1], /cursor:\s*pointer/);
+});
+
+// ── Пути в тексте хода ──────────────────────────────────────────────────────
+
+/** Клик по ссылке-пути; буква диска без разделителя — шаблон стража его не видит. */
+const onPath = (extra = {}, detail = 1) => ({ ...click('md-link', { path: 'x:/a.md' }, detail), ...extra });
+
+test('клик по пути зовёт просмотрщик, Shift+клик — Obsidian, выборы целы', () => {
+  const { ctx, sent, invoked } = page(CHOICES);
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  ctx.answersClick(onPath());
+  ctx.answersClick(onPath({ shiftKey: true }));
+  assert.deepStrictEqual(invoked, [
+    ['open_local_path', { path: 'x:/a.md', app: 'preview' }],
+    ['open_local_path', { path: 'x:/a.md', app: 'obsidian' }],
+  ]);
+  assert.strictEqual(ctx.answersState.picks[0].letter, 'b');
+  assert.deepStrictEqual(sent, []);
+});
+
+test('путь: двойной клик, выделение и открытый черновик не открывают ничего', () => {
+  const dbl = page(CHOICES);
+  dbl.ctx.answersClick(onPath({}, 2));
+  const dragged = page(CHOICES, 'выделение');
+  dragged.ctx.answersClick(onPath());
+  const drafting = page(CHOICES);
+  drafting.ctx.answersDraft = { key: 's1', quote: 'x', at: 0 };
+  drafting.ctx.answersClick(onPath());
+  assert.deepStrictEqual([dbl, dragged, drafting].flatMap(p => p.invoked), []);
+});
+
+test('Shift+клик по пути открывает и при выделенном раньше тексте', () => {
+  // mousedown с Shift погашен, так что это выделение не протянуто этим кликом.
+  const { ctx, invoked } = page(CHOICES, 'выделено раньше');
+  ctx.answersClick(onPath({ shiftKey: true }));
+  assert.deepStrictEqual(invoked, [['open_local_path', { path: 'x:/a.md', app: 'obsidian' }]]);
+});
+
+test('отказ open_local_path уходит в showNotice', async () => {
+  const { ctx, notices } = page(CHOICES, '', async () => { throw 'not found: x:/a.md'; });
+  ctx.answersClick(onPath());
+  await flush();
+  assert.deepStrictEqual(notices, ['not found: x:/a.md']);
+});
+
+test('mousedown с Shift по пути не тянет выделение, без Shift и мимо пути — не трогается', () => {
+  const { ctx } = page(CHOICES);
+  let prevented = 0;
+  const down = (shiftKey, sel) => ctx.answersMouseDown({
+    detail: 1, shiftKey, preventDefault: () => prevented++, target: { closest: s => (s === sel ? {} : null) },
+  });
+  down(false, '.md-link[data-path]');
+  down(true, '.md-link');
+  assert.strictEqual(prevented, 0);
+  down(true, '.md-link[data-path]');
+  assert.strictEqual(prevented, 1);
+});
+
+test('renderAnswers переводит путь по строке кадра и pathMap', () => {
+  let html = '';
+  const ctx = {
+    window: { PickerAnswers, PathMap: require('../frontend-src/path-map.js') },
+    answersState: PickerAnswers.initialState({ ...CHOICES, message: 'см. `docs/a.md`' }),
+    answersHtml: '',
+    answersPanel: { style: {}, querySelector: () => null },
+    syncAgain: () => {},
+    answersBody: { set innerHTML(v) { html = v; } },
+    answersHeadHtml: () => '',
+    answersRow: id => (id === 's1' ? { cwd: '/home/user/x', source: 'host' } : undefined),
+    notesNow: () => [],
+    paintNotes: () => {},
+    CONFIG: { pathMap: { remote: '/home/user', local: '/Volumes/r' } },
+    list: { style: {} },
+    message: { style: {} },
+    notice: '',
+    selectionSync: { sync: () => {} },
+    syncReplyBox: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('renderAnswers'), ctx, { filename: 'sessions.html' });
+  ctx.renderAnswers();
+  assert.ok(html.includes('data-path="/Volumes/r/x/docs/a.md"'), html);
+});
+
+test('CSS: путь выглядит так же, как веб-ссылка', () => {
+  for (const tail of ['', ':hover']) {
+    const re = new RegExp(`#answers \\.ans-msg \\.md-link\\[data-path\\]${tail},\\s*#answers \\.ans-msg \\.md-link\\[data-url\\]${tail}\\s*\\{`);
+    assert.match(SESSIONS_HTML, re);
+  }
 });

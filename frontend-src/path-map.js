@@ -100,6 +100,38 @@
   }
 
   /**
+   * Путь на этой машине для куска текста агента; `null` — это не путь.
+   *
+   * Берётся только то, что ошибочным быть почти не может: абсолютный путь
+   * (`~/…` или от корня) либо относительный с каталогом и расширением, без
+   * пробела в первом каталоге, — иначе ссылкой стала бы команда
+   * (`node scripts/a.mjs`) или дробь. Перевод — тот же, что у спеки и плана.
+   */
+  function mapTextPath(raw, row, pathMap) {
+    let p = String(raw || '').replace(/:\d+(?:-\d+)?(?::\d+)?$/, '').replace(/^\.\/(?![\\/])/, '');
+    // Два разделителя в начале — UNC: на Windows проверка «есть ли файл» пошла
+    // бы по сети на хост, названный агентом. Отсекается только сырой текст:
+    // корень pathMap сам бывает UNC.
+    if (/^[\\/]{2}/.test(p)) return null;
+    // Маски, управляющие символы, схемы (и буква диска), аргументы команды и
+    // сегменты из точек и пробелов: `..` спека исключает, а `a.bat\.` Win32
+    // читает как сам `a.bat`. Разделители — оба: перевод отдаёт windows-путь.
+    if (/[<>|*?"{}\u0000-\u001f\u007f]|:\/\/|^[A-Za-z][\w+.-]*:|(?:^|[\\/])[. ]+(?:[\\/]|$)|\s(?:-\S|~?\/)/.test(p)) return null;
+    if (p.startsWith('~/')) {
+      // shortcut: ~ = pathMap.remote, пока домашний каталог не приходит из ccfzf.
+      const remote = (pathMap || {}).remote;
+      if (String((row || {}).source || '') === 'local' || !remote) return null;
+      p = `${remote.replace(/\/+$/, '')}${p.slice(1)}`;
+    }
+    // Один сегмент от корня — слэш-команда (`/help`), а не файл: у местной
+    // строки путь проходит как есть, и ссылкой стала бы каждая.
+    if (/^\/[^/]*$/.test(p)) return null;
+    if (p.startsWith('/')) return row ? mapRowDoc(row, p, pathMap) : mapPath(p, pathMap);
+    if (!/^[^\s/]+\/.*\.[A-Za-z]\w{0,7}$/.test(p)) return null;
+    return mapRowDoc(row, p, pathMap);
+  }
+
+  /**
    * Адрес `ssh://<хост>/<путь>`, которым Zed открывает папку или файл на
    * удалённой машине; `null` — хоста нет или путь не абсолютный.
    *
@@ -205,7 +237,7 @@
   }
 
   return {
-    separatorFor, mapPath, mapRowPath, mapRowDoc, buildActionArgv,
+    separatorFor, mapPath, mapRowPath, mapRowDoc, mapTextPath, buildActionArgv,
     sshRemoteUrl, editorFolderTarget, editorDocTarget,
   };
 });
