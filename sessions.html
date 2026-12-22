@@ -74,6 +74,9 @@
         #answers .ans-msg .md-d3 { margin-left: 48px; }
         #answers .ans-msg code { font-family: monospace; color: var(--fg-strong); background: var(--surface); }
         #answers .ans-msg pre { margin: var(--ans-par-space) 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; }
+        #answers .ans-msg blockquote { margin: var(--ans-par-space) 0; padding: 1px 0 1px 12px; border-left: 3px solid var(--fg-dimmer); }
+        #answers .ans-msg blockquote > :first-child { margin-top: 0; }
+        #answers .ans-msg blockquote > :last-child { margin-bottom: 0; }
         #answers .ans-msg .md-link { text-decoration: underline; }
         #answers .ans-msg .md-link[data-path],
         #answers .ans-msg .md-link[data-url] { color: var(--link); cursor: pointer; }
@@ -85,7 +88,7 @@
         #answers .ans-msg th, #answers .ans-msg td { padding: 3px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: normal; }
         #answers .ans-msg th { color: var(--fg-strong); background: var(--surface); }
         /* Первый блок отделять не от чего: над текстом отступ настройка не растит. */
-        #answers .ans-msg > :is(p, pre, .md-table, .md-h):first-child { margin-top: 8px; }
+        #answers .ans-msg > :is(p, pre, .md-table, .md-h, blockquote):first-child { margin-top: 8px; }
         /* Комментарии к выделенному: подсветка, список и поле под цитатой. */
         #answers ::highlight(ans-note) { background-color: var(--note-mark); }
         #answers .ans-anns { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--border); font-size: calc(var(--ans-zoom, 1) * 13px); }

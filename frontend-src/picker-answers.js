@@ -713,6 +713,9 @@
     return cells.map(c => c.trim());
   }
 
+  /** Строка цитаты после `esc`: знак `>` и один пробел за ним. */
+  const QUOTE = /^\s*&gt; ?/;
+
   /**
    * Таблица GFM с позиции `i`: заголовок и разделитель (`:?-+:?`, столько же
    * колонок, `|` в обеих строках), дальше тело до пустой строки или строки без
@@ -729,7 +732,7 @@
     const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text, pathOf)}</${tag}>`;
     const rows = [];
     let next = i + 2;
-    while (next < lines.length && lines[next].trim() && lines[next].includes('|')) {
+    while (next < lines.length && lines[next].trim() && lines[next].includes('|') && !QUOTE.test(lines[next])) {
       const cells = splitRow(lines[next++]);
       rows.push(`<tr>${heads.map((_, k) => cell('td', cells[k] || '', k)).join('')}</tr>`);
     }
@@ -742,10 +745,15 @@
 
   /**
    * Маленький markdown для последнего комментария агента: абзацы, заголовки,
-   * списки, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
+   * списки, цитаты, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
    * CSP у окна выключен, и тег из сообщения выполнился бы.
    */
   function markdown(text, pathOf) {
+    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, 0);
+  }
+
+  /** Блоки уже экранированных строк; `depth` — сколько цитат вокруг них. */
+  function blocks(lines, pathOf, depth) {
     const out = [];
     let para = [];
     let item = null;
@@ -760,7 +768,6 @@
       item = null;
     };
     const pre = () => out.push(`<pre><code>${code.lines.join('\n')}</code></pre>`);
-    const lines = esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (code) {
@@ -770,6 +777,16 @@
         const closes = t.startsWith(code.fence) && /^(`+|~+)$/.test(t) && line.search(/\S/) <= Math.max(3, code.indent);
         if (closes) { pre(); code = null; }
         else code.lines.push(line);
+        continue;
+      }
+      // Предел вложенности: строка из тысяч `>` переполнила бы стек.
+      if (depth < 3 && QUOTE.test(line)) {
+        flush();
+        if (!/^\s/.test(line)) indents = [];
+        const inner = [];
+        while (i < lines.length && QUOTE.test(lines[i])) inner.push(lines[i++].replace(QUOTE, ''));
+        i--;
+        out.push(`<blockquote>${blocks(inner, pathOf, depth + 1)}</blockquote>`);
         continue;
       }
       const fence = line.match(/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/);

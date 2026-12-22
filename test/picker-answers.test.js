@@ -586,6 +586,49 @@ test('render: dialog без message или с пустым — без .ans-msg, 
 
 // ── находки ревью codex 09.12 ──────────────────────────────────────────────
 
+test('markdown: цитата — один blockquote без знака, пустая `>` делит абзацы, список после неё', () => {
+  assert.strictEqual(
+    A.markdown('Вот так:\n> первый\n> ещё строка\n>\n>второй\n- пункт'),
+    '<p>Вот так:</p><blockquote><p>первый<br>ещё строка</p><p>второй</p></blockquote>'
+      + '<div class="md-li md-d0"><span class="md-m">•</span><span>пункт</span></div>');
+  // Ленивого продолжения нет: строка без `>` уже снаружи.
+  assert.strictEqual(A.markdown('> в цитате\nснаружи'), '<blockquote><p>в цитате</p></blockquote><p>снаружи</p>');
+});
+
+test('markdown: внутри цитаты — вложенная цитата, список, код и таблица', () => {
+  assert.strictEqual(A.markdown('> раз\n>> два\n> > три'), '<blockquote><p>раз</p><blockquote><p>два<br>три</p></blockquote></blockquote>');
+  assert.strictEqual(
+    A.markdown('> - пункт\n> ```\n> > код\n> ```'),
+    '<blockquote><div class="md-li md-d0"><span class="md-m">•</span><span>пункт</span></div><pre><code>&gt; код</code></pre></blockquote>');
+  assert.strictEqual(A.markdown('> | A | B |\n> |---|---|\n> | 1 | 2 |'), `<blockquote>${TABLE_AB}</blockquote>`);
+  assert.strictEqual(A.markdown('| A | B |\n|---|---|\n| 1 | 2 |\n> a | b'), `${TABLE_AB}<blockquote><p>a | b</p></blockquote>`);
+});
+
+test('markdown: в блоке кода `>` — текст, HTML в цитате экранирован один раз', () => {
+  assert.strictEqual(A.markdown('```\n> a\n```'), '<pre><code>&gt; a</code></pre>');
+  assert.strictEqual(A.markdown('> <b> &amp;'), '<blockquote><p>&lt;b&gt; &amp;amp;</p></blockquote>');
+});
+
+test('markdown: цитата под пунктом — не текст пункта, вложенность за ней та же', () => {
+  assert.strictEqual(
+    A.markdown('- пункт\n  - вложенный\n  > цитата\n  - соседний'),
+    '<div class="md-li md-d0"><span class="md-m">•</span><span>пункт</span></div>'
+      + '<div class="md-li md-d1"><span class="md-m">•</span><span>вложенный</span></div>'
+      + '<blockquote><p>цитата</p></blockquote>'
+      + '<div class="md-li md-d1"><span class="md-m">•</span><span>соседний</span></div>');
+});
+
+test('markdown: тысячи `>` подряд стек не переполняют', () => {
+  const html = A.markdown(`${'>'.repeat(20000)} x`);
+  assert.strictEqual(html.match(/<blockquote>/g).length, 3);
+});
+
+test('findQuote: выделение через два абзаца цитаты находится в тексте панели', () => {
+  // Текстовые узлы — то, что лежит между тегами.
+  const texts = A.markdown('> первый абзац\n>\n> второй абзац').split(/<[^>]*>/).filter(Boolean);
+  assert.deepStrictEqual(A.findQuote(texts, A.quoteText('абзац\n\nвторой')), { from: [0, 7], to: [1, 6] });
+});
+
 test('markdown: строка с отступом из кавычек блок кода не закрывает', () => {
   assert.strictEqual(A.markdown('```\n    ```\nвнутри\n```\nтекст'), '<pre><code>    ```\nвнутри</code></pre><p>текст</p>');
   // Блок внутри списка: закрывающая стоит с тем же отступом, что открывающая.
