@@ -239,3 +239,16 @@ test('проекты ищутся по двум словам', () => {
   assert.deepStrictEqual(filterProjects(ROWS, 'js demo').map(r => r.label), ['demo']);
   assert.deepStrictEqual(filterProjects(ROWS, 'demo shell'), []);
 });
+
+test('«е» и «ё» — одна буква, в обе стороны', () => {
+  assert.ok(matchesText('Отчёт за неделю', 'отчет'));
+  assert.ok(matchesText('отчет за неделю', 'отчёт'));
+  assert.ok(matchesText('перевёл строки', 'перевел'));
+  assert.ok(matchesText('ЁЛКА и ель', 'елка ёль'));
+  assert.ok(!matchesText('отчт', 'отчет'));
+});
+
+test('клавиша «ё» перекладывается в обратную кавычку и после сведения с «е»', () => {
+  assert.ok(matchesText('a`b', 'фёи'));
+  assert.ok(!matchesText('atb', 'фёи'));
+});

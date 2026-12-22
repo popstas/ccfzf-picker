@@ -14,7 +14,7 @@ and a session opens in the terminal of your choice.
   `/h`, `/p`, `/s`) to narrow to one, and `/a` for answers mode. Words
   separated by spaces must all match, in any order; sessions are also searched
   by the last request and the agent's reply. A forgotten keyboard layout still
-  finds it: `зшслук` matches `picker`.
+  finds it: `зшслук` matches `picker`. `е` and `ё` are one letter.
 - **Search what was said** — `*parser price` looks through your messages and the
   agent's replies in every Claude session on the machine reached over ssh, not
   only the newest ones in the list. Each hit is a session with the matching
