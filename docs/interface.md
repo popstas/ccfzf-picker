@@ -204,7 +204,8 @@ reaches such a project.
   the launch use [`projectHotkeyBackupModel`](settings.md).
 - Pressing the same project's combination again hides the window; another
   project's combination switches to it.
-- **`Alt+P`** or a click on the project name lists the projects, with a filter.
+- **`Alt+P`** or a click on the project name lists the projects, with a filter
+  that matches like the search line: words in any order, forgotten layout too.
   A project that has no text of its own takes over what is typed.
 - The buttons under the field are **modifiers**: each adds its command after the
   text (`/create-task`, `/brainstorming`, `/head-session …`), one toggle per

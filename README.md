@@ -11,9 +11,10 @@ and a session opens in the terminal of your choice.
 ## Features
 
 - **One search line for every panel** — with five mode prefixes (`/l`, `/r`,
-  `/h`, `/p`, `/s`) to narrow to one, and `/a` for answers mode. Words separated by spaces must all
-  match, in any order; sessions are also searched by the last request and the
-  agent's reply. A forgotten keyboard layout still finds it: `зшслук` matches `picker`.
+  `/h`, `/p`, `/s`) to narrow to one, and `/a` for answers mode. Words
+  separated by spaces must all match, in any order; sessions are also searched
+  by the last request and the agent's reply. A forgotten keyboard layout still
+  finds it: `зшслук` matches `picker`.
 - **Sessions from every machine** — yours on the left, other machines' in the
   middle, grouped by host and ordered by freshness.
 - **Projects panel** — favourites, session counts, per-project hotkeys, and a

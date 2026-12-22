@@ -6882,8 +6882,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Проекты списка смены под набранным фильтром. */
   function askProjects() {
-    const query = askFilterEl.value.trim().toLowerCase();
-    return projectRows.filter(r => !query || `${r.label} ${r.cwd}`.toLowerCase().includes(query));
+    return window.PickerFilter.filterProjects(projectRows, askFilterEl.value);
   }
 
   function toggleAskMenu() {
