@@ -132,6 +132,7 @@ and a session opens in the terminal of your choice.
   `Shift+Enter` breaks the line, `Esc` hides the window and keeps the text.
   Typing `/` suggests the skills and commands of the project and of `~/.claude`
   (needs a `ccfzf` with `--skills` on the session host).
+  Typing `@` suggests the live sessions on the session host, with their tasks, and inserts `@name`.
   The session is named after the task (`picker-snooze`, `-head` for a
   `/head-session` one): `ccfzf --session-name` on the session host asks the
   Anthropic API, so the task text is sent there. Without it — no key, no answer

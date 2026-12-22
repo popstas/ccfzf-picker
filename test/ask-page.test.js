@@ -14,6 +14,9 @@ const PickerAnswers = require('../frontend-src/picker-answers.js');
 const SessionName = require('../frontend-src/session-name.js');
 const KeyReference = require('../frontend-src/key-reference.js');
 const PickerFilter = require('../frontend-src/picker-filter.js');
+const SessionList = require('../frontend-src/session-list.js');
+const SessionGroups = require('../frontend-src/session-groups.js');
+const SessionGlyph = require('../frontend-src/session-glyph.js');
 const { normalizeConfig } = require('../frontend-src/config-shape.js');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
@@ -29,7 +32,7 @@ const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
-  'loadAskSkills', 'askTyped', 'askSuggest', 'paintAskSkills', 'insertAskSkill',
+  'loadAskSkills', 'askTyped', 'askSuggest', 'paintAskSkills', 'insertAskSkill', 'askLiveRows', 'rowsOf', 'requestWindowIcons',
 ];
 
 const HOME = '/p/home';
@@ -50,6 +53,7 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
   const ctx = {
     window: {
       PickerAsk, OpenStrategy, ActionHotkey, PickerAnswers, SessionName, KeyReference, PickerFilter,
+      SessionList, SessionGroups,
       OpenTransport: {
         rowProjectDir: row => row.cwd,
         chooseProjectOpenAction: () => ctx.action,
@@ -70,7 +74,16 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     askErrorCwd: '',
     askSkills: new Map(),
     askSkillWord: '',
-    askSkillActive: 0,
+    askSkillPick: '',
+    askSkillScrolled: '',
+    askLive: { state: null, rows: [] },
+    render: () => {},
+    sortMode: 'name',
+    seen: {},
+    localUnread: {},
+    windowIcons: new Map(),
+    windowIconHtml: SessionGlyph.windowIconHtml,
+    taskNameHtml: SessionGlyph.taskNameHtml,
     askSkillMoved: false,
     askSkillDismissed: -1,
     askSkillTyped: -1,
@@ -579,7 +592,7 @@ test('клавиши окна названы подсказкой знака «?
       'Enter — Start a session with the task',
       ...(model ? ['Ctrl+Enter — Start it on opus'] : []),
       'Shift+Enter — New line',
-      '/ — Suggest a skill of the project (Tab or Enter inserts)',
+      '/ — Suggest a skill of the project (Tab or Enter inserts)', '@ — Mention a live session (Tab or Enter inserts)',
     'Esc — Close the open list, then hide (the text is kept)',
       'Alt+P — Change the project',
       ...ALL.map((name, i) => `Alt+${i + 1} — ${name}`),
@@ -612,8 +625,8 @@ async function withSkills(reply = () => Promise.resolve({ skills: SKILLS })) {
 }
 
 const press = (p, code, extra) => { const e = key(code, extra); p.ctx.askKeydown(e); return e; };
-const names = p => [...p.ctx.askSkillsEl.innerHTML.matchAll(/data-name="([^"]*)"/g)].map(m => m[1]);
-const current = p => p.ctx.askSkillsEl.innerHTML.match(/data-name="([^"]*)" class="cur"/)?.[1];
+const names = p => [...p.ctx.askSkillsEl.innerHTML.matchAll(/data-key="([^"]*)"/g)].map(m => m[1]);
+const current = p => p.ctx.askSkillsEl.innerHTML.match(/data-key="([^"]*)" class="cur"/)?.[1];
 
 test('открытие и смена проекта просят скиллы; прошлый список виден сразу и обновляется', async () => {
   let fresh = SKILLS;
@@ -751,6 +764,117 @@ test('курсор, пришедший к `/имя` без набора, и че
   press(p, 'Enter');
   await tick();
   assert.strictEqual(p.calls('new_session_mqtt').length, 1);
+});
+
+// Порядок `sortMode: 'name'` из стенда — по алфавиту.
+const SESSIONS = [
+  { id: 'k1', title: 'a-kid', headId: 'h1', leaf: true, live: true, task: { text: 'Fix the login form' } },
+  { id: 'p1', title: 'b-plain', leaf: true, live: true },
+  { id: 'h1', title: 'c-lead', live: true, task: { text: 'Release <v2> & "tag"' } },
+  { id: 'c1', title: 'closed', live: false, task: { text: 'Old work' } },
+  { id: 's1', title: 'my <"&> session', leaf: true, live: true },
+];
+
+/** Окно с открытым `@`-списком поверх ответа агрегатора. */
+function withSessions(text = '@', sessions = SESSIONS, config = {}) {
+  const p = page();
+  p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', ...config });
+  p.ctx.lastState = { generated: Date.now() / 1000, sessions };
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type(text);
+  p.ctx.paintAskSkills();
+  return p;
+}
+
+test('@: head, обычные, дети; закрытой нет; разметка из имени и задачи экранирована', () => {
+  const p = withSessions();
+  assert.deepStrictEqual(names(p), ['h1', 'p1', 's1', 'k1']);
+  const html = p.ctx.askSkillsEl.innerHTML;
+  assert.ok(!html.includes('<v2>') && !html.includes('my <'), html);
+  assert.ok(html.includes('class="task"'), 'задача в строке');
+});
+
+test('@: имя, набранное целиком, первым; поиск по задаче и в другой раскладке', () => {
+  const more = [...SESSIONS, { id: 'h2', title: 'b-plain-head', live: true }];
+  assert.deepStrictEqual(names(withSessions('@b-plain', more)), ['p1', 'h2']);
+  assert.deepStrictEqual(names(withSessions('@login')), ['k1']);
+  assert.deepStrictEqual(names(withSessions('see @дщпшт')), ['k1']);
+});
+
+test('@: опрос переставил список — выбранной остаётся та же сессия', () => {
+  const p = withSessions();
+  press(p, 'ArrowDown');
+  assert.strictEqual(current(p), 'p1');
+  p.ctx.lastState = { ...p.ctx.lastState, sessions: [...SESSIONS, { id: 'h0', title: 'a-new', live: true }] };
+  p.ctx.paintAskSkills();
+  assert.deepStrictEqual(names(p).slice(0, 2), ['h0', 'h1']);
+  assert.strictEqual(current(p), 'p1');
+  press(p, 'Enter');
+  assert.strictEqual(p.box.value, '@b-plain ');
+  assert.deepStrictEqual(p.calls('start_session'), []);
+});
+
+test('@: стрелками не ходили — опрос всё равно не подменяет подсвеченную', () => {
+  const p = withSessions();
+  p.ctx.lastState = { ...p.ctx.lastState, sessions: [...SESSIONS, { id: 'h0', title: 'a-new', live: true }] };
+  press(p, 'Tab');
+  assert.strictEqual(p.box.value, '@c-lead ');
+});
+
+test('@: имя с пробелом — в кавычках; у близнецов вставляется имя без пометки', () => {
+  const p = withSessions('ask @my');
+  press(p, 'Tab');
+  assert.strictEqual(p.box.value, 'ask @"my <"&> session" ');
+  const twins = [{ id: 'aaaa1', title: 'twin', live: true }, { id: 'bbbb2', title: 'twin', live: true }];
+  const t = withSessions('@tw', twins);
+  assert.match(t.ctx.askSkillsEl.innerHTML, /@twin · aaaa/);
+  press(t, 'Tab');
+  assert.strictEqual(t.box.value, '@twin ');
+});
+
+test('@: a@b, @src/x и имя целиком — списка нет или Enter запускает задачу', () => {
+  for (const text of ['mail a@b', 'read @src/x', 'ping @nobody', 'ping @b-plain']) {
+    const p = withSessions(text);
+    assert.strictEqual(p.ctx.askSkillsEl.hidden, text !== 'ping @b-plain', text);
+    press(p, 'Enter');
+    assert.strictEqual(p.box.value, text);
+    assert.strictEqual(p.ctx.askSending, true, text);
+  }
+});
+
+test('@: иконки просятся и для сессий, которых в списке нет; закрытым — нет', () => {
+  const win = icon => ({ host: 'pc', icon });
+  const p = withSessions('@', [
+    { id: 'a', title: 'hidden-live', live: true, window: win('live.ico') },
+    { id: 'b', title: 'closed', live: false, window: win('closed.ico') },
+  ]);
+  Object.assign(p.ctx, { rows: [], windowIconsPending: false, windowIconsCheckedAt: Date.now(), WINDOW_ICONS_RECHECK_MS: 60000 });
+  p.ctx.requestWindowIcons();
+  assert.deepStrictEqual(p.calls('window_icons'), [{ paths: ['live.ico'] }]);
+});
+
+test('@: прокрутка идёт за переехавшей подсветкой, а простой опрос её не трогает', () => {
+  const p = withSessions();
+  let scrolls = 0;
+  p.ctx.askSkillsEl.querySelector = () => ({ scrollIntoView: () => { scrolls++; } });
+  const poll = sessions => {
+    p.ctx.lastState = { ...p.ctx.lastState, sessions };
+    p.ctx.paintAskSkills();
+  };
+  poll(SESSIONS.map(s => ({ ...s, task: { text: 'new task' } })));
+  assert.strictEqual(scrolls, 0, 'строки на местах');
+  poll([...SESSIONS, { id: 'h0', title: 'a-new', live: true }]);
+  assert.strictEqual(current(p), 'h1');
+  assert.strictEqual(scrolls, 1, 'подсвеченная переехала ниже');
+});
+
+test('@: с sshHost местных сессий нет — задача стартует на другой машине; без него они в списке', () => {
+  const both = [
+    { id: 'r1', title: 'remote', live: true, source: 'host' },
+    { id: 'l1', title: 'desktop', live: true, source: 'local' },
+  ];
+  assert.deepStrictEqual(names(withSessions('@', both, { sshHost: 'host' })), ['r1']);
+  assert.deepStrictEqual(names(withSessions('@', [both[1]])), ['l1']);
 });
 
 // ── Имя сессии по задаче (`ccfzf --session-name`) ───────────────────────────

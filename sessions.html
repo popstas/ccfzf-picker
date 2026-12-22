@@ -130,11 +130,14 @@
         #ask-projects { max-height: 220px; overflow-y: auto; }
         #ask-projects div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 10px; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg-soft); cursor: pointer; }
         #ask-projects div.cur { color: var(--fg-strong); background: var(--row-active); }
-        /* Подсказка `/` команд: место и вид — как у списка проектов, но на всё окно. */
+        /* Подсказка `/` команд и `@` сессий: место и вид — как у списка проектов, но на всё окно. */
         #ask-skills { flex: 0 0 auto; max-height: 220px; overflow-y: auto; margin: 0 14px 12px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
-        #ask-skills div { display: flex; gap: 10px; padding: 4px 10px; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg-soft); white-space: nowrap; cursor: pointer; }
+        #ask-skills div { display: flex; align-items: center; gap: 10px; padding: 4px 10px; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg-soft); white-space: nowrap; cursor: pointer; }
         #ask-skills div.cur { color: var(--fg-strong); background: var(--row-active); }
-        #ask-skills span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-dim); }
+        #ask-skills div > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-dim); }
+        /* Место под иконку есть и без неё: иначе имена стоят не в столбик. */
+        #ask-skills .ask-ico { display: flex; flex: 0 0 16px; height: 16px; }
+        #ask-skills .winicon { margin: 0; }
         /* Широкий режим: блоки колонками, у каждого свой скролл. Свой
            overflow у самого списка гасится — иначе скроллов два вложенных, и
            колесо работает по тому, над которым курсор, то есть непредсказуемо.
@@ -1794,10 +1797,16 @@
   let askSentHeight = 0;
   let askBarHtml = '';
   let askMenuHtml = '';
-  // Подсказка `/` команд: списки по проектам и выбор в открытом списке.
+  // Подсказка `/` команд и `@` сессий: списки по проектам и выбор в открытом списке.
   const askSkills = new Map();
   let askSkillWord = '';
-  let askSkillActive = 0;
+  // Ключ выбранной строки (имя команды или id сессии): опрос переставляет
+  // сессии под открытым списком, и номер указал бы на соседнюю.
+  let askSkillPick = '';
+  // Выбор и его место, к которым список уже прокручен: опрос не возвращает
+  // прокрученное мышью, пока подсвеченная строка не переехала.
+  let askSkillScrolled = '';
+  let askLive = { state: null, rows: [] };
   let askSkillMoved = false;
   // Начало слова, на котором список закрыли Esc.
   let askSkillDismissed = -1;
@@ -3292,7 +3301,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function requestWindowIcons() {
     if (windowIconsPending) return;
     // Значок проекта в окне ввода нужен и тогда, когда его строки в списке нет.
-    const shown = askOpen ? rows.concat(askRow(askCwd)) : rows;
+    // Сессии под `@` берутся мимо `rows`, и их иконки — тоже.
+    const shown = askOpen ? rows.concat(askRow(askCwd), askLiveRows()) : rows;
     const paths = [...new Set(shown.map(r => String((r || {}).windowIcon || '')).filter(Boolean))];
     if (!paths.length) return;
     const recheck = Date.now() - windowIconsCheckedAt > WINDOW_ICONS_RECHECK_MS;
@@ -6925,47 +6935,90 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Список открывает только набор: курсор, пришедший к `/имя` стрелками, его не зовёт. */
   function askTyped() {
-    askSkillTyped = window.PickerAsk.commandAt(askBox.value, askBox.selectionStart)?.start ?? -1;
+    const at = window.PickerAsk.commandAt(askBox.value, askBox.selectionStart)
+      || window.PickerAsk.mentionAt(askBox.value, askBox.selectionStart);
+    askSkillTyped = at?.start ?? -1;
   }
 
-  /** Что подсказывать сейчас: слово `/…` под курсором и подходящие имена, или null. */
+  /**
+   * Живые сессии под `@` в порядке списка — из полного ответа, а не из `rows`:
+   * тот урезан фильтрами и режимом списка. Считаются раз на ответ опроса: на
+   * сотнях сессий это десятки миллисекунд, а зовут на каждую клавишу.
+   * С `sshHost` задача стартует там, и местную сессию по имени она не найдёт.
+   */
+  function askLiveRows() {
+    if (askLive.state !== lastState && lastState.sessions) {
+      askLive = {
+        state: lastState,
+        rows: window.SessionGroups.labelSessions(rowsOf(lastState))
+          .filter(s => s.live && !(CONFIG.sshHost && s.source === 'local'))
+          .sort((a, b) => window.SessionGroups.compareSessions(a, b, sortMode)),
+      };
+    }
+    return askLive.rows;
+  }
+
+  /** Что подсказывать сейчас: слово `/…` или `@…` под курсором и подходящие строки, или null. */
   function askSuggest() {
     if (!askOpen || askMenu || askSending || askBox.selectionStart !== askBox.selectionEnd) return null;
-    const at = window.PickerAsk.commandAt(askBox.value, askBox.selectionStart);
+    const command = window.PickerAsk.commandAt(askBox.value, askBox.selectionStart);
+    const at = command || window.PickerAsk.mentionAt(askBox.value, askBox.selectionStart);
     if (!at) {
       askSkillDismissed = -1;
       askSkillTyped = -1;
       return null;
     }
-    const word = `${at.start}:${at.query}`;
+    const sign = command ? '/' : '@';
+    const word = `${at.start}${sign}${at.query}`;
     if (word !== askSkillWord) {
       askSkillWord = word;
-      askSkillActive = 0;
+      askSkillPick = '';
       askSkillMoved = false;
     }
     if (at.start !== askSkillTyped || at.start === askSkillDismissed) return null;
-    const list = window.PickerAsk.matchCommands(askSkills.get(askCwd) || [], at.query);
+    // `name` — то, что вставится. У сессии это `title`, а не `label`: по нему её
+    // находит `claude-wt session find`, пометка близнеца туда не входит.
+    const list = command
+      ? window.PickerAsk.matchCommands(askSkills.get(askCwd) || [], at.query)
+        .map(row => ({ key: row.name, name: row.name, row }))
+      : window.PickerAsk.matchMentions(askLiveRows(), at.query)
+        .map(row => ({ key: row.id, name: row.title, row }));
     if (!list.length) return null;
-    return { ...at, list, active: Math.min(askSkillActive, list.length - 1) };
+    const active = Math.max(list.findIndex(s => s.key === askSkillPick), 0);
+    askSkillPick = list[active].key;
+    return { ...at, sign, list, active };
   }
 
   function paintAskSkills() {
     const found = askSuggest();
     askSkillsEl.hidden = !found;
-    if (!found) return;
-    const items = found.list.map((s, i) =>
-      `<div data-name="${escapeHtml(s.name)}"${i === found.active ? ' class="cur"' : ''}><span>/${escapeHtml(s.name)}</span>`
-      + `<span>${escapeHtml(s.description || '')}</span></div>`).join('');
+    if (!found) {
+      askSkillScrolled = '';
+      return;
+    }
+    const items = found.list.map(({ key, name, row }, i) => {
+      const cells = found.sign === '/'
+        ? `<span>/${escapeHtml(name)}</span><span>${escapeHtml(row.description || '')}</span>`
+        : `<span class="ask-ico">${windowIconHtml(row, windowIcons)}</span><span>@${escapeHtml(row.label)}</span>`
+          + `<span>${taskNameHtml(row)}</span>`;
+      return `<div data-key="${escapeHtml(key)}"${i === found.active ? ' class="cur"' : ''}>${cells}</div>`;
+    }).join('');
     // Только по смене — как у списка проектов.
     if (items !== askSkillsHtml) {
       askSkillsEl.innerHTML = items;
       askSkillsHtml = items;
+    }
+    const picked = `${askSkillWord}|${askSkillPick}|${found.active}`;
+    if (picked !== askSkillScrolled) {
+      askSkillScrolled = picked;
       askSkillsEl.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
     }
   }
 
   function insertAskSkill(found, name) {
-    const next = window.PickerAsk.insertCommand(askBox.value, askBox.selectionStart, found.start, name);
+    // Имя с пробелом — в кавычках: иначе не видно, где оно кончается.
+    const word = /\s/.test(name) ? `"${name}"` : name;
+    const next = window.PickerAsk.insertCommand(askBox.value, askBox.selectionStart, found.start, word, found.sign);
     askBox.value = next.text;
     askBox.setSelectionRange(next.caret, next.caret);
     paintAskSkills();
@@ -7193,7 +7246,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       if (!e.shiftKey && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
         e.preventDefault();
-        askSkillActive = (active + (e.code === 'ArrowDown' ? 1 : -1) + list.length) % list.length;
+        askSkillPick = list[(active + (e.code === 'ArrowDown' ? 1 : -1) + list.length) % list.length].key;
         askSkillMoved = true;
         paintAskSkills();
         return true;
@@ -7353,9 +7406,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   });
   askSkillsEl.addEventListener('mousedown', (e) => e.preventDefault());
   askSkillsEl.addEventListener('click', (e) => {
-    const item = e.target.closest('[data-name]');
+    const item = e.target.closest('[data-key]');
     const found = askSuggest();
-    if (item && found) insertAskSkill(found, item.dataset.name);
+    const pick = found?.list.find(s => s.key === item?.dataset.key);
+    if (pick) insertAskSkill(found, pick.name);
   });
   // Смена ширины переносит строки иначе — высоту мерить заново.
   window.addEventListener('resize', fitAsk);

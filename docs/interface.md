@@ -283,6 +283,18 @@ reaches such a project.
   keyboard layout is understood. The list comes from the session host
   (`ccfzf --skills`); with an older `ccfzf` or no connection there is none, and
   the window works as before.
+- Typing **`@`** at the start of a line or after a space lists the live sessions:
+  icon, `@name` and the vault task of the session. Head sessions come first, then
+  ordinary ones, then child sessions, each group in the list's sort order; a name
+  typed in full is on top. The search looks at names and task text and
+  understands a forgotten keyboard layout. The list ignores the filters of the
+  main list; closed sessions are not offered. With `sshHost` set, only sessions
+  of that host are offered: the task starts there and could not reach this
+  machine's own sessions (`localSource`) by name. Keys and mouse are the same as for
+  `/`; `@name ` is inserted (`@"my session" ` for a name with a space). Sessions
+  with the same name are told apart in the list (`name · host`), but the bare
+  name is inserted. When nothing matches (`@src/file.js`, `a@b`), there is no
+  list and `Enter` starts the task.
 - **`Ctrl+Enter`** starts the same task on the model named in
   [`projectHotkeyShiftModel`](settings.md), and the `?` tooltip names it
   (`Start it on opus`). A failed start of this kind is retried with `Ctrl+Enter`

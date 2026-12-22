@@ -206,18 +206,26 @@
     return { pending: rest, returned: { cwd, text, on } };
   }
 
-  /** Слово `/…`, в конце которого стоит курсор, или null. Путь (`/srv/x`) — не команда. */
-  function commandAt(text, caret) {
-    const found = /(?:^|\s)\/([^\s/]*)$/.exec(text.slice(0, caret));
+  /** Слово со знаком в начале, в конце которого стоит курсор, или null. */
+  function wordAt(pattern, text, caret) {
+    const found = pattern.exec(text.slice(0, caret));
     if (!found || /^\S/.test(text.slice(caret))) return null;
     return { start: caret - found[1].length - 1, query: found[1] };
   }
 
+  /** Слово `/…` под курсором. Путь (`/srv/x`) — не команда. */
+  const commandAt = (text, caret) => wordAt(/(?:^|\s)\/([^\s/]*)$/, text, caret);
+
+  /** Слово `@…` под курсором. Почта (`a@b`) и путь (`@src/x`) — не имя сессии. */
+  const mentionAt = (text, caret) => wordAt(/(?:^|\s)@([^\s@/]*)$/, text, caret);
+
+  // Лениво: в settings.html picker-filter не подключён, а здесь он нужен только окну ask.
+  const filterApi = () => (typeof module === 'object' && module.exports
+    ? require('./picker-filter') : globalThis.PickerFilter);
+
   /** Набранное целиком, потом имена с этого начала, потом с вхождением; внутри групп — порядок ccfzf. */
   function matchCommands(skills, query) {
-    // Лениво: в settings.html picker-filter не подключён, а здесь он нужен только окну ask.
-    const { swapLayout } = typeof module === 'object' && module.exports
-      ? require('./picker-filter') : globalThis.PickerFilter;
+    const { swapLayout } = filterApi();
     const q = query.toLowerCase();
     const queries = [q, swapLayout(q)].filter((v, i) => i === 0 || v);
     const rank = ({ name }) => {
@@ -229,15 +237,39 @@
     return skills.filter(s => rank(s) < 3).sort((a, b) => rank(a) - rank(b));
   }
 
-  /** `/имя ` вместо набранного от `start` до курсора. */
-  function insertCommand(text, caret, start, name) {
-    const head = `${text.slice(0, start)}/${name}`;
+  /**
+   * Сессии под `@`, по имени и тексту задачи. Набранное целиком имя — первым,
+   * дальше head без родителя, обычные, дети; внутри групп порядок на входе.
+   * Несколько карточек одной сессии (по окну на каждую) — одна строка.
+   */
+  function matchMentions(sessions, query) {
+    const { matchesText, swapLayout } = filterApi();
+    const q = query.toLowerCase();
+    const queries = [q, swapLayout(q)].filter((v, i) => i === 0 || v);
+    const rank = s => {
+      if (queries.includes(s.title.toLowerCase())) return 0;
+      if (s.headId) return 3;
+      return s.leaf === true ? 2 : 1;
+    };
+    const seen = new Set();
+    return sessions.filter(s => {
+      if (!s.title || seen.has(s.id)) return false;
+      const hay = `${s.label} ${s.task?.text || ''}`;
+      if (!queries.some(v => matchesText(hay, v))) return false;
+      seen.add(s.id);
+      return true;
+    }).sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** `/имя ` (или `@имя `) вместо набранного от `start` до курсора. */
+  function insertCommand(text, caret, start, name, sign = '/') {
+    const head = `${text.slice(0, start)}${sign}${name}`;
     const rest = text.slice(caret);
     return { text: head + (/^[ \t]/.test(rest) ? rest : ` ${rest}`), caret: head.length + 1 };
   }
 
   return {
-    commandAt, matchCommands, insertCommand,
+    commandAt, mentionAt, matchCommands, matchMentions, insertCommand,
     ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, preset, buildPrompt,
     isBackground, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
     takePending,
