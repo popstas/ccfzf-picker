@@ -26,7 +26,7 @@ function sourceOf(name) {
 const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'submitAsk', 'askProjects',
-  'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'askKeydown',
+  'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'askKeydown', 'altModel',
 ];
 
 const HOME = '/p/home';
@@ -445,6 +445,42 @@ test('отказ запуска с моделью зовёт повторить 
   await tick();
   assert.strictEqual(p.ctx.askError, 'Not started: boom. The text is kept, Ctrl+Enter tries again.');
   assert.strictEqual(p.box.value, 'дело');
+});
+
+/** Подсказка окна и модель справочника клавиш — то, что видит человек. */
+function shownModels(p) {
+  let reference;
+  Object.assign(p.ctx, {
+    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {},
+    windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
+    trackerIsHere: () => false, answersHere: () => true, hotkeysTaken: [], search: { blur() {} },
+    keysRows: {}, keysBackdrop: { classList: { add() {} }, setAttribute() {} },
+  });
+  p.ctx.window.KeyReference = { buildKeyReference: o => { reference = o.askModel; return []; } };
+  vm.runInContext(['paintAsk', 'openKeys'].map(sourceOf).join('\n'), p.ctx);
+  p.ctx.paintAsk();
+  p.ctx.openKeys();
+  return [p.ctx.askBar.innerHTML.match(/Ctrl\+Enter (\S+)/)?.[1], reference];
+}
+
+test('альтернативная совпала с основной — Ctrl+Enter берёт запасную, и подсказка с ней же', async () => {
+  const p = page();
+  p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', projectHotkeyShiftModel: 'opus', projectHotkeyBackupModel: 'sonnet' });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  // Основная сменилась между двумя нажатиями — без перечитывания конфига.
+  for (const [defaultModel, want] of [['opus', 'sonnet'], ['claude-sonnet-5-6', 'opus']]) {
+    p.ctx.lastState = { generated: Date.now() / 1000, defaultModel };
+    assert.deepStrictEqual(shownModels(p), [want, want], defaultModel);
+    p.ctx.askOpen = true;
+    p.type('дело');
+    p.ctx.askKeydown(ctrlEnter());
+    await tick();
+    assert.strictEqual(p.calls('new_session_mqtt').at(-1).model, want, defaultModel);
+  }
+  p.type('дело');
+  p.ctx.askKeydown(key('Enter'));
+  await tick();
+  assert.ok(!('model' in p.calls('new_session_mqtt').at(-1)), 'Enter по-прежнему без модели');
 });
 
 test('подсказка называет модель Ctrl+Enter, без модели строка прежняя', () => {

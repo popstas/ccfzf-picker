@@ -1,0 +1,18 @@
+[
+  {"alt": "opus", "backup": "sonnet", "default": "opus", "want": "sonnet"},
+  {"alt": "opus", "backup": "sonnet", "default": "sonnet", "want": "opus"},
+  {"alt": "opus", "backup": "", "default": "opus", "want": "opus"},
+  {"alt": "opus", "backup": "sonnet", "default": "", "want": "opus"},
+  {"alt": "opus", "backup": "sonnet", "default": "OPUS", "want": "sonnet"},
+  {"alt": "opus", "backup": "sonnet", "default": "opus[1m]", "want": "sonnet"},
+  {"alt": "opus", "backup": "sonnet", "default": "opus[1M]", "want": "sonnet"},
+  {"alt": "opus", "backup": "sonnet", "default": "claude-opus-5-6", "want": "sonnet"},
+  {"alt": "claude-opus-5-6", "backup": "sonnet", "default": "opus", "want": "sonnet"},
+  {"alt": "claude-opus-5-6", "backup": "sonnet", "default": "claude-opus-5-6[1m]", "want": "sonnet"},
+  {"alt": "claude-opus-5-6", "backup": "sonnet", "default": "claude-opus-4-1", "want": "claude-opus-5-6"},
+  {"alt": "sonnet", "backup": "haiku", "default": "claude-3-5-sonnet-20241022", "want": "haiku"},
+  {"alt": "opus", "backup": "sonnet", "default": "claude-sonnet-5-6", "want": "opus"},
+  {"alt": "opus", "backup": "sonnet", "default": "opusplan", "want": "opus"},
+  {"alt": "", "backup": "sonnet", "default": "opus", "want": ""},
+  {"alt": "", "backup": "sonnet", "default": "", "want": ""}
+]

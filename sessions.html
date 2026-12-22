@@ -5738,7 +5738,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersHotkey: CONFIG.answersHotkey,
       answersHere: answersHere(),
       askModifiers: CONFIG.ask.modifiers,
-      askModel: CONFIG.projectHotkeyShiftModel,
+      askModel: altModel(),
       annotateKey: CONFIG.annotateKey,
       closeSessionKey: CONFIG.closeSessionKey,
       projects: projectRows,
@@ -6802,6 +6802,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintAsk();
   }
 
+  /** Модель Ctrl+Enter на сейчас — для запуска, подсказки и справочника клавиш. */
+  function altModel() {
+    return window.OpenStrategy.altModel(CONFIG.projectHotkeyShiftModel, CONFIG.projectHotkeyBackupModel, lastState.defaultModel);
+  }
+
   /** Клавиши окна ввода: пока оно открыто, клавиши списка не работают. */
   function askKeydown(e) {
     if (!askOpen) return false;
@@ -6844,7 +6849,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Ctrl+Enter — тот же запуск на другой модели, и с кнопки тоже. Только Ctrl: Win не в счёт.
     if (enter && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
-      const model = CONFIG.projectHotkeyShiftModel;
+      const model = altModel();
       if (model && !e.repeat) submitAsk(model);
       return true;
     }
@@ -6900,7 +6905,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return `<button type="button" class="ask-t" data-mod="${escapeHtml(m.name)}" aria-pressed="${Boolean(askOn[m.name])}">`
         + `${svg}${escapeHtml(m.name)}${key}</button>`;
     }).join('');
-    const model = CONFIG.projectHotkeyShiftModel;
+    const model = altModel();
     const alt = model ? `Ctrl+Enter ${escapeHtml(model)} · ` : '';
     const bar = `<button type="button" class="ask-proj" data-project title="Change project (Alt+P)">${icon}${escapeHtml(row.label)}</button>`
       + `${buttons}<span class="ask-keys">Enter start · ${alt}Shift+Enter new line · Esc hide</span>`;

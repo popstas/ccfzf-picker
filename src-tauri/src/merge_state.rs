@@ -206,6 +206,15 @@ mod tests {
         assert_eq!(out["generated"], 10);
     }
 
+    /// `defaultModel` — от первого ответившего источника: сессии пары с Shift
+    /// заводятся на его машине.
+    #[test]
+    fn default_model_comes_from_the_first_source() {
+        let part = |model: &str| serde_json::json!({"generated": 1, "sessions": [], "defaultModel": model});
+        let out = merge_states(&[(remote(), part("opus")), (Source::Local, part("haiku"))]);
+        assert_eq!(out["defaultModel"], "opus");
+    }
+
     /// ccfzf отдаёт `generated` дробным — это `time.time()`. Целые фикстуры
     /// соседнего теста этого не видели: `as_i64()` у дробного даёт `None`,
     /// минимум не считался, и в ответе оставалось значение первого куска —

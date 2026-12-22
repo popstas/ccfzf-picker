@@ -31,12 +31,11 @@ pub(crate) fn valid_model(model: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
-/// Модель пар с Shift из конфига пикера: `projectHotkeyShiftModel`.
+/// Имя модели из ключа конфига пикера.
 ///
-/// Пусто — пар нет. Негодное значение — тоже нет пар, но вслух: молча открыть
-/// модель по умолчанию на клавише, обещавшей другую, хуже, чем не повесить её.
-pub fn shift_model(config: &serde_json::Value) -> String {
-    let Some(raw) = config.get("projectHotkeyShiftModel").and_then(|v| v.as_str()) else {
+/// Пусто — ключа нет. Негодное значение — тоже пусто, но вслух.
+fn config_model(config: &serde_json::Value, key: &str) -> String {
+    let Some(raw) = config.get(key).and_then(|v| v.as_str()) else {
         return String::new();
     };
     let model = raw.trim();
@@ -44,10 +43,58 @@ pub fn shift_model(config: &serde_json::Value) -> String {
         return String::new();
     }
     if !valid_model(model) {
-        ccfzf_log!("projectHotkeyShiftModel {model:?} is not a model name, no Shift pairs");
+        ccfzf_log!("{key} {model:?} is not a model name, ignored");
         return String::new();
     }
     model.to_string()
+}
+
+/// Модель пар с Shift из конфига пикера: `projectHotkeyShiftModel`.
+///
+/// Пусто — пар нет: молча открыть модель по умолчанию на клавише, обещавшей
+/// другую, хуже, чем не повесить её.
+pub fn shift_model(config: &serde_json::Value) -> String {
+    config_model(config, "projectHotkeyShiftModel")
+}
+
+/// Одна ли это модель: без регистра и хвоста `[1m]`; короткое имя (`opus`)
+/// совпадает с полным своей семьи (`claude-opus-5-6`). Копия — `sameModel` в
+/// `open-strategy.js`, таблица случаев у них общая.
+fn same_model(a: &str, b: &str) -> bool {
+    let norm = |model: &str| {
+        let low = model.trim().to_lowercase();
+        low.strip_suffix("[1m]").unwrap_or(&low).to_string()
+    };
+    let family = |short: &str, full: &str| {
+        !short.contains('-') && full.starts_with("claude-") && full.split('-').any(|p| p == short)
+    };
+    let (a, b) = (norm(a), norm(b));
+    !a.is_empty() && !b.is_empty() && (a == b || family(&a, &b) || family(&b, &a))
+}
+
+/// Альтернативная модель на этот момент: `projectHotkeyShiftModel`, а совпала с
+/// основной (`defaultModel` ответа агрегатора) — `projectHotkeyBackupModel`.
+pub fn alt_model(config: &serde_json::Value, default_model: &str) -> String {
+    let model = shift_model(config);
+    let backup = config_model(config, "projectHotkeyBackupModel");
+    if !backup.is_empty() && same_model(&model, default_model) {
+        backup
+    } else {
+        model
+    }
+}
+
+/// Модель нажатой клавиши. `registered` — с чем пару вешали: пусто у основной
+/// клавиши. Решается при нажатии, потому что основная модель меняется без
+/// перевешивания клавиш; не прочитался конфиг — остаётся прежняя, а не та, что
+/// по умолчанию.
+fn press_model(config: &serde_json::Value, state: &serde_json::Value, registered: &str) -> String {
+    if registered.is_empty() {
+        return String::new();
+    }
+    let default_model = state.get("defaultModel").and_then(|v| v.as_str()).unwrap_or("");
+    let model = alt_model(config, default_model);
+    if model.is_empty() { registered.to_string() } else { model }
 }
 
 /// Список с парами: к каждой клавише добавляется та же с Shift и моделью.
@@ -644,14 +691,14 @@ fn open_route(endpoint: &str, broker_configured: bool) -> Option<crate::Transpor
 ///
 /// Живёт в этом файле, а не в `main.rs`: она про нажатие хоткея, а не про
 /// пикер вообще, и читается вместе с тем, кто её вешает.
-pub fn press(app: &tauri::AppHandle, cwd: &str, model: &str) {
+pub fn press(app: &tauri::AppHandle, cwd: &str, registered: &str) {
     // `try_state` здесь ради отсутствия паники, а не ради ветки без него:
     // `apply` начинается с `let Some(reg) = app.try_state::<Registered>()
     // else { return }`, то есть без состояния ни один хоткей не повешен, а
     // `press` зовётся только из повешенного on_shortcut — сюда без `reg` не
     // попасть.
     if let Some(reg) = app.try_state::<Registered>() {
-        if !take_press(&reg, cwd, model, Instant::now()) {
+        if !take_press(&reg, cwd, registered, Instant::now()) {
             return;
         }
     }
@@ -673,6 +720,9 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, model: &str) {
             serde_json::Value::Null
         }
     };
+    let state = last_state(app);
+    let model = press_model(&raw, &state, registered);
+    let model = model.as_str();
     // Что делает нажатие: завести новую сессию (умолчание) или поднять уже
     // открытое окно проекта. Умолчание названо здесь, у самого нажатия, а не в
     // таблице: та отвечает на вопрос «что бывает», а не «что по умолчанию у
@@ -692,7 +742,6 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, model: &str) {
         .get("windowHost")
         .and_then(|v| v.as_str())
         .unwrap_or_default();
-    let state = last_state(app);
     let takes_open = manager_takes_open(&state, own);
     // Адрес — у своей машины, а не у менеджера: тем же способом, каким его
     // берёт плитка с хоткея (`tile_press`, `main.rs`) — `place_order::tracker_http`.
@@ -1698,6 +1747,38 @@ mod tests {
     /// Ключ конфига проходит тот же образец, что и у менеджера: http на 9722 без
     /// авторизации, а модель встаёт в командную строку, — всё, что не прошло,
     /// значит «пары нет», а не «пара с обрезком».
+    /// Таблица общая с JS (`test/open-strategy.test.js`).
+    #[test]
+    fn the_backup_model_replaces_the_alternative_equal_to_the_default() {
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../test/fixtures/alt-model.json")).unwrap();
+        for case in table.as_array().unwrap() {
+            let s = |key: &str| case[key].as_str().unwrap();
+            let config = serde_json::json!({
+                "projectHotkeyShiftModel": s("alt"),
+                "projectHotkeyBackupModel": s("backup"),
+            });
+            assert_eq!(alt_model(&config, s("default")), s("want"), "{case}");
+        }
+        let bad = serde_json::json!({"projectHotkeyShiftModel": "opus", "projectHotkeyBackupModel": "x; rm"});
+        assert_eq!(alt_model(&bad, "opus"), "opus");
+    }
+
+    #[test]
+    fn a_shift_press_picks_the_model_at_press_time() {
+        use serde_json::{json, Value};
+        let config = json!({"projectHotkeyShiftModel": "opus", "projectHotkeyBackupModel": "sonnet"});
+        // Клавиша повешена один раз, с "opus"; меняется только ответ агрегатора.
+        assert_eq!(press_model(&config, &json!({"defaultModel": "opus"}), "opus"), "sonnet");
+        assert_eq!(press_model(&config, &json!({"defaultModel": "haiku"}), "opus"), "opus");
+        assert_eq!(press_model(&config, &Value::Null, "opus"), "opus");
+        assert_eq!(press_model(&config, &json!({"defaultModel": 7}), "opus"), "opus");
+        // Основная клавиша — без модели, что бы ни лежало в конфиге.
+        assert_eq!(press_model(&config, &json!({"defaultModel": "opus"}), ""), "");
+        // Конфиг не прочитался — пара с Shift не открывает модель по умолчанию.
+        assert_eq!(press_model(&Value::Null, &Value::Null, "opus"), "opus");
+    }
+
     #[test]
     fn the_shift_model_comes_from_config_by_the_pattern() {
         use serde_json::json;

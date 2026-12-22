@@ -342,6 +342,24 @@
   }
 
   /**
+   * Одна ли это модель: без регистра и хвоста `[1m]`; короткое имя (`opus`)
+   * совпадает с полным своей семьи (`claude-opus-5-6`). Копия — `same_model` в
+   * `project_hotkeys.rs`, таблица случаев у них общая.
+   */
+  function sameModel(a, b) {
+    const norm = m => String(m == null ? '' : m).trim().toLowerCase().replace(/\[1m\]$/, '');
+    const family = (short, full) => !short.includes('-') && full.startsWith('claude-') && full.split('-').includes(short);
+    const x = norm(a);
+    const y = norm(b);
+    return Boolean(x && y) && (x === y || family(x, y) || family(y, x));
+  }
+
+  /** Альтернативная модель; совпала с основной (`defaultModel` ответа) — запасная. */
+  function altModel(model, backup, defaultModel) {
+    return backup && typeof defaultModel === 'string' && sameModel(model, defaultModel) ? backup : model;
+  }
+
+  /**
    * Новая сессия; с `prompt` — с первым промптом, с `model` — на этой модели.
    *
    * Промпт — позиционный аргумент claude после `--`, и до него он едет
@@ -576,7 +594,7 @@
   // рано или поздно разойдётся с первым.
   return {
     q, inDir, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand,
-    takeoverPrefix, newSessionCommand, modelProblem, newSessionName, terminalCommand, vendorNewCommand, terminalArgv, toBase64, pathProblem,
+    takeoverPrefix, newSessionCommand, modelProblem, altModel, newSessionName, terminalCommand, vendorNewCommand, terminalArgv, toBase64, pathProblem,
     promptProblem, PROMPT_MAX_BYTES,
     commandParts, LOCAL_SOURCE,
     HELPER_PLACEHOLDER, COMMAND_B64_PLACEHOLDER,
