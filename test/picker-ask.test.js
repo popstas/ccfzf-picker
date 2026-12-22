@@ -220,3 +220,10 @@ test('insertCommand: имя с пробелом, курсор после нег�
   assert.deepStrictEqual(insertCommand('/pr b', 3, 0, 'push'), { text: '/push b', caret: 6 });
   assert.deepStrictEqual(insertCommand('/pr\nb', 3, 0, 'push'), { text: '/push \nb', caret: 6 });
 });
+
+test('matchCommands: набранное целиком — первым, без учёта регистра и в любой раскладке', () => {
+  const skills = ['do-task', 'redo', 'Do'].map(name => ({ name }));
+  for (const query of ['do', 'DO', 'вщ']) {
+    assert.deepStrictEqual(A.matchCommands(skills, query).map(s => s.name), ['Do', 'do-task', 'redo'], query);
+  }
+});

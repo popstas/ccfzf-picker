@@ -672,9 +672,11 @@ test('список открыт: стрелки по кругу, Tab и Enter в
 test('имя набрано целиком — Enter запускает, после стрелок вставляет', async () => {
   const p = await withSkills();
   p.type('/do');
+  p.ctx.paintAskSkills();
+  assert.strictEqual(current(p), 'do', 'набранное целиком подсвечено');
   press(p, 'ArrowDown');
   press(p, 'Enter');
-  assert.strictEqual(p.box.value, '/do ');
+  assert.strictEqual(p.box.value, '/do-task ');
   assert.strictEqual(p.calls('new_session_mqtt').length, 0);
   p.type('и /do');
   press(p, 'Enter');

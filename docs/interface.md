@@ -262,8 +262,8 @@ reaches such a project.
   line, **`Esc`** closes an open list first and then hides the window.
 - Typing **`/`** at the start of a line or after a space lists the skills and commands
   of the project and of `~/.claude` under the buttons, the most used in the
-  project first; built-in commands of Claude Code and plugin skills are not
-  listed. `↑`/`↓` choose, **`Tab`** or **`Enter`** (or a click) insert
+  project first and a name typed in full on top; built-in commands of Claude
+  Code and plugin skills are not listed. `↑`/`↓` choose, **`Tab`** or **`Enter`** (or a click) insert
   `/name `, **`Esc`** closes the list until the next `/`. Once the name is typed
   in full and the arrows were not used, `Enter` starts the task. A forgotten
   keyboard layout is understood. The list comes from the session host
