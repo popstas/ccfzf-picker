@@ -73,7 +73,7 @@ test('shownQuestions: вверху — основные вопросы, вниз
 });
 
 test('applyAnswers и writeReply берут вопросы и строку ответа из shownQuestions()', () => {
-  assert.match(sourceOf('applyAnswers'), /shownQuestions\(\)\.querySelector\('\.ans-q\.current'\)/);
+  assert.match(sourceOf('applyAnswers'), /const shown = shownQuestions\(\);[^]*shown\.querySelector\('\.ans-q\.current'\)/);
   assert.match(sourceOf('writeReply'), /shownQuestions\(\)\.querySelector\('\.ans-line'\)/);
   assert.doesNotMatch(sourceOf('applyAnswers'), /answersPanel\.querySelector\('\.ans-q\.current'\)/);
 });

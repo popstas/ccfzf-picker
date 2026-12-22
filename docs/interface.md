@@ -203,7 +203,9 @@ agent's last message below them: a digit (`1`–`9`) or a letter picks an option
 of the current question and moves on, `↑` / `↓` move between questions,
 `Backspace` undoes the last pick, `Enter` sends (`1a 2b`). The mouse does the
 same: click an option, a question or **Send**; double-clicking an option picks
-it and, once every question is answered, sends. In an AskUserQuestion dialog a
+it and, once every question is answered, sends. Picking an option of the last
+question, or moving to it, also scrolls **Send** into view (unless the current
+question would then be pushed off screen). In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
 `Ctrl+↑` / `Ctrl+↓` page through the session's recent significant answers —

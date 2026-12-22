@@ -188,14 +188,80 @@ test('выделенный в комментарии текст не глуши�
   assert.strictEqual(sent.length, 1);
 });
 
+/** Что и в каком порядке прокручивает страница: селекторы узлов из shownQuestions(). */
+function watchScrolls(ctx, missing = []) {
+  const seen = [];
+  let asked = 0;
+  ctx.shownQuestions = () => {
+    asked++;
+    return { querySelector: sel => (missing.includes(sel) ? null : { scrollIntoView: () => seen.push(sel) }) };
+  };
+  return { take: () => seen.splice(0), asked: () => asked };
+}
+
+const CURRENT = ['.ans-q.current'];
+// Строка с Send первой: не помещается вместе с текущим вопросом — важнее он.
+const WITH_SEND = ['.ans-line', '.ans-q.current'];
+const THREE = { ...TWO, questions: [...TWO.questions, { n: 3, text: 'q3', options: TWO.questions[0].options }] };
+
 test('клавиша, ничего не изменившая, не сбивает чтение комментария', () => {
   const { ctx } = page(CHOICES);
-  let scrolls = 0;
-  ctx.answersPanel.querySelector = () => ({ scrollIntoView: () => scrolls++ });
+  const scrolls = watchScrolls(ctx);
   ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, '0'));
-  assert.strictEqual(scrolls, 0);
+  assert.deepStrictEqual(scrolls.take(), []);
   ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, '1'));
-  assert.strictEqual(scrolls, 1);
+  assert.deepStrictEqual(scrolls.take(), WITH_SEND);
+});
+
+test('выбор и стрелки не в последнем вопросе прокручивают только к текущему', () => {
+  const { ctx } = page(THREE);
+  const scrolls = watchScrolls(ctx);
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'a' }));
+  assert.deepStrictEqual(scrolls.take(), CURRENT);
+  ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, 'ArrowUp'));
+  assert.strictEqual(ctx.answersState.current, 1);
+  assert.deepStrictEqual(scrolls.take(), CURRENT);
+  // Последний уже отвечен — выбор выше всё равно к Send не тянет.
+  ctx.answersClick(click('ans-opt', { q: '3', letter: 'a' }));
+  scrolls.take();
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  assert.strictEqual(ctx.answersState.current, 2);
+  assert.deepStrictEqual(scrolls.take(), CURRENT);
+});
+
+test('выбор в последнем вопросе показывает и Send, даже когда текущий уехал наверх', () => {
+  const { ctx } = page(THREE);
+  const scrolls = watchScrolls(ctx);
+  ctx.answersClick(click('ans-opt', { q: '3', letter: 'a' }));
+  assert.strictEqual(ctx.answersState.current, 1);
+  assert.deepStrictEqual(scrolls.take(), WITH_SEND);
+  // Тот же вариант ещё раз — тоже.
+  ctx.answersClick(click('ans-opt', { q: '3', letter: 'a' }));
+  assert.deepStrictEqual(scrolls.take(), WITH_SEND);
+  // shownQuestions() берётся раз на действие: после прокрутки ответ мог бы смениться.
+  assert.strictEqual(scrolls.asked(), 2);
+});
+
+test('последний вопрос стал текущим — мышью или клавишами — Send на виду', () => {
+  const mouse = page(THREE);
+  const byMouse = watchScrolls(mouse.ctx);
+  mouse.ctx.answersClick(click('ans-q', { q: '3' }));
+  assert.deepStrictEqual(byMouse.take(), WITH_SEND);
+  const keys = page(THREE);
+  const byKeys = watchScrolls(keys.ctx);
+  keys.ctx.applyAnswers(PickerAnswers.onKey(keys.ctx.answersState, 'a'));
+  assert.deepStrictEqual(byKeys.take(), CURRENT);
+  keys.ctx.applyAnswers(PickerAnswers.onKey(keys.ctx.answersState, 'a'));
+  assert.deepStrictEqual(byKeys.take(), WITH_SEND);
+});
+
+test('кадр без строки ответа (readOnly, dialog) прокручивает только к текущему', () => {
+  for (const [frame, key] of [[{ ...CHOICES, readOnly: true }, '1'], [DIALOG, 'z']]) {
+    const { ctx } = page(frame);
+    const scrolls = watchScrolls(ctx, ['.ans-line']);
+    ctx.applyAnswers({ ...PickerAnswers.onKey(ctx.answersState, key), state: { ...ctx.answersState, hint: 'h' } });
+    assert.deepStrictEqual(scrolls.take(), CURRENT);
+  }
 });
 
 test('пока ответ уходит, выбор этого кадра не меняется, а Tab и Esc работают', () => {
