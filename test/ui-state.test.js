@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { normalizeUiState, uiStateToSave, listColumns, nextChildRows } = require('../frontend-src/ui-state');
+const { normalizeUiState, uiStateToSave, listColumns, nextChildRows, keepAnswersDraft } = require('../frontend-src/ui-state');
 // Целиком — ради самого объявления числа колонок: оно живёт здесь, и сверяться
 // с ним другим модулям неоткуда больше.
 const UiState = require('../frontend-src/ui-state');
@@ -32,6 +32,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     answersZoom: 100,
     pin: 'off',
     ask: { zoom: 100, drafts: {}, pending: [] },
+    answersDrafts: [],
     childRows: 'full',
   });
   assert.deepStrictEqual(normalizeUiState(null, DEFAULTS), normalizeUiState({}, DEFAULTS));
@@ -55,6 +56,7 @@ test('сохранённый вид возвращается как был', () 
     answersZoom: 150,
     pin: 'always',
     ask: { zoom: 90, drafts: { '/a': { text: 't', on: {} } }, pending: [] },
+    answersDrafts: [{ key: 's1', reply: 'r' }],
     childRows: 'minimal',
   };
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
@@ -159,7 +161,7 @@ test('в файл уходит ровно то, что читается обра
     { sort: 'name', toggles, fullscreen: false, collapsed: { narrow: {}, wide: {} },
       order: { narrow: [], wide: [[], [], [], [], []], types: [] },
       hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off',
-      ask: { zoom: 100, drafts: {}, pending: [] }, childRows: 'full' });
+      ask: { zoom: 100, drafts: {}, pending: [] }, childRows: 'full', answersDrafts: [] });
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.
@@ -362,4 +364,32 @@ test('кнопка строк детей ходит по кругу full → com
     ['compact', 'minimal', 'full', 'compact']);
   assert.strictEqual(uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'off', {}, 'minimal').childRows,
     'minimal');
+});
+
+test('черновики ответов: мусор отбрасывается, остаются последние 50', () => {
+  const note = { quote: 'раз', comment: 'один', at: 3 };
+  const picks = { version: 'v1', current: 2, picks: [{ n: 1, letter: 'b' }],
+    questions: [{ n: 1, text: 'x', options: [{ letter: 'b', text: 'y' }] }] };
+  const read = raw => normalizeUiState({ answersDrafts: raw }, {}).answersDrafts;
+  for (const junk of [undefined, 'x', {}, [null, 1, {}, { key: '' }, { key: 'k' }, { key: 'k', notes: [], reply: '' }]]) {
+    assert.deepStrictEqual(read(junk), [], JSON.stringify(junk));
+  }
+  assert.deepStrictEqual(read([{ key: 'k', notes: [null, { comment: 1 }, note, { comment: 'свой' }],
+    picks, reply: 'ответ', extra: 1 }]),
+  [{ key: 'k', notes: [note, { quote: '', comment: 'свой', at: 0 }], picks, reply: 'ответ' }]);
+  // Испорченные выборы и вопросы не должны уронить отрисовку кадра.
+  assert.deepStrictEqual(read([{ key: 'k', picks: { version: 'v1', picks: [null, { n: 'x' }] }, reply: 'r' }]),
+    [{ key: 'k', reply: 'r' }]);
+  assert.strictEqual(read([{ key: 'k', picks: { ...picks, questions: [null] } }])[0].picks.questions, undefined);
+  const many = Array.from({ length: 60 }, (_, i) => ({ key: `k${i}`, reply: 'r' }));
+  const kept = uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'off', {}, 'full', many).answersDrafts;
+  assert.deepStrictEqual([kept.length, kept[0].key, kept[49].key], [50, 'k10', 'k59']);
+});
+
+test('черновик ответов: изменённый уходит в конец, пустой убирается, без изменений список тот же', () => {
+  const list = [{ key: 'a', reply: '1' }, { key: 'b', reply: '2' }];
+  assert.strictEqual(keepAnswersDraft(list, { key: 'a', reply: '1' }), list);
+  assert.strictEqual(keepAnswersDraft(list, { key: 'нет', reply: '' }), list);
+  assert.deepStrictEqual(keepAnswersDraft(list, { key: 'a', reply: '3' }).map(d => d.key), ['b', 'a']);
+  assert.deepStrictEqual(keepAnswersDraft(list, { key: 'a', notes: [] }), [list[1]]);
 });

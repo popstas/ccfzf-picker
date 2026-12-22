@@ -8,6 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
+const UiState = require('../frontend-src/ui-state.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
 const { initialState, onKey, notesText, restoreDraft, setReply, render, loadingState } = PickerAnswers;
 
@@ -131,9 +132,10 @@ const rect = () => ({ top: 0, bottom: 10 });
 /** Страница на кадре s1; `frames` — что «менеджер» отдаёт по id, `press` — на отправку. */
 function page(frames = { s1: choices(), s2: review() }) {
   const sent = [];
+  const timers = [];
   const box = () => ({ value: '', hidden: true, style: {}, focus: () => {}, scrollIntoView: () => {} });
   const ctx = {
-    window: { PickerAnswers, ActionHotkey, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
+    window: { PickerAnswers, ActionHotkey, UiState, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
     answersState: initialState(frames.s1),
@@ -144,6 +146,15 @@ function page(frames = { s1: choices(), s2: review() }) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    answersDrafts: [],
+    answersDirty: new Set(),
+    answersSaveTimer: 0,
+    setTimeout: fn => timers.push(fn),
+    clearTimeout: n => { if (n) timers[n - 1] = null; },
+    // То, что save_ui положил в ui.json, — после дороги через JSON.
+    disk: {},
+    sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false,
+    wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
     answersDraft: null,
     answersLastOpt: null,
     replyShown: false,
@@ -161,6 +172,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     press: { result: 'sent', frame: { kind: 'none', id: 's1', waiting: [] } },
     invoke: async (cmd, args) => {
       if (cmd === 'answers_frame') return ctx.frames[args.id];
+      if (cmd === 'save_ui') { ctx.disk = plain(args.ui); return null; }
       if (cmd === 'answers_press') sent.push(plain(args.body));
       return ctx.press;
     },
@@ -168,7 +180,8 @@ function page(frames = { s1: choices(), s2: review() }) {
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'writeReply', 'editNote', 'closeDraft', 'draftKeydown',
     'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'sendAnswers',
-    'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour'].map(sourceOf).join('\n')
+    'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
+    'withOpenNote', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
     + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));
   const load = async id => { await ctx.loadAnswers(id); };
@@ -178,7 +191,10 @@ function page(frames = { s1: choices(), s2: review() }) {
     ctx.answersClick({ detail: 1, target: { closest: s => (s.includes(`.${cls}`) ? el : null) } });
   };
   const notes = (id = 's1') => plain(ctx.answersNotes.get(id) || []).map(n => [n.quote, n.comment]);
-  return { ctx, sent, press, load, type, click, notes };
+  const write = text => { ctx.answersBox.value = text; ctx.typeNote(); };
+  // Пауза в наборе: отложенная запись случилась.
+  const pause = () => timers.splice(0).forEach(fn => fn && fn());
+  return { ctx, sent, press, load, type, click, notes, write, pause };
 }
 
 test('выборы переживают уход на другую сессию и новый показ', async () => {
@@ -387,4 +403,173 @@ test('Alt+стрелки в режиме ответов уходят к разм
   const digit = key('Digit1', '1', { repeat: true });
   assert.strictEqual(ctx.answersKeydown(digit), true);
   assert.ok(digit.prevented);
+});
+
+// ── скрытие и новый показ ───────────────────────────────────────────────────
+
+/** Настоящие `picker-hidden`, `beginShow` и сброс режима из `render()` на странице теста. */
+function hideAndShow(p) {
+  const { ctx } = p;
+  const hidden = SESSIONS_HTML.match(/await listen\('picker-hidden', (\(\) => \{[\s\S]*?\n {4}\})\);/);
+  // Из render — только разбор режима ответов: список ниже него здесь не нужен.
+  const render = sourceOf('render');
+  const cut = render.indexOf('answersPanel.style.display = \'none\';');
+  assert.ok(hidden && cut > 0, 'picker-hidden или render изменились — тест сторожит не то');
+  const noop = () => {};
+  Object.assign(ctx, {
+    pin: 'off', answersFrame: true, answersEnding: false, answersHtml: '', active: 0, selectionReset: false,
+    activePanel: '', hoverProjectCwd: '', projectRows: [], hotkeysTaken: [], fullscreen: false, error: '', rows: [], message: {},
+    closeAsk: noop, closeMenu: noop, closeInfo: noop, closeKeys: noop, paintToggles: noop, renderAnswers: noop,
+    advanceSnoozeNow: () => false, resendWindowSets: noop, regroup: noop, applyUsage: noop, paintUsage: noop,
+    refreshBell: noop, selectionSync: { reset: noop },
+    search: { value: '/a ', focus: noop, select: noop },
+    shownModeAndQuery: () => ({ mode: ctx.search.value.startsWith('/a') ? 'answers' : 'sessions' }),
+    showMode: () => { ctx.search.value = '/a '; ctx.render(); },
+  });
+  ctx.window.ProjectList = { markHotkeysTaken: noop };
+  ctx.window.PickerMode = { stripPrefix: v => v.replace(/^\/a\s*/, '') };
+  ctx.document.body = { classList: { remove: noop } };
+  const invoke = ctx.invoke;
+  ctx.invoke = async (cmd, args) => (['claude_usage', 'poll_now'].includes(cmd) ? {} : invoke(cmd, args));
+  vm.runInContext(`${render.slice(0, cut)}}\nfunction renderAll() { render(); syncReplyBox(); }\n`
+    + `${sourceOf('beginShow')}\n${sourceOf('openAnswers')}\nvar onHidden = ${hidden[1]};`, ctx);
+  ctx.onHidden();
+  ctx.beginShow();
+  ctx.openAnswers(null, { byHotkey: false });
+}
+
+test('скрытие и новый показ не теряют комментарии и открытое поле', async () => {
+  const p = page({ s1: choices(), s2: review(), null: choices() });
+  p.ctx.answersNotes.set('s1', [{ quote: 'раз', comment: 'один', at: 0 }]);
+  p.ctx.writeReply();
+  p.ctx.answersBox.value = 'набранное, Enter не нажат';
+  hideAndShow(p);
+  await flush();
+  assert.deepStrictEqual(p.notes(), [['раз', 'один'], ['', 'набранное, Enter не нажат']]);
+  assert.strictEqual(p.ctx.answersBox.hidden, true);
+});
+
+test('скрытие и новый показ не теряют выборы и текст поля ответа review', async () => {
+  const p = page({ s1: choices(), s2: review(), null: review() });
+  p.press('KeyB', 'b');
+  await p.load('s2');
+  p.press('Enter', 'Enter');
+  p.type('черновик');
+  hideAndShow(p);
+  await flush();
+  assert.strictEqual(p.ctx.answersState.draft, 'черновик');
+  assert.deepStrictEqual(plain(p.ctx.answersPicks.get('s1').picks), [{ n: 1, letter: 'b' }]);
+});
+
+// ── черновики на диске ──────────────────────────────────────────────────────
+
+/** Новая страница из ui.json прежней: перезапуск пикера. */
+async function restart(p, frames) {
+  const next = page(frames);
+  next.ctx.disk = p.ctx.disk;
+  next.ctx.restoreAnswersDrafts(UiState.normalizeUiState(plain(p.ctx.disk), {}).answersDrafts);
+  await next.load('s1');
+  return next;
+}
+const comment = (p, text) => { p.ctx.writeReply(); p.write(text); p.ctx.draftKeydown(key('Enter', 'Enter')); };
+
+test('комментарии, выборы и текст ответа переживают перезапуск', async () => {
+  const p = page();
+  comment(p, 'свой');
+  p.press('KeyB', 'b');
+  await p.load('s2');
+  p.press('Enter', 'Enter');
+  p.type('черновик');
+  p.pause();
+  const next = await restart(p);
+  assert.deepStrictEqual(next.notes(), [['', 'свой']]);
+  assert.deepStrictEqual(plain(next.ctx.answersState.picks), [{ n: 1, letter: 'b' }]);
+  await next.load('s2');
+  assert.strictEqual(next.ctx.answersState.draft, 'черновик');
+});
+
+test('открытое поле комментария после перезапуска — обычный комментарий, один раз', async () => {
+  const p = page();
+  p.ctx.writeReply();
+  p.write('не нажат Enter');
+  assert.deepStrictEqual(p.ctx.disk, {}, 'набор пишется с задержкой, а не на каждую букву');
+  p.pause();
+  const next = await restart(p);
+  assert.deepStrictEqual(next.notes(), [['', 'не нажат Enter']]);
+});
+
+test('правка ✎ на диске заменяет комментарий, а не дублирует; Esc возвращает прежний', async () => {
+  const p = page();
+  comment(p, 'первый');
+  comment(p, 'второй');
+  p.click('ans-edit', 0);
+  p.write('переписан');
+  p.pause();
+  assert.deepStrictEqual((await restart(p)).notes(), [['', 'переписан'], ['', 'второй']]);
+  p.write('');
+  p.pause();
+  assert.deepStrictEqual((await restart(p)).notes(), [['', 'первый'], ['', 'второй']],
+    'пустое поле — ещё не удаление: удаляет только Enter');
+  p.write('переписан');
+  p.pause();
+  p.ctx.draftKeydown(key('Escape', 'Escape'));
+  assert.deepStrictEqual((await restart(p)).notes(), [['', 'первый'], ['', 'второй']]);
+});
+
+test('отменённое, удалённое, отправленное и stale после перезапуска не возвращаются', async () => {
+  const cancelled = page();
+  cancelled.ctx.writeReply();
+  cancelled.write('зря');
+  cancelled.pause();
+  cancelled.ctx.draftKeydown(key('Escape', 'Escape'));
+  assert.deepStrictEqual((await restart(cancelled)).notes(), []);
+
+  const deleted = page();
+  comment(deleted, 'лишний');
+  deleted.click('ans-del', 0);
+  assert.deepStrictEqual((await restart(deleted)).notes(), []);
+
+  const escaped = page();
+  await escaped.load('s2');
+  escaped.press('Enter', 'Enter');
+  escaped.type('черновик');
+  escaped.pause();
+  escaped.press('Escape', 'Escape');
+  assert.deepStrictEqual(escaped.ctx.disk.answersDrafts, []);
+
+  for (const press of [
+    { result: 'sent', frame: { kind: 'none', id: 's1', waiting: [] } },
+    { error: 'stale', frame: choices('s1', 'v2') },
+  ]) {
+    const p = page();
+    p.ctx.press = press;
+    p.press('KeyA', 'a');
+    assert.strictEqual(p.ctx.disk.answersDrafts.length, 1);
+    p.press('Enter', 'Enter');
+    await flush();
+    assert.strictEqual(p.sent.length, 1);
+    const next = await restart(p);
+    assert.deepStrictEqual(plain(next.ctx.answersState.picks), [], press.result || press.error);
+  }
+});
+
+test('отправленный ответ review после перезапуска не возвращается', async () => {
+  const p = page();
+  await p.load('s2');
+  p.press('Enter', 'Enter');
+  p.type('готово');
+  p.press('Enter', 'Enter');
+  await flush();
+  p.pause();
+  assert.strictEqual(p.sent.length, 1);
+  assert.deepStrictEqual(p.ctx.disk.answersDrafts, []);
+});
+
+test('страница читает черновики на старте, пишет набор из полей и сбрасывает его при гашении', () => {
+  assert.ok(/restoreAnswersDrafts\(ui\.answersDrafts\)/.test(sourceOf('start')));
+  assert.ok(SESSIONS_HTML.includes("answersBox.addEventListener('input', typeNote)"));
+  assert.ok(/await listen\('picker-hidden', \(\) => \{[\s\S]*?flushAnswersDrafts\(\);/.test(SESSIONS_HTML));
+  // Окно настроек файл пишет, а черновики страницы свежее — по ui-changed не перечитываются.
+  const changed = SESSIONS_HTML.match(/await listen\('ui-changed'[\s\S]*?\n {4}\}\);/);
+  assert.ok(changed && !changed[0].includes('answersDrafts'));
 });

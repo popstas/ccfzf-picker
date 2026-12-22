@@ -49,6 +49,7 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    keepDraft: () => {},
     answersDraft: null,
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersReply: { value: '', hidden: true, focus: () => {} },
@@ -67,7 +68,7 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
     shownModeAndQuery: () => ({ mode: 'answers' }),
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
+  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'withDrafts', 'sendAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
   return { ctx, seen, went, notices, sent };

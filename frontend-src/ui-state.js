@@ -228,6 +228,57 @@
     };
   }
 
+  const ANSWERS_DRAFTS_LIMIT = 50;
+  const isFilled = v => typeof v === 'string' && v !== '';
+
+  /** Выборы `1a 2b`; кривые вопросы отбрасываются: на них `restoreDraft` уронил бы отрисовку. */
+  function normalizePicks(raw) {
+    if (!raw || !isFilled(raw.version) || !Array.isArray(raw.picks)) return null;
+    const picks = raw.picks.filter(p => p && Number.isFinite(p.n) && isFilled(p.letter));
+    if (!picks.length) return null;
+    const qs = raw.questions;
+    const whole = Array.isArray(qs) && qs.every(q => q
+      && (q.options === undefined || (Array.isArray(q.options) && q.options.every(Boolean))));
+    return {
+      version: raw.version, current: Number.isFinite(raw.current) ? raw.current : null, picks,
+      ...(whole && { questions: qs }),
+    };
+  }
+
+  /** Черновик ответа одного сообщения; пустой — null. */
+  function normalizeAnswersDraft(raw) {
+    if (!raw || !isFilled(raw.key)) return null;
+    const notes = (Array.isArray(raw.notes) ? raw.notes : [])
+      .filter(n => n && isFilled(n.comment))
+      .map(n => ({
+        quote: isFilled(n.quote) ? n.quote : '', comment: n.comment, at: Number.isFinite(n.at) ? n.at : 0,
+      }));
+    const picks = normalizePicks(raw.picks);
+    const reply = isFilled(raw.reply) ? raw.reply : '';
+    if (!notes.length && !picks && !reply) return null;
+    return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }) };
+  }
+
+  /**
+   * Черновики режима ответов — массивом, а не объектом: Rust переписывает ключи
+   * объекта по алфавиту, а по порядку здесь отсекаются давние.
+   */
+  function normalizeAnswersDrafts(raw) {
+    return (Array.isArray(raw) ? raw : []).map(normalizeAnswersDraft).filter(Boolean).slice(-ANSWERS_DRAFTS_LIMIT);
+  }
+
+  /**
+   * Список черновиков с новым состоянием одного: изменённый уходит в конец,
+   * пустой убирается. Не изменился — возвращается тот же список, писать нечего.
+   */
+  function keepAnswersDraft(list, draft) {
+    const next = normalizeAnswersDraft(draft);
+    const was = list.find(d => d.key === draft.key);
+    if (JSON.stringify(was || null) === JSON.stringify(next)) return list;
+    const rest = list.filter(d => d !== was);
+    return (next ? [...rest, next] : rest).slice(-ANSWERS_DRAFTS_LIMIT);
+  }
+
   function normalizeUiState(raw, defaults) {
     const base = defaults || {};
     const baseToggles = base.toggles || {};
@@ -271,6 +322,8 @@
       ask: normalizeAsk(src.ask),
       // Двенадцатое: строки детей head (кнопка рядом с режимом иерархии).
       childRows: normalizeChildRows(src.childRows, srcToggles.compactChildren),
+      // Тринадцатое: черновики режима ответов, по той же схеме, что `ask`.
+      answersDrafts: normalizeAnswersDrafts(src.answersDrafts),
     };
   }
 
@@ -280,9 +333,10 @@
    * гадать, что из этого пикер и правда помнит.
    */
   function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask,
-    childRows) {
+    childRows, answersDrafts) {
     return normalizeUiState(
-      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask, childRows },
+      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask, childRows,
+        answersDrafts },
       { toggles: toggles || {} });
   }
 
@@ -299,5 +353,5 @@
     return out;
   }
 
-  return { normalizeUiState, uiStateToSave, listColumns, normalizeZoom, nextPin, PIN_MODES, nextChildRows, WIDE_COLUMNS, WIDE_SPLITS };
+  return { normalizeUiState, uiStateToSave, keepAnswersDraft, listColumns, normalizeZoom, nextPin, PIN_MODES, nextChildRows, WIDE_COLUMNS, WIDE_SPLITS };
 });
