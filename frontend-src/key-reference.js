@@ -59,6 +59,21 @@
     return { key, label, taken: taken === true };
   }
 
+  /** Клавиши самого окна ввода: раздел справочника и подсказка знака «?» в нём. */
+  function askKeys(model, modifiers) {
+    return [
+      row('Enter', 'Start a session with the task'),
+      ...(model ? [row('Ctrl+Enter', `Start it on ${model}`)] : []),
+      row('Shift+Enter', 'New line'),
+      row('Esc', 'Close the project list, then hide (the text is kept)'),
+      row('Alt+P', 'Change the project'),
+      ...(modifiers || []).filter(m => m.key).map(m => row(m.key, m.name)),
+      row('Ctrl+N', 'Only create-task'),
+      row('Ctrl+F', 'All toggles'),
+      row('Ctrl+D', 'Default toggles'),
+    ];
+  }
+
   /** Задана ли клавиша: пусто — встроенная (её отсюда не видно), `none` — выключена. */
   function bound(value) {
     return typeof value === 'string' && value.trim() !== '' && value.trim().toLowerCase() !== 'none';
@@ -118,12 +133,7 @@
         title: 'Task window',
         rows: o.answersHere === true ? [
           row('Win+project hotkey', 'Open the task window of that project; press again to hide'),
-          row('Enter', 'Start a session with the task'),
-          ...(o.askModel ? [row('Ctrl+Enter', `Start it on ${o.askModel}`)] : []),
-          row('Shift+Enter', 'New line'),
-          row('Esc', 'Close the project list, then hide (the text is kept)'),
-          row('Alt+P', 'Change the project'),
-          ...(o.askModifiers || []).filter(m => m.key).map(m => row(m.key, m.name)),
+          ...askKeys(o.askModel, o.askModifiers),
         ] : [],
       },
       {
@@ -169,5 +179,5 @@
     return sections.filter(s => s.rows.length);
   }
 
-  return { buildKeyReference };
+  return { buildKeyReference, askKeys };
 });

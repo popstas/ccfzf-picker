@@ -186,11 +186,11 @@ reaches such a project.
 - **`Enter`** starts a session with the typed task, **`Shift+Enter`** breaks the
   line, **`Esc`** closes the project list first and then hides the window.
 - **`Ctrl+Enter`** starts the same task on the model named in
-  [`projectHotkeyShiftModel`](settings.md), and the hint under the field names it
-  (`Ctrl+Enter opus`). A failed start of this kind is retried with `Ctrl+Enter`
-  again. Without the key there is no hint and `Ctrl+Enter` does nothing. When that
-  model is already the default on the session host, both the hint and the launch
-  use [`projectHotkeyBackupModel`](settings.md).
+  [`projectHotkeyShiftModel`](settings.md), and the `?` tooltip names it
+  (`Start it on opus`). A failed start of this kind is retried with `Ctrl+Enter`
+  again. Without the key there is no such line and `Ctrl+Enter` does nothing.
+  When that model is already the default on the session host, both the tooltip and
+  the launch use [`projectHotkeyBackupModel`](settings.md).
 - Pressing the same project's combination again hides the window; another
   project's combination switches to it.
 - **`Alt+P`** or a click on the project name lists the projects, with a filter.
@@ -200,6 +200,12 @@ reaches such a project.
   `Alt+digit`. `background` also asks the manager not to bring the new window to
   the front. They return to their defaults after a start. The list is set by
   [`ask.modifiers`](settings.md#task-window) in `config.yaml`.
+- **Presets** for the toggles: **`Ctrl+N`** leaves only `create-task` on (all off
+  in a project that does not show it), **`Ctrl+F`** turns on every toggle of the
+  project, `brainstorming` and `background` together, **`Ctrl+D`** brings the
+  defaults back.
+- The keys are not written on the window: hover the **`?`** in its bottom right
+  corner to see them all.
 - **The text is never lost by hiding**: each project keeps its own draft. It is
   cleared only when the manager confirms the start; a refusal or a timeout
   leaves it in place and names the reason. If the session does not show up in

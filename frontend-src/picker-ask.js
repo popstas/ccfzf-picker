@@ -106,6 +106,14 @@
     return next;
   }
 
+  const PRESETS = { KeyN: m => m.name === 'create-task', KeyF: () => true, KeyD: m => m.on };
+
+  /** Пресеты Ctrl+N, Ctrl+F, Ctrl+D по `e.code`; `turnsOff` тут не действует. */
+  function preset(modifiers, code) {
+    const pick = PRESETS[code];
+    return pick ? Object.fromEntries(modifiers.map(m => [m.name, pick(m)])) : null;
+  }
+
   /**
    * Текст задачи, под ним команды включённых модификаторов — по строке на
    * команду, в порядке списка; одна команда с разными аргументами склеивается.
@@ -199,7 +207,7 @@
   }
 
   return {
-    ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, buildPrompt,
+    ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, preset, buildPrompt,
     isBackground, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
     takePending,
   };

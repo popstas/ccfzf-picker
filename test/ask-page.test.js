@@ -12,6 +12,7 @@ const OpenStrategy = require('../frontend-src/open-strategy.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const SessionName = require('../frontend-src/session-name.js');
+const KeyReference = require('../frontend-src/key-reference.js');
 const { normalizeConfig } = require('../frontend-src/config-shape.js');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
@@ -26,7 +27,7 @@ function sourceOf(name) {
 const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'submitAsk', 'askProjects',
-  'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'askKeydown', 'altModel',
+  'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
 ];
 
 const HOME = '/p/home';
@@ -39,7 +40,7 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
   const classes = new Set();
   const ctx = {
     window: {
-      PickerAsk, OpenStrategy, ActionHotkey, PickerAnswers, SessionName,
+      PickerAsk, OpenStrategy, ActionHotkey, PickerAnswers, SessionName, KeyReference,
       OpenTransport: {
         rowProjectDir: row => row.cwd,
         chooseProjectOpenAction: () => ctx.action,
@@ -317,6 +318,43 @@ test('Alt+цифра и Alt+P работают в русской расклад�
   assert.strictEqual(p.ctx.askMenu, true);
 });
 
+const enabled = p => Object.keys(p.ctx.askOn).filter(name => p.ctx.askOn[name]);
+const ALL = ['create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'];
+
+test('Ctrl+N, Ctrl+F и Ctrl+D ставят пресет и в русской раскладке, черновик его помнит', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  for (const [code, ru, want] of [
+    ['KeyN', 'т', ['create-task']],
+    ['KeyF', 'а', ALL],
+    ['KeyD', 'в', ['create-task', 'autopilot', 'autoclose', 'background']],
+  ]) {
+    const e = key(code, { key: ru, ctrlKey: true });
+    assert.strictEqual(p.ctx.askKeydown(e), true);
+    assert.strictEqual(e.prevented, true, code);
+    assert.deepStrictEqual(enabled(p), want, code);
+    p.ctx.timer();
+    assert.deepStrictEqual(plain(p.ctx.askUi.drafts[HOME].on), plain(p.ctx.askOn), code);
+  }
+});
+
+test('пресет молчит с лишним модификатором, в списке проектов и пока задача отправляется', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  const before = plain(p.ctx.askOn);
+  const press = extra => p.ctx.askKeydown(key('KeyN', { ctrlKey: true, ...extra }));
+  for (const extra of [{ shiftKey: true }, { altKey: true }, { metaKey: true }, { ctrlKey: false, metaKey: true }]) {
+    press(extra);
+  }
+  p.ctx.toggleAskMenu();
+  press();
+  p.ctx.toggleAskMenu();
+  p.ctx.askSending = true;
+  press();
+  assert.deepStrictEqual(plain(p.ctx.askOn), before);
+});
+
 test('Shift+Enter — новая строка; Esc закрывает сначала список, потом окно', () => {
   const p = page();
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
@@ -456,11 +494,11 @@ function shownModels(p) {
     trackerIsHere: () => false, answersHere: () => true, hotkeysTaken: [], search: { blur() {} },
     keysRows: {}, keysBackdrop: { classList: { add() {} }, setAttribute() {} },
   });
-  p.ctx.window.KeyReference = { buildKeyReference: o => { reference = o.askModel; return []; } };
+  p.ctx.window.KeyReference = { ...KeyReference, buildKeyReference: o => { reference = o.askModel; return []; } };
   vm.runInContext(['paintAsk', 'openKeys'].map(sourceOf).join('\n'), p.ctx);
   p.ctx.paintAsk();
   p.ctx.openKeys();
-  return [p.ctx.askBar.innerHTML.match(/Ctrl\+Enter (\S+)/)?.[1], reference];
+  return [p.ctx.askBar.innerHTML.match(/Ctrl\+Enter — Start it on ([^\n"]+)/)?.[1], reference];
 }
 
 test('альтернативная совпала с основной — Ctrl+Enter берёт запасную, и подсказка с ней же', async () => {
@@ -483,18 +521,38 @@ test('альтернативная совпала с основной — Ctrl+E
   assert.ok(!('model' in p.calls('new_session_mqtt').at(-1)), 'Enter по-прежнему без модели');
 });
 
-test('подсказка называет модель Ctrl+Enter, без модели строка прежняя', () => {
-  for (const [model, hint] of [
-    ['opus', 'Enter start · Ctrl+Enter opus · Shift+Enter new line · Esc hide'],
-    ['', 'Enter start · Shift+Enter new line · Esc hide'],
-  ]) {
-    const p = altPage(model);
-    Object.assign(p.ctx, {
-      askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {},
-      windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
-    });
-    vm.runInContext(sourceOf('paintAsk'), p.ctx);
-    p.ctx.paintAsk();
-    assert.ok(p.ctx.askBar.innerHTML.includes(`<span class="ask-keys">${hint}</span>`), p.ctx.askBar.innerHTML);
+/** Подсказка знака «?» построчно и весь HTML панели. */
+function help(p) {
+  Object.assign(p.ctx, {
+    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {},
+    windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
+  });
+  vm.runInContext(sourceOf('paintAsk'), p.ctx);
+  p.ctx.paintAsk();
+  const html = p.ctx.askBar.innerHTML;
+  const [, title, label] = html.match(/class="ask-help" role="img" title="([^"]*)" aria-label="([^"]*)">\?</) || [];
+  assert.strictEqual(label, title, html);
+  return { html, lines: title.split('\n') };
+}
+
+test('клавиши окна названы подсказкой знака «?», на панели их нет', () => {
+  for (const model of ['opus', '']) {
+    const { html, lines } = help(altPage(model));
+    assert.deepStrictEqual(lines, [
+      'Enter — Start a session with the task',
+      ...(model ? ['Ctrl+Enter — Start it on opus'] : []),
+      'Shift+Enter — New line',
+      'Esc — Close the project list, then hide (the text is kept)',
+      'Alt+P — Change the project',
+      ...ALL.map((name, i) => `Alt+${i + 1} — ${name}`),
+      'Ctrl+N — Only create-task',
+      'Ctrl+F — All toggles',
+      'Ctrl+D — Default toggles',
+    ]);
+    assert.doesNotMatch(html, /ask-keys|ask-n\b|\(Alt\+P\)/);
+    assert.match(html, /title="Change project"/);
   }
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  assert.ok(!help(p).lines.includes('Alt+1 — create-task'), 'скрытый в проекте модификатор не назван');
 });
