@@ -2098,7 +2098,8 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   // разошлась бы с настоящим правилом молча.
   const source = pageFunctions(
     'markToggleId(row)', 'rowKey(session)', 'snoozeOptsFor(row)', 'snoozeBadgeHtml(session, nowSec)',
-    "sessionNameHtml(session, depth, tail = '')", 'sessionItem(session, nowSec)', 'subheadItem(row)',
+    'nameTagsHtml(session, depth)', "sessionNameHtml(session, depth, tail = '', title = '')",
+    'sessionItem(session, nowSec)', 'subheadItem(row)',
     'snoozedGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()', 'childStripItem(row, nowSec)');
@@ -2171,6 +2172,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     zellijNameHtml: Glyph.zellijNameHtml,
     headNameHtml: Glyph.headNameHtml,
     taskNameHtml: Glyph.taskNameHtml,
+    taskTitleHtml: Glyph.taskTitleHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
     asksNameHtml: Glyph.asksNameHtml,
     answerNameHtml: Glyph.answerNameHtml,
@@ -2515,6 +2517,73 @@ test('задача вольта доезжает до строки подпис�
   const { items: none } = renderSessionRows({ ok: true, sessions: [aggregatorSession()] },
     '', { showTask: true });
   assert.ok(!none.find(i => i.key.startsWith('s:')).html.includes('class="task'));
+});
+
+// Галка `task title` (showTaskTitle): задача на месте имени, имя — второй строкой.
+const TITLED = { showTask: true, showTaskTitle: true, showPaths: true };
+const TASK = { text: 'Покрасить забор', done: false, vault: 'home' };
+function taskRow(toggles, fields = {}, extra = {}) {
+  const { items } = renderSessionRows(
+    { ok: true, sessions: [aggregatorSession({ task: TASK, ...fields })] },
+    '', { ...toggles }, undefined, false, extra);
+  return items.find(i => i.key.startsWith('s:')).html;
+}
+
+test('task title ставит задачу первой, а имя и проект — второй строкой', () => {
+  const html = taskRow(TITLED, { title: 'fence' });
+  assert.match(html, /class="row session[^"]* task-title/);
+  assert.match(html, /<div class="name"><span class="label ttl" title="home: Покрасить забор">Покрасить забор<\/span>/);
+  assert.match(html, /<div class="sub"><span class="who">fence<\/span> · <span class="proj">cup-dashboard<\/span><\/div>/);
+  assert.ok(!html.includes('class="task"'), html);
+  assert.ok(!html.includes('class="cwd"'), html);
+
+  // Без проекта — и без разделителя.
+  const bare = taskRow({ ...TITLED, showPaths: false }, { title: 'fence' });
+  assert.match(bare, /<div class="sub"><span class="who">fence<\/span><\/div>/);
+});
+
+test('task title: закрытая задача с ✓, +N не внутри обрезаемого заголовка', () => {
+  const html = taskRow(TITLED, { task: { ...TASK, done: true, more: 2 } });
+  assert.match(html, /<span class="label ttl done"[^>]*>✓ Покрасить забор<\/span><span class="more">\+2<\/span>/);
+});
+
+test('task title: подписи имени стоят во второй строке, snooze и PR — в первой', () => {
+  const html = taskRow(TITLED, { title: 'fence', head: 'boss', headId: 'head-uuid' });
+  const sub = html.slice(html.indexOf('class="sub"'));
+  assert.ok(sub.includes('class="hname"'), html);
+  assert.ok(html.indexOf('class="pr"') < html.indexOf('class="sub"'), html);
+  assert.ok(html.indexOf('class="hname"') > html.indexOf('class="sub"'), html);
+});
+
+test('task title не трогает строку без задачи и молчит без галки task', () => {
+  const same = (toggles, fields, extra) => assert.strictEqual(
+    taskRow(toggles, fields, extra), taskRow({ ...toggles, showTaskTitle: false }, fields, extra));
+  same(TITLED, { task: undefined });
+  same({ ...TITLED, showTask: false });
+  same(TITLED, { head: 'boss', headId: 'head-uuid' }, { childRows: 'compact' });
+});
+
+test('task title экранирует задачу', () => {
+  const html = taskRow(TITLED, { task: { text: '<b>"x"</b>', done: false } });
+  assert.ok(!html.includes('<b>'), html);
+  assert.ok(html.includes('title="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"'), html);
+});
+
+test('task title: имя видно и без prompt, answer, project; cost и model на месте', () => {
+  const html = taskRow(
+    { ...TITLED, showPaths: false, showPrompt: false, showAnswer: false, showCost: true, showModel: true },
+    { title: 'fence', head: 'boss', headId: 'head-uuid', leaf: true, agent: { costUsd: 3, model: 'claude-opus-5', modelFamily: 'opus' } });
+  assert.ok(html.includes('class="who">fence<'), html);
+  assert.ok(html.indexOf('class="cost"') < html.indexOf('class="sub"'), html);
+  assert.ok(html.includes('class="model"'), html);
+});
+
+test('стили заголовка-задачи: 15px/600, две строки, длинное слово переносится', () => {
+  const rule = SESSIONS_HTML.match(/\.row\.session \.name \.label\.ttl \{[^}]*\}/)?.[0] || '';
+  for (const decl of ['font-size: 15px', 'font-weight: 600', 'line-height: 19px',
+    '-webkit-line-clamp: 2', 'overflow-wrap: anywhere', 'white-space: normal']) {
+    assert.ok(rule.includes(decl), `${decl}: ${rule}`);
+  }
 });
 
 // Маркер вида строки — самый хрупкий инвариант широкого режима: карточка в

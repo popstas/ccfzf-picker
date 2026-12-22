@@ -141,6 +141,16 @@ test('у галки задачи свой знак, ни с кем не общи
   assert.deepStrictEqual(same, []);
 });
 
+test('task title: своя строка таблицы сразу после task, свой знак, выключена по умолчанию', () => {
+  const table = sourceOf(/\n {2}const COLUMN_ICONS = \{[\s\S]*?\n {2}\};\n/, 'COLUMN_ICONS');
+  const icons = [...table.matchAll(/^\s+(\w+): '([^']+)'/gm)];
+  const mine = columnIcon('showTaskTitle');
+  assert.deepStrictEqual(icons.filter(([, key, icon]) => key !== 'showTaskTitle' && icon === mine), []);
+  const html = axesHtml();
+  assert.ok(html.indexOf('data-key="showTask"') < html.indexOf('data-key="showTaskTitle"'));
+  assert.match(SETTINGS_HTML, /showTaskTitle: \{ list: false, statusline: false \}/);
+});
+
 // ── таблица осей объясняет себя и отделена от таблицы колонок ───────────────
 //
 // Тем же приёмом, что и save(): настоящий axesTableHtml вычитывается из
