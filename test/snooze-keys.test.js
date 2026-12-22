@@ -138,7 +138,18 @@ function page(frame, { rows = [{ id: 's1', label: 'row one', cwd: '/p' }], seenF
     menuActions: [], menuKeysShown: [], menuActive: 0,
     actionsTitle: { textContent: '' },
     actionsEmpty: { style: {} },
-    actionsList: { innerHTML: '', querySelector: () => log.custom },
+    actionsList: {
+      innerHTML: '',
+      querySelector: () => log.custom,
+      // Строка меню для `openSnoozeCustom`: поле появляется, когда в подпись пишут разметку.
+      querySelectorAll: () => ctx.menuActions.map(() => ({
+        querySelector: (s) => {
+          if (s === '#snooze-custom-input') return log.custom;
+          if (s !== '.action-label') return { textContent: '' };
+          return { set innerHTML(_) { log.custom = { value: '', focus: () => {}, addEventListener: () => {} }; } };
+        },
+      })),
+    },
     actionsBackdrop: node(),
     actionIcons: {},
     resolvedTheme: () => 'dark',
@@ -183,9 +194,10 @@ test('s → экран сроков с именем сессии, цифра о�
     assert.strictEqual(ctx.actionsTitle.textContent, 'row one — Snooze', kind);
     assert.deepStrictEqual(snoozed(), [], `${kind}: до выбора срока не отложена`);
     const before = Math.floor(Date.now() / 1000);
-    press('Digit2', '2');
+    press('Digit1', '1');
     assert.deepStrictEqual(snoozed(), ['s1'], kind);
-    assert.ok(ctx.snoozeState.active.s1 >= before + 3600, `${kind}: срок 1h`);
+    const sec = ctx.snoozeState.active.s1 - before;
+    assert.ok(sec >= 3600 && sec < 3660, `${kind}: срок 1h`);
     assert.strictEqual(ctx.menuOpen, false, kind);
     assert.ok(ctx.answersDone.has('s1'), kind);
     assert.deepStrictEqual(log.loaded, ['s2'], kind);
@@ -271,6 +283,50 @@ test('из ^K прежнее: строка берётся из rows, «наза�
   assert.deepStrictEqual(snoozed(), ['k1']);
   assert.deepStrictEqual(log.seen, ['k1']);
   assert.deepStrictEqual(log.loaded, []);
+});
+
+// ── клавиши сроков ──────────────────────────────────────────────────────────
+
+test('клавиша срока равна числу часов, 0 — полчаса', () => {
+  const keys = { 0: 1800, 1: 3600, 2: 7200, 3: 10800, 4: 14400, 6: 21600, 8: 28800 };
+  for (const [key, sec] of Object.entries(keys)) {
+    const { ctx, press, ctrlS } = listPage([live('a1')]);
+    ctrlS();
+    const before = Math.floor(Date.now() / 1000);
+    assert.ok(press(`Digit${key}`, key).prevented, key);
+    const got = ctx.snoozeState.active.a1 - before;
+    assert.ok(got >= sec && got < sec + 60, `${key}: ${got}`);
+    assert.strictEqual(ctx.menuOpen, false, key);
+  }
+});
+
+test('цифры без срока и прочие буквы гасятся, экран остаётся', () => {
+  const { ctx, press, ctrlS, snoozed, log } = listPage([live('a1')]);
+  ctrlS();
+  for (const [code, k] of [['Digit5', '5'], ['Digit7', '7'], ['Digit9', '9'], ['KeyB', 'b']]) {
+    assert.ok(press(code, k).prevented, code);
+  }
+  assert.deepStrictEqual([ctx.menuOpen, ctx.menuSubmenu, snoozed(), log.custom], [true, 'snooze', [], null]);
+});
+
+test('c открывает поле Custom и в него не печатается, в том числе в русской раскладке', () => {
+  for (const k of ['c', 'с']) {
+    const { ctx, press, ctrlS, snoozed, log } = listPage([live('a1')]);
+    ctrlS();
+    assert.ok(press('KeyC', k).prevented, k);
+    assert.ok(log.custom, k);
+    assert.strictEqual(ctx.menuActions[ctx.menuActive].id, 'snooze:custom', k);
+    assert.deepStrictEqual([ctx.menuOpen, snoozed()], [true, []], k);
+  }
+});
+
+test('при открытом поле цифры и c достаются полю', () => {
+  const { ctx, press, ctrlS, snoozed } = listPage([live('a1')]);
+  ctrlS();
+  press('KeyC', 'c');
+  for (const k of '0123456789') assert.ok(!press(`Digit${k}`, k).prevented, k);
+  assert.ok(!press('KeyC', 'c').prevented, 'c');
+  assert.deepStrictEqual([ctx.menuOpen, snoozed()], [true, []]);
 });
 
 // ── ^S в списке ─────────────────────────────────────────────────────────────
