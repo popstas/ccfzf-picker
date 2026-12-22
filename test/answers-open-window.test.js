@@ -94,6 +94,7 @@ function page(frame, { rows = [{ id: 's1', kind: 'session' }] } = {}) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    keepDraft: () => {},
     answersDraft: null,
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersReply: { value: '', hidden: true, focus: () => {} },
@@ -112,7 +113,7 @@ function page(frame, { rows = [{ id: 's1', kind: 'session' }] } = {}) {
     shownModeAndQuery: () => ({ mode: 'answers' }),
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
+  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'openFromAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}\nfunction sendAnswers() {}\nfunction endFromAnswers() {}', ctx, { filename: 'sessions.html' });
   return { ctx, log };

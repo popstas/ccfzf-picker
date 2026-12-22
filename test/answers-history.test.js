@@ -215,6 +215,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    keepDraft: () => {},
     answersPanel: { scrollTop: 0 },
     answersByHotkey: false,
     answersZoom: 100,
@@ -232,7 +233,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
   };
   vm.createContext(ctx);
   vm.runInContext(['withDrafts', 'loadAnswers', 'refreshAnswers', 'sendAnswers', 'notesNow', 'sendingThis',
-    'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers']
+    'withOpenNote', 'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers']
     .map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   const press = async (code, key, over = {}) => {
     const e = { code, key, preventDefault: () => {}, ...over };

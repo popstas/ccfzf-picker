@@ -159,6 +159,9 @@ newest unanswered one if there is any. Unanswered questions can be answered from
 an older message too; answered or superseded ones are read only, and the panel
 says why. Picks and typed text stay with their own message. This needs a
 windows11-manager that keeps the history; with an older one nothing changes.
+Picks, comments and reply text are kept until sent: hiding the picker or
+restarting it does not lose them (the 50 most recently edited messages; the
+`answersDrafts` key of `ui.json`).
 When the agent's last message is too long to fit on screen, the questions are
 repeated below it, so you can answer without scrolling back up. `http://` and
 `https://` links in the agent's text (not in questions or options) open in your

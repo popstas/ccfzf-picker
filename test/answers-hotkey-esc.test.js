@@ -53,6 +53,7 @@ function page({ escCloses = true, frames = {} } = {}) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    keepDraft: () => {},
     answersDraft: null,
     answersBox: { value: '', hidden: true, focus: () => {} },
     answersReply: { value: '', hidden: true, focus: () => {} },
@@ -78,7 +79,7 @@ function page({ escCloses = true, frames = {} } = {}) {
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
+  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'goToNeighbour', 'endFromAnswers', 'applyAnswers', 'answersKeydown',
     'showMode', 'openAnswers', 'leaveAnswers'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}\nfunction refreshAnswers() {}', ctx, { filename: 'sessions.html' });

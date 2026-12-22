@@ -1425,12 +1425,17 @@
   // без них. Сбрасывается при показе режима и при выходе из него.
   const answersDone = new Set();
   let answersHtml = '';
-  // Черновики по сессиям — в памяти страницы до отправки: скрытие пикера, Tab и
-  // выход из режима их не теряют. Комментарии (свой ответ — с пустой цитатой),
+  // Черновики по сессиям — до отправки: скрытие пикера, Tab, выход из режима и
+  // перезапуск их не теряют. Комментарии (свой ответ — с пустой цитатой),
   // выборы `{version, picks, current}` и текст поля ответа `review`.
   const answersNotes = new Map();
   const answersPicks = new Map();
   const answersReplies = new Map();
+  // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
+  // ключи, чьи изменения туда ещё не переложены.
+  let answersDrafts = [];
+  const answersDirty = new Set();
+  let answersSaveTimer = 0;
   // Открытое поле комментария: `{id, quote, at}`, при правке — и `note`.
   let answersDraft = null;
   // Последний одиночный клик по варианту: `{id, version, key, sent}`. Второй клик
@@ -2235,7 +2240,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi, childRows) })
+    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi, childRows, answersDrafts) })
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.
@@ -4219,6 +4224,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       // Отказ и `unclear` выборы не трогают; `stale` — вопросы уже другие.
       if (reply && (reply.result === 'sent' || reply.error === 'stale')) answersPicks.delete(key);
+      keepDraft(key);
       // Пока шла отправка, человек мог уйти Tab'ом, Esc или закрыть пикер:
       // ответ по прошлому кадру не трогает текущий (onResult → late).
       if (!answersState) return;
@@ -4382,6 +4388,63 @@ const infoBackdrop = document.getElementById('info-backdrop');
     openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote: note.quote, at: note.at, note }, button, note.comment);
   }
 
+  /** Комментарии с тем, что в открытом поле: новый — в конец, правка — на месте, пустая — удаление. */
+  function withOpenNote(list) {
+    const { quote, at, note } = answersDraft;
+    const comment = answersBox.value.trim();
+    const out = [...list];
+    const i = note ? out.indexOf(note) : -1;
+    out.splice(i < 0 ? out.length : i, i < 0 ? 0 : 1, ...(comment ? [{ quote, comment, at }] : []));
+    return out;
+  }
+
+  /**
+   * Переложить задетые черновики в ui.json; без изменений файл не пишется.
+   * Открытое поле идёт обычным комментарием. Пустое при правке — ещё не
+   * удаление: удаляет только Enter.
+   */
+  function flushAnswersDrafts() {
+    clearTimeout(answersSaveTimer);
+    let next = answersDrafts;
+    for (const key of answersDirty) {
+      let notes = answersNotes.get(key) || [];
+      if (answersDraft?.key === key && answersBox.value.trim()) notes = withOpenNote(notes);
+      next = window.UiState.keepAnswersDraft(next, {
+        key, notes, picks: answersPicks.get(key), reply: answersReplies.get(key),
+      });
+    }
+    answersDirty.clear();
+    if (next === answersDrafts) return;
+    answersDrafts = next;
+    saveUi();
+  }
+
+  function keepDraft(key) {
+    answersDirty.add(key);
+    flushAnswersDrafts();
+  }
+
+  /** Набор в поле — на диск после паузы, как у окна `ask`. */
+  function keepDraftSoon(key) {
+    answersDirty.add(key);
+    clearTimeout(answersSaveTimer);
+    answersSaveTimer = setTimeout(flushAnswersDrafts, 500);
+  }
+
+  function typeNote() {
+    if (answersDraft) keepDraftSoon(answersDraft.key);
+  }
+
+  /** Черновики из ui.json — в словари страницы; только на старте. */
+  function restoreAnswersDrafts(list) {
+    answersDrafts = list;
+    for (const { key, notes, picks, reply } of list) {
+      if (notes) answersNotes.set(key, notes);
+      if (picks) answersPicks.set(key, picks);
+      if (reply) answersReplies.set(key, reply);
+    }
+  }
+
   /**
    * Закрыть поле. `save` — положить непустой комментарий в список (при правке —
    * на место прежнего, пустой его удаляет): так оно закрывается и тогда, когда с
@@ -4390,17 +4453,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function closeDraft(save) {
     if (!answersDraft) return;
-    const { key, quote, at, note } = answersDraft;
-    const comment = answersBox.value.trim();
+    const { key, note } = answersDraft;
+    if (save && (answersBox.value.trim() || note)) answersNotes.set(key, withOpenNote(answersNotes.get(key) || []));
     answersDraft = null;
     answersBox.value = '';
     answersBox.hidden = true;
-    if (save && (comment || note)) {
-      const list = [...(answersNotes.get(key) || [])];
-      const i = note ? list.indexOf(note) : -1;
-      list.splice(i < 0 ? list.length : i, i < 0 ? 0 : 1, ...(comment ? [{ quote, comment, at }] : []));
-      answersNotes.set(key, list);
-    }
+    keepDraft(key);
     window.getSelection().removeAllRanges();
     focusSearch();
   }
@@ -4454,7 +4512,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   function dropNote(index) {
     if (sendingThis()) return;
-    answersNotes.set(window.PickerAnswers.draftKey(answersState.frame), notesNow().filter((_, i) => i !== index));
+    const key = window.PickerAnswers.draftKey(answersState.frame);
+    answersNotes.set(key, notesNow().filter((_, i) => i !== index));
+    keepDraft(key);
     render();
   }
 
@@ -4569,6 +4629,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (frame.kind === 'choices') {
       answersPicks.set(window.PickerAnswers.draftKey(frame), { version: frame.version, questions: frame.questions, picks: answersState.picks, current: answersState.current });
     }
+    keepDraft(window.PickerAnswers.draftKey(frame));
     // `q`: отметить просмотренной, затем переход по `go`. Ошибка отметки — в
     // статусную строку, переход делается всё равно.
     if (out.seen) {
@@ -4665,7 +4726,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function typeReply() {
     if (!answersState?.reply) return;
     answersState = window.PickerAnswers.setReply(answersState, answersReply.value);
-    answersReplies.set(window.PickerAnswers.draftKey(answersState.frame), answersReply.value);
+    const key = window.PickerAnswers.draftKey(answersState.frame);
+    answersReplies.set(key, answersReply.value);
+    keepDraftSoon(key);
   }
 
   /**
@@ -7298,6 +7361,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   answersPanel.addEventListener('mousedown', answersMouseDown);
   answersPanel.addEventListener('click', answersClick);
   answersReply.addEventListener('input', typeReply);
+  answersBox.addEventListener('input', typeNote);
 
   list.addEventListener('click', (e) => {
     if (menuOpen) return;
@@ -7569,6 +7633,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       applyAnswersZoom(ui.answersZoom);
       askUi = ui.ask;
       applyAskZoom(askUi.zoom);
+      restoreAnswersDrafts(ui.answersDrafts);
       // Pin — безусловно, как и размер ниже: Rust стартует в off, `always`
       // из файла узнаёт только отсюда, а после перезагрузки страницы мог
       // остаться в once. Окно при этом обычно скрыто — Rust запомнит позицию
@@ -7745,6 +7810,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     });
 
     await listen('picker-hidden', () => {
+      // Таймер скрытой страницы WebView2 усыпляет: набранное — на диск сразу.
+      flushAnswersDrafts();
       closeAsk();
       closeMenu();
       closeInfo();

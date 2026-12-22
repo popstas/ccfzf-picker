@@ -97,7 +97,7 @@ and a session opens in the terminal of your choice.
   to write a reply of your own: both are sent along with the answer, or on their
   own, and `✎` edits them. `http://` and `https://` links in the agent's text
   (not in questions or options) open in your browser on click. Whatever you picked or typed stays until it is sent,
-  even if you switch away (not across a restart of the picker). `Esc` goes back
+  even if you switch away or restart the picker. `Esc` goes back
   to the list, or hides the picker when the mode was opened by its hotkey (a
   setting on the Answers tab). `Ctrl+=` / `Ctrl+-` change the text size of this
   panel. Needs windows11-manager on the same machine.

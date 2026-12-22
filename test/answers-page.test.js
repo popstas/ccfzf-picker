@@ -40,6 +40,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    keepDraft: () => {},
     answersDraft: null,
     answersLastOpt: null,
     answersBox: { focus: () => {} },
@@ -270,6 +271,7 @@ function notePage(reply) {
     answersNotes: new Map([['s1', [NOTE]], ['s2', [NOTE]]]),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    keepDraft: () => {},
     answersDraft: null,
     answersLastOpt: null,
     answersBox: { value: '', hidden: true, focus: () => {} },
@@ -286,7 +288,7 @@ function notePage(reply) {
     annotated: 0,
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'dropNote',
+  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'dropNote',
     'withDrafts', 'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() { annotated++; }', ctx, { filename: 'sessions.html' });
   return { ctx, sent };
