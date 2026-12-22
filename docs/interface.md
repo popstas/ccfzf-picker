@@ -152,6 +152,13 @@ same: click an option, a question or **Send**; double-clicking an option picks
 it and, once every question is answered, sends. In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
+`Ctrl+↑` / `Ctrl+↓` page through the session's recent significant answers —
+questions and the summaries the agent marked — and the header then says
+`answer 2 of 3 · 00:19` (`· summary` for a marked one). The mode opens on the
+newest unanswered one if there is any. Unanswered questions can be answered from
+an older message too; answered or superseded ones are read only, and the panel
+says why. Picks and typed text stay with their own message. This needs a
+windows11-manager that keeps the history; with an older one nothing changes.
 When the agent's last message is too long to fit on screen, the questions are
 repeated below it, so you can answer without scrolling back up. `http://` and
 `https://` links in the agent's text (not in questions or options) open in your

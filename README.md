@@ -91,7 +91,9 @@ and a session opens in the terminal of your choice.
   the usual one. Pick options with digits, letters or the mouse (`↑↓` moves
   between questions); Enter or **Send** types the answer into its WezTerm
   window. A digit or a click answers an AskUserQuestion dialog, Tab walks the
-  waiting sessions. Select any text and press `Alt+Q` to comment on it, or `r`
+  waiting sessions, `Ctrl+↑` / `Ctrl+↓` go back and forth through the session's
+  earlier questions and marked summaries (answered ones are read only).
+  Select any text and press `Alt+Q` to comment on it, or `r`
   to write a reply of your own: both are sent along with the answer, or on their
   own, and `✎` edits them. `http://` and `https://` links in the agent's text
   (not in questions or options) open in your browser on click. Whatever you picked or typed stays until it is sent,

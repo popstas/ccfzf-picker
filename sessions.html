@@ -38,6 +38,7 @@
         #answers .ans-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--fg-strong); font-weight: 600; }
         #answers .ans-title.ans-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
+        #answers .ans-history { margin-left: auto; }
         #answers .ans-q { margin: 6px 0 8px; padding-left: 8px; border-left: 2px solid transparent; }
         #answers .ans-q.current { border-left-color: var(--warn); }
         #answers .ans-qtext { color: var(--fg); white-space: pre-wrap; }
@@ -4011,7 +4012,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     loadAnswers(id || null, { active: byHotkey });
   }
 
-  async function loadAnswers(id, { active = false } = {}) {
+  async function loadAnswers(id, { active = false, entry } = {}) {
     const seq = ++answersSeq;
     closeDraft(true);
     // До прихода кадра на экране «Loading…» с ждущими прошлого: клавиши
@@ -4022,7 +4023,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     syncReplyBox();
     let next;
     try {
-      const args = window.PickerAnswers.frameArgs(id, CONFIG.answersIncludeSeen, active);
+      const args = window.PickerAnswers.frameArgs(id, CONFIG.answersIncludeSeen, active, entry);
       next = window.PickerAnswers.initialState(await invoke('answers_frame', args));
     } catch (e) {
       next = window.PickerAnswers.errorState(String(e));
@@ -4064,7 +4065,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     let next;
     let failure = null;
     try {
-      const args = window.PickerAnswers.frameArgs(was.id || null, CONFIG.answersIncludeSeen);
+      const args = window.PickerAnswers.frameArgs(was.id || null, CONFIG.answersIncludeSeen, false, was.entry);
       next = window.PickerAnswers.initialState(await invoke('answers_frame', args));
     } catch (e) {
       failure = String(e);
@@ -4085,8 +4086,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Черновики сессии кадра поверх только что принятого состояния. */
   function withDrafts(state) {
-    const id = state.frame?.id;
-    return window.PickerAnswers.restoreDraft(state, answersPicks.get(id), answersReplies.get(id));
+    const key = window.PickerAnswers.draftKey(state.frame);
+    return window.PickerAnswers.restoreDraft(state, answersPicks.get(key), answersReplies.get(key));
   }
 
   /**
@@ -4203,7 +4204,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersBusy = body;
     answersState = { ...answersState, hint: 'sending…' };
     // Ровно те комментарии, что уходят: добавленные позже `sent` не тронет.
-    const sentNotes = body.notes ? answersNotes.get(body.id) || [] : [];
+    // Ключ — с кадра, с которого шлют: в теле нет `history.id`.
+    const key = window.PickerAnswers.draftKey(answersState.frame);
+    const sentNotes = body.notes ? answersNotes.get(key) || [] : [];
     render();
     try {
       const reply = await invoke('answers_press', {
@@ -4211,11 +4214,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       });
       // До проверок ниже: напечатанное убирается и тогда, когда с кадра ушли.
       if (reply && reply.result === 'sent') {
-        answersNotes.set(body.id, (answersNotes.get(body.id) || []).filter(n => !sentNotes.includes(n)));
-        answersReplies.delete(body.id);
+        answersNotes.set(key, (answersNotes.get(key) || []).filter(n => !sentNotes.includes(n)));
+        answersReplies.delete(key);
       }
       // Отказ и `unclear` выборы не трогают; `stale` — вопросы уже другие.
-      if (reply && (reply.result === 'sent' || reply.error === 'stale')) answersPicks.delete(body.id);
+      if (reply && (reply.result === 'sent' || reply.error === 'stale')) answersPicks.delete(key);
       // Пока шла отправка, человек мог уйти Tab'ом, Esc или закрыть пикер:
       // ответ по прошлому кадру не трогает текущий (onResult → late).
       if (!answersState) return;
@@ -4238,7 +4241,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Отказ транспорта по кадру, с которого уже ушли, — только в статуслайн,
       // с именем той сессии; подсказку чужого кадра он не трогает.
       const f = (answersState || {}).frame || {};
-      if (f.id === body.id && f.version === body.version) {
+      if (f.id === body.id && f.version === body.version && f.entry === body.entry) {
         answersState = { ...answersState, hint: String(e) };
         showNotice(String(e));
       } else {
@@ -4258,13 +4261,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Комментарии сессии, чей кадр на экране. */
   function notesNow() {
-    return answersNotes.get(answersState?.frame?.id) || [];
+    return answersNotes.get(window.PickerAnswers.draftKey(answersState?.frame)) || [];
   }
 
   /** Уходит ли прямо сейчас ответ по кадру на экране: его не меняют. */
   function sendingThis() {
     const f = answersState?.frame || {};
-    return !!answersBusy && answersBusy.id === f.id && answersBusy.version === f.version;
+    return !!answersBusy && answersBusy.id === f.id && answersBusy.version === f.version && answersBusy.entry === f.entry;
   }
 
   /** Текстовые узлы того, что комментируют: вопросы, варианты, текст хода. */
@@ -4321,7 +4324,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return;
     }
-    openDraft({ id: answersState.frame.id, quote, at }, range);
+    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote, at }, range);
   }
 
   /** Открыть поле комментария под `anchor` (узел или диапазон); пустая цитата — свой ответ. */
@@ -4341,7 +4344,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** `r` в кадре `choices`: свой ответ без цитаты, поле — под строкой ответа той копии, что на экране. */
   function writeReply() {
-    openDraft({ id: answersState.frame.id, quote: '', at: 0 }, shownQuestions().querySelector('.ans-line'));
+    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote: '', at: 0 }, shownQuestions().querySelector('.ans-line'));
   }
 
   /**
@@ -4376,7 +4379,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function editNote(index, button) {
     const note = notesNow()[index];
     if (!note || sendingThis()) return;
-    openDraft({ id: answersState.frame.id, quote: note.quote, at: note.at, note }, button, note.comment);
+    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote: note.quote, at: note.at, note }, button, note.comment);
   }
 
   /**
@@ -4387,16 +4390,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function closeDraft(save) {
     if (!answersDraft) return;
-    const { id, quote, at, note } = answersDraft;
+    const { key, quote, at, note } = answersDraft;
     const comment = answersBox.value.trim();
     answersDraft = null;
     answersBox.value = '';
     answersBox.hidden = true;
     if (save && (comment || note)) {
-      const list = [...(answersNotes.get(id) || [])];
+      const list = [...(answersNotes.get(key) || [])];
       const i = note ? list.indexOf(note) : -1;
       list.splice(i < 0 ? list.length : i, i < 0 ? 0 : 1, ...(comment ? [{ quote, comment, at }] : []));
-      answersNotes.set(id, list);
+      answersNotes.set(key, list);
     }
     window.getSelection().removeAllRanges();
     focusSearch();
@@ -4451,7 +4454,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   function dropNote(index) {
     if (sendingThis()) return;
-    answersNotes.set(answersState.frame.id, notesNow().filter((_, i) => i !== index));
+    answersNotes.set(window.PickerAnswers.draftKey(answersState.frame), notesNow().filter((_, i) => i !== index));
     render();
   }
 
@@ -4559,12 +4562,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!out.go && sendingThis()) return;
     const changed = out.state !== answersState;
     // Поле ответа здесь закрывает только Esc — это отмена, черновик убирается.
-    if (answersState.reply && !out.state.reply) answersReplies.delete(out.state.frame.id);
+    if (answersState.reply && !out.state.reply) answersReplies.delete(window.PickerAnswers.draftKey(out.state.frame));
     answersState = out.state;
     const frame = answersState.frame || {};
     const id = frame.id;
     if (frame.kind === 'choices') {
-      answersPicks.set(id, { version: frame.version, picks: answersState.picks, current: answersState.current });
+      answersPicks.set(window.PickerAnswers.draftKey(frame), { version: frame.version, questions: frame.questions, picks: answersState.picks, current: answersState.current });
     }
     // `q`: отметить просмотренной, затем переход по `go`. Ошибка отметки — в
     // статусную строку, переход делается всё равно.
@@ -4585,10 +4588,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     else if (out.go === 'open') { openFromAnswers(id); return; }
+    else if (out.go === 'page') {
+      if (answersBusy || answersEnding) return;
+      loadAnswers(id, { entry: out.entry });
+    }
     render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
     // должен быть на виду. Клавиша, ничего не изменившая, чтение не сбивает.
-    if (changed) shownQuestions().querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
+    if (changed && !out.still) shownQuestions().querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
     // После перерисовки: поле встаёт под свежую строку ответа.
     if (out.write) writeReply();
   }
@@ -4658,7 +4665,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function typeReply() {
     if (!answersState?.reply) return;
     answersState = window.PickerAnswers.setReply(answersState, answersReply.value);
-    answersReplies.set(answersState.frame.id, answersReply.value);
+    answersReplies.set(window.PickerAnswers.draftKey(answersState.frame), answersReply.value);
   }
 
   /**

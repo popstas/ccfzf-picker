@@ -110,6 +110,7 @@
           ...(o.annotateKey ? [row(formatHotkey(o.annotateKey), 'Comment on the selected text')] : []),
           row('^= / ^-', 'Text size'),
           row('^0', 'Default text size'),
+          row('^↑ / ^↓', 'Older / newer answer of the session'),
         ] : [],
       },
       {
