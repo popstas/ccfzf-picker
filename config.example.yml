@@ -80,6 +80,10 @@ answersIncludeSeen: true
 # только false.
 answersHotkeyEscCloses: true
 
+# Разрешить в режиме ответов свой ответ, начинающийся с `/`: Claude Code
+# выполнит его как команду. Ответ с `!` отвергается всегда. Включает только true.
+answersAllowCommands: false
+
 # Межстрочный интервал текста в режиме ответов: число от 0.8 до 3, запятая
 # читается как точка. Всё иное — 1.5.
 answersLineHeight: 1.5

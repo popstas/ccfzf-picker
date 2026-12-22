@@ -26,11 +26,11 @@ const FRAME = { kind: 'none', id: 's1', version: 'v1', waiting: [] };
 const SEND = { id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }] };
 
 /** Прогнать `call` на странице; вернуть то, что ушло в Rust. */
-async function run(call, answersIncludeSeen) {
+async function run(call, answersIncludeSeen, answersAllowCommands) {
   const calls = [];
   const ctx = {
     window: { PickerAnswers },
-    CONFIG: { answersIncludeSeen, answersAfterSend: 'stay' },
+    CONFIG: { answersIncludeSeen, answersAllowCommands, answersAfterSend: 'stay' },
     answersState: PickerAnswers.initialState(FRAME),
     answersSeq: 0,
     answersBusy: false,
@@ -60,6 +60,11 @@ test('включено: флаг уходит и за кадром, и с отп
     [['answers_frame', { id: 's1', includeSeen: true, active: false }]]);
   assert.deepStrictEqual(await run('sendAnswers(SEND)', true),
     [['answers_press', { body: { ...SEND, includeSeen: true } }]]);
+});
+
+test('answersAllowCommands: включённая добавляет allowCommands в тело отправки', async () => {
+  assert.deepStrictEqual(await run('sendAnswers(SEND)', false, true),
+    [['answers_press', { body: { ...SEND, allowCommands: true } }]]);
 });
 
 test('выключено: кадр просят без флага, а тело отправки прежнее', async () => {

@@ -1007,16 +1007,28 @@ test('поведение после ответа выбирается из тр�
   assert.deepStrictEqual(field.options.map(o => o.value), ['next', 'close', 'stay']);
 });
 
-test('вкладка Answers: пять настроек режима ответов, в Hotkeys их нет', () => {
+test('вкладка Answers: шесть настроек режима ответов, в Hotkeys их нет', () => {
   const ids = id => PAGES.find(p => p.id === id).fields.map(f => f.id);
   const moved = ['answersAfterSend', 'answersIncludeSeen', 'answersHotkeyEscCloses',
-    'answersLineHeight', 'answersParagraphSpacing'];
+    'answersAllowCommands', 'answersLineHeight', 'answersParagraphSpacing'];
   // Четыре поля рамы идут первыми (11.12), за ними — настройки поведения.
   assert.deepStrictEqual(ids('answers').slice(4), moved);
   assert.deepStrictEqual(ids('hotkeys').filter(id => moved.includes(id)), []);
   // Клавиши режима остаются там, где все клавиши.
   assert.ok(ids('hotkeys').includes('answersHotkey'));
   assert.ok(ids('hotkeys').includes('annotateKey'));
+});
+
+test('answersAllowCommands: галка, умолчание выключено, включает только true', () => {
+  const { normalizeConfig } = require('../frontend-src/config-shape');
+  const field = PAGES.find(p => p.id === 'answers').fields.find(f => f.id === 'answersAllowCommands');
+  assert.strictEqual(field.type, 'bool');
+  assert.strictEqual(field.default, false);
+  assert.strictEqual(normalizeConfig(null).answersAllowCommands, false);
+  assert.strictEqual(normalizeConfig({ answersAllowCommands: true }).answersAllowCommands, true);
+  for (const junk of ['true', 1, {}, null]) {
+    assert.strictEqual(normalizeConfig({ answersAllowCommands: junk }).answersAllowCommands, false, String(junk));
+  }
 });
 
 test('просмотренные с вопросом: галка, умолчание включено', () => {

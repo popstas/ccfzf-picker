@@ -66,6 +66,10 @@
     // уводит в список сессий (решение Стаса 15.12 — по умолчанию да). У входов
     // не с хоткея Esc ведёт в список всегда.
     answersHotkeyEscCloses: true,
+    // Ответ с `/` в начале без выбранных вариантов Claude Code выполнит
+    // командой. Менеджер такое отвергает, пока пикер не попросит флагом
+    // `allowCommands` (Стас 22.12, умолчание — нет).
+    answersAllowCommands: false,
     // Межстрочный интервал текста в режиме ответов: любое число 0.8…3
     // (решение Стаса 12.12). Второй читатель тех же границ — окно настроек.
     answersLineHeight: 1.5,
@@ -545,6 +549,7 @@
         ? src.answersIncludeSeen : DEFAULTS.answersIncludeSeen,
       answersHotkeyEscCloses: typeof src.answersHotkeyEscCloses === 'boolean'
         ? src.answersHotkeyEscCloses : DEFAULTS.answersHotkeyEscCloses,
+      answersAllowCommands: src.answersAllowCommands === true,
       answersLineHeight: decimalIn(src.answersLineHeight, 0.8, 3, DEFAULTS.answersLineHeight),
       answersParagraphSpacing: decimalIn(src.answersParagraphSpacing, 0, 4, DEFAULTS.answersParagraphSpacing),
       terminal: src.terminal && typeof src.terminal === 'object' && src.terminal.file

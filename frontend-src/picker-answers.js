@@ -127,8 +127,8 @@
     return !!(frame?.active && row);
   }
 
-  function pressBody(send, includeSeen) {
-    return includeSeen ? { ...send, includeSeen: true } : send;
+  function pressBody(send, includeSeen, allowCommands) {
+    return { ...send, ...(includeSeen && { includeSeen: true }), ...(allowCommands && { allowCommands: true }) };
   }
 
   function questionsOf(frame) {

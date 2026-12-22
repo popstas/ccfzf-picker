@@ -4308,7 +4308,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
     try {
       const reply = await invoke('answers_press', {
-        body: window.PickerAnswers.pressBody(body, CONFIG.answersIncludeSeen),
+        body: window.PickerAnswers.pressBody(body, CONFIG.answersIncludeSeen, CONFIG.answersAllowCommands),
       });
       // До проверок ниже: напечатанное убирается и тогда, когда с кадра ушли.
       if (reply && reply.result === 'sent') {

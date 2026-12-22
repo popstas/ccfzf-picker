@@ -216,6 +216,10 @@ windows11-manager that keeps the history; with an older one nothing changes.
 Picks, comments and reply text are kept until sent: hiding the picker or
 restarting it does not lose them (the 50 most recently edited messages; the
 `answersDrafts` key of `ui.json`).
+A reply that starts with `/` or `!`, with no option picked, is refused, because
+Claude Code would run it. **Allow replies starting with /** on the Answers
+settings tab (`answersAllowCommands`) lets the `/` ones through as commands;
+quoted text you selected stays in quotes and is never run.
 When the agent's last message is too long to fit on screen, the questions are
 repeated below it, so you can answer without scrolling back up. A quote in the
 agent's text (lines starting with `>`) is shown with a bar on the left. `http://` and
