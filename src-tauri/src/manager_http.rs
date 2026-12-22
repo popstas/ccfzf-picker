@@ -119,7 +119,7 @@ fn refusal(host: &str, port: u16, route: &str, e: ureq::Error) -> String {
     }
 }
 
-fn read_timed_out(e: &ureq::Error) -> bool {
+pub(crate) fn read_timed_out(e: &ureq::Error) -> bool {
     use std::io::ErrorKind::{TimedOut, WouldBlock};
     e.kind() == ureq::ErrorKind::Io
         && std::error::Error::source(e)
