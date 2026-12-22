@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   separatorFor, mapPath, mapRowPath, mapRowDoc, buildActionArgv,
-  sshRemoteUrl, editorFolderTarget, editorDocTarget,
+  sshRemoteUrl, editorFolderTarget, editorDocTarget, mapTextPath,
 } = require('../frontend-src/path-map');
 
 // Корни сетевых дисков Windows пишутся здесь формой UNC, а не буквой диска:
@@ -271,4 +271,51 @@ test('editorFolderTarget: хост берётся из source строки, sshH
   const row = { cwd: '/srv/x', source: 'user@other.example' };
   assert.strictEqual(editorFolderTarget(row, SSH, 'zed'), 'ssh://user@other.example/srv/x');
   assert.strictEqual(editorFolderTarget({ cwd: '/srv/x' }, SSH, 'zed'), 'ssh://build-host.example/srv/x');
+});
+
+// Диск здесь без разделителя (`x:`): с разделителем буква диска — шаблон стража.
+const DISK = { remote: '/home/user', local: 'x:' };
+const HOST_ROW = { cwd: '/home/user/projects/x', source: 'host' };
+
+test('mapTextPath: абсолютные и относительные пути из текста агента', () => {
+  const t = raw => mapTextPath(raw, HOST_ROW, DISK);
+  assert.strictEqual(t('~/tmp/a.png'), 'x:\\tmp\\a.png');
+  assert.strictEqual(t('/home/user/tmp/'), 'x:\\tmp');
+  assert.strictEqual(t('~/tmp/Отчёт - разбор.md'), 'x:\\tmp\\Отчёт - разбор.md');
+  assert.strictEqual(t('docs/rules/a.md:12'), 'x:\\projects\\x\\docs\\rules\\a.md');
+  assert.strictEqual(t('./docs/a.md:12-20'), 'x:\\projects\\x\\docs\\a.md');
+  assert.strictEqual(t('src/a.js:12:3'), 'x:\\projects\\x\\src\\a.js');
+  assert.strictEqual(t('Notes/2026/Нет лидов - разбор.md'), 'x:\\projects\\x\\Notes\\2026\\Нет лидов - разбор.md');
+});
+
+test('mapTextPath: не пути', () => {
+  for (const raw of ['', '~', 'tasks.md', '/tmp/a.png', '/home/example/a.md', 'docs/rules', 'a/b',
+    '~/tmp/*.png', '~/{a,b}.md', 'docs/a?.md', '../x/a.md', '~/a/../../b.md', 'https://e.com/a.md',
+    'node scripts/a.mjs', '~/bin/x --all /srv', '~/bin/x ~/a.md', '24/7.5', '~/a\nb.md',
+    'javascript:a/b.js', 'Y:/x/a.md']) {
+    assert.strictEqual(mapTextPath(raw, HOST_ROW, DISK), null, raw);
+  }
+});
+
+test('mapTextPath: без строки и без pathMap', () => {
+  assert.strictEqual(mapTextPath('~/a.md', undefined, DISK), 'x:\\a.md');
+  assert.strictEqual(mapTextPath('docs/a.md', undefined, DISK), null);
+  assert.strictEqual(mapTextPath('~/a.md', { cwd: '/home/user', source: 'host' }, {}), null);
+  // Местная строка: путь уже здешний, `~` раскрыть нечем.
+  const local = { cwd: '/Users/user/x', source: 'local' };
+  assert.strictEqual(mapTextPath('docs/a.md', local, DISK), '/Users/user/x/docs/a.md');
+  assert.strictEqual(mapTextPath('/Users/user/a.md', local, DISK), '/Users/user/a.md');
+  assert.strictEqual(mapTextPath('~/a.md', local, DISK), null);
+});
+
+// Местный абсолютный путь проходит как есть, а `//host/share` на Windows — UNC:
+// проверка существования пошла бы по сети на чужой хост. UNC-корень самого
+// pathMap при этом законен.
+test('mapTextPath: UNC из текста агента — не путь, UNC-корень pathMap — путь', () => {
+  const local = { cwd: '/Users/user/x', source: 'local' };
+  for (const raw of ['//evil/share/a.md', '\\\\evil\\share\\a.md', '/\\evil/a.md', '\\/evil/a.md']) {
+    assert.strictEqual(mapTextPath(raw, local, DISK), null, raw);
+    assert.strictEqual(mapTextPath(raw, HOST_ROW, WIN), null, raw);
+  }
+  assert.strictEqual(mapTextPath('~/a.md', HOST_ROW, WIN), '\\\\nas\\home\\a.md');
 });
