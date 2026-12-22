@@ -1417,6 +1417,14 @@ test('тихий режим: строка без родителя горит к�
   }
 });
 
+test('тихий режим: ребёнок без живого родителя горит как обычная строка', () => {
+  for (const mode of ['noChildren', 'off']) {
+    assert.strictEqual(dot({ ...CHILD, headGone: true, ...ENDED }, mode), 'review');
+    assert.strictEqual(dot({ ...CHILD, headGone: true, ...WAITING }, mode), 'review');
+    assert.strictEqual(dot({ ...CHILD, headGone: true, ...ENDED, agentSeen: true }, mode), 'idle');
+  }
+});
+
 test('тихий режим: вопрос ребёнка жёлтый', () => {
   for (const mode of ['noChildren', 'off']) {
     assert.strictEqual(dot({ ...CHILD, ...ASKING }, mode), 'question');
