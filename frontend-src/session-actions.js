@@ -285,7 +285,7 @@
     // просмотрена. Оба пункта разом не появляются никогда — это сторожит тест.
     if (row && row.agentUpdated && !row.agentSeen) actions.push({ id: 'seen', label: 'Mark seen' });
     // Отложить живую локальную сессию на время (второй экран контекстного
-    // меню, без горячих клавиш). У уже отложенной сначала стоит `Unsnooze`,
+    // меню; `^S` открывает его же). У уже отложенной сначала стоит `Unsnooze`,
     // затем `Snooze…` для продления срока.
     if (row && row.id && row.live && !row.windowHost) {
       if (Number((opts || {}).snoozedUntil) > 0) actions.push({ id: 'unsnooze', label: 'Unsnooze' });

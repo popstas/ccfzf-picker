@@ -400,15 +400,17 @@
     if (ctrl) return { state, handled: false };
 
     const frame = state.frame || {};
-    // `q`, `w` и `e` — действия над сессией (Стас 09.12), буквами-вариантами
-    // больше не выбираются: вариант e — цифрой 5, а q и w цифрами недоступны.
-    // Без кадра (Loading…, ошибка) действовать не над чем.
-    if (key === 'q' || key === 'w' || key === 'e') {
+    // `q`, `w`, `e` (Стас 09.12) и `s` (22.12) — действия над сессией, буквами-
+    // вариантами больше не выбираются: вариант e — цифрой 5, а q, s и w цифрами
+    // недоступны. Без кадра (Loading…, ошибка) действовать не над чем.
+    if (key === 'q' || key === 'w' || key === 'e' || key === 's') {
       if (shift || frame.loading || !frame.id) return same;
       // `q` — «просмотрено» везде.
       if (key === 'q') return { ...same, seen: frame.id, go: 'next' };
       // `e` — окно сессии; просмотренной её не делает.
       if (key === 'e') return { ...same, go: 'open' };
+      // `s` — экран сроков snooze; к следующей страница уходит после выбора.
+      if (key === 's') return { ...same, snooze: frame.id };
       // `w` — закрыть сессию. Работающую не закрываем: команда отказала бы
       // `busy`, а подсказка быстрее ssh.
       if (frame.state === 'active') return { state: { ...state, hint: 'busy - the session is working' }, handled: true };
@@ -815,7 +817,7 @@
   }
 
   // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
-  const KEYS_ACT = 'q seen · w close · e window · ^R refresh';
+  const KEYS_ACT = 'q seen · w close · e window · s snooze · ^R refresh';
   const KEYS_CHOICES = `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · ${KEYS_ACT} · Tab next · Esc back`;
   const KEYS_DIALOG = `digit or click choose · ${KEYS_ACT} · Tab next · Esc back`;
   const KEYS_NONE = 'Tab next · Esc back';

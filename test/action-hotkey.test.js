@@ -62,7 +62,7 @@ test('голая буква без модификатора не комбина�
 // Прямые клавиши действий гасят событие через preventDefault, а поле поиска в
 // пикере сфокусировано всегда. Буква действия, совпавшая с правкой текста,
 // отобрала бы её насовсем: `^V` перестал бы вставлять то, что ищут. Ярлыки
-// режимов (`^P`, `^L`, `^H`, `^S`) в этот список не входят намеренно: они
+// режимов (`^P`, `^L`, `^H`) в этот список не входят намеренно: они
 // клавишу тоже отнимают, но сознательно, и цена `^H` на macOS записана в
 // action-hotkey.js.
 test('буква действия не отбирает у поиска буфер обмена', () => {
@@ -90,8 +90,7 @@ test('занятыми считаются встроенные клавиши о
   // всё» в строке поиска снова работает.
   assert.strictEqual(isReserved(parseHotkey('Ctrl+A')), false);
   assert.strictEqual(isReserved(parseHotkey('Cmd+A')), false);
-  // ^S — ярлык режима снимков, не действие. Отдать его настроенному действию
-  // значило бы увести `^S` в действие, а режим оставить только набором руками.
+  // ^S — Snooze (Стас 22.12, раньше — ярлык режима снимков).
   assert.strictEqual(isReserved(parseHotkey('Ctrl+S')), true);
   assert.strictEqual(isReserved(parseHotkey('Cmd+S')), true);
   // ^F — ярлык широкого режима, не действие. Не займи его окно, встроенная
@@ -137,14 +136,11 @@ test('каждое встроенное действие названо в та�
   }
 });
 
-test('условная клавиша помечена в таблице, а не отбирается по месту', () => {
-  // `^S` показывается только там, где трекер жив: подсказка про режим,
-  // которого нет, обманывает так же, как молчащий Enter. Признак живёт в
-  // таблице, чтобы справочник не пересказывал условие своими словами.
-  const snapshots = BUILTIN_SHORTCUTS.find(s => s.code === 'KeyS');
-  assert.strictEqual(snapshots.needsTracker, true);
-  const other = BUILTIN_SHORTCUTS.filter(s => s.needsTracker);
-  assert.deepStrictEqual(other.map(s => s.code), ['KeyS'], 'условная клавиша ровно одна');
+test('^S — Snooze…, своей клавиши у снимков нет', () => {
+  assert.strictEqual(BUILTIN_ACTION_KEYS.snooze, 's');
+  assert.deepStrictEqual(BUILTIN_SHORTCUTS.filter(e => e.code === 'KeyS'),
+    [{ code: 'KeyS', label: 'Snooze…', action: 'snooze' }]);
+  assert.deepStrictEqual(menuKeys([{ id: 'snooze', label: 'Snooze…' }]), ['s']);
 });
 
 test('встроенная клавиша показывается в том же виде, что и в статуслайне', () => {
