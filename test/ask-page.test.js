@@ -13,6 +13,7 @@ const ActionHotkey = require('../frontend-src/action-hotkey.js');
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const SessionName = require('../frontend-src/session-name.js');
 const KeyReference = require('../frontend-src/key-reference.js');
+const PickerFilter = require('../frontend-src/picker-filter.js');
 const { normalizeConfig } = require('../frontend-src/config-shape.js');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
@@ -40,7 +41,7 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
   const classes = new Set();
   const ctx = {
     window: {
-      PickerAsk, OpenStrategy, ActionHotkey, PickerAnswers, SessionName, KeyReference,
+      PickerAsk, OpenStrategy, ActionHotkey, PickerAnswers, SessionName, KeyReference, PickerFilter,
       OpenTransport: {
         rowProjectDir: row => row.cwd,
         chooseProjectOpenAction: () => ctx.action,
@@ -380,6 +381,17 @@ test('список проектов: фильтр, стрелки и Enter вы�
   p.ctx.askKeydown(key('Enter'));
   assert.strictEqual(p.ctx.askCwd, PICKER);
   assert.strictEqual(p.ctx.askMenu, false);
+});
+
+test('фильтр проектов — общий: слова в любом порядке и русская раскладка', () => {
+  const p = page();
+  const found = (value) => {
+    p.ctx.askFilterEl.value = value;
+    return plain(p.ctx.askProjects().map(r => r.label));
+  };
+  assert.deepStrictEqual(found('picker js'), ['ccfzf-picker']);
+  assert.deepStrictEqual(found('зшслук'), ['ccfzf-picker']);
+  assert.deepStrictEqual(found(''), ['home', 'ccfzf-picker']);
 });
 
 test('Ctrl+W и Ctrl+R не доходят до webview, правка текста доходит', () => {

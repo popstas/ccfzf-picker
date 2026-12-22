@@ -32,6 +32,11 @@ A single line at the top filters every panel at once. Five mode prefixes
 (`/l`, `/r`, `/h`, `/p`, `/s`) leave one panel on screen. A forgotten keyboard
 layout is not a problem: `зшслук` finds `picker`.
 
+Words separated by spaces must all match, in any order: `picker snooze` and
+`snooze picker` give the same rows. Sessions are also searched by the last
+request and the agent's reply, even with the prompt and answer columns off — the
+row tooltip shows both. A session is found by the start of its id too.
+
 ## The session row
 
 Name, project, the human's last request and the agent's reply.
@@ -199,7 +204,8 @@ reaches such a project.
   the launch use [`projectHotkeyBackupModel`](settings.md).
 - Pressing the same project's combination again hides the window; another
   project's combination switches to it.
-- **`Alt+P`** or a click on the project name lists the projects, with a filter.
+- **`Alt+P`** or a click on the project name lists the projects, with a filter
+  that matches like the search line: words in any order, forgotten layout too.
   A project that has no text of its own takes over what is typed.
 - The buttons under the field are **modifiers**: each adds its command after the
   text (`/create-task`, `/brainstorming`, `/head-session …`), one toggle per
