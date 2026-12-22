@@ -306,6 +306,8 @@ test('mapTextPath: без строки и без pathMap', () => {
   assert.strictEqual(mapTextPath('docs/a.md', local, DISK), '/Users/user/x/docs/a.md');
   assert.strictEqual(mapTextPath('/Users/user/a.md', local, DISK), '/Users/user/a.md');
   assert.strictEqual(mapTextPath('~/a.md', local, DISK), null);
+  // Слэш-команда из текста агента (`/help`) — не файл в корне диска.
+  assert.strictEqual(mapTextPath('/help', local, DISK), null);
 });
 
 // Местный абсолютный путь проходит как есть, а `//host/share` на Windows — UNC:

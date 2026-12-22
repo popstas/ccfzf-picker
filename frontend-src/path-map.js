@@ -121,6 +121,9 @@
       if (String((row || {}).source || '') === 'local' || !remote) return null;
       p = `${remote.replace(/\/+$/, '')}${p.slice(1)}`;
     }
+    // Один сегмент от корня — слэш-команда (`/help`), а не файл: у местной
+    // строки путь проходит как есть, и ссылкой стала бы каждая.
+    if (/^\/[^/]*$/.test(p)) return null;
     if (p.startsWith('/')) return row ? mapRowDoc(row, p, pathMap) : mapPath(p, pathMap);
     p = p.replace(/^\.\//, '');
     if (!/^[^\s/]+\/.*\.[A-Za-z]\w{0,7}$/.test(p)) return null;
