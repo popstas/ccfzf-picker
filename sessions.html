@@ -3071,6 +3071,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /** Строки выдачи поиска по транскриптам: ответ поиска на свежих данных опроса. */
+  function transcriptRows() {
+    const found = transcriptSearch.state().results;
+    if (!found.length) return [];
+    const sessions = lastState.sessions || [];
+    const results = window.TranscriptSearch.foldForks(found, sessions);
+    const unknown = window.TranscriptSearch.unknownSessions(results, sessions, CONFIG.sshHost);
+    const built = window.SessionGroups.labelSessions(
+      rowsOf({ ...lastState, sessions: [...sessions, ...unknown] }));
+    return window.TranscriptSearch.rows(results, built, unknown);
+  }
+
   /**
    * Режим и строка отбора, которые показаны на самом деле.
    *
@@ -3088,18 +3100,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Две копии этого отката разошлись бы на первой же правке — они уже
    * разъезжались ровно здесь.
    */
-  /** Строки выдачи поиска по транскриптам: ответ поиска на свежих данных опроса. */
-  function transcriptRows() {
-    const found = transcriptSearch.state().results;
-    if (!found.length) return [];
-    const sessions = lastState.sessions || [];
-    const results = window.TranscriptSearch.foldForks(found, sessions);
-    const unknown = window.TranscriptSearch.unknownSessions(results, sessions, CONFIG.sshHost);
-    const built = window.SessionGroups.labelSessions(
-      rowsOf({ ...lastState, sessions: [...sessions, ...unknown] }));
-    return window.TranscriptSearch.rows(results, built, unknown);
-  }
-
   function shownModeAndQuery() {
     const { mode, query } = window.PickerMode.parseQuery(search.value);
     // Режим ответов — только на Windows и только с пробелом после префикса:
@@ -5172,6 +5172,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return source === 'local' ? 'this machine' : source;
   }
 
+  /** Находка поиска, чей каталог удалён: запускать негде. */
+  function showGone(row) {
+    showNotice(`Cannot open "${sessionName(row)}": its directory is gone (${row.cwd})`);
+  }
+
   /**
    * Открыть сессию в новом окне kitty.
    *
@@ -5181,11 +5186,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * уходит. Расхождение стоит недорого: tmux-панель, которой уже нет, даст
    * ошибку в самом kitty, а не тихо откроет не то.
    */
-  /** Находка поиска, чей каталог удалён: запускать негде. */
-  function showGone(row) {
-    showNotice(`Cannot open "${sessionName(row)}": its directory is gone (${row.cwd})`);
-  }
-
   async function openSession(row, opts = {}) {
     if (!row) return;
     // `reopen` — перехват разорванной сессии («Reopen session», пункт трея):
