@@ -24,8 +24,11 @@ pub const FRAME_ROUTE: &str = "/claude-wt/session-answers";
 /// Путь отправки выбора: путь кадра и `/press` (сверяет тот же сторож).
 pub const PRESS_ROUTE: &str = "/claude-wt/session-answers/press";
 
-/// Тот же потолок, что у прочих просьб к менеджеру (`manager_http.rs`).
+/// Срок кадра — тот же, что у прочих просьб к менеджеру (`manager_http.rs`).
 const TIMEOUT: Duration = Duration::from_secs(5);
+/// Нажатие ждёт дольше: менеджер до ответа ждёт вставку в окно сессии (его
+/// срок всего нажатия — 6 с), плюс лаг сети.
+const PRESS_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Отказ менеджера прежней версии: маршрута у него нет, и 404 — не «сессии
 /// нет», а «обновите менеджер». Видит человек — по-английски.
@@ -116,8 +119,8 @@ fn endpoint_or_refusal(http: &str, route: &str) -> Result<u16, String> {
 /// Клиент обоих маршрутов: таймаут как у прочих просьб и **без редиректов** —
 /// маршрут печатает в терминал, и ответ 3xx на порту трекера не должен увести
 /// запрос с loopback; 3xx становится отказом с кодом (ревью codex 06.12).
-fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build()
+fn agent(timeout: Duration) -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout(timeout).redirects(0).build()
 }
 
 fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serde_json::Value, String> {
@@ -133,6 +136,11 @@ fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serd
             let body = resp.into_string().unwrap_or_default();
             reply_of(route, code, &body)
         }
+        // Молчание на нажатие — не отказ: ответ мог уже напечататься.
+        Err(other) if route == PRESS_ROUTE && crate::manager_http::read_timed_out(&other) => Err(format!(
+            "no reply from the manager in {} s - the answer may still be in the input box, check the session window",
+            PRESS_TIMEOUT.as_secs()
+        )),
         Err(other) => Err(format!("manager refused {route}: {other}")),
     }
 }
@@ -152,7 +160,7 @@ pub fn frame(
     entry: Option<&str>,
 ) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, FRAME_ROUTE)?;
-    let agent = agent();
+    let agent = agent(TIMEOUT);
     finish(FRAME_ROUTE, agent.get(&frame_url(port, id, include_seen, hwnd, entry)).call())
 }
 
@@ -161,7 +169,7 @@ pub fn frame(
 /// кривое).
 pub fn press(http: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, PRESS_ROUTE)?;
-    let agent = agent();
+    let agent = agent(PRESS_TIMEOUT);
     let url = format!("http://127.0.0.1:{port}{PRESS_ROUTE}");
     finish(
         PRESS_ROUTE,
@@ -361,6 +369,24 @@ mod tests {
         let got = frame(&format!("box:{port}"), None, false, None, None);
         server.join().unwrap();
         assert_eq!(got, Err("manager refused /claude-wt/session-answers: status 302".to_string()));
+    }
+
+    /// Молчание менеджера дольше срока — не отказ: ответ мог уже напечататься.
+    /// Обрыв соединения таймаутом не считается и текст сохраняет.
+    #[test]
+    fn a_silent_manager_is_not_called_a_refusal() {
+        use std::io::{Error, ErrorKind};
+        let failed = |route, kind| {
+            finish(route, Err(ureq::Error::from(Error::new(kind, "os error 10060")))).unwrap_err()
+        };
+        assert_eq!(
+            failed(PRESS_ROUTE, ErrorKind::TimedOut),
+            "no reply from the manager in 10 s - the answer may still be in the input box, check the session window"
+        );
+        assert!(failed(PRESS_ROUTE, ErrorKind::ConnectionReset)
+            .starts_with("manager refused /claude-wt/session-answers/press: "));
+        // Кадр ничего не печатает: его таймаут называется по-прежнему.
+        assert!(failed(FRAME_ROUTE, ErrorKind::TimedOut).starts_with("manager refused "));
     }
 
     /// Без адреса и с кривым адресом — отказ до сети, текстом для статуслайна.
