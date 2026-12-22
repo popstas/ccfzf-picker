@@ -55,7 +55,7 @@ async function enter(row) {
     noSources: () => { seen.invoked.push('open'); return true; },
   };
   vm.createContext(context);
-  vm.runInContext(pageFunction('openSession'), context);
+  vm.runInContext(pageFunction('showGone') + pageFunction('openSession'), context);
   await context.openSession(row);
   return seen;
 }
@@ -113,4 +113,25 @@ test('Enter до ответа на новый запрос не открывае
   assert.strictEqual(context.staleFound(), false);
   // Проводка: спрашивает только клавиша, клик зовёт choose как звал.
   assert.match(HTML, /if \(!staleFound\(\)\) choose\(\{ noAutoplace/);
+});
+
+test('New session, Open terminal и Open on <host> в удалённом каталоге тоже называют причину', () => {
+  const run = (row, id) => {
+    const seen = [];
+    const context = {
+      CONFIG: { actions: [] }, actionsFor: () => [{ id }], sessionName: r => r.label,
+      showNotice: () => seen.push('gone'),
+      newSessionHere: () => seen.push('new'), openTerminalHere: () => seen.push('terminal'),
+      openViaManager: () => seen.push('open-remote'),
+      window: { Vendors: require('../frontend-src/vendors') },
+    };
+    vm.createContext(context);
+    vm.runInContext(pageFunction('showGone') + pageFunction('runAction'), context);
+    context.runAction(row, id);
+    return seen;
+  };
+  for (const id of ['new', 'terminal', 'open-remote']) {
+    assert.deepStrictEqual(run({ id: 'a', label: 'x', cwd: '/gone', missing: true }, id), ['gone'], id);
+    assert.deepStrictEqual(run({ id: 'a', label: 'x', cwd: '/here' }, id), [id], id);
+  }
 });

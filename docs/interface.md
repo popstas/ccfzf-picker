@@ -57,6 +57,9 @@ are Codex and agy sessions or the local sessions of this machine.
   its comment and project directory are not known here.
 - Enter opens the session as usual. A session whose directory is gone is dimmed,
   and Enter only says why — unless it is running and its window can be raised.
+  `New session`, `Open terminal` and `Open on <host>` say the same.
+- A match inside a background fork shows as the row of the session it came from,
+  with the fork's fragment.
 - Deleting the `*` brings the list back.
 
 Under the list: `Type at least 3 characters`, `Searching transcripts…` (the

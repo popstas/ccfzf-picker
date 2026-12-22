@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { request, unknownSessions, rows, snippetHtml, lineHtml, createSearch, status } = require('../frontend-src/transcript-search');
+const { request, foldForks, unknownSessions, rows, snippetHtml, lineHtml, createSearch, status } = require('../frontend-src/transcript-search');
 const { buildSessionList } = require('../frontend-src/session-list');
 
 test('запрос уходит только от трёх знаков', () => {
@@ -159,4 +159,28 @@ test('сессия с окнами на двух машинах отдаёт о�
 test('отдельно стоящий знак не становится словом другой раскладки', () => {
   assert.strictEqual(request('rows [ active ]').alt, 'кщцы [ фсешму ]');
   assert.strictEqual(request('[ ] ;').alt, '');
+});
+
+test('находка фонового форка — строка его родителя с фрагментом форка', () => {
+  const state = [
+    { id: 'p', title: 'родитель', cwd: '/home/user/p', mtime: 10, live: false, kind: '' },
+    { id: 'f', title: 'форк', cwd: '/home/user/p', mtime: 90, live: true, pid: 7, kind: 'background',
+      parent: 'p', agent: { state: 'active', updated: 90 } },
+  ];
+  const results = foldForks([
+    { id: 'f', title: 'форк', cwd: '/home/user/p', at: 90, role: 'agent', snippet: 'из форка' },
+    { id: 'p', title: 'родитель', cwd: '/home/user/p', at: 10, role: 'user', snippet: 'из родителя' },
+  ], state);
+  const unknown = unknownSessions(results, state, 'remote-host');
+  const out = rows(results, buildSessionList({ sessions: [...state, ...unknown], state: {} }), unknown);
+  assert.deepStrictEqual(out.map(r => [r.id, r.found.snippet, r.live, r.outside]), [['p', 'из форка', true, false]]);
+});
+
+test('родителя форка нет в --state — строка всё равно его, а не форка', () => {
+  const state = [{ id: 'f', title: 'форк', cwd: '/home/user/p', mtime: 90, live: true, pid: 7,
+    kind: 'background', parent: 'p', agent: { state: 'active', updated: 90 } }];
+  const results = foldForks([{ id: 'f', title: 'форк', cwd: '/home/user/p', at: 90, role: 'user', snippet: 's' }], state);
+  const unknown = unknownSessions(results, state, 'remote-host');
+  const out = rows(results, buildSessionList({ sessions: [...state, ...unknown], state: {} }), unknown);
+  assert.deepStrictEqual(out.map(r => [r.id, r.live]), [['p', true]]);
 });

@@ -3090,9 +3090,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   /** Строки выдачи поиска по транскриптам: ответ поиска на свежих данных опроса. */
   function transcriptRows() {
-    const { results } = transcriptSearch.state();
-    if (!results.length) return [];
+    const found = transcriptSearch.state().results;
+    if (!found.length) return [];
     const sessions = lastState.sessions || [];
+    const results = window.TranscriptSearch.foldForks(found, sessions);
     const unknown = window.TranscriptSearch.unknownSessions(results, sessions, CONFIG.sshHost);
     const built = window.SessionGroups.labelSessions(
       rowsOf({ ...lastState, sessions: [...sessions, ...unknown] }));
@@ -5180,6 +5181,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * уходит. Расхождение стоит недорого: tmux-панель, которой уже нет, даст
    * ошибку в самом kitty, а не тихо откроет не то.
    */
+  /** Находка поиска, чей каталог удалён: запускать негде. */
+  function showGone(row) {
+    showNotice(`Cannot open "${sessionName(row)}": its directory is gone (${row.cwd})`);
+  }
+
   async function openSession(row, opts = {}) {
     if (!row) return;
     // `reopen` — перехват разорванной сессии («Reopen session», пункт трея):
@@ -5202,11 +5208,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Окно уже открыто, и поднять его умеет только эта дорога: она гасит пикер
     // до публикации и выдаёт трекеру право на передний план.
     if (action === 'focus') return focusSession(row);
-    // Находка поиска по транскриптам, чей каталог удалён: запускать негде.
-    if (row.missing) {
-      showNotice(`Cannot open "${sessionName(row)}": its directory is gone (${row.cwd})`);
-      return;
-    }
+    if (row.missing) return showGone(row);
     // Живая не-Claude, чьё окно отсюда не поднять: продолжение подняло бы
     // второй процесс на той же сессии, а перехвата у неё нет (решение coord
     // 02.12). Ничего не запускаем — только говорим, почему.
@@ -6505,6 +6507,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // У строки детей есть cwd, и настроенные действия приняли бы её за сессию.
     if (!row || row.kind === 'child-strip') return;
     if (!actionsFor(row).some(a => a.id === id)) return;
+    // Эти три запускают в каталоге мимо openSession.
+    if (row.missing && ['new', 'terminal', 'open-remote'].includes(id)) return showGone(row);
     // Настроенные действия проверяются первыми: встроенных id немного, но
     // конфиг им не подчинён, и одинаковое имя не должно молча уводить в
     // встроенную ветку. Путь уже переведён — иначе действия не было бы в списке.

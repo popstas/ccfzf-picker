@@ -27,6 +27,21 @@
   const list = results => (Array.isArray(results) ? results : []);
 
   /**
+   * Находка фонового форка — это находка его родителя: своей строки у форка в
+   * списке нет (buildSessionList вливает его в родителя), а отдельная закрытая
+   * по Enter подняла бы второй процесс на живой сессии. Нашлись оба — остаётся
+   * первая по порядку ответа, то есть свежая.
+   */
+  function foldForks(results, stateSessions) {
+    const parents = new Map((stateSessions || [])
+      .filter(s => s.kind === 'background' && s.parent).map(s => [s.id, s.parent]));
+    const seen = new Set();
+    return list(results)
+      .map(r => (parents.has(r.id) ? { ...r, id: parents.get(r.id) } : r))
+      .filter(r => !seen.has(r.id) && seen.add(r.id));
+  }
+
+  /**
    * Сессии из ответа, которых в `--state` нет, — а таких большинство, он отдаёт
    * только 500 новейших, — в его же форме. Строку из них собирает тот же
    * сборщик, что и из опроса. `source` — машина, у которой спрашивали: на ней
@@ -132,5 +147,5 @@
     return state.more ? 'More than 50 sessions, add a word' : '';
   }
 
-  return { request, unknownSessions, rows, snippetHtml, lineHtml, createSearch, status };
+  return { request, foldForks, unknownSessions, rows, snippetHtml, lineHtml, createSearch, status };
 });
