@@ -29,16 +29,8 @@ test('^G в справочнике — pin окна', () => {
   assert.strictEqual(row.label, 'Pin window');
 });
 
-test('условная клавиша исчезает вместе с условием', () => {
-  // `^S` без трекера — обещание режима, которого нет: та же ложь, что и
-  // молчащий Enter.
-  const withTracker = buildKeyReference({ trackerHere: true });
-  const without = buildKeyReference({ trackerHere: false });
-  assert.ok(findKey(withTracker, '^S'), 'с трекером ^S показан');
-  assert.strictEqual(findKey(without, '^S'), undefined, 'без трекера ^S не обещается');
-  // Остальные встроенные от трекера не зависят и никуда не деваются.
-  assert.ok(findKey(without, '^K'));
-  assert.ok(findKey(without, '^F'));
+test('^S — Snooze…, есть и без трекера', () => {
+  assert.strictEqual(findKey(buildKeyReference({ trackerHere: false }), '^S')?.label, 'Snooze…');
 });
 
 test('^R обещается только там, где есть режим ответов', () => {

@@ -15,7 +15,7 @@
   // 473) и в prepare-frontend.js тоже.
   // `trackerHosts` и `focusPid` — оттуда же и по той же причине: «жив ли
   // трекер машины» обязан решаться одним правилом с `trackerHere`, иначе
-  // подпись «нет данных» и молчащий ^S разошлись бы.
+  // подпись «нет данных» и молчащий `/s` разошлись бы.
   const { normHost, trackerHosts, focusPid } = typeof module === 'object' && module.exports
     ? require('./session-windows')
     : globalThis.SessionWindows;

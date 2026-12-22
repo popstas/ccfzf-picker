@@ -1366,7 +1366,7 @@
   // Строки-переключатели: Enter на них ничего не открывает, а сворачивает. Их
   // сброс выбора и пропускает. Список, а не одна проверка на `section`:
   // заголовок дня у снимков — такая же строка и с той же ценой, и в режиме
-  // `/s` он и есть первая строка списка. Enter сразу после `^S` сворачивал бы
+  // `/s` он и есть первая строка списка. Enter сразу после `/s` сворачивал бы
   // сегодняшний день вместо того, чтобы поднять свежую раскладку.
   const HEADER_KINDS = new Set(['section', 'snapshot-day', 'snoozed-group']);
   // Число колонок широкой раскладки — оттуда же, откуда его берёт разбор
@@ -3776,6 +3776,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     snoozeState = window.SessionSnooze.snoozeSession(snoozeState, row.id, durationSec, nowSec);
     saveSnoozeState();
     scheduleSnoozeTimer();
+    // Отложенная — просмотрена (Стас 22.12). До regroup: `seen` пишется сразу,
+    // и набор окон уходит уже с отметкой.
+    markSeenNow(row).then((err) => { if (err) showNotice(`Mark seen failed: ${err}`); });
     regroup();
     resendWindowSets();
   }
@@ -4049,8 +4052,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Режим живёт префиксом в тексте, а не отдельным флагом, поэтому «открыть в
    * режиме X» — это правка строки поиска, и сделать её может только страница.
    *
-   * Входов сюда три, и код у них общий: клавиши внутри окна (`^P`, `^L`, `^H`,
-   * `^S`), второй глобальный хоткей и пункты-режимы меню трея — последние два
+   * Входов сюда три, и код у них общий: клавиши внутри окна (`^P`, `^L`, `^H`),
+   * второй глобальный хоткей и пункты-режимы меню трея — последние два
    * приезжают событием `picker-mode` от Rust, с именем режима в теле.
    */
   function showMode(mode) {
@@ -4694,15 +4697,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function openAnswersSnooze(id) {
     const row = answersRow(id) || { id, label: answersState.frame.name };
-    renderSnoozeMenu({ key: id, label: sessionName(row), answers: id });
+    renderSnoozeMenu({ key: id, id, label: sessionName(row), answers: true });
   }
 
   /**
-   * Отложить из Answer и уйти к следующей ждущей, как по `w`; просмотренной не
-   * делает (Стас 21.12). Кадр под открытым экраном сменился — его не трогаем.
+   * Отложенную из Answer — в разобранные и к следующей ждущей, как по `w`. Кадр
+   * под открытым экраном сменился — его не трогаем.
    */
-  function snoozeFromAnswers(id, durationSec) {
-    snoozeRow(answersRow(id) || { id }, durationSec);
+  function nextAfterSnooze(id) {
     answersDone.add(id);
     if (answersState?.frame?.id === id) goToNeighbour(answersState.frame, id, 1, { closeOnLast: true });
     render();
@@ -5928,7 +5930,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function openKeys() {
     const sections = window.KeyReference.buildKeyReference({
-      trackerHere: trackerIsHere(),
       actions: CONFIG.actions,
       hotkey: CONFIG.hotkey,
       projectsHotkey: CONFIG.projectsHotkey,
@@ -6128,6 +6129,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!actions.length) return;
     renderMenu({
       key: rowKey(session),
+      id: session.id,
       label: session.label,
       cwd: session.cwd,
       actions,
@@ -6661,12 +6663,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (id === 'snooze') {
-      renderSnoozeMenu({
-        key: rowKey(row),
-        label: row.label,
-        cwd: row.cwd,
-        actions: actionsFor(row),
-      });
+      // Сюда ведёт только `^S` (пункт `^K` рисует экран сам): главного меню под
+      // ним нет, `actions` не передаются, и «назад» закрывает экран.
+      renderSnoozeMenu({ key: rowKey(row), id: row.id, label: row.label, cwd: row.cwd });
       return;
     }
     if (id === 'unsnooze') {
@@ -6709,11 +6708,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   function snoozeFromMenu(durationSec) {
     const key = menuKey;
-    // Открыт из Answer: `rows` там пуст, сессия — та, для которой открыли экран.
-    const answersId = menuMainData?.answers;
+    const { id, answers } = menuMainData || {};
     closeMenu();
-    if (answersId) snoozeFromAnswers(answersId, durationSec);
-    else snoozeRow(rows.find(r => rowKey(r) === key), durationSec);
+    // Список под открытым экраном мог перестроиться (а в Answer он пуст): нет
+    // карточки — строка по id, для которого экран открыт.
+    snoozeRow(rows.find(r => rowKey(r) === key) || (id && (answersRow(id) || { id })), durationSec);
+    if (answers) nextAfterSnooze(id);
   }
 
   /**
@@ -7212,6 +7212,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // строки без PR ^P просто ничего не делает.
 
   document.addEventListener('keydown', (e) => {
+    // ^S — snooze в списке; под любым оверлеем он тоже гасится, иначе webview
+    // откроет «Сохранить страницу».
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyS') e.preventDefault();
     // Окно ввода задачи забирает все клавиши: списка под ним нет.
     if (askKeydown(e)) return;
     // Третий оверлей — третья ветка, а не обобщение двух: у меню действий
@@ -7367,17 +7370,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
       showMode('history');
       return;
     }
-    if (plainCtrl && e.code === 'KeyS') {
-      // Ставит `/s ` в начало строки поиска — как `^P` ставит `/p `. Режим
-      // живёт в самом тексте, стирание префикса возвращает к сессиям.
-      //
-      // Молча ничего не делает там, где восстановление невыполнимо: тот же
-      // отказ, что и у подсказки, и лучше молчащего режима с молчащим Enter.
-      e.preventDefault();
-      if (!trackerIsHere()) return;
-      showMode('snapshots');
-      return;
-    }
     if (plainCtrl && e.code === 'KeyR') {
       // Режим ответов на первой ждущей. preventDefault и там, где режима нет:
       // иначе Ctrl+R перезагрузил бы страницу.
@@ -7386,7 +7378,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (plainCtrl && e.code === 'KeyF') {
-      // Режим окна — не префикс в строке поиска, в отличие от `^P` и `^S`: он
+      // Режим окна — не префикс в строке поиска, в отличие от `^P`: он
       // меняет раскладку, а не то, что показано, и потому живёт флагом и
       // помнится в ui.json.
       e.preventDefault();
@@ -7405,7 +7397,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const directActionId = CODE_TO_ACTION[e.code];
       if (directActionId) {
         e.preventDefault();
-        runAction(rows[active], directActionId);
+        // ^S: зажатая клавиша экран заново не открывает, а в режиме ответов snooze — `s`.
+        if (directActionId !== 'snooze' || (!e.repeat && !answersState)) runAction(rows[active], directActionId);
         return;
       }
     }

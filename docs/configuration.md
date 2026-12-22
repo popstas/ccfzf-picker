@@ -58,8 +58,8 @@ outside the shared tree does not get them either.
 
 If `windowHost` matches the machine where the windows are and that machine's
 manager is reachable — either a direct address from the tracker, or `mqtt`
-configured as a fallback — the picker gains snapshot mode — `^S`, or `/s` in
-the search line.
+configured as a fallback — the picker gains snapshot mode — `/s` in the search
+line.
 
 A layout snapshot is remembered by the window tracker once the set of open
 sessions has settled. Enter on the header raises the whole layout, Enter on a

@@ -86,8 +86,8 @@
    * Встроенные клавиши берутся из `BUILTIN_SHORTCUTS` и только оттуда:
    * переписанные здесь заново, они разошлись бы с обработчиком молча — окно
    * обещало бы клавишу, которую никто не слушает. По этой же причине условие
-   * показа `^S` и `^R` приезжает в таблице признаком (`needsTracker`,
-   * `needsAnswers`), а не пересказывается тут своими словами.
+   * показа `^R` приезжает в таблице признаком (`needsAnswers`), а не
+   * пересказывается тут своими словами.
    *
    * Пустая секция не возвращается вовсе: заголовок без строк обещает то,
    * чего нет.
@@ -104,8 +104,7 @@
     const isTaken = p => taken.some(e => (e || {}).cwd && e.cwd === p.cwd
       && (!e.hotkey || e.hotkey === p.hotkey));
 
-    const shown = BUILTIN_SHORTCUTS.filter(s => (!s.needsTracker || o.trackerHere === true)
-      && (!s.needsAnswers || o.answersHere === true));
+    const shown = BUILTIN_SHORTCUTS.filter(s => !s.needsAnswers || o.answersHere === true);
     const sections = [
       {
         title: 'Session',

@@ -138,13 +138,19 @@ transcript lies where the session was opened.
 
 ## Snooze
 
-**`Snooze…`** in the `^K` menu (or a right click) puts a session aside for a
-while. In the list it is offered for live sessions of this machine only and has
-no hotkey; in answers mode `s` opens the same list of periods for the session on
-screen.
+**`Ctrl+S`** on the highlighted row (the one under the mouse), or **`Snooze…`**
+in the `^K` menu (or a right click), puts a session aside for a while. It is
+offered for live sessions of this machine only; on a session already snoozed it
+sets a new period. In answers mode the key is `s`, for the session on screen.
 The second screen lists `30m`, `1h`, `2h`, `3h`, `4h`, `8h`, `12h` and `16h`,
 each with the time it ends, then `Custom…`: a digit `1`–`9`, `Enter` or a click
-picks one; `Esc`, `←`, `Backspace` or `← Back` returns to the menu.
+picks one; `Esc`, `←`, `Backspace` or `← Back` returns to the menu, or closes
+the screen when a key opened it.
+
+Snoozing marks the session seen, so its taskbar button can be hidden at once;
+its child sessions are not marked. A turn the agent finishes during the snooze
+is unseen again. Cancelling the screen, `Unsnooze` and waking up leave the mark
+alone.
 
 `Custom…` turns its row into a text field: type `2h30m`, `2h 30m`, `90m` or `3h`
 (whole hours and minutes, not zero), the end time shows on the right, and `Enter`
@@ -184,7 +190,7 @@ next to it as blocks, each with its own scroll. `↑/↓` move inside a block,
 works exactly as in the narrow list; the mode is remembered in `ui.json` and
 survives a restart.
 
-**`^S`** or `/s` opens snapshot mode, when MQTT is configured — see
+**`/s`** opens snapshot mode, when MQTT is configured — see
 [Configuration](configuration.md#layout-snapshots).
 
 **Answers mode** (Windows only) answers a session's questions without raising
@@ -230,9 +236,8 @@ text. Masks (`*.png`), paths with `..`, a bare file name, code blocks and the
 text of questions and options are not links.
 
 `s` puts the session on screen aside: it opens the same list of periods as
-[Snooze](#snooze), with the same keys. Picking one snoozes the session and moves
-to the next waiting one (on the last one the picker hides) without marking it
-seen; `Esc`, `←`, `Backspace`, `← Back` or a click outside returns to the same
+[Snooze](#snooze), with the same keys. Picking one snoozes the session, marks it
+seen and moves to the next waiting one (on the last one the picker hides); `Esc`, `←`, `Backspace`, `← Back` or a click outside returns to the same
 answer. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` goes back to the list — or hides
 the picker when the mode was opened by its global hotkey (setting
