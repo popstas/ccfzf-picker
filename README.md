@@ -133,6 +133,10 @@ and a session opens in the terminal of your choice.
   Typing `/` suggests the skills and commands of the project and of `~/.claude`
   (needs a `ccfzf` with `--skills` on the session host).
   Typing `@` suggests the live sessions on the session host, with their tasks, and inserts `@name`.
+  The session is named after the task (`picker-snooze`, `-head` for a
+  `/head-session` one): `ccfzf --session-name` on the session host asks the
+  Anthropic API, so the task text is sent there. Without it — no key, no answer
+  in 4 seconds — the session is named after the project directory.
   `Ctrl+Enter` starts the same task on another model — the one in
   `projectHotkeyShiftModel`, e.g. `opus`; without it the key does nothing. When
   Claude Code on the session host already defaults to that model,

@@ -299,6 +299,23 @@ pub fn list_skills(source: &Source, cwd: &str) -> Result<serde_json::Value, Stri
     serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --skills: {e}"))
 }
 
+fn session_name_args(source: &Source, head: bool) -> Vec<String> {
+    let tail: &[&str] = if head { &["--session-name", "head"] } else { &["--session-name"] };
+    ccfzf_args(source, tail)
+}
+
+/// Имя новой сессии по тексту задачи (`ccfzf --session-name`): `{"name": ...}`.
+///
+/// Текст едет через stdin по той же причине, что и комментарий (`set_comment`).
+pub fn suggest_session_name(source: &Source, text: &str, head: bool) -> Result<serde_json::Value, String> {
+    let out = output_with_stdin(source, session_name_args(source, head), text)?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --session-name: {e}"))
+}
+
 /// Записать комментарий к сессии на машине её источника.
 ///
 /// Текст уходит на **stdin**, а не аргументом, и это не удобство. `ssh host
@@ -495,7 +512,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, skills_args, sources_from,
+        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
     };
 
@@ -772,6 +789,13 @@ mod tests {
             vec!["ccfzf".to_string(), "--skills".to_string()]
         );
         assert_eq!(skills_args(&Source::Local), vec!["--skills".to_string()]);
+    }
+
+    #[test]
+    fn session_name_args_say_head_by_word() {
+        let ssh = Source::Ssh("remote-host".into());
+        assert_eq!(session_name_args(&ssh, false), vec!["ccfzf", "--session-name"]);
+        assert_eq!(session_name_args(&ssh, true), vec!["ccfzf", "--session-name", "head"]);
     }
 
     #[test]
