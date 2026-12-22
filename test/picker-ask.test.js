@@ -192,3 +192,38 @@ test('ui.json: черновики, запущенное и масштаб пер
   assert.deepStrictEqual(normalizeUiState({ ask: { zoom: 'x', pending: [{ name: 1 }] } }, {}).ask,
     { zoom: 100, drafts: {}, pending: [] });
 });
+
+test('commandAt: слово с `/` под курсором, путь и середина слова — не команда', () => {
+  const { commandAt } = A;
+  assert.deepStrictEqual(commandAt('/prep', 5), { start: 0, query: 'prep' });
+  assert.deepStrictEqual(commandAt('текст\n/', 7), { start: 6, query: '' });
+  assert.strictEqual(commandAt('/srv/x', 6), null);
+  assert.strictEqual(commandAt('a/b', 3), null);
+  assert.strictEqual(commandAt('/prepare', 3), null); // курсор внутри слова
+  assert.strictEqual(commandAt('/a ', 3), null);
+  assert.strictEqual(commandAt('', 0), null);
+});
+
+test('matchCommands: сначала по началу, потом по вхождению, порядок ccfzf внутри групп', () => {
+  const skills = ['set-prep', 'prepare-task', 'push', 'Prep-2'].map(name => ({ name }));
+  const names = query => A.matchCommands(skills, query).map(s => s.name);
+  assert.deepStrictEqual(names('prep'), ['prepare-task', 'Prep-2', 'set-prep']);
+  assert.deepStrictEqual(names('PUSH'), ['push']);
+  assert.deepStrictEqual(names('зкуз'), ['prepare-task', 'Prep-2', 'set-prep'], 'забытая раскладка');
+  assert.deepStrictEqual(names(''), ['set-prep', 'prepare-task', 'push', 'Prep-2']);
+  assert.deepStrictEqual(names('zzz'), []);
+});
+
+test('insertCommand: имя с пробелом, курсор после него', () => {
+  const { insertCommand } = A;
+  assert.deepStrictEqual(insertCommand('a /pr', 5, 2, 'prepare-task'), { text: 'a /prepare-task ', caret: 16 });
+  assert.deepStrictEqual(insertCommand('/pr b', 3, 0, 'push'), { text: '/push b', caret: 6 });
+  assert.deepStrictEqual(insertCommand('/pr\nb', 3, 0, 'push'), { text: '/push \nb', caret: 6 });
+});
+
+test('matchCommands: набранное целиком — первым, без учёта регистра и в любой раскладке', () => {
+  const skills = ['do-task', 'redo', 'Do'].map(name => ({ name }));
+  for (const query of ['do', 'DO', 'вщ']) {
+    assert.deepStrictEqual(A.matchCommands(skills, query).map(s => s.name), ['Do', 'do-task', 'redo'], query);
+  }
+});

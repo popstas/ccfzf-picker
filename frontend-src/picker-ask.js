@@ -206,7 +206,38 @@
     return { pending: rest, returned: { cwd, text, on } };
   }
 
+  /** Слово `/…`, в конце которого стоит курсор, или null. Путь (`/srv/x`) — не команда. */
+  function commandAt(text, caret) {
+    const found = /(?:^|\s)\/([^\s/]*)$/.exec(text.slice(0, caret));
+    if (!found || /^\S/.test(text.slice(caret))) return null;
+    return { start: caret - found[1].length - 1, query: found[1] };
+  }
+
+  /** Набранное целиком, потом имена с этого начала, потом с вхождением; внутри групп — порядок ccfzf. */
+  function matchCommands(skills, query) {
+    // Лениво: в settings.html picker-filter не подключён, а здесь он нужен только окну ask.
+    const { swapLayout } = typeof module === 'object' && module.exports
+      ? require('./picker-filter') : globalThis.PickerFilter;
+    const q = query.toLowerCase();
+    const queries = [q, swapLayout(q)].filter((v, i) => i === 0 || v);
+    const rank = ({ name }) => {
+      const low = name.toLowerCase();
+      if (queries.includes(low)) return 0;
+      if (queries.some(v => low.startsWith(v))) return 1;
+      return queries.some(v => low.includes(v)) ? 2 : 3;
+    };
+    return skills.filter(s => rank(s) < 3).sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** `/имя ` вместо набранного от `start` до курсора. */
+  function insertCommand(text, caret, start, name) {
+    const head = `${text.slice(0, start)}/${name}`;
+    const rest = text.slice(caret);
+    return { text: head + (/^[ \t]/.test(rest) ? rest : ` ${rest}`), caret: head.length + 1 };
+  }
+
   return {
+    commandAt, matchCommands, insertCommand,
     ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, preset, buildPrompt,
     isBackground, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
     takePending,
