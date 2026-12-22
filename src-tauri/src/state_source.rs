@@ -283,6 +283,22 @@ pub fn search_transcripts(source: &Source, query: &str, alt: &str) -> Result<ser
     serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --search: {e}"))
 }
 
+fn skills_args(source: &Source) -> Vec<String> {
+    ccfzf_args(source, &["--skills"])
+}
+
+/// Скиллы проекта и `~/.claude` машины источника (`ccfzf --skills`).
+///
+/// Каталог едет через stdin по той же причине, что и комментарий (`set_comment`).
+pub fn list_skills(source: &Source, cwd: &str) -> Result<serde_json::Value, String> {
+    let out = output_with_stdin(source, skills_args(source), &format!("{cwd}\n"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --skills: {e}"))
+}
+
 /// Записать комментарий к сессии на машине её источника.
 ///
 /// Текст уходит на **stdin**, а не аргументом, и это не удобство. `ssh host
@@ -479,7 +495,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, sources_from,
+        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
     };
 
@@ -747,6 +763,15 @@ mod tests {
             vec!["ccfzf".to_string(), "--search".to_string()]
         );
         assert_eq!(search_args(&Source::Local), vec!["--search".to_string()]);
+    }
+
+    #[test]
+    fn skills_args_differ_by_transport() {
+        assert_eq!(
+            skills_args(&Source::Ssh("remote-host".into())),
+            vec!["ccfzf".to_string(), "--skills".to_string()]
+        );
+        assert_eq!(skills_args(&Source::Local), vec!["--skills".to_string()]);
     }
 
     #[test]

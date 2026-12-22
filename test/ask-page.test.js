@@ -29,6 +29,7 @@ const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
+  'loadAskSkills', 'askSuggest', 'paintAskSkills', 'insertAskSkill',
 ];
 
 const HOME = '/p/home';
@@ -37,7 +38,14 @@ const PICKER = '/p/js/ccfzf-picker';
 function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
   const invoked = [];
   let saved = 0;
-  const box = { value: '', readOnly: false, focused: 0, focus() { this.focused++; } };
+  // Как у textarea: новое значение уводит курсор в конец.
+  const box = {
+    text: '', selectionStart: 0, selectionEnd: 0, readOnly: false, focused: 0,
+    get value() { return this.text; },
+    set value(v) { this.text = v; this.selectionStart = this.selectionEnd = v.length; },
+    setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
+    focus() { this.focused++; },
+  };
   const classes = new Set();
   const ctx = {
     window: {
@@ -60,6 +68,15 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     askSentHeight: 0,
     askSaveTimer: 0,
     askErrorCwd: '',
+    askSkills: new Map(),
+    askSkillWord: '',
+    askSkillActive: 0,
+    askSkillMoved: false,
+    askSkillDismissed: -1,
+    askSkillsHtml: '',
+    askSkillsEl: { hidden: true, innerHTML: '', querySelector: () => null },
+    escapeHtml: v => String(v).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`),
+    fitAsk: () => {},
     fullscreen: false,
     askBox: box,
     askPanel: { hidden: true, style: { setProperty() {} } },
@@ -81,7 +98,7 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     closeInfo: () => {},
     closeKeys: () => {},
     saveUi: () => { saved++; },
-    paintAsk: () => {},
+    paintAsk: () => ctx.paintAskSkills(), // из настоящего paintAsk здесь нужен только список
     invoke: (cmd, args) => {
       invoked.push([cmd, args && JSON.parse(JSON.stringify(args))]);
       return invoke ? invoke(cmd, args) : Promise.resolve();
@@ -557,7 +574,8 @@ test('клавиши окна названы подсказкой знака «?
       'Enter — Start a session with the task',
       ...(model ? ['Ctrl+Enter — Start it on opus'] : []),
       'Shift+Enter — New line',
-      'Esc — Close the project list, then hide (the text is kept)',
+      '/ — Suggest a skill of the project (Tab or Enter inserts)',
+    'Esc — Close the open list, then hide (the text is kept)',
       'Alt+P — Change the project',
       ...ALL.map((name, i) => `Alt+${i + 1} — ${name}`),
       'Ctrl+N — Only create-task',
@@ -571,4 +589,141 @@ test('клавиши окна названы подсказкой знака «?
   const p = page();
   p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
   assert.ok(!help(p).lines.includes('Alt+1 — create-task'), 'скрытый в проекте модификатор не назван');
+});
+
+const SKILLS = [
+  { name: 'do-task', description: 'Run the task', scope: 'project' },
+  { name: 'prepare-task', description: '<b>"x"&', scope: 'project' },
+  { name: 'do', description: '', scope: 'user' },
+];
+
+/** Окно с приехавшим списком скиллов. */
+async function withSkills(reply = () => Promise.resolve({ skills: SKILLS })) {
+  const p = page({ invoke: (cmd, args) => cmd === 'list_skills' ? reply(args) : Promise.resolve() });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  await tick();
+  p.type('/');
+  return p;
+}
+
+const press = (p, code, extra) => { const e = key(code, extra); p.ctx.askKeydown(e); return e; };
+const names = p => [...p.ctx.askSkillsEl.innerHTML.matchAll(/data-name="([^"]*)"/g)].map(m => m[1]);
+const current = p => p.ctx.askSkillsEl.innerHTML.match(/data-name="([^"]*)" class="cur"/)?.[1];
+
+test('открытие и смена проекта просят скиллы; прошлый список виден сразу и обновляется', async () => {
+  let fresh = SKILLS;
+  const p = await withSkills(() => Promise.resolve({ skills: fresh }));
+  assert.deepStrictEqual(p.calls('list_skills'), [{ source: '', cwd: HOME }]);
+  p.ctx.switchAsk(PICKER);
+  await tick();
+  assert.deepStrictEqual(p.calls('list_skills')[1], { source: '', cwd: PICKER });
+  p.ctx.closeAsk();
+  fresh = [{ name: 'new-one', description: '' }];
+  p.ctx.openAsk(HOME);
+  p.type('/');
+  p.ctx.paintAskSkills();
+  assert.deepStrictEqual(names(p), ['do-task', 'prepare-task', 'do'], 'до ответа — прошлый');
+  await tick();
+  assert.deepStrictEqual(names(p), ['new-one']);
+});
+
+test('опоздавший ответ прежнего проекта не меняет список текущего', async () => {
+  const waiting = {};
+  const p = page({ invoke: (cmd, args) => cmd === 'list_skills'
+    ? new Promise(r => { waiting[args.cwd] = r; }) : Promise.resolve() });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.ctx.switchAsk(PICKER);
+  p.type('/');
+  waiting[PICKER]({ skills: [{ name: 'mine', description: '' }] });
+  await tick();
+  waiting[HOME]({ skills: SKILLS });
+  await tick();
+  p.ctx.paintAskSkills();
+  assert.deepStrictEqual(names(p), ['mine']);
+});
+
+test('отказ list_skills: списка нет, ошибки на экране нет, причина в журнале', async () => {
+  const p = await withSkills(() => Promise.reject('ccfzf exited with 2'));
+  p.ctx.paintAskSkills();
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
+  assert.strictEqual(p.ctx.askError, '');
+  assert.match(p.calls('page_log')[0].line, /skills of .*ccfzf exited with 2/);
+});
+
+test('список открыт: стрелки по кругу, Tab и Enter вставляют и не запускают', async () => {
+  const p = await withSkills();
+  p.ctx.paintAskSkills();
+  assert.strictEqual(current(p), 'do-task');
+  assert.strictEqual(press(p, 'ArrowUp').prevented, true);
+  assert.strictEqual(current(p), 'do');
+  press(p, 'ArrowDown');
+  press(p, 'ArrowDown');
+  assert.strictEqual(press(p, 'Tab').prevented, true);
+  assert.strictEqual(p.box.value, '/prepare-task ');
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, true, 'после вставки список закрыт');
+  p.type('сделай /pre');
+  press(p, 'Enter');
+  assert.strictEqual(p.box.value, 'сделай /prepare-task ');
+  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+});
+
+test('имя набрано целиком — Enter запускает, после стрелок вставляет', async () => {
+  const p = await withSkills();
+  p.type('/do');
+  press(p, 'ArrowDown');
+  press(p, 'Enter');
+  assert.strictEqual(p.box.value, '/do ');
+  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  p.type('и /do');
+  press(p, 'Enter');
+  assert.strictEqual(p.calls('new_session_mqtt').length, 1);
+});
+
+test('путь, Ctrl+Enter и Shift+Enter список не перехватывает', async () => {
+  const p = await withSkills();
+  p.type('/srv/demo/x');
+  p.ctx.paintAskSkills();
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
+  p.type('/pre');
+  assert.strictEqual(press(p, 'Enter', { shiftKey: true }).prevented, false, 'перевод строки — полю');
+  assert.strictEqual(p.box.value, '/pre');
+  press(p, 'Enter', { ctrlKey: true });
+  assert.strictEqual(p.box.value, '/pre', 'не вставка');
+});
+
+test('Esc закрывает только список, пока набирается то же слово; второй Esc прячет окно', async () => {
+  const p = await withSkills();
+  p.type('/p');
+  press(p, 'Escape');
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
+  assert.strictEqual(p.calls('hide_picker').length, 0);
+  p.type('/pr');
+  p.ctx.paintAskSkills();
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
+  press(p, 'Escape');
+  assert.strictEqual(p.calls('hide_picker').length, 1);
+  p.type('');
+  p.ctx.paintAskSkills();
+  p.type('/');
+  p.ctx.paintAskSkills();
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, false, 'новое слово — список снова');
+});
+
+test('список закрыт: Tab и стрелки не перехвачены; меню проектов список гасит', async () => {
+  const p = await withSkills();
+  p.type('дело');
+  for (const code of ['Tab', 'ArrowUp', 'ArrowDown']) {
+    assert.strictEqual(press(p, code).prevented, false, code);
+  }
+  p.type('/');
+  p.ctx.askMenu = true;
+  p.ctx.paintAskSkills();
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
+});
+
+test('описание скилла экранировано', async () => {
+  const p = await withSkills();
+  p.ctx.paintAskSkills();
+  assert.ok(!p.ctx.askSkillsEl.innerHTML.includes('<b>'));
+  assert.ok(p.ctx.askSkillsEl.innerHTML.includes('&#60;b&#62;&#34;x&#34;&#38;'));
 });

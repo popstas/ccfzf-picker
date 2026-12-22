@@ -128,6 +128,8 @@ and a session opens in the terminal of your choice.
   has a `Win` twin (`Win+Ctrl+F11` for a project on `Ctrl+F11`) that opens a
   small input window: type the task, `Enter` starts a session with it,
   `Shift+Enter` breaks the line, `Esc` hides the window and keeps the text.
+  Typing `/` suggests the skills and commands of the project and of `~/.claude`
+  (needs a `ccfzf` with `--skills` on the session host).
   `Ctrl+Enter` starts the same task on another model — the one in
   `projectHotkeyShiftModel`, e.g. `opus`; without it the key does nothing. When
   Claude Code on the session host already defaults to that model,

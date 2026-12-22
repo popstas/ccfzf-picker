@@ -109,7 +109,7 @@
         body.ask { border-radius: 4px; }
         body.ask > :is(#search, #list, #answers, #message, #statusline) { display: none !important; }
         #ask { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; font-size: 14px; line-height: 1.45; }
-        #ask[hidden], #ask-err[hidden], #ask-menu[hidden] { display: none; }
+        #ask[hidden], #ask-err[hidden], #ask-menu[hidden], #ask-skills[hidden] { display: none; }
         #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
         #ask-text::placeholder { color: var(--fg-dim); }
         #ask-err { flex: 0 0 auto; padding: 0 14px 10px; color: var(--danger); font-size: calc(var(--ask-zoom, 1) * 13px); overflow-wrap: anywhere; }
@@ -128,6 +128,11 @@
         #ask-projects { max-height: 220px; overflow-y: auto; }
         #ask-projects div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 10px; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg-soft); cursor: pointer; }
         #ask-projects div.cur { color: var(--fg-strong); background: var(--row-active); }
+        /* Подсказка `/` команд: место и вид — как у списка проектов, но на всё окно. */
+        #ask-skills { flex: 0 0 auto; max-height: 220px; overflow-y: auto; margin: 0 14px 12px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+        #ask-skills div { display: flex; gap: 10px; padding: 4px 10px; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg-soft); white-space: nowrap; cursor: pointer; }
+        #ask-skills div.cur { color: var(--fg-strong); background: var(--row-active); }
+        #ask-skills span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-dim); }
         /* Широкий режим: блоки колонками, у каждого свой скролл. Свой
            overflow у самого списка гасится — иначе скроллов два вложенных, и
            колесо работает по тому, над которым курсор, то есть непредсказуемо.
@@ -1188,7 +1193,7 @@
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
 <div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea></div>
-<div id="ask" hidden><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div></div>
+<div id="ask" hidden><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div>
 <div id="message">Loading…</div>
 <div id="statusline">
   <span id="sort-control" title="Click to change sort"><span class="icon">⇅</span><span id="sort-label">cost</span></span>
@@ -1787,6 +1792,14 @@
   let askSentHeight = 0;
   let askBarHtml = '';
   let askMenuHtml = '';
+  // Подсказка `/` команд: списки по проектам и выбор в открытом списке.
+  const askSkills = new Map();
+  let askSkillWord = '';
+  let askSkillActive = 0;
+  let askSkillMoved = false;
+  // Начало слова, на котором список закрыли Esc.
+  let askSkillDismissed = -1;
+  let askSkillsHtml = '';
   // Pin окна: 'off' | 'once' | 'always' (`PIN_MODES`). Десятое поле ui.json —
   // но в файл попадает только `always`.
   let pin = 'off';
@@ -1858,6 +1871,7 @@ let commentRow = null;
   const askMenuEl = document.getElementById('ask-menu');
   const askFilterEl = document.getElementById('ask-filter');
   const askProjectsEl = document.getElementById('ask-projects');
+  const askSkillsEl = document.getElementById('ask-skills');
   // Переписывается только тело: поле комментария переживает перерисовку.
   const answersBody = document.getElementById('answers-body');
   const answersBox = document.getElementById('ans-box');
@@ -6868,6 +6882,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askBox.value = draft ? draft.text : '';
     askBox.readOnly = askSending;
     askOpen = true;
+    askSkillWord = '';
+    askSkillDismissed = -1;
     returnLostTask();
     askPanel.hidden = false;
     document.body.classList.add('ask');
@@ -6876,6 +6892,64 @@ const infoBackdrop = document.getElementById('info-backdrop');
       .catch((err) => { askError = String(err); askErrorCwd = cwd; });
     paintAsk();
     askBox.focus();
+    loadAskSkills(cwd);
+  }
+
+  /** Скиллы проекта — в фоне; прошлый список показывается, пока не приехал новый. */
+  async function loadAskSkills(cwd) {
+    try {
+      const dir = window.OpenTransport.rowProjectDir(askRow(cwd));
+      const reply = await invoke('list_skills', { source: CONFIG.sshHost, cwd: dir });
+      askSkills.set(cwd, Array.isArray(reply?.skills) ? reply.skills : []);
+      if (askCwd === cwd) paintAsk();
+    } catch (e) {
+      // Старый ccfzf или нет связи: окно работает без подсказки.
+      invoke('page_log', { line: `skills of ${cwd}: ${e}` }).catch(() => {});
+    }
+  }
+
+  /** Что подсказывать сейчас: слово `/…` под курсором и подходящие имена, или null. */
+  function askSuggest() {
+    if (!askOpen || askMenu || askSending || askBox.selectionStart !== askBox.selectionEnd) return null;
+    const at = window.PickerAsk.commandAt(askBox.value, askBox.selectionStart);
+    if (!at) {
+      askSkillDismissed = -1;
+      return null;
+    }
+    const word = `${at.start}:${at.query}`;
+    if (word !== askSkillWord) {
+      askSkillWord = word;
+      askSkillActive = 0;
+      askSkillMoved = false;
+    }
+    if (at.start === askSkillDismissed) return null;
+    const list = window.PickerAsk.matchCommands(askSkills.get(askCwd) || [], at.query);
+    if (!list.length) return null;
+    return { ...at, list, active: Math.min(askSkillActive, list.length - 1) };
+  }
+
+  function paintAskSkills() {
+    const found = askSuggest();
+    askSkillsEl.hidden = !found;
+    if (!found) return;
+    const items = found.list.map((s, i) =>
+      `<div data-name="${escapeHtml(s.name)}"${i === found.active ? ' class="cur"' : ''}><span>/${escapeHtml(s.name)}</span>`
+      + `<span>${escapeHtml(s.description || '')}</span></div>`).join('');
+    // Только по смене — как у списка проектов.
+    if (items !== askSkillsHtml) {
+      askSkillsEl.innerHTML = items;
+      askSkillsHtml = items;
+      askSkillsEl.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function insertAskSkill(found, name) {
+    const next = window.PickerAsk.insertCommand(askBox.value, askBox.selectionStart, found.start, name);
+    askBox.value = next.text;
+    askBox.setSelectionRange(next.caret, next.caret);
+    paintAskSkills();
+    fitAsk();
+    saveAskDraftSoon();
   }
 
   function closeAsk() {
@@ -7055,6 +7129,31 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       return true;
     }
+    const found = !ctrl && !e.altKey && e.target?.tagName !== 'BUTTON' ? askSuggest() : null;
+    if (found) {
+      const { list, active, query } = found;
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        askSkillDismissed = found.start;
+        paintAskSkills();
+        fitAsk();
+        return true;
+      }
+      if (!e.shiftKey && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
+        e.preventDefault();
+        askSkillActive = (active + (e.code === 'ArrowDown' ? 1 : -1) + list.length) % list.length;
+        askSkillMoved = true;
+        paintAskSkills();
+        return true;
+      }
+      // Имя набрано целиком и стрелками не выбирали — Enter запускает задачу.
+      const typed = !askSkillMoved && list.some(s => s.name === query);
+      if (!e.shiftKey && (e.code === 'Tab' || (enter && !typed))) {
+        e.preventDefault();
+        insertAskSkill(found, list[active].name);
+        return true;
+      }
+    }
     if (e.code === 'Escape') {
       e.preventDefault();
       flushAskDraft();
@@ -7146,6 +7245,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         askProjectsEl.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
       }
     }
+    paintAskSkills();
     requestWindowIcons();
     fitAsk();
   }
@@ -7157,7 +7257,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const text = askBox.scrollHeight;
     askBox.style.height = `${text}px`;
     let height = text + 2;
-    for (const el of [askErr, askBar, askMenuEl]) {
+    for (const el of [askErr, askBar, askMenuEl, askSkillsEl]) {
       if (!el.hidden) height += el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom) || 0);
     }
     height = Math.ceil(height);
@@ -7167,6 +7267,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   askBox.addEventListener('input', () => {
+    paintAskSkills();
     fitAsk();
     saveAskDraftSoon();
   });
@@ -7188,6 +7289,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
   askProjectsEl.addEventListener('click', (e) => {
     const item = e.target.closest('[data-cwd]');
     if (item) pickAskProject(item.dataset.cwd);
+  });
+  // Курсор ушёл из слова или вернулся в него без набора.
+  document.addEventListener('selectionchange', () => {
+    if (!askOpen) return;
+    const before = [askSkillsEl.hidden, askSkillsHtml];
+    paintAskSkills();
+    // Высоту мерить только по смене списка: замер сбивает прокрутку длинного черновика.
+    if (before[0] !== askSkillsEl.hidden || before[1] !== askSkillsHtml) fitAsk();
+  });
+  askSkillsEl.addEventListener('mousedown', (e) => e.preventDefault());
+  askSkillsEl.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-name]');
+    const found = askSuggest();
+    if (item && found) insertAskSkill(found, item.dataset.name);
   });
   // Смена ширины переносит строки иначе — высоту мерить заново.
   window.addEventListener('resize', fitAsk);

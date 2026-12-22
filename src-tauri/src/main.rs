@@ -1615,6 +1615,15 @@ async fn search_transcripts(source: String, query: String, alt: String) -> Resul
         .map_err(|e| format!("search task failed: {e}"))?
 }
 
+/// Скиллы проекта для подсказки `/` в окне ask. `async` — из-за ssh.
+#[tauri::command]
+async fn list_skills(source: String, cwd: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    tauri::async_runtime::spawn_blocking(move || state_source::list_skills(&source, &cwd))
+        .await
+        .map_err(|e| format!("skills task failed: {e}"))?
+}
+
 /// Включить или выключить автокомпакт одной сессии на машине её источника.
 ///
 /// Флаг живёт рядом с комментарием (`ccfzf --auto-compact`) и приезжает в
@@ -4499,7 +4508,7 @@ fn main() {
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
             new_session_mqtt, vendor_new_mqtt,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
-            set_comment, set_auto_compact, search_transcripts, answers_end, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
+            set_comment, set_auto_compact, search_transcripts, list_skills, answers_end, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh
