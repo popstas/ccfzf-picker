@@ -6942,13 +6942,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Живые сессии под `@` в порядке списка — из полного ответа, а не из `rows`:
    * тот урезан фильтрами и режимом списка. Считаются раз на ответ опроса: на
    * сотнях сессий это десятки миллисекунд, а зовут на каждую клавишу.
+   * С `sshHost` задача стартует там, и местную сессию по имени она не найдёт.
    */
   function askLiveRows() {
     if (askLive.state !== lastState && lastState.sessions) {
       askLive = {
         state: lastState,
         rows: window.SessionGroups.labelSessions(rowsOf(lastState))
-          .filter(s => s.live)
+          .filter(s => s.live && !(CONFIG.sshHost && s.source === 'local'))
           .sort((a, b) => window.SessionGroups.compareSessions(a, b, sortMode)),
       };
     }

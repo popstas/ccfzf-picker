@@ -280,7 +280,9 @@ reaches such a project.
   ordinary ones, then child sessions, each group in the list's sort order; a name
   typed in full is on top. The search looks at names and task text and
   understands a forgotten keyboard layout. The list ignores the filters of the
-  main list; closed sessions are not offered. Keys and mouse are the same as for
+  main list; closed sessions are not offered. With `sshHost` set, only sessions
+  of that host are offered: the task starts there and could not reach this
+  machine's own sessions (`localSource`) by name. Keys and mouse are the same as for
   `/`; `@name ` is inserted (`@"my session" ` for a name with a space). Sessions
   with the same name are told apart in the list (`name · host`), but the bare
   name is inserted. When nothing matches (`@src/file.js`, `a@b`), there is no

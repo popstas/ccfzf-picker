@@ -771,8 +771,9 @@ const SESSIONS = [
 ];
 
 /** Окно с открытым `@`-списком поверх ответа агрегатора. */
-function withSessions(text = '@', sessions = SESSIONS) {
+function withSessions(text = '@', sessions = SESSIONS, config = {}) {
   const p = page();
+  p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', ...config });
   p.ctx.lastState = { generated: Date.now() / 1000, sessions };
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
   p.type(text);
@@ -860,4 +861,13 @@ test('@: прокрутка идёт за переехавшей подсвет�
   poll([...SESSIONS, { id: 'h0', title: 'a-new', live: true }]);
   assert.strictEqual(current(p), 'h1');
   assert.strictEqual(scrolls, 1, 'подсвеченная переехала ниже');
+});
+
+test('@: с sshHost местных сессий нет — задача стартует на другой машине; без него они в списке', () => {
+  const both = [
+    { id: 'r1', title: 'remote', live: true, source: 'host' },
+    { id: 'l1', title: 'desktop', live: true, source: 'local' },
+  ];
+  assert.deepStrictEqual(names(withSessions('@', both, { sshHost: 'host' })), ['r1']);
+  assert.deepStrictEqual(names(withSessions('@', [both[1]])), ['l1']);
 });

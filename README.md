@@ -132,7 +132,7 @@ and a session opens in the terminal of your choice.
   `Shift+Enter` breaks the line, `Esc` hides the window and keeps the text.
   Typing `/` suggests the skills and commands of the project and of `~/.claude`
   (needs a `ccfzf` with `--skills` on the session host).
-  Typing `@` suggests the live sessions, with their tasks, and inserts `@name`.
+  Typing `@` suggests the live sessions on the session host, with their tasks, and inserts `@name`.
   `Ctrl+Enter` starts the same task on another model — the one in
   `projectHotkeyShiftModel`, e.g. `opus`; without it the key does nothing. When
   Claude Code on the session host already defaults to that model,
