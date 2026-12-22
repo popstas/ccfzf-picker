@@ -259,7 +259,16 @@ not taken over: the picker's key wins, silently. `Alt+P` in the task window
 reaches such a project.
 
 - **`Enter`** starts a session with the typed task, **`Shift+Enter`** breaks the
-  line, **`Esc`** closes the project list first and then hides the window.
+  line, **`Esc`** closes an open list first and then hides the window.
+- Typing **`/`** at the start of a line or after a space lists the skills and commands
+  of the project and of `~/.claude` under the buttons, the most used in the
+  project first and a name typed in full on top; built-in commands of Claude
+  Code and plugin skills are not listed. `↑`/`↓` choose, **`Tab`** or **`Enter`** (or a click) insert
+  `/name `, **`Esc`** closes the list until the next `/`. Once the name is typed
+  in full and the arrows were not used, `Enter` starts the task. A forgotten
+  keyboard layout is understood. The list comes from the session host
+  (`ccfzf --skills`); with an older `ccfzf` or no connection there is none, and
+  the window works as before.
 - **`Ctrl+Enter`** starts the same task on the model named in
   [`projectHotkeyShiftModel`](settings.md), and the `?` tooltip names it
   (`Start it on opus`). A failed start of this kind is retried with `Ctrl+Enter`
