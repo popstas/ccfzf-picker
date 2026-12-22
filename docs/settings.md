@@ -83,7 +83,15 @@ a Mac). Tabs on the left, the page on the right.
   session on the model named in the *Model for Shift + per-project hotkey* field
   (`projectHotkeyShiftModel`, e.g. `sonnet` or a full name like
   `claude-sonnet-5-5`); empty means no twins, and a name with anything but
-  letters, digits, `.`, `_`, `-` is refused on save. On Windows the same model is
+  letters, digits, `.`, `_`, `-` is refused on save. The *Backup model* field
+  (`projectHotkeyBackupModel`, e.g. `sonnet`, same names) is used instead when
+  the model above is already the default on the session host: `model` in its
+  `~/.claude/settings.json`, reported by `ccfzf --state` as `defaultModel`.
+  Case and a `[1m]` suffix are ignored, and a short name (`opus`) matches a full
+  one of the same family (`claude-opus-5-6`). A changed default is picked up with
+  the next poll; with the field empty, or a `ccfzf` too old to report the
+  default, nothing is replaced. With several sources the default of the first one
+  that answered counts (`sshHost` when set). On Windows the same model is
   what `Ctrl+Enter` in the [task window](interface.md#task-window) starts the
   task on; a manager too old to pass it along would start on the default model, so
   update windows11-manager first. On Windows each

@@ -388,6 +388,9 @@
         { id: 'projectHotkeyShiftModel', label: 'Model for Shift + per-project hotkey', type: 'text',
           hint: 'E.g. sonnet. Shift + a project key opens a new session on this model. '
             + 'On Windows, Ctrl+Enter in the task window starts the task on it. Empty — no such keys.' },
+        { id: 'projectHotkeyBackupModel', label: 'Backup model', type: 'text',
+          hint: 'Used instead of the model above when that one is already the default on the session host '
+            + '(model in ~/.claude/settings.json). E.g. sonnet. Empty — no replacement.' },
         // Мышь стоит рядом с клавишами намеренно: вкладка отвечает на вопрос
         // «чем вызвать пикер», и клик по иконке — тот же вопрос. Полями типа
         // `hotkey` они при этом не являются, и `GLOBAL_HOTKEYS` отбирает
@@ -781,9 +784,9 @@
     const problems = [];
     // Rust на негодном имени молча, строкой в журнал, снимает пары с Shift,
     // и клавиша просто перестаёт работать, — сказать об этом надо здесь.
-    const shiftModel = String(fields.projectHotkeyShiftModel == null ? '' : fields.projectHotkeyShiftModel).trim();
-    if (shiftModel && !MODEL_PATTERN.test(shiftModel)) {
-      problems.push(`projectHotkeyShiftModel is not a model name: ${shiftModel}`);
+    for (const key of ['projectHotkeyShiftModel', 'projectHotkeyBackupModel']) {
+      const model = String(fields[key] == null ? '' : fields[key]).trim();
+      if (model && !MODEL_PATTERN.test(model)) problems.push(`${key} is not a model name: ${model}`);
     }
     if (!String(fields.sshHost || '').trim() && !fields.localSource) {
       // Текст дословно тот же, что и в poller.rs и sessions.html, —

@@ -114,7 +114,9 @@ and a session opens in the terminal of your choice.
   small input window: type the task, `Enter` starts a session with it,
   `Shift+Enter` breaks the line, `Esc` hides the window and keeps the text.
   `Ctrl+Enter` starts the same task on another model — the one in
-  `projectHotkeyShiftModel`, e.g. `opus`; without it the key does nothing.
+  `projectHotkeyShiftModel`, e.g. `opus`; without it the key does nothing. When
+  Claude Code on the session host already defaults to that model,
+  `projectHotkeyBackupModel` is used instead.
   Toggles under the field (`Alt+1`…) append commands such as `/create-task` or
   `/brainstorming` and can start the session in the background; `Alt+P` changes
   the project. A combination the picker's own hotkey already uses stays with the

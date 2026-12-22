@@ -512,6 +512,9 @@
     return out;
   }
 
+  /** Имя модели из конфига; негодную называет в журнале Rust (`config_model`). */
+  const modelName = v => (typeof v === 'string' && !strategyApi.modelProblem(v) ? v.trim() : '');
+
   function normalizeConfig(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
 
@@ -574,10 +577,9 @@
       editorSshRemote: src.editorSshRemote === true,
       pickerSize: normalizePickerSize(src.pickerSize),
       ask: askApi.normalizeModifiers((src.ask || {}).modifiers),
-      // Модель Ctrl+Enter окна ввода; негодную называет в журнале Rust (`shift_model`).
-      projectHotkeyShiftModel: typeof src.projectHotkeyShiftModel === 'string'
-        && !strategyApi.modelProblem(src.projectHotkeyShiftModel)
-        ? src.projectHotkeyShiftModel.trim() : '',
+      // Модель Ctrl+Enter окна ввода и запасная на случай, когда она совпала с основной.
+      projectHotkeyShiftModel: modelName(src.projectHotkeyShiftModel),
+      projectHotkeyBackupModel: modelName(src.projectHotkeyBackupModel),
       stale: normalizeStale(src.stale),
       contextLevels: normalizeContextLevels(src.contextLevels),
       // Тысячи токенов; потолок — 10M токенов.

@@ -124,6 +124,9 @@ projectHotkeyAction: new
 # hotkey»; оно не даёт сохранить негодное имя.
 # На Windows эта же модель у Ctrl+Enter в окне ввода задачи.
 # projectHotkeyShiftModel: sonnet
+# Запасная: берётся вместо модели выше, когда та и так основная на машине с
+# сессиями (`model` в её ~/.claude/settings.json). Пусто — замены нет.
+# projectHotkeyBackupModel: haiku
 
 # Чем открывать сессию. file — путь к бинарю терминала, args — его аргументы
 # до `ssh`. На Windows это обычно wt.exe с пустым args.

@@ -1209,3 +1209,16 @@ test('подписи метки вендора собраны из таблиц�
   assert.strictEqual(field.label, 'Mark Codex and Antigravity sessions with');
   assert.deepStrictEqual(field.options.map(o => o.label), ['Vendor icon', 'Word (codex, agy)']);
 });
+
+test('запасная модель: поле сразу после модели пары, тот же образец имени', () => {
+  const page = PAGES.find(p => p.id === 'hotkeys');
+  const ids = page.fields.map(f => f.id);
+  const field = page.fields[ids.indexOf('projectHotkeyShiftModel') + 1];
+  assert.deepStrictEqual([field.id, field.type, field.label], ['projectHotkeyBackupModel', 'text', 'Backup model']);
+  const original = { ...NO_PICKER_SIZE };
+  const patch = fieldsToPatch({ ...configToFields(original), projectHotkeyBackupModel: 'sonnet' }, original);
+  assert.strictEqual(patch.projectHotkeyBackupModel, 'sonnet');
+  assert.deepStrictEqual(validate({ sshHost: 'h', projectHotkeyBackupModel: ' sonnet ' }), []);
+  assert.deepStrictEqual(validate({ sshHost: 'h', projectHotkeyBackupModel: 'a b' }),
+    ['projectHotkeyBackupModel is not a model name: a b']);
+});

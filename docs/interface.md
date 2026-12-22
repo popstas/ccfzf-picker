@@ -9,7 +9,7 @@
   of them are live (`125 · 1●`), a per-project hotkey (`Ctrl+F11` opens a
   terminal in the project directory, bypassing the picker; with
   a model set in Settings → Hotkeys (`projectHotkeyShiftModel`), the same key with `Shift` opens a new session
-  on that model; with `Win` — the [task window](#task-window) for that project) and how long ago it was last worked on. The circle on the left distinguishes three states: green —
+  on that model (or on the [backup model](settings.md) when it is already the default); with `Win` — the [task window](#task-window) for that project) and how long ago it was last worked on. The circle on the left distinguishes three states: green —
   there are live sessions, grey — there were, transparent — there never were
   any. Projects with live sessions come first, then the rest; each half is
   ordered by freshness.
@@ -185,7 +185,9 @@ reaches such a project.
 - **`Ctrl+Enter`** starts the same task on the model named in
   [`projectHotkeyShiftModel`](settings.md), and the hint under the field names it
   (`Ctrl+Enter opus`). A failed start of this kind is retried with `Ctrl+Enter`
-  again. Without the key there is no hint and `Ctrl+Enter` does nothing.
+  again. Without the key there is no hint and `Ctrl+Enter` does nothing. When that
+  model is already the default on the session host, both the hint and the launch
+  use [`projectHotkeyBackupModel`](settings.md).
 - Pressing the same project's combination again hides the window; another
   project's combination switches to it.
 - **`Alt+P`** or a click on the project name lists the projects, with a filter.

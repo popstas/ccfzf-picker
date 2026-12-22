@@ -722,3 +722,14 @@ test('команда с промптом проходит подстановку
   const viaCommand = terminalArgv({ file: 'osascript', args: ['-e', 'write text "{command}"'] }, parts);
   assert.ok(viaCommand && viaCommand.join(' ').includes('base64 --decode'), String(viaCommand));
 });
+
+test('altModel: запасная вместо альтернативной, совпавшей с основной', () => {
+  // Таблица общая с Rust (`project_hotkeys.rs`).
+  for (const c of require('./fixtures/alt-model.json')) {
+    assert.strictEqual(require('../frontend-src/open-strategy.js').altModel(c.alt, c.backup, c.default), c.want, JSON.stringify(c));
+  }
+  // Ответа ещё не было или в нём не строка.
+  for (const d of [undefined, null, 7]) {
+    assert.strictEqual(require('../frontend-src/open-strategy.js').altModel('opus', 'sonnet', d), 'opus', String(d));
+  }
+});

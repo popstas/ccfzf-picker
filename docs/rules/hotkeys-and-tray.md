@@ -86,6 +86,15 @@
   менеджера (http на 9722 без авторизации): негодное значение в конфиге — пар
   нет и строка в журнал.
 
+  **Какая модель уедет, решается при нажатии, а не при регистрации.** Совпала
+  `projectHotkeyShiftModel` с основной (`defaultModel` ответа `--state`) —
+  берётся `projectHotkeyBackupModel` (`press_model`/`alt_model`; на странице —
+  `altModel()` для Ctrl+Enter, подсказки окна ввода и справочника клавиш).
+  Модель в замыкании клавиши — только признак пары: основную меняют в
+  settings.json на машине агрегатора, список клавиш при этом тот же, и
+  перевешивания не будет. Правило сравнения живёт дважды (`same_model`,
+  `sameModel`), таблица общая — `test/fixtures/alt-model.json`.
+
   Страница (`openProjectHotkey` → `openProjectHere` → `newSession`) модель не
   теряет: `newSessionCommand(cwd, taken, prompt, model)` ставит
   `--model <q(model)>` после имени и до хвоста промпта, негодная модель — отказ
