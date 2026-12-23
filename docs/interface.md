@@ -297,13 +297,16 @@ option picks it as before.
 It has to match the session's name in full,
 and exactly one session with that name must have a window that can be focused
 from this machine; otherwise it stays plain text, and so does a session whose
-window was closed, from the next refresh on. A click does what `e` does, for the
-named session: the Answers window closes, its window comes forward, and whatever
-you picked or typed is kept. The click only raises a window: if it is gone by
-then, a windows11-manager reached over http opens nothing, and Answers comes back
-with the session you were reading and the reason. Over MQTT there is no reply, so
-the Answers window just closes. A manager of an earlier version ignores
-"only raise" and opens a terminal for that session.
+window was closed, from the next refresh on. A click brings the named session's
+window forward and leaves the Answers window open, with whatever you picked or
+typed: with pin off it is pinned until closed, so it stays behind that window
+instead of hiding or covering it (pin is shared, so an open list or task window
+stays too). The Answers hotkey brings it back — as on any press, on the session
+whose window is in front, so right after the click that is the named one; picks
+made for the previous session are kept. `Esc` closes it and drops that pin. The click only raises a window: if it is gone by then, a windows11-manager
+reached over http opens nothing, and Answers shows the reason, with pin as it
+was. Over MQTT there is no reply, so nothing is reported. A manager of an earlier
+version ignores "only raise" and opens a terminal for that session.
 
 `s` puts the session on screen aside: it opens the same list of periods as
 [Snooze](#snooze), with the same keys. Picking one snoozes the session, marks it

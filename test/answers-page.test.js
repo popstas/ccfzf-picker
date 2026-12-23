@@ -619,7 +619,7 @@ test('клик по имени сессии поднимает её окно, в
   const { ctx, focused, invoked, sent } = sessionPage([row]);
   ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
   ctx.answersClick(onSession());
-  assert.deepStrictEqual(focused, [[row, 's1', true]]);
+  assert.deepStrictEqual(focused, [[row, true]]);
   assert.strictEqual(ctx.answersState.picks[0].letter, 'b');
   assert.deepStrictEqual([invoked, sent], [[], []]);
 });
@@ -627,7 +627,7 @@ test('клик по имени сессии поднимает её окно, в
 test('имя сессии: строки уже нет — окно ищется по id', () => {
   const { ctx, focused } = sessionPage([]);
   ctx.answersClick(onSession());
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(focused)), [[{ id: 's2' }, 's1', true]]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(focused)), [[{ id: 's2' }, true]]);
 });
 
 test('имя сессии: двойной клик, выделение и открытый черновик не поднимают ничего', () => {
@@ -655,7 +655,7 @@ test('клик по имени в варианте поднимает окно �
   const { picks, current } = ctx.answersState;
   ctx.answersClick(inOption({ q: '1', letter: 'a' }));
   assert.strictEqual(focused.length, 1);
-  assert.strictEqual(focused[0][2], true);
+  assert.strictEqual(focused[0][1], true);
   assert.deepStrictEqual([ctx.answersState.picks, ctx.answersState.current, sent], [picks, current, []]);
 });
 
@@ -700,23 +700,52 @@ test('answersSessionOf: только одна сессия с поднимаем
     ['a', null, null, null, 'e']);
 });
 
-test('отказ поднять названную сессию возвращает Answer с прежней', async () => {
-  const opened = [];
+/** `focusSession` с позицией pin; `log` — команды и notice по порядку. */
+function focusPage(pin, refuse) {
+  const log = [];
   const ctx = {
     ROLE: 'answers',
+    pin,
     invoke: async (cmd, args) => {
-      if (cmd === 'focus_window_mqtt') throw 'no window';
-      if (cmd === 'open_answers') opened.push(args.id);
+      log.push(args?.mode ? `${cmd}:${args.mode}` : cmd);
+      if (cmd === 'focus_window_mqtt' && refuse) throw 'no window';
     },
     focusBase: () => '',
     focusHttp: () => '',
-    showNotice: () => {},
+    markSeen: async () => {},
+    showNotice: text => log.push(`notice:${text}`),
   };
   vm.createContext(ctx);
   vm.runInContext(['openFailed', 'focusSession'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
-  await ctx.focusSession({ id: 's2' }, 's1');
-  await ctx.focusSession({ id: 's2' });
-  assert.deepStrictEqual(opened, ['s1', 's2']);
+  return { ctx, log };
+}
+
+async function focusLog(pin, raiseOnly, refuse) {
+  const { ctx, log } = focusPage(pin, refuse);
+  await ctx.focusSession({ id: 's2' }, raiseOnly);
+  return log;
+}
+
+test('клик по имени Answer не гасит: pin once до просьбы о подъёме', async () => {
+  assert.deepStrictEqual(await focusLog('off', true), ['set_pin:once', 'focus_window_mqtt']);
+});
+
+test('клик по имени включённый pin не трогает', async () => {
+  for (const pin of ['once', 'always']) {
+    assert.deepStrictEqual(await focusLog(pin, true), ['focus_window_mqtt']);
+    assert.deepStrictEqual(await focusLog(pin, true, true), ['focus_window_mqtt', 'notice:no window']);
+  }
+});
+
+test('отказ поднять названную сессию: Answer на месте, свой pin снят', async () => {
+  assert.deepStrictEqual(await focusLog('off', true, true),
+    ['set_pin:once', 'focus_window_mqtt', 'set_pin:off', 'notice:no window']);
+});
+
+test('`e` гасит Answer как прежде, отказ его возвращает', async () => {
+  assert.deepStrictEqual(await focusLog('off', false), ['hide_picker', 'focus_window_mqtt']);
+  assert.deepStrictEqual(await focusLog('off', false, true),
+    ['hide_picker', 'focus_window_mqtt', 'open_answers', 'notice:no window']);
 });
 
 test('raiseOnly шлёт только клик по имени: `e` и прочие просят как прежде', async () => {
@@ -727,10 +756,11 @@ test('raiseOnly шлёт только клик по имени: `e` и проч�
     focusHttp: () => 'h',
     answersRow: () => undefined,
     markSeen: async () => {},
+    pin: 'off',
   };
   vm.createContext(ctx);
   vm.runInContext(['focusSession', 'openFromAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
-  await ctx.focusSession({ id: 's2' }, 's1', true);
+  await ctx.focusSession({ id: 's2' }, true);
   await ctx.focusSession({ id: 's2' });
   ctx.openFromAnswers('s3');
   await flush();

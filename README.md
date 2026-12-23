@@ -121,7 +121,8 @@ and a session opens in the terminal of your choice.
   machine opens in PowerToys Peek on click (a folder in Explorer) and in Obsidian
   on `Shift`+click. The name of an open session in the same text, in a
   question or in an option — `@name`, or `name` in inline code — is a link too:
-  a click brings its window forward, and a click on the rest of an option picks it.
+  a click brings its window forward and leaves the answers open behind it (pinned
+  until closed), and a click on the rest of an option picks it.
   Whatever you picked or typed stays until it is sent,
   even if you switch away or restart the picker. The answers open in a window
   of their own, next to the list and the task window: `Esc` closes it, and the
