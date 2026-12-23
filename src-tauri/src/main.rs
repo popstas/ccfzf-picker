@@ -436,6 +436,19 @@ fn window_focused(app: &tauri::AppHandle, win: Win) -> bool {
         .unwrap_or(true)
 }
 
+/// Погасло ли окно только что, в пределах `DEBOUNCE` (см. `picker_toggle`).
+fn just_hidden(app: &tauri::AppHandle, win: Win) -> bool {
+    app.try_state::<LastHidden>()
+        .and_then(|s| s.0.lock().unwrap()[win as usize])
+        .is_some_and(|t| Instant::now().duration_since(t) < DEBOUNCE)
+}
+
+/// Открыто ли окно в глазах человека: видно и в фокусе либо погасло только что —
+/// клик по трею сначала уводит фокус.
+fn window_active(app: &tauri::AppHandle, win: Win) -> bool {
+    just_hidden(app, win) || (win.visible(app) && window_focused(app, win))
+}
+
 fn toggle_picker(app: &tauri::AppHandle) {
     toggle_window(app, Win::Picker, None);
 }
@@ -581,11 +594,7 @@ fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
     }
 
     let Some(window) = win.window(app) else { return };
-    let just_hidden = app
-        .try_state::<LastHidden>()
-        .and_then(|s| s.0.lock().unwrap()[win as usize])
-        .is_some_and(|t| Instant::now().duration_since(t) < DEBOUNCE);
-    let action = toggle_action(window.is_visible().unwrap_or(false), just_hidden, window_focused(app, win));
+    let action = toggle_action(window.is_visible().unwrap_or(false), just_hidden(app, win), window_focused(app, win));
     // Переднее окно читается до показа: после `show()` впереди уже сам пикер.
     if mode == Some(ANSWERS_MODE) {
         if let Some(state) = app.try_state::<AnswersForeground>() {
@@ -4531,6 +4540,35 @@ fn run_tray_action(app: &tauri::AppHandle, action: &str) {
     }
 }
 
+/// Когда и на какой сессии клик по иконке открыл Answer — ради второго клика
+/// двойного щелчка (`tray_unread::target`).
+#[derive(Default)]
+struct TrayOpened(Mutex<Option<(Instant, String)>>);
+
+/// Левый клик по иконке при `sessions`: есть непрочитанные — Answer на самой
+/// давней, открытое окно — погасить, иначе список.
+fn tray_sessions(app: &tauri::AppHandle) {
+    let state = app.state::<TrayOpened>();
+    let just_opened = state.0.lock().unwrap().clone().filter(|(at, _)| at.elapsed() < DEBOUNCE);
+    let oldest = match &just_opened {
+        Some((_, id)) => Some(id.clone()),
+        None => app.state::<tray_unread::Unread>().oldest(),
+    };
+    match tray_unread::target(
+        just_opened.is_some(),
+        window_active(app, Win::Picker),
+        window_active(app, Win::Answers),
+        oldest,
+    ) {
+        tray_unread::TrayTarget::Picker => toggle_picker(app),
+        tray_unread::TrayTarget::CloseAnswers => toggle_window(app, Win::Answers, None),
+        tray_unread::TrayTarget::Answers(id) => {
+            *state.0.lock().unwrap() = Some((Instant::now(), id.clone()));
+            open_answers(app.clone(), Some(id), None);
+        }
+    }
+}
+
 /// Нажали кнопкой по иконке трея.
 ///
 /// Конфиг читается на каждом нажатии, а не запоминается на старте: иначе
@@ -4545,7 +4583,14 @@ fn tray_press(app: &tauri::AppHandle, key: &str, fallback: &'static str) {
             serde_json::Value::Null
         }
     };
-    run_tray_action(app, tray_action(&raw, key, fallback));
+    let action = tray_action(&raw, key, fallback);
+    // Непрочитанные ведут в Answer только с левой кнопки: средняя делает ровно
+    // то, что ей назначено.
+    if key == "trayClickAction" && action == "sessions" {
+        tray_sessions(app);
+    } else {
+        run_tray_action(app, action);
+    }
 }
 
 const MODE_MENU: [(&str, &str, &str); 4] = [
@@ -4644,6 +4689,7 @@ fn main() {
     tauri::Builder::default()
         .manage(LastToggle(Mutex::new([None; 3])))
         .manage(LastHidden(Mutex::new([None; 3])))
+        .manage(TrayOpened::default())
         .manage(PickerSelection(Mutex::new(None)))
         .manage(AnswersForeground(Mutex::new(None)))
         .manage(AskHeight::default())

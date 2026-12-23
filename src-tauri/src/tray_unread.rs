@@ -156,6 +156,32 @@ pub fn ids_of(frame: &serde_json::Value) -> Vec<String> {
 #[derive(Default)]
 pub struct Unread(pub Mutex<Vec<String>>);
 
+impl Unread {
+    pub fn oldest(&self) -> Option<String> {
+        self.0.lock().unwrap().first().cloned()
+    }
+}
+
+/// Что делает левый клик по иконке при `trayClickAction: sessions`.
+#[derive(Debug, PartialEq)]
+pub enum TrayTarget {
+    Picker,
+    CloseAnswers,
+    Answers(String),
+}
+
+/// `*_active` — окно открыто в глазах человека: видно и в фокусе либо погасло
+/// только что. `just_opened` — клик по иконке только что открыл Answer: это
+/// второй клик двойного щелчка. Его нажатие само уводит фокус и с `hideOnBlur`
+/// гасит открытое, поэтому окно открывается снова.
+pub fn target(just_opened: bool, picker_active: bool, answers_active: bool, oldest: Option<String>) -> TrayTarget {
+    match oldest {
+        Some(id) if just_opened || !(picker_active || answers_active) => TrayTarget::Answers(id),
+        _ if answers_active => TrayTarget::CloseAnswers,
+        _ => TrayTarget::Picker,
+    }
+}
+
 /// Спрашивать менеджера своей машины о непрочитанных. Кадр без `includeSeen`,
 /// что бы ни стояло в `answersIncludeSeen`: считаются только непросмотренные.
 /// Отказ — это ноль, а не прежнее число.
@@ -272,5 +298,27 @@ mod tests {
     fn ids_of_skips_an_entry_without_an_id() {
         let frame = serde_json::json!({ "waiting": [{ "name": "x" }, { "id": "" }, { "id": "b" }] });
         assert_eq!(ids_of(&frame), ["b"]);
+    }
+
+    #[test]
+    fn target_of_a_click_with_nothing_open() {
+        let a = Some("a".to_string());
+        assert_eq!(target(false, false, false, a), TrayTarget::Answers("a".into()));
+        assert_eq!(target(false, false, false, None), TrayTarget::Picker);
+    }
+
+    #[test]
+    fn target_closes_the_window_that_is_open() {
+        let a = Some("a".to_string());
+        // Повторный клик гасит список, а не уводит в ответы.
+        assert_eq!(target(false, true, false, a.clone()), TrayTarget::Picker);
+        assert_eq!(target(false, false, true, None), TrayTarget::CloseAnswers);
+        assert_eq!(target(false, false, true, a), TrayTarget::CloseAnswers);
+    }
+
+    #[test]
+    fn target_of_the_second_click_of_a_double_click_keeps_answers() {
+        let a = Some("a".to_string());
+        assert_eq!(target(true, false, true, a), TrayTarget::Answers("a".into()));
     }
 }
