@@ -130,7 +130,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
   const calls = [];
   const sent = [];
   const timers = [];
-  const box = () => ({ value: '', hidden: true, style: {}, focused: 0, focus() { this.focused++; }, scrollIntoView: () => {} });
+  const box = () => ({ value: '', hidden: true, style: {}, offsetHeight: 40, focused: 0, focus() { this.focused++; }, scrollIntoView: () => {} });
   // Сколько блоков нарисовано выше конца вопроса `q` — по разметке, а не по памяти страницы.
   const blocks = q => {
     const drawn = ctx.answersBody.innerHTML.split(new RegExp(`<div class="ans-q(?: current)?" data-q="${q + 1}"`))[0];
@@ -159,7 +159,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     answersBox: box(),
     answersReply: box(),
     answersBody: { innerHTML: '', querySelector: () => rectAt(() => 10), querySelectorAll: () => [node(0), node(100 + 50 * blocks(9)), ...hidden] },
-    answersPanel: { querySelector: () => null, ...rectAt(() => 10), scrollTop: 0, style: {} },
+    answersPanel: { querySelector: () => null, ...rectAt(() => 10), scrollTop: 0, clientHeight: 600, style: {} },
     shownQuestions: () => ({
       querySelector: sel => {
         const q = /\.ans-q\[data-q="(\d+)"\]/.exec(sel);
@@ -312,6 +312,16 @@ test('открытое поле остаётся на том же месте э�
   await p.reply(0, OK);
   assert.strictEqual(p.ctx.answersPanel.scrollTop, 50);
   assert.strictEqual(onScreen(), before);
+});
+
+test('от открытого поля отмотали: читаемое выше него не сдвигается', async () => {
+  const p = page();
+  p.ask('x');
+  p.ctx.openOwn(2);
+  p.ctx.answersPanel.clientHeight = 100; // поле на 134px — ниже видимого
+  p.ctx.answersAsks.get('s1').push({ ...askRecord(choices(), 1, 'y'), at: 1, text: 'раньше' });
+  await p.reply(0, OK);
+  assert.strictEqual(p.ctx.answersPanel.scrollTop, 0);
 });
 
 test('прокрутка не прыгает: читаемое сдвигается вместе с блоком над ним', async () => {

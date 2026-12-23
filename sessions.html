@@ -4677,6 +4677,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       .filter(n => !n.closest('.ans-detail'));
     const top = answersPanel.scrollTop;
     const boxTop = parseFloat(answersBox.style.top);
+    const inView = answersDraft && boxTop < top + answersPanel.clientHeight && boxTop + answersBox.offsetHeight > top;
     const list = nodes();
     const seen = list.findIndex(n => n.offsetTop + n.offsetHeight > top);
     // Поле комментария к цитате держится за узел над ним: у него нет своего вопроса.
@@ -4693,7 +4694,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (block) placeBox(block);
     else if (boxShift) answersBox.style.top = `${parseFloat(answersBox.style.top) + boxShift}px`;
     // Человек смотрит в открытое поле: оно остаётся на том же месте экрана.
-    answersPanel.scrollTop = top + parseFloat(answersBox.style.top) - boxTop;
+    if (inView) answersPanel.scrollTop = top + parseFloat(answersBox.style.top) - boxTop;
   }
 
   /**
