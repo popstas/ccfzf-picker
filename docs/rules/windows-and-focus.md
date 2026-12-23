@@ -324,3 +324,10 @@
   доходит отпускание кнопки; это различает отметка `LastHidden`
   (`picker_toggle(visible, just_hidden)`), сторож — тест
   `tray_click_hides_instead_of_reopening`.
+- **Окна создаёт `setup`, после всех `app.manage`, а не Tauri по конфигу**
+  (`create: false` в `tauri.conf.json`). Tauri строит окна конфига до `setup`, а
+  WebView2 крутит очередь сообщений, пока создаётся следующее: страница первого
+  окна успевала прислать `set_pin` и `set_picker_size` раньше, чем появлялось
+  состояние, `try_state` отвечал `None`, и просьба пропадала молча. Снаружи — pin
+  `always` в `ui.json` и на кнопке, а окна гаснут по blur, и широкий список
+  открывается узким (23.12, #200). Сторож — `windows_are_created_after_their_state`.
