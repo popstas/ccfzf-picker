@@ -301,8 +301,9 @@ window was closed, from the next refresh on. A click brings the named session's
 window forward and leaves the Answers window open, with whatever you picked or
 typed: with pin off it is pinned until closed, so it stays behind that window
 instead of hiding or covering it (pin is shared, so an open list or task window
-stays too). The Answers hotkey brings it back, `Esc` closes it and drops that
-pin. The click only raises a window: if it is gone by then, a windows11-manager
+stays too). The Answers hotkey brings it back — as on any press, on the session
+whose window is in front, so right after the click that is the named one; picks
+made for the previous session are kept. `Esc` closes it and drops that pin. The click only raises a window: if it is gone by then, a windows11-manager
 reached over http opens nothing, and Answers shows the reason, with pin as it
 was. Over MQTT there is no reply, so nothing is reported. A manager of an earlier
 version ignores "only raise" and opens a terminal for that session.
