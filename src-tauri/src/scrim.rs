@@ -84,19 +84,19 @@ pub fn scrim_wanted(fullscreen: bool, narrow: bool, wide: bool) -> bool {
 #[cfg(any(windows, target_os = "macos"))]
 static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 
-/// Клик по подложке: погасить пикер.
+/// Клик по подложке: погасить все окна пикера.
 ///
 /// Общая на обе платформы — расходиться этим двум обработчикам нельзя, а
 /// разойтись они могли бы только молча: ни один из них не собирается на этой
-/// машине. `hide_window` гасит и саму подложку (`scrim::set_visible(false)` у
-/// себя внутри), так что второго шага здесь нет и быть не должно.
+/// машине. `hide_window` пересчитывает подложку у себя внутри и на последнем
+/// окне гасит её, так что второго шага здесь нет и быть не должно.
 ///
 /// Тишина на неизвестном хендле намеренна: до первого показа подложки кликать
 /// не по чему, и жаловаться в stderr значило бы писать о невозможном.
 #[cfg(any(windows, target_os = "macos"))]
 fn dismiss() {
     let Some(app) = APP.get() else { return };
-    crate::hide_window(app);
+    crate::hide_all(app);
 }
 
 /// Выполнить платформенную работу на главном потоке, откуда бы её ни попросили.
@@ -142,12 +142,6 @@ mod win {
     //! так что z-order пикера можно поднять тем же типом `HWND` без
     //! конвертации.
     use std::sync::Mutex;
-    // `get_webview_window` — метод трейта `Manager`, а не инструментального
-    // AppHandle: `main.rs` его импортирует у себя, а этот модуль — свой,
-    // отдельная область видимости, свой импорт. Модуль целиком под
-    // `#[cfg(windows)]`, поэтому на Linux этой строки не существует вовсе —
-    // и предупреждения о неиспользованном импорте здесь взяться неоткуда.
-    use tauri::Manager;
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::Graphics::Gdi::CreateSolidBrush;
@@ -209,9 +203,9 @@ mod win {
     }
 
     /// Прямоугольник монитора пикера в физических точках экрана — тех же,
-    /// которые понимает `CreateWindowExW`.
+    /// которые понимает `CreateWindowExW`. Монитор берётся у окна в фокусе.
     fn monitor_rect(app: &tauri::AppHandle) -> Option<(i32, i32, i32, i32)> {
-        let window = app.get_webview_window("picker")?;
+        let window = crate::visible_windows(app).pop()?;
         let monitor = window
             .current_monitor()
             .ok()
@@ -298,26 +292,24 @@ mod win {
     /// Обе ветки отказа логируются, а не молчат: молчание здесь означало бы
     /// пикер, осевший под подложкой, — без единого следа в stderr искать
     /// такое пришлось бы глазами на экране, а не по логу.
-    fn reassert_picker_on_top(app: &tauri::AppHandle) {
-        let Some(window) = app.get_webview_window("picker") else {
-            ccfzf_log!("cannot reassert the picker on top of the scrim: no picker window");
-            return;
-        };
-        let Ok(hwnd) = window.hwnd() else {
-            ccfzf_log!("cannot reassert the picker on top of the scrim: no hwnd");
-            return;
-        };
-        unsafe {
-            if let Err(e) = SetWindowPos(
-                hwnd,
-                Some(HWND_TOPMOST),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
-            ) {
-                ccfzf_log!("cannot reassert the picker on top of the scrim: {e}");
+    fn reassert_windows_on_top(app: &tauri::AppHandle) {
+        for window in crate::visible_windows(app) {
+            let Ok(hwnd) = window.hwnd() else {
+                ccfzf_log!("cannot reassert the picker on top of the scrim: no hwnd");
+                continue;
+            };
+            unsafe {
+                if let Err(e) = SetWindowPos(
+                    hwnd,
+                    Some(HWND_TOPMOST),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                ) {
+                    ccfzf_log!("cannot reassert the picker on top of the scrim: {e}");
+                }
             }
         }
     }
@@ -343,7 +335,7 @@ mod win {
                 .map_err(|e| format!("cannot place the scrim window: {e}"))?;
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         }
-        reassert_picker_on_top(app);
+        reassert_windows_on_top(app);
         Ok(())
     }
 }
@@ -358,10 +350,6 @@ mod mac {
     //! Borderless `NSWindow`, а не Tauri: тем же приёмом, что и на Windows,
     //! Tauri умеет создавать только webview-окна.
     use std::sync::Mutex;
-    // Та же причина, что у Windows-стороны этого файла: `get_webview_window`
-    // из трейта `Manager`, модуль под своим `#[cfg(target_os = "macos")]`,
-    // импорт свой — на Linux этот код не компилируется вовсе.
-    use tauri::Manager;
     use objc2::rc::Retained;
     use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{
@@ -425,7 +413,7 @@ mod mac {
     /// то же самое, чем окно ещё не показано или Tauri не смог отдать
     /// хендл; в обоих случаях вызывающий откатывается на главный экран.
     fn picker_screen(app: &tauri::AppHandle) -> Option<Retained<NSScreen>> {
-        let window = app.get_webview_window("picker")?;
+        let window = crate::visible_windows(app).pop()?;
         let ptr = window.ns_window().ok()? as *mut NSWindow;
         // safety: см. doc-комментарий выше — указатель на настоящий, живой
         // NSWindow пикера (окно создаётся в `setup` и живёт весь процесс), а

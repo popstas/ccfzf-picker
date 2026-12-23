@@ -88,6 +88,6 @@ test('обе платформы гасят пикер одной и той же 
   // только выкаткой на обе системы сразу.
   assert.strictEqual((SCRIM_RS.match(/super::dismiss\(\)/g) || []).length, 2,
     'ровно два вызова: по одному на платформу');
-  assert.match(SCRIM_RS, /fn dismiss\(\) \{[\s\S]*?crate::hide_window\(app\)/,
-    'dismiss обязана звать общий hide_window — он же гасит и саму подложку');
+  assert.match(SCRIM_RS, /fn dismiss\(\) \{[\s\S]*?crate::hide_all\(app\)/,
+    'dismiss обязана звать общий hide_all — он же гасит и саму подложку');
 });

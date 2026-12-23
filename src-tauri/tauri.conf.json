@@ -20,6 +20,26 @@
       "decorations": false,
       "alwaysOnTop": true,
       "visible": false
+    }, {
+      "label": "ask",
+      "title": "claude ask",
+      "width": 900,
+      "height": 130,
+      "center": true,
+      "resizable": true,
+      "decorations": false,
+      "alwaysOnTop": true,
+      "visible": false
+    }, {
+      "label": "answers",
+      "title": "claude answers",
+      "width": 1080,
+      "height": 640,
+      "center": true,
+      "resizable": true,
+      "decorations": false,
+      "alwaysOnTop": true,
+      "visible": false
     }],
     "security": { "csp": null }
   },

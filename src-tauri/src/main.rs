@@ -47,10 +47,66 @@ mod auto_compact;
 /// только что открытое окно. Тот же ограничитель стоит в соседнем пикере.
 const DEBOUNCE: Duration = Duration::from_millis(400);
 
-struct LastToggle(Mutex<Option<Instant>>);
+/// Три окна пикера: список, быстрый ввод задачи и ответы. Страница у всех одна
+/// (`sessions.html`), роль она берёт из метки окна. Видимость, фокус и дребезг
+/// считаются на каждое окно отдельно.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Win {
+    Picker,
+    Ask,
+    Answers,
+}
+
+impl Win {
+    pub(crate) const ALL: [Win; 3] = [Win::Picker, Win::Ask, Win::Answers];
+
+    /// Метка окна в `tauri.conf.json` и в capabilities.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Win::Picker => "picker",
+            Win::Ask => "ask",
+            Win::Answers => "answers",
+        }
+    }
+
+    pub(crate) fn from_label(label: &str) -> Option<Win> {
+        Win::ALL.into_iter().find(|w| w.label() == label)
+    }
+
+    fn window(self, app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
+        app.get_webview_window(self.label())
+    }
+
+    fn visible(self, app: &tauri::AppHandle) -> bool {
+        self.window(app).is_some_and(|w| w.is_visible().unwrap_or(false))
+    }
+}
+
+/// Видно ли хоть одно окно — поллеру, подложке и pin «до закрытия» нужно это,
+/// а не видимость какого-то одного.
+fn poll_visible(visible: [bool; 3]) -> bool {
+    visible.contains(&true)
+}
+
+fn any_visible(app: &tauri::AppHandle) -> bool {
+    poll_visible(Win::ALL.map(|w| w.visible(app)))
+}
+
+/// Видимые окна пикера, окно в фокусе — последним: подложка поднимает их над
+/// собой по очереди, и верхним остаётся то, с которым работают.
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn visible_windows(app: &tauri::AppHandle) -> Vec<tauri::WebviewWindow> {
+    let focus = app.try_state::<PickerFocus>().map(|s| *s.0.lock().unwrap()).unwrap_or_default();
+    let mut up: Vec<Win> = Win::ALL.into_iter().filter(|w| w.visible(app)).collect();
+    up.sort_by_key(|w| focus[*w as usize].0);
+    up.into_iter().filter_map(|w| w.window(app)).collect()
+}
+
+/// Дребезг хоткеев — по окну (`Win as usize`).
+struct LastToggle(Mutex<[Option<Instant>; 3]>);
 
 /// Когда окно погасло в последний раз. См. `picker_toggle`.
-struct LastHidden(Mutex<Option<Instant>>);
+struct LastHidden(Mutex<[Option<Instant>; 3]>);
 
 /// Подсвеченная строка пикера, как её прислала страница (`picker-selection.js`).
 ///
@@ -133,9 +189,10 @@ fn store_pin(app: &tauri::AppHandle, mode: PinMode) {
     }
 }
 
-/// Позиция после гашения окна: «до закрытия» кончился, `Always` остаётся.
-fn pin_after_hide(mode: PinMode) -> PinMode {
-    if mode == PinMode::Once { PinMode::Off } else { mode }
+/// Позиция после гашения окна: «до закрытия» кончился с последним окном,
+/// `Always` остаётся.
+fn pin_after_hide(mode: PinMode, any_visible: bool) -> PinMode {
+    if mode == PinMode::Once && !any_visible { PinMode::Off } else { mode }
 }
 
 /// Позиция, которую принимает `set_pin`. `Once` на скрытом окне — нажатие
@@ -143,7 +200,7 @@ fn pin_after_hide(mode: PinMode) -> PinMode {
 /// Прими его как есть — и следующий показ шёл бы без подложки и не гас по
 /// blur, а страница после `picker-hidden` рисовала бы `off`.
 fn pin_on_set(mode: PinMode, visible: bool) -> PinMode {
-    if visible { mode } else { pin_after_hide(mode) }
+    if visible { mode } else { pin_after_hide(mode, false) }
 }
 
 /// Рисовать ли подложку: флаги конфига решают, пока pin выключен.
@@ -151,9 +208,19 @@ fn scrim_shown(wanted: bool, pinned: bool) -> bool {
     wanted && !pinned
 }
 
-/// Гасить ли окно по потере фокуса.
-fn blur_hides(hide_on_blur: bool, pin: PinMode) -> bool {
-    hide_on_blur && pin == PinMode::Off
+/// Гасить ли окна по потере фокуса. `own_focused` — фокус у другого окна
+/// пикера: переход между своими не гасит ничего.
+fn blur_hides(hide_on_blur: bool, pin: PinMode, own_focused: bool) -> bool {
+    hide_on_blur && pin == PinMode::Off && !own_focused
+}
+
+/// Слово позиции для страницы — обратное `PinMode::parse`.
+fn pin_word(mode: PinMode) -> &'static str {
+    match mode {
+        PinMode::Off => "off",
+        PinMode::Once => "once",
+        PinMode::Always => "always",
+    }
 }
 
 /// Держать ли окно поверх всех. Запиненное — нет (решение Стаса 12.12):
@@ -163,28 +230,32 @@ fn on_top(pin: PinMode) -> bool {
     pin == PinMode::Off
 }
 
-/// Поставить окну `alwaysOnTop` по текущему pin.
+/// Поставить всем окнам `alwaysOnTop` по текущему pin.
 ///
-/// Topmost пикеру возвращает ещё одна дорога — `reassert_picker_on_top` в
+/// Topmost окнам возвращает ещё одна дорога — `reassert_windows_on_top` в
 /// `scrim.rs` на Windows, — но только при показе подложки, а её при pin нет
 /// (`scrim_shown`). Поэтому при снятии pin на видимом окне эта функция
 /// обязана отработать **до** `apply_scrim`: подложка встаёт в полосу topmost
-/// и поднимает пикер над собой, а не-topmost пикер осел бы под ней.
+/// и поднимает окна над собой, а не-topmost окно осело бы под ней.
 fn apply_on_top(app: &tauri::AppHandle) {
-    let Some(window) = app.get_webview_window("picker") else { return };
-    if let Err(e) = window.set_always_on_top(on_top(pin_now(app))) {
-        ccfzf_log!("cannot change always-on-top of the picker: {e}");
+    let top = on_top(pin_now(app));
+    for win in Win::ALL {
+        let Some(window) = win.window(app) else { continue };
+        if let Err(e) = window.set_always_on_top(top) {
+            ccfzf_log!("cannot change always-on-top of {}: {e}", win.label());
+        }
     }
 }
 
-/// Есть ли у окна фокус и когда оно его потеряло — по событиям `Focused`.
+/// Есть ли у окна фокус и когда оно его потеряло — по событиям `Focused`,
+/// по записи на окно.
 ///
 /// Свой учёт, а не `is_focused()`: на Windows tao считает фокус по
 /// `WM_SETFOCUS`/`WM_KILLFOCUS` верхнего окна, а клавиатурный фокус живёт в
 /// дочернем окне WebView2 — ответ там под вопросом. События же те самые, по
 /// которым годами гаснет blur, то есть проверены живьём.
 #[derive(Default)]
-struct PickerFocus(Mutex<(bool, Option<Instant>)>);
+struct PickerFocus(Mutex<[(bool, Option<Instant>); 3]>);
 
 /// Считать ли окно сфокусированным для хоткея вызова.
 ///
@@ -205,13 +276,12 @@ enum Toggle {
     Raise,
 }
 
-/// Развилка хоткея вызова. Без pin — прежняя `picker_toggle`. Запиненное
-/// окно не поверх всех и может уйти под другие; видимое, но без фокуса, оно
-/// хоткеем поднимается (решение head 12.12), а сфокусированное — гаснет.
-fn toggle_action(visible: bool, just_hidden: bool, focused: bool, pin: PinMode) -> Toggle {
+/// Развилка хоткея окна: скрыто — открыть, видно без фокуса — поднять, в фокусе
+/// — закрыть. Pin тут ни при чём: окон три, и без фокуса окно бывает без него.
+fn toggle_action(visible: bool, just_hidden: bool, focused: bool) -> Toggle {
     if picker_toggle(visible, just_hidden) {
         Toggle::Show
-    } else if visible && pin != PinMode::Off && !focused {
+    } else if visible && !focused {
         Toggle::Raise
     } else {
         Toggle::Hide
@@ -224,7 +294,7 @@ fn toggle_action(visible: bool, just_hidden: bool, focused: bool, pin: PinMode) 
 /// отметки иконка в трее перестаёт гасить пикер: клик по ней сначала уводит
 /// фокус, окно гаснет по blur, и только потом до обработчика доходит
 /// отпускание кнопки — которое видит уже скрытое окно и показывает его заново.
-/// `DEBOUNCE` в `toggle_picker` этот случай не ловит: он считает промежутки
+/// `DEBOUNCE` в `toggle_window` этот случай не ловит: он считает промежутки
 /// между самими нажатиями и о гашении по blur ничего не знает.
 ///
 /// Цена — своя: намеренное «Esc, сразу клик по иконке» в пределах `DEBOUNCE`
@@ -259,6 +329,22 @@ fn hide_on_blur_now(app: &tauri::AppHandle) -> bool {
         .unwrap_or(true)
 }
 
+/// Потеря фокуса: на Windows blur приходит раньше фокуса соседнего окна
+/// пикера, поэтому решается через 50 мс на главном потоке. Окно, погашенное
+/// нами самими (Esc, Enter, хоткей), остальные не гасит.
+fn blur_later(app: &tauri::AppHandle, win: Win) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        let main = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if win.visible(&main) && blur_hides(hide_on_blur_now(&main), pin_now(&main), own_focused(&main)) {
+                hide_all(&main);
+            }
+        });
+    });
+}
+
 /// Окно скрыто — сказать об этом фронтенду.
 ///
 /// Опрос `ccfzf --state` идёт по ssh на другую машину и должен прекращаться
@@ -270,39 +356,87 @@ fn hide_on_blur_now(app: &tauri::AppHandle) -> bool {
 /// Уже скрытое окно не гасится повторно: иначе Esc даёт две посылки
 /// `picker-hidden` — сначала от явного скрытия, потом от потери фокуса, которая
 /// заходит сюда же.
-fn hide_window(app: &tauri::AppHandle) {
-    let Some(window) = app.get_webview_window("picker") else { return };
+fn hide_window(app: &tauri::AppHandle, win: Win) {
+    let Some(window) = win.window(app) else { return };
     if !window.is_visible().unwrap_or(false) {
         return;
     }
     let _ = window.hide();
-    // Подложка гасится безусловно, не спрашивая флаги: пикер спрятан — ни
-    // одна раскладка не оправдывает затемнённый стол без списка над ним.
-    if let Err(e) = scrim::set_visible(app, false) {
-        ccfzf_log!("{e}");
-    }
     // `once` снимается здесь, на единственной дороге гашения, и **до**
     // `picker-hidden`: страница по нему перерисует кнопку, и Rust к этому
     // моменту уже обязан быть в `off`. Снимай его на показе — и показ на миг
-    // шёл бы со старым флагом: без подложки и без гашения по blur.
-    store_pin(app, pin_after_hide(pin_now(app)));
-    // Снятый once — снова «поверх всех»; окно уже скрыто, следующий показ
-    // выйдет topmost.
+    // шёл бы со старым флагом: без подложки и без гашения по blur. Пока видно
+    // другое окно, `once` держится.
+    let up = any_visible(app);
+    let was = pin_now(app);
+    let now = pin_after_hide(was, up);
+    store_pin(app, now);
+    // Подложка пересчитывается, а не гасится: она нужна, пока видно хоть одно
+    // окно. Снятый once — снова «поверх всех», и до подложки: см. `apply_on_top`.
     apply_on_top(app);
-    let _ = app.emit("picker-hidden", ());
+    apply_scrim(app, current_fullscreen(app));
+    if was != now {
+        let _ = app.emit("pin-changed", pin_word(now));
+    }
+    let _ = app.emit_to(win.label(), "picker-hidden", ());
     if let Some(state) = app.try_state::<LastHidden>() {
-        *state.0.lock().unwrap() = Some(Instant::now());
+        state.0.lock().unwrap()[win as usize] = Some(Instant::now());
     }
-    if let Some(state) = app.try_state::<PickerSelection>() {
-        *state.0.lock().unwrap() = None;
+    if win == Win::Picker {
+        if let Some(state) = app.try_state::<PickerSelection>() {
+            *state.0.lock().unwrap() = None;
+        }
     }
-    if let Some(poller) = app.try_state::<poller::Poller>() {
-        poller.hidden();
+    if !up {
+        if let Some(poller) = app.try_state::<poller::Poller>() {
+            poller.hidden();
+        }
     }
 }
 
+fn hide_all(app: &tauri::AppHandle) {
+    for win in Win::ALL {
+        hide_window(app, win);
+    }
+}
+
+/// Окно закрыл человек (Esc, свой хоткей, Alt+F4): фокус, бывший у него,
+/// переходит соседнему своему окну — иначе следующий Esc ушёл бы в чужую
+/// программу. Программные гашения (`open_answers`, плитка, настройки) фокус не
+/// раздают: они знают, кому он достанется.
+fn dismiss_window(app: &tauri::AppHandle, win: Win) {
+    let had_focus = app
+        .try_state::<PickerFocus>()
+        .is_some_and(|s| s.0.lock().unwrap()[win as usize].0);
+    hide_window(app, win);
+    if !had_focus {
+        return;
+    }
+    if let Some(next) = Win::ALL.into_iter().find(|w| *w != win && w.visible(app)).and_then(|w| w.window(app)) {
+        let _ = next.set_focus();
+    }
+}
+
+/// Фокус у какого-то из видимых окон пикера. Только видимых: у погашенного
+/// флаг мог не успеть сняться.
+fn own_focused(app: &tauri::AppHandle) -> bool {
+    let Some(state) = app.try_state::<PickerFocus>() else { return false };
+    let focus = *state.0.lock().unwrap();
+    Win::ALL.into_iter().any(|w| focus[w as usize].0 && w.visible(app))
+}
+
+/// Есть ли у окна фокус сейчас или был только что (`seen_focused`).
+fn window_focused(app: &tauri::AppHandle, win: Win) -> bool {
+    app.try_state::<PickerFocus>()
+        .map(|s| {
+            let (focused, blurred_at) = s.0.lock().unwrap()[win as usize];
+            seen_focused(focused, blurred_at, Instant::now())
+        })
+        .unwrap_or(true)
+}
+
 fn toggle_picker(app: &tauri::AppHandle) {
-    toggle_window(app, None);
+    toggle_window(app, Win::Picker, None);
 }
 
 /// Второй хоткей: то же переключение, но открывшееся окно встаёт в режим
@@ -313,7 +447,7 @@ fn toggle_picker(app: &tauri::AppHandle) {
 /// был бы неожиданностью. Дребезг у обоих общий (`LastToggle`), поэтому два
 /// хоткея подряд не откроют окно дважды.
 fn toggle_projects(app: &tauri::AppHandle) {
-    toggle_window(app, Some(MODE_MENU[0].1));
+    toggle_window(app, Win::Picker, Some(MODE_MENU[0].1));
 }
 
 /// Четвёртый хоткей: то же переключение, что у проектного, но в историю.
@@ -323,45 +457,52 @@ fn toggle_projects(app: &tauri::AppHandle) {
 /// чужой. Таблица без пункта `show-history` — та же ошибка, что и опечатка, и
 /// ловит обе сторож `history_hotkey_toggles_into_history`.
 fn toggle_history(app: &tauri::AppHandle) {
-    toggle_window(app, mode_for_menu_id(HISTORY_MENU_ID));
+    toggle_window(app, Win::Picker, mode_for_menu_id(HISTORY_MENU_ID));
 }
 
-/// Режим, который открывает хоткей ответов. Имя то же, что у префикса `/a`
-/// в `frontend-src/picker-mode.js` (`PREFIXES`).
+/// Режим, которым хоткей ответов отмечает показ окна `answers`: по нему кадр
+/// просится с сессией переднего окна.
 const ANSWERS_MODE: &str = "answers";
 
-/// Окно быстрого ввода задачи (пара с Win проектного хоткея). Не режим списка:
-/// страница получает не `picker-mode`, а `picker-ask` с каталогом.
-const ASK_MODE: &str = "ask";
-
-/// Пара с Win проектного хоткея. Скрытое окно показывается сразу рамой ввода;
-/// видимое не перепоказывается — показ чистит страницу, — а получает фокус.
-/// `wasVisible` — то нажатие, на котором страница вправе окно скрыть: видимое и
-/// не заслонённое (то же правило, что у хоткея пикера при pin).
+/// Пара с Win проектного хоткея. Скрытое окно показывается, видимое не
+/// перепоказывается — показ чистит страницу, — а получает фокус. `wasVisible` —
+/// то нажатие, на котором страница вправе окно скрыть: видимое и в фокусе (то
+/// же правило, что у хоткея списка).
 pub(crate) fn show_ask(app: &tauri::AppHandle, cwd: &str) {
-    let Some(window) = app.get_webview_window("picker") else { return };
+    let Some(window) = Win::Ask.window(app) else { return };
     let visible = window.is_visible().unwrap_or(false);
-    let focused = app
-        .try_state::<PickerFocus>()
-        .map(|s| {
-            let (focused, blurred_at) = *s.0.lock().unwrap();
-            seen_focused(focused, blurred_at, Instant::now())
-        })
-        .unwrap_or(true);
-    let was_visible = visible && toggle_action(true, false, focused, pin_now(app)) == Toggle::Hide;
+    let was_visible = visible && toggle_action(true, false, window_focused(app, Win::Ask)) == Toggle::Hide;
     if visible {
         let _ = window.set_focus();
     } else {
-        show_picker(app, Some(ASK_MODE));
+        show_window(app, Win::Ask, None);
     }
-    let _ = app.emit("picker-ask", serde_json::json!({ "cwd": cwd, "wasVisible": was_visible }));
+    let _ = app.emit_to(Win::Ask.label(), "picker-ask", serde_json::json!({ "cwd": cwd, "wasVisible": was_visible }));
 }
 
-/// Пятый хоткей: переключение в режим ответов. Какую сессию показать, решает
-/// страница, спросив менеджера, — Rust называет режим и запоминает переднее
-/// окно (`AnswersForeground`, пишет `toggle_window`): его сессия идёт первой.
+/// Пятый хоткей: окно ответов. Какую сессию показать, решает страница, спросив
+/// менеджера, — Rust запоминает переднее окно (`AnswersForeground`, пишет
+/// `toggle_window`): его сессия идёт первой.
 fn toggle_answers(app: &tauri::AppHandle) {
-    toggle_window(app, Some(ANSWERS_MODE));
+    toggle_window(app, Win::Answers, Some(ANSWERS_MODE));
+}
+
+/// «?», `^R`, `^K`, строка ждущих и `/a` из списка: окно ответов на названной
+/// сессии, список закрывается. Порядок обязателен — сперва показать, потом
+/// гасить: иначе пикер теряет право на передний план.
+#[tauri::command]
+fn open_answers(app: tauri::AppHandle, id: Option<String>) {
+    show_window(&app, Win::Answers, None);
+    emit_answers_open(&app, id, false);
+    hide_window(&app, Win::Picker);
+}
+
+fn emit_answers_open(app: &tauri::AppHandle, id: Option<String>, by_hotkey: bool) {
+    let _ = app.emit_to(
+        Win::Answers.label(),
+        "answers-open",
+        serde_json::json!({ "id": id, "byHotkey": by_hotkey }),
+    );
 }
 
 /// Окно, бывшее передним в момент нажатия хоткея ответов, — до ближайшего
@@ -394,7 +535,7 @@ fn foreground_hwnd() -> Option<isize> {
     None
 }
 
-/// Показать пикер в названном режиме — без переключения.
+/// Показать список в названном режиме — без переключения.
 ///
 /// Так ведут себя все четыре пункта-режима в трее, и это не то же, что хоткей.
 /// Хоткей нажимают вслепую, поэтому он переключает: повторное нажатие обязано
@@ -402,10 +543,10 @@ fn foreground_hwnd() -> Option<isize> {
 /// `History`, ждут историю, а не гашения окна, которое ради этого выбора и
 /// открыли.
 fn show_in_mode(app: &tauri::AppHandle, mode: &str) {
-    show_picker(app, Some(mode));
+    show_window(app, Win::Picker, Some(mode));
 }
 
-/// Сказать странице, с каким режимом открыться.
+/// Сказать странице списка, с каким режимом открыться.
 ///
 /// Режим живёт префиксом в строке поиска, а не флагом, и выставить его может
 /// только страница — Rust про строку поиска не знает ничего. Отсюда два хода:
@@ -419,35 +560,28 @@ fn show_in_mode(app: &tauri::AppHandle, mode: &str) {
 /// `picker-shown` страница чистит строку поиска (`beginShow`), и приди режим
 /// раньше, префикс стёрло бы тем же показом, ради которого его и ставили.
 fn emit_mode(app: &tauri::AppHandle, mode: &str) {
-    let _ = app.emit("picker-mode", mode);
+    let _ = app.emit_to(Win::Picker.label(), "picker-mode", mode);
 }
 
-fn toggle_window(app: &tauri::AppHandle, mode: Option<&str>) {
+fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
     let state = app.state::<LastToggle>();
     {
         let mut last = state.0.lock().unwrap();
         let now = Instant::now();
-        if let Some(prev) = *last {
+        if let Some(prev) = last[win as usize] {
             if now.duration_since(prev) < DEBOUNCE {
                 return;
             }
         }
-        *last = Some(now);
+        last[win as usize] = Some(now);
     }
 
-    let Some(window) = app.get_webview_window("picker") else { return };
+    let Some(window) = win.window(app) else { return };
     let just_hidden = app
         .try_state::<LastHidden>()
-        .and_then(|s| *s.0.lock().unwrap())
+        .and_then(|s| s.0.lock().unwrap()[win as usize])
         .is_some_and(|t| Instant::now().duration_since(t) < DEBOUNCE);
-    let focused = app
-        .try_state::<PickerFocus>()
-        .map(|s| {
-            let (focused, blurred_at) = *s.0.lock().unwrap();
-            seen_focused(focused, blurred_at, Instant::now())
-        })
-        .unwrap_or(true);
-    let action = toggle_action(window.is_visible().unwrap_or(false), just_hidden, focused, pin_now(app));
+    let action = toggle_action(window.is_visible().unwrap_or(false), just_hidden, window_focused(app, win));
     // Переднее окно читается до показа: после `show()` впереди уже сам пикер.
     if mode == Some(ANSWERS_MODE) {
         if let Some(state) = app.try_state::<AnswersForeground>() {
@@ -455,14 +589,14 @@ fn toggle_window(app: &tauri::AppHandle, mode: Option<&str>) {
         }
     }
     match action {
-        Toggle::Show => show_picker(app, mode),
-        Toggle::Hide => hide_window(app),
+        Toggle::Show => show_window(app, win, mode),
+        Toggle::Hide => dismiss_window(app, win),
         // Без режима — только фокус: строка поиска и выбор остаются, ради
-        // этого окно и держат запиненным. С режимом (проекты, история,
-        // ответы) — показ в режиме, как у пунктов-режимов трея на видимом
-        // окне (`show_in_mode`).
+        // этого окно и держат открытым. С режимом (проекты, история, ответы) —
+        // показ в режиме, как у пунктов-режимов трея на видимом окне
+        // (`show_in_mode`).
         Toggle::Raise => match mode {
-            Some(_) => show_picker(app, mode),
+            Some(_) => show_window(app, win, mode),
             None => {
                 let _ = window.set_focus();
             }
@@ -472,22 +606,15 @@ fn toggle_window(app: &tauri::AppHandle, mode: Option<&str>) {
 
 /// Показать окно, не спрашивая, показано ли оно уже, и назвать странице режим.
 ///
-/// Отдельно от `toggle_picker` ради второго хоткея: тот открывает пикер сразу
-/// в режиме проектов, и переключение там было бы неверным — нажатие на уже
-/// открытом пикере обязано сменить режим, а не погасить окно, которое только
-/// что открыли первым хоткеем.
+/// Отдельно от `toggle_window` ради пунктов трея: те открывают список сразу в
+/// режиме, и переключение там было бы неверным — нажатие на уже открытом пикере
+/// обязано сменить режим, а не погасить окно.
 ///
-/// Режим ответов Rust отмечает сам, до геометрии: у него своя рама
-/// (`pickerSize.answers`), и узнай Rust о нём от страницы, окно открылось бы
-/// рамой списка и прыгнуло. Любой другой показ отметку снимает — страница на
-/// показе чистит строку поиска (`beginShow`), то есть открывается список.
-fn show_picker(app: &tauri::AppHandle, mode: Option<&str>) {
-    let Some(window) = app.get_webview_window("picker") else { return };
-    if let Some(state) = app.try_state::<PickerSize>() {
-        let mut request = state.0.lock().unwrap();
-        request.answers = mode == Some(ANSWERS_MODE);
-        request.ask = mode == Some(ASK_MODE);
-    }
+/// У каждого окна своя рама (`Win`): у `answers` — `pickerSize.answers`, у `ask`
+/// — поле ввода. Режим `answers` значит «по хоткею»: кадр просится с сессией
+/// переднего окна.
+fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
+    let Some(window) = win.window(app) else { return };
     // Раскладка на момент показа — та, что запомнена с прошлого раза
     // (`SizeRequest.fullscreen`); просьба о размере со страницы может её
     // сменить уже после показа, и тогда `set_picker_size` пересчитает и размер,
@@ -504,12 +631,7 @@ fn show_picker(app: &tauri::AppHandle, mode: Option<&str>) {
     // Отказ стоит строки в stderr, а не возврата: показ окна дороже размера, и
     // не показать его из-за неудавшейся центровки было бы хуже, чем показать не
     // той ширины.
-    let placed = if current_ask(app) {
-        place_ask(&window, target_monitor(app, &window), picker_scale_now(app), ask_height_now(app))
-    } else {
-        apply_picker_size(app, &window, fullscreen, current_answers(app), picker_scale_now(app))
-    };
-    if let Err(e) = placed {
+    if let Err(e) = apply_picker_size(app, &window, win, fullscreen) {
         ccfzf_log!("{e}");
     }
     let _ = window.show();
@@ -520,18 +642,22 @@ fn show_picker(app: &tauri::AppHandle, mode: Option<&str>) {
     let _ = window.set_focus();
     // Список обновляется на показе: между открытиями он устаревает, а
     // опрашивать закрытый пикер незачем.
-    let _ = app.emit("picker-shown", ());
+    let _ = app.emit_to(win.label(), "picker-shown", ());
     if let Some(poller) = app.try_state::<poller::Poller>() {
         poller.shown();
     }
-    if let Some(mode) = mode.filter(|m| *m != ASK_MODE) {
-        emit_mode(app, mode);
+    match (win, mode) {
+        (Win::Answers, Some(ANSWERS_MODE)) => emit_answers_open(app, None, true),
+        (Win::Picker, Some(mode)) => emit_mode(app, mode),
+        _ => {}
     }
 }
 
 #[tauri::command]
-fn hide_picker(app: tauri::AppHandle) {
-    hide_window(&app);
+fn hide_picker(window: tauri::WebviewWindow) {
+    if let Some(win) = Win::from_label(window.label()) {
+        dismiss_window(window.app_handle(), win);
+    }
 }
 
 /// Версия для шапки справочника клавиш (F1) на странице.
@@ -1063,19 +1189,33 @@ fn center_axis(want: f64, scale: f64, area_pos: i32, area_len: u32) -> i32 {
 /// создании окна с `center: true` — расходиться с ним на смене размера
 /// незачем.
 ///
-/// Зовётся и по скрытому окну — из `show_picker`, до самого показа: монитор
+/// Зовётся и по скрытому окну — из `show_window`, до самого показа: монитор
 /// называет приложение (`target_monitor`), а не окно, так что считать есть по
-/// чему. `set_picker_size` и `resize_picker` зовут `place_picker` сами, по
+/// чему. `set_picker_size` и `resize_picker` зовут `place_window` сами, по
 /// показанному окну и с его монитором (`current_monitor`): просьба со страницы
 /// приходит и по скрытому, а ставить размер там нечему, см. `SizeRequest`.
 fn apply_picker_size(
     app: &tauri::AppHandle,
     window: &tauri::WebviewWindow,
+    win: Win,
     fullscreen: bool,
-    answers: bool,
-    scale: PickerScale,
 ) -> Result<(), String> {
-    place_picker(window, target_monitor(app, window), fullscreen, answers, scale)
+    place_window(app, window, win, target_monitor(app, window), fullscreen)
+}
+
+/// Рама окна по его метке: у `ask` своя, у `answers` — `pickerSize.answers`.
+fn place_window(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+    win: Win,
+    monitor: Option<tauri::window::Monitor>,
+    fullscreen: bool,
+) -> Result<(), String> {
+    let scale = picker_scale_now(app);
+    match win {
+        Win::Ask => place_ask(window, monitor, scale, ask_height_now(app)),
+        _ => place_picker(window, monitor, fullscreen, win == Win::Answers, scale),
+    }
 }
 
 /// Размер и место на названном мониторе — тело `apply_picker_size`.
@@ -1171,14 +1311,14 @@ fn frame_inset(window: &tauri::WebviewWindow) -> (i32, i32) {
 /// краем экрана.
 ///
 /// Отсюда разделение: `set_picker_size` применяет размер только по показанному
-/// окну, а по скрытому лишь запоминает режим — геометрию поставит `show_picker`
+/// окну, а по скрытому лишь запоминает режим — геометрию поставит `show_window`
 /// перед тем, как окно показать. Решает это Rust, а не страница: у скрытого
 /// окна webview умеет усыплять её целиком, и «страница по событию
 /// `picker-shown` перепросит размер» замолчала бы ровно в том случае, ради
 /// которого затевалось.
 ///
 /// Пометки «отложено» здесь больше нет, и это не упрощение ради краткости.
-/// `show_picker` ставит геометрию **на каждом** показе, а не только по
+/// `show_window` ставит геометрию **на каждом** показе, а не только по
 /// отложенной просьбе: монитор ему называет приложение (`target_monitor`), то
 /// есть окно на каждом показе обязано ещё и приехать на нужный экран — с
 /// галкой «Show on active display» тот меняется без всякой просьбы о размере.
@@ -1189,21 +1329,14 @@ fn frame_inset(window: &tauri::WebviewWindow) -> (i32, i32) {
 struct SizeRequest {
     /// Последний названный страницей режим списка.
     fullscreen: bool,
-    /// Показан режим ответов — рама `pickerSize.answers`. Ставит его показ
-    /// окна (хоткей ответов, до `show()`), а дальше — страница на смене режима.
-    answers: bool,
-    /// Показано окно ввода задачи — своя рама, см. `place_ask`.
-    ask: bool,
 }
 
 impl SizeRequest {
     /// Страница назвала режим. Отвечает режимом, если ставить размер надо
     /// сейчас, и `None`, если ставить его некуда — окно скрыто, и геометрию
     /// посчитает ближайший показ.
-    fn asked(&mut self, fullscreen: bool, answers: bool, ask: bool, visible: bool) -> Option<bool> {
+    fn asked(&mut self, fullscreen: bool, visible: bool) -> Option<bool> {
         self.fullscreen = fullscreen;
-        self.answers = answers;
-        self.ask = ask;
         visible.then_some(fullscreen)
     }
 }
@@ -1222,13 +1355,6 @@ fn ask_height_now(app: &tauri::AppHandle) -> f64 {
         .unwrap_or_default()
 }
 
-/// Показано ли окно ввода задачи (`SizeRequest.ask`).
-fn current_ask(app: &tauri::AppHandle) -> bool {
-    app.try_state::<PickerSize>()
-        .map(|s| s.0.lock().unwrap().ask)
-        .unwrap_or(false)
-}
-
 /// Страница померила поле: поставить окну высоту. По скрытому окну только
 /// запоминается — поставит ближайший показ.
 #[tauri::command]
@@ -1236,10 +1362,10 @@ fn set_ask_height(app: tauri::AppHandle, height: f64) -> Result<(), String> {
     if let Some(state) = app.try_state::<AskHeight>() {
         *state.0.lock().unwrap() = height;
     }
-    let Some(window) = app.get_webview_window("picker") else {
-        return Err("picker window is gone".into());
+    let Some(window) = Win::Ask.window(&app) else {
+        return Err("ask window is gone".into());
     };
-    if !window.is_visible().unwrap_or(false) || !current_ask(&app) {
+    if !window.is_visible().unwrap_or(false) {
         return Ok(());
     }
     let monitor = window.current_monitor().ok().flatten().or_else(|| target_monitor(&app, &window));
@@ -1405,25 +1531,18 @@ fn current_fullscreen(app: &tauri::AppHandle) -> bool {
         .unwrap_or(false)
 }
 
-/// Показан ли режим ответов (`SizeRequest.answers`).
-fn current_answers(app: &tauri::AppHandle) -> bool {
-    app.try_state::<PickerSize>()
-        .map(|s| s.0.lock().unwrap().answers)
-        .unwrap_or(false)
-}
-
-
 /// Показать или скрыть подложку под текущую раскладку.
 ///
 /// Отказ не роняет вызывающего: показ и размер самого пикера дороже
 /// затемнения стола позади него, та же расстановка приоритетов, что и у
-/// `apply_picker_size` в `show_picker`.
+/// `apply_picker_size` в `show_window`.
 fn apply_scrim(app: &tauri::AppHandle, fullscreen: bool) {
     let (narrow, wide) = scrim_flags_now(app);
     // Pin спрашивается здесь, а не у вызывающих: подложку ставят показ,
     // `set_picker_size` и `set_pin`, и забудь один из них про pin — подложка
     // вернулась бы ровно на этой дороге.
-    let show = scrim_shown(scrim::scrim_wanted(fullscreen, narrow, wide), pin_now(app) != PinMode::Off);
+    let show = scrim_shown(scrim::scrim_wanted(fullscreen, narrow, wide), pin_now(app) != PinMode::Off)
+        && any_visible(app);
     if let Err(e) = scrim::set_visible(app, show) {
         ccfzf_log!("{e}");
     }
@@ -1431,35 +1550,38 @@ fn apply_scrim(app: &tauri::AppHandle, fullscreen: bool) {
 
 /// Позиция pin со страницы: кнопка, `^G` и загрузка страницы (`always` из
 /// `ui.json`). На видимом окне подложка снимается или возвращается сразу, на
-/// скрытом — значение ждёт показа, `show_picker` спросит его сам.
+/// скрытом — значение ждёт показа, `show_window` спросит его сам. Новая позиция
+/// уходит всем окнам: кнопка есть в каждом.
 #[tauri::command]
 fn set_pin(app: tauri::AppHandle, mode: String) -> Result<(), String> {
     let mode = PinMode::parse(&mode)?;
-    let visible = app
-        .get_webview_window("picker")
-        .and_then(|w| w.is_visible().ok())
-        .unwrap_or(false);
-    store_pin(&app, pin_on_set(mode, visible));
+    let visible = any_visible(&app);
+    let mode = pin_on_set(mode, visible);
+    store_pin(&app, mode);
     // До подложки: см. `apply_on_top`. И на скрытом окне тоже — `always` с
     // загрузки страницы обязан снять topmost до первого показа.
     apply_on_top(&app);
     if visible {
         apply_scrim(&app, current_fullscreen(&app));
     }
+    let _ = app.emit("pin-changed", pin_word(mode));
     Ok(())
 }
 
+/// Раскладка списка сменилась (`^F`, загрузка страницы): рама окна, из которого
+/// позвали.
 #[tauri::command]
-fn set_picker_size(app: tauri::AppHandle, fullscreen: bool, answers: bool, ask: bool) -> Result<(), String> {
-    let Some(window) = app.get_webview_window("picker") else {
-        return Err("picker window is gone".into());
+fn set_picker_size(window: tauri::WebviewWindow, fullscreen: bool) -> Result<(), String> {
+    let app = window.app_handle().clone();
+    let Some(win) = Win::from_label(window.label()) else {
+        return Ok(());
     };
     // Не смогли спросить — считаем окно скрытым: отложенная просьба применится
     // на ближайшем показе, а применённая по скрытому окну не применится
     // никогда.
     let visible = window.is_visible().unwrap_or(false);
     let apply = match app.try_state::<PickerSize>() {
-        Some(state) => state.0.lock().unwrap().asked(fullscreen, answers, ask, visible),
+        Some(state) => state.0.lock().unwrap().asked(fullscreen, visible),
         // Состояния нет только до конца `setup`, а страница до него не
         // загружается; правило при этом то же самое.
         None => visible.then_some(fullscreen),
@@ -1467,14 +1589,10 @@ fn set_picker_size(app: tauri::AppHandle, fullscreen: bool, answers: bool, ask: 
     match apply {
         Some(fullscreen) => {
             // Окно на экране — монитор его, а не `target_monitor`: тот с «Show on
-            // active display» спрашивает курсор, и `^F` или вход в режим ответов
-            // переносили бы окно на экран, где мышь.
+            // active display» спрашивает курсор, и `^F` переносил бы окно на
+            // экран, где мышь.
             let monitor = window.current_monitor().ok().flatten().or_else(|| target_monitor(&app, &window));
-            let result = if ask {
-                place_ask(&window, monitor, picker_scale_now(&app), ask_height_now(&app))
-            } else {
-                place_picker(&window, monitor, fullscreen, answers, picker_scale_now(&app))
-            };
+            let result = place_window(&app, &window, win, monitor, fullscreen);
             // Подложка пересчитывается тут же, а не ждёт следующего показа:
             // `^F` меняет раскладку у уже открытого окна, и без этого вызова
             // затемнение осталось бы от прежнего режима до следующего
@@ -1490,18 +1608,17 @@ fn set_picker_size(app: tauri::AppHandle, fullscreen: bool, answers: bool, ask: 
 /// `dy` — -1, 0 или 1). Широкий список пишет `pickerSize.wide`, режим ответов —
 /// `pickerSize.answers`, в какой бы раскладке тот ни стоял.
 ///
-/// Доля пишется в `config.yaml`, иначе ближайший `show_picker` вернул бы прежний
+/// Доля пишется в `config.yaml`, иначе ближайший `show_window` вернул бы прежний
 /// размер. Мимо `apply_config` намеренно: тот перерегистрирует глобальные
 /// клавиши, а эту команду зовёт автоповтор зажатой клавиши.
 #[tauri::command]
-fn resize_picker(app: tauri::AppHandle, dx: i8, dy: i8) -> Result<(), String> {
-    let Some(window) = app.get_webview_window("picker") else {
-        return Err("picker window is gone".into());
+fn resize_picker(window: tauri::WebviewWindow, dx: i8, dy: i8) -> Result<(), String> {
+    let app = window.app_handle().clone();
+    let Some(win) = Win::from_label(window.label()) else {
+        return Ok(());
     };
     let fullscreen = current_fullscreen(&app);
-    let answers = current_answers(&app);
-    let ask = current_ask(&app);
-    if !(fullscreen || answers || ask) || !window.is_visible().unwrap_or(false) {
+    if (win == Win::Picker && !fullscreen) || !window.is_visible().unwrap_or(false) {
         return Ok(());
     }
     let fail = |e: tauri::Error| format!("cannot resize picker: {e}");
@@ -1520,18 +1637,18 @@ fn resize_picker(app: tauri::AppHandle, dx: i8, dy: i8) -> Result<(), String> {
         .inner_size()
         .map_err(fail)?
         .to_logical::<f64>(window.scale_factor().map_err(fail)?);
-    let frame = if ask { Frame::Ask } else if answers { Frame::Answers } else { Frame::Wide };
+    let frame = match win {
+        Win::Ask => Frame::Ask,
+        Win::Answers => Frame::Answers,
+        Win::Picker => Frame::Wide,
+    };
     let size = (actual.width, actual.height);
     let (scale, halves) = resize_step(picker_scale_now(&app), frame, fullscreen, size, screen, (dx, dy));
     write_config(&config_path()?, &serde_json::json!({ "pickerSize": halves }))?;
     if let Some(state) = app.try_state::<WindowScale>() {
         *state.0.lock().unwrap() = scale;
     }
-    let result = if ask {
-        place_ask(&window, monitor, scale, ask_height_now(&app))
-    } else {
-        place_picker(&window, monitor, fullscreen, answers, scale)
-    };
+    let result = place_window(&app, &window, win, monitor, fullscreen);
     // Тело называет, что сменилось: окно настроек перечитывает форму только по
     // нему, а странице пикера перечитывать нечего.
     let _ = app.emit("config-changed", "pickerSize");
@@ -2879,7 +2996,7 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
     // Размер — тоже без перезапуска, но применяется он не здесь, а на ближайшем
     // показе окна: пикер в этот момент скрыт (он гасит себя перед открытием
     // настроек), а скрытому окну размер не ставится вовсе, см. `SizeRequest`.
-    // Помечать просьбу отложенной больше не нужно: геометрию `show_picker`
+    // Помечать просьбу отложенной больше не нужно: геометрию `show_window`
     // считает на каждом показе, по свежим долям из этого самого состояния.
     //
     // Перепросить размер со страницы по событию `config-changed` нельзя по той
@@ -3072,7 +3189,7 @@ fn tracker_signal_status() -> serde_json::Value {
 /// про потерю фокуса, а здесь пикер уходит по своей же команде.
 #[tauri::command]
 async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
-    hide_window(&app);
+    hide_window(&app, Win::Picker);
     if let Some(window) = app.get_webview_window("settings") {
         // Свёрнутое окно один `show()` с `set_focus()` на Windows не
         // поднимает — надо явно снять минимизацию.
@@ -3968,7 +4085,7 @@ fn answers_hotkey_on(config: &serde_json::Value, windows: bool) -> Option<(Short
 /// каким берётся база: сиблинг `tracker_base` — `place_order::tracker_http`.
 fn tile_press(app: &tauri::AppHandle) {
     // Идемпотентно: уже скрытое окно повторно не гасит.
-    hide_window(app);
+    hide_window(app, Win::Picker);
 
     // Ответ агрегатора берётся у поллера — того же, что кормит страницу. На
     // скрытом окне он отстаёт до восьми минут (бэкофф в `poller.rs`), и это
@@ -4128,17 +4245,14 @@ fn send_place(ctx: PlaceContext, body: String, what: &'static str) {
 ///
 /// Видимость и выбор читаются **до** гашения: `hide_window` выбор забывает.
 fn group_press(app: &tauri::AppHandle) {
-    let visible = app
-        .get_webview_window("picker")
-        .map(|w| w.is_visible().unwrap_or(false))
-        .unwrap_or(false);
+    let visible = Win::Picker.visible(app);
     let selected = if visible {
         app.try_state::<PickerSelection>()
             .and_then(|s| s.0.lock().unwrap().clone())
     } else {
         None
     };
-    hide_window(app);
+    hide_window(app, Win::Picker);
 
     // `macos-windows-manager` незнакомый режим отбрасывает молча — без
     // журнала и без уведомления. Клавиша, заданная на маке явно, выглядела бы
@@ -4499,8 +4613,8 @@ fn tile_item_label(hotkey_registered: Option<bool>) -> &'static str {
 
 fn main() {
     tauri::Builder::default()
-        .manage(LastToggle(Mutex::new(None)))
-        .manage(LastHidden(Mutex::new(None)))
+        .manage(LastToggle(Mutex::new([None; 3])))
+        .manage(LastHidden(Mutex::new([None; 3])))
         .manage(PickerSelection(Mutex::new(None)))
         .manage(AnswersForeground(Mutex::new(None)))
         .manage(AskHeight::default())
@@ -4511,7 +4625,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
@@ -4587,23 +4701,32 @@ fn main() {
             // перечитается сам.
             app.manage(icons::Cache::default());
             app.manage(icons::WindowCache::default());
-            if let Some(window) = app.get_webview_window("picker") {
+            for win in Win::ALL {
+                let Some(window) = app.get_webview_window(win.label()) else { continue };
                 let handle = app.handle().clone();
-                window.on_window_event(move |event| {
-                    if let tauri::WindowEvent::Focused(focused) = event {
+                window.on_window_event(move |event| match event {
+                    tauri::WindowEvent::Focused(focused) => {
                         // Учёт фокуса для хоткея вызова — см. `PickerFocus`.
-                        // Замок отпущен до `hide_window`.
+                        // Замок отпущен до гашения.
                         if let Some(state) = handle.try_state::<PickerFocus>() {
-                            let mut f = state.0.lock().unwrap();
+                            let mut all = state.0.lock().unwrap();
+                            let f = &mut all[win as usize];
                             f.0 = *focused;
                             if !*focused {
                                 f.1 = Some(Instant::now());
                             }
                         }
-                        if !*focused && blur_hides(hide_on_blur_now(&handle), pin_now(&handle)) {
-                            hide_window(&handle);
+                        if !*focused {
+                            blur_later(&handle, win);
                         }
                     }
+                    // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
+                    // снова.
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        dismiss_window(&handle, win);
+                    }
+                    _ => {}
                 });
             }
 
@@ -4837,8 +4960,8 @@ fn main() {
                     // усыпляет страницу, а перехват собирает она. Порядок тот
                     // же, что у режимов (`show_in_mode`).
                     "reopen-disconnected" => {
-                        show_picker(app, None);
-                        let _ = app.emit("reopen-disconnected", ());
+                        show_window(app, Win::Picker, None);
+                        let _ = app.emit_to(Win::Picker.label(), "reopen-disconnected", ());
                     }
                     "quit" => app.exit(0),
                     // Пункты-режимы разбираются таблицей, а не веткой на
@@ -5304,6 +5427,40 @@ mod tests {
     /// Позиция pin приходит со страницы строкой; незнакомое слово — отказ,
     /// а не молчаливое `off`: опечатка в вызове выглядела бы сломанной
     /// кнопкой, а не ошибкой.
+    /// Три окна — три метки: одна таблица на Rust, конфиг и права.
+    #[test]
+    fn win_labels_round_trip() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let caps: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        for w in Win::ALL {
+            assert_eq!(Win::from_label(w.label()), Some(w));
+            let cfg = conf["app"]["windows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["label"] == w.label())
+                .unwrap_or_else(|| panic!("{} нет в tauri.conf.json", w.label()));
+            assert_eq!(cfg["visible"], false, "{}", w.label());
+            assert_eq!(cfg["decorations"], false, "{}", w.label());
+            assert!(
+                caps["windows"].as_array().unwrap().iter().any(|l| l == w.label()),
+                "{} нет в capabilities",
+                w.label()
+            );
+        }
+        assert_eq!(Win::from_label("settings"), None);
+    }
+
+    /// Пикер виден поллеру и подложке, пока видно хоть одно окно.
+    #[test]
+    fn poller_sees_the_picker_while_any_window_is_up() {
+        assert!(!poll_visible([false, false, false]));
+        assert!(poll_visible([false, false, true]));
+        assert!(poll_visible([true, false, false]));
+    }
+
     #[test]
     fn pin_mode_parses_three_words() {
         assert_eq!(PinMode::parse("off"), Ok(PinMode::Off));
@@ -5317,9 +5474,12 @@ mod tests {
     /// вызова, Enter, клик по подложке — все сходятся в `hide_window`.
     #[test]
     fn pin_once_resets_on_hide() {
-        assert_eq!(pin_after_hide(PinMode::Once), PinMode::Off);
-        assert_eq!(pin_after_hide(PinMode::Always), PinMode::Always);
-        assert_eq!(pin_after_hide(PinMode::Off), PinMode::Off);
+        // «До закрытия» держится, пока видно хоть одно окно.
+        assert_eq!(pin_after_hide(PinMode::Once, true), PinMode::Once);
+        assert_eq!(pin_after_hide(PinMode::Once, false), PinMode::Off);
+        assert_eq!(pin_after_hide(PinMode::Always, true), PinMode::Always);
+        assert_eq!(pin_after_hide(PinMode::Always, false), PinMode::Always);
+        assert_eq!(pin_after_hide(PinMode::Off, false), PinMode::Off);
     }
 
     /// `once`, пришедший на скрытое окно, — это нажатие `^G`, обогнанное
@@ -5353,23 +5513,18 @@ mod tests {
         assert!(!on_top(PinMode::Once));
         assert!(!on_top(PinMode::Always));
         // Сброс once при гашении возвращает окну «поверх всех».
-        assert!(on_top(pin_after_hide(PinMode::Once)));
+        assert!(on_top(pin_after_hide(PinMode::Once, false)));
     }
 
-    /// Хоткей на видимом запиненном окне без фокуса поднимает его, а не
-    /// гасит: оно могло уйти под другие окна. На сфокусированном — гасит,
-    /// без pin — как всегда.
+    /// Хоткей окна: скрыто — открыть, видно без фокуса — поднять, в фокусе —
+    /// закрыть. Pin тут ни при чём: окон три, и без фокуса окно бывает и без него.
     #[test]
-    fn toggle_raises_an_unfocused_pinned_window() {
+    fn hotkey_closes_only_a_focused_window() {
         use Toggle::*;
-        assert_eq!(toggle_action(true, false, false, PinMode::Once), Raise);
-        assert_eq!(toggle_action(true, false, false, PinMode::Always), Raise);
-        assert_eq!(toggle_action(true, false, true, PinMode::Always), Hide);
-        // Без pin фокус не спрашивается: окно поверх всех и так видно.
-        assert_eq!(toggle_action(true, false, false, PinMode::Off), Hide);
-        assert_eq!(toggle_action(false, false, false, PinMode::Always), Show);
-        // Только что погасшее не всплывает и не «поднимается».
-        assert_eq!(toggle_action(false, true, false, PinMode::Always), Hide);
+        assert_eq!(toggle_action(false, false, false), Show);
+        assert_eq!(toggle_action(false, true, false), Hide);
+        assert_eq!(toggle_action(true, false, false), Raise);
+        assert_eq!(toggle_action(true, false, true), Hide);
     }
 
     /// Клик по иконке трея уводит фокус раньше, чем доходит до обработчика:
@@ -5388,10 +5543,11 @@ mod tests {
     /// pin включён, в любой из двух позиций.
     #[test]
     fn pin_stops_hiding_on_blur() {
-        assert!(blur_hides(true, PinMode::Off));
-        assert!(!blur_hides(true, PinMode::Once));
-        assert!(!blur_hides(true, PinMode::Always));
-        assert!(!blur_hides(false, PinMode::Off));
+        assert!(blur_hides(true, PinMode::Off, false));
+        assert!(!blur_hides(true, PinMode::Off, true), "переход между своими окнами не гасит");
+        assert!(!blur_hides(true, PinMode::Once, false));
+        assert!(!blur_hides(true, PinMode::Always, false));
+        assert!(!blur_hides(false, PinMode::Off, false));
     }
 
     /// Хоткеи из конфига разбираются той же строкой, какой их пишет человек.
@@ -5574,7 +5730,7 @@ mod tests {
             .expect("toggle_answers пропал — тест сторожит не то")
             .1;
         let (body, _) = body.split_once("\n}").expect("тело toggle_answers не закрыто");
-        assert!(body.contains("toggle_window(app, Some(ANSWERS_MODE))"));
+        assert!(body.contains("toggle_window(app, Win::Answers, Some(ANSWERS_MODE))"));
         assert_eq!(ANSWERS_MODE, "answers");
     }
 
@@ -6938,17 +7094,17 @@ actions:
     #[test]
     fn a_shown_window_gets_the_size_at_once() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false, false, true), Some(true));
+        assert_eq!(req.asked(true, true), Some(true));
     }
 
     /// Скрытому — не ставится вовсе: `set_size` по невыведенному окну на macOS
     /// растягивает его от прежнего угла, а просьба со страницы при загрузке
     /// приходит именно по такому окну. Режим при этом обязан запомниться —
-    /// геометрию по нему посчитает `show_picker`.
+    /// геометрию по нему посчитает `show_window`.
     #[test]
     fn a_hidden_window_remembers_the_mode_instead() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false, false, false), None);
+        assert_eq!(req.asked(true, false), None);
         assert_eq!(req.fullscreen, true);
     }
 
@@ -6958,8 +7114,8 @@ actions:
     #[test]
     fn the_last_request_to_a_hidden_window_wins() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false, false, false), None);
-        assert_eq!(req.asked(false, false, false, false), None);
+        assert_eq!(req.asked(true, false), None);
+        assert_eq!(req.asked(false, false), None);
         assert_eq!(req.fullscreen, false);
     }
 
@@ -6969,7 +7125,7 @@ actions:
     #[test]
     fn the_mode_survives_a_show() {
         let mut req = SizeRequest::default();
-        req.asked(true, false, false, false);
+        req.asked(true, false);
         assert_eq!(req.fullscreen, true, "показ режима не съедает");
     }
 
@@ -6981,17 +7137,6 @@ actions:
         assert_eq!(remember_foreground(Toggle::Show, Some(4242)), Some(4242));
         assert_eq!(remember_foreground(Toggle::Raise, Some(4242)), Some(4242));
         assert_eq!(remember_foreground(Toggle::Show, None), None);
-    }
-
-    /// Режим ответов страница называет той же просьбой, что и раскладку: и
-    /// выход из него (Esc, стёртый префикс) возвращает раму списка.
-    #[test]
-    fn the_page_names_the_answers_frame() {
-        let mut req = SizeRequest::default();
-        assert_eq!(req.asked(false, true, false, true), Some(false));
-        assert!(req.answers);
-        req.asked(false, false, false, true);
-        assert!(!req.answers, "выход из режима ответов обязан снять его раму");
     }
 
     /// Вырожденный экран — это «монитор не назвался», а не «экран нулевой».

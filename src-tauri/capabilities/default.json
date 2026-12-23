@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "picker and settings windows",
-  "windows": ["picker", "settings"],
+  "description": "picker, ask, answers and settings windows",
+  "windows": ["picker", "ask", "answers", "settings"],
   "permissions": ["core:default", "shell:allow-execute"]
 }
