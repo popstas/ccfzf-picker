@@ -85,14 +85,17 @@
         #answers .ans-msg blockquote { margin: var(--ans-par-space) 0; padding: 1px 0 1px 12px; border-left: 3px solid var(--fg-dimmer); }
         #answers .ans-msg blockquote > :first-child { margin-top: 0; }
         #answers .ans-msg blockquote > :last-child { margin-bottom: 0; }
-        /* `.ans-qtext` — имя сессии в тексте вопроса. */
+        /* `.ans-qtext` и `.ans-opt` — имя сессии в тексте вопроса и варианта. */
         #answers .ans-qtext .md-link,
+        #answers .ans-opt .md-link,
         #answers .ans-msg .md-link { text-decoration: underline; }
         #answers .ans-qtext .md-link[data-session],
+        #answers .ans-opt .md-link[data-session],
         #answers .ans-msg .md-link[data-session],
         #answers .ans-msg .md-link[data-path],
         #answers .ans-msg .md-link[data-url] { color: var(--link); cursor: pointer; }
         #answers .ans-qtext .md-link[data-session]:hover,
+        #answers .ans-opt .md-link[data-session]:hover,
         #answers .ans-msg .md-link[data-session]:hover,
         #answers .ans-msg .md-link[data-path]:hover,
         #answers .ans-msg .md-link[data-url]:hover { text-decoration-thickness: 2px; }

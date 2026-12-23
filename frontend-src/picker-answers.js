@@ -709,11 +709,11 @@
   const QUESTION_RE = new RegExp([CODE_RE, URL_RE, MENTION_RE].map(r => r.source).join('|'), 'giu');
 
   /**
-   * Текст вопроса: только имена сессий, теми же правилами, что в тексте хода.
+   * Текст вопроса и варианта: только имена сессий, теми же правилами, что в тексте хода.
    * Markdown тут нет — кавычки кода видны; URL разбирается лишь затем, чтобы
    * `@` внутри него не стал упоминанием.
    */
-  function questionHtml(text, sessionOf) {
+  function namesHtml(text, sessionOf) {
     return esc(text).replace(QUESTION_RE, (match, ticks, code, at, line) => {
       if (ticks) return sessionHtml(ticks.length > 1 ? code.trim() : code, match, sessionOf) || match;
       if (match[0] !== '@') return match;
@@ -988,7 +988,7 @@
         const at = notes.findIndex(x => x.q === q.n);
         const ownButton = at < 0 && f.notesOk === true && !f.readOnly
           ? `<button type="button" class="ans-own" data-q="${esc(q.n)}" title="${ownTitle}" aria-label="Own answer"></button>` : '';
-        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : questionHtml(q.text, sessionOf)}${ownButton}</div>`);
+        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : namesHtml(q.text, sessionOf)}${ownButton}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
           // Агент часто сам пишет «(рекомендую)», «— рекомендую», «(recommended)»
@@ -998,7 +998,7 @@
           const said = /реком|recommend/i.test(String(o.text || ''));
           const rec = !said && q.recommended && String(q.recommended).toLowerCase() === String(o.letter).toLowerCase()
             ? ' <span class="ans-rec">(recommended)</span>' : '';
-          parts.push(`<div class="ans-opt${isPick ? ' picked' : ''}" data-q="${esc(q.n)}" data-letter="${esc(o.letter)}">${esc(o.letter)}) ${o.text == null ? '' : esc(o.text)}${rec}</div>`);
+          parts.push(`<div class="ans-opt${isPick ? ' picked' : ''}" data-q="${esc(q.n)}" data-letter="${esc(o.letter)}">${esc(o.letter)}) ${o.text == null ? '' : namesHtml(o.text, sessionOf)}${rec}</div>`);
         }
         if (at >= 0) parts.push(`<div class="ans-ownrow"><span class="ans-own" data-q="${esc(q.n)}">${esc(notes[at].comment)}</span>${noteButtons(at)}</div>`);
         parts.push('</div>');
@@ -1015,8 +1015,8 @@
       const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
       out.push(`<div class="ans-keys">${f.readOnly ? KEYS_NONE_SEEN : `${KEYS_CHOICES}${own}${keys}`}${pages}</div>`);
     } else if (f.kind === 'dialog') {
-      ask = `<div class="ans-q current"><div class="ans-qtext">${questionHtml(f.dialog?.question || '', sessionOf)}</div>`
-        + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`).join('')
+      ask = `<div class="ans-q current"><div class="ans-qtext">${namesHtml(f.dialog?.question || '', sessionOf)}</div>`
+        + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${namesHtml(o.text, sessionOf)}</div>`).join('')
         + '</div>';
       out.push(ask);
       out.push(`<div class="ans-keys">${KEYS_DIALOG}${pages}</div>`);
