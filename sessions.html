@@ -117,6 +117,21 @@
         #answers .ans-del:hover { color: var(--danger); }
         /* Текст кадра `review` — его содержимое, а не хвост под вопросами. */
         #answers .ans-msg.ans-review { margin-top: 4px; padding-top: 0; border-top: 0; color: var(--fg); }
+        /* Уточнение вопроса (`?`): кнопка рядом с ✎ и блок под вопросом. */
+        #answers button.ans-ask { margin-left: 4px; padding: 0 4px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; opacity: 0; }
+        #answers button.ans-ask::before { content: '?'; }
+        #answers .ans-q.current button.ans-ask, #answers .ans-q:hover button.ans-ask, #answers button.ans-ask:focus-visible { opacity: 1; }
+        #answers button.ans-ask:hover { color: var(--fg-strong); }
+        #answers .ans-detail { margin: 6px 0 4px 14px; padding-left: 10px; border-left: 2px solid var(--border); cursor: auto; }
+        #answers .ans-dhead { display: flex; gap: 8px; color: var(--fg-dim); font-size: calc(var(--ans-zoom, 1) * 13px); }
+        #answers .ans-dhead span { flex: 1 1 auto; overflow-wrap: anywhere; }
+        #answers .ans-drop { padding: 0 4px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; }
+        #answers .ans-drop:hover { color: var(--danger); }
+        #answers .ans-detail .ans-msg { margin: 0; padding: 0; border: 0; color: var(--fg); }
+        #answers .ans-detail .ans-msg > :first-child { margin-top: 4px; }
+        #answers .ans-detail .ans-msg > :last-child { margin-bottom: 0; }
+        #answers .ans-err { color: var(--danger); overflow-wrap: anywhere; }
+        #answers .ans-retry { padding: 0 8px; font: inherit; cursor: pointer; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
         /* Поле ответа `review` — в потоке под текстом, вне #answers-body: перерисовка панели не должна сносить набираемое. */
         #ans-reply { display: block; width: calc(100% - 28px); margin: 10px 14px 4px; box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; outline: none; }
         #ans-reply[hidden] { display: none; }
@@ -1501,6 +1516,8 @@
   const answersNotes = new Map();
   const answersPicks = new Map();
   const answersReplies = new Map();
+  // Уточнения вопросов (`?`): с ответом, ожидающие и с ошибкой; на диск идут первые.
+  const answersAsks = new Map();
   // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
   // ключи, чьи изменения туда ещё не переложены.
   let answersDrafts = [];
@@ -4399,6 +4416,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (reply && reply.result === 'sent') {
         answersNotes.set(key, (answersNotes.get(key) || []).filter(n => !sentNotes.includes(n)));
         answersReplies.delete(key);
+        // Кадр ушёл: уточнения ему больше не нужны, а пришедшее позже некуда класть.
+        answersAsks.delete(key);
       }
       // Отказ и `unclear` выборы не трогают; `stale` — вопросы уже другие.
       if (reply && (reply.result === 'sent' || reply.error === 'stale')) answersPicks.delete(key);
@@ -4458,6 +4477,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function answersTextNodes() {
     const nodes = [];
     for (const area of answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-msg')) {
+      // Блок уточнения не цитируется: исходная сессия его не видела.
+      if (area.closest('.ans-detail')) continue;
       const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
       for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push(n);
     }
@@ -4537,16 +4558,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
     openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), ...own, ...(note && { note }) }, block, note?.comment);
   }
 
-  /** Открыть поле комментария под `anchor` (узел или диапазон); пустая цитата — свой ответ. */
+  /** Поставить поле комментария под `anchor` (узел или диапазон). */
+  function placeBox(anchor) {
+    const under = anchor.getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
+    answersBox.style.top = `${under + answersPanel.scrollTop + 4}px`;
+  }
+
+  /** Открыть поле комментария под `anchor`; пустая цитата — свой ответ, `clarify` — вопрос об уточнении. */
   function openDraft(draft, anchor, text = '') {
     answersDraft = draft;
     answersBox.value = text;
-    const own = draft.q !== undefined && `Own answer to ${draft.q}`;
+    const own = draft.q !== undefined && (draft.clarify ? `Ask for details on ${draft.q}` : `Own answer to ${draft.q}`);
     const what = own || (draft.quote ? 'Comment' : 'Reply');
     answersBox.ariaLabel = own || (draft.quote ? 'Comment on the selected text' : 'Your reply');
-    answersBox.placeholder = `${what} - Enter saves, Shift+Enter new line, Esc cancels`;
-    const under = anchor.getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
-    answersBox.style.top = `${under + answersPanel.scrollTop + 4}px`;
+    answersBox.placeholder = `${what} - Enter ${draft.clarify ? 'asks' : 'saves'}, Shift+Enter new line, Esc cancels`;
+    placeBox(anchor);
     answersBox.hidden = false;
     answersBox.focus();
     answersBox.scrollIntoView({ block: 'nearest' });
@@ -4556,6 +4582,109 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** `r` в кадре `choices`: свой ответ без цитаты, поле — под строкой ответа той копии, что на экране. */
   function writeReply() {
     openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote: '', at: 0 }, shownQuestions().querySelector('.ans-line'));
+  }
+
+  /** Почему по кадру нельзя спросить подробности, или пусто: форк читает транскрипт Claude на сервере ssh. */
+  function clarifyRefusal(frame) {
+    const row = answersRow(frame?.id);
+    if (row && window.Vendors.vendorOf(row).id !== 'claude') return 'details work with Claude Code sessions only';
+    const source = (row && row.source) || CONFIG.sshHost;
+    return !source || source === 'local' ? 'details need a session on the ssh server' : '';
+  }
+
+  /** `?` и кнопка у вопроса `n`: то же поле под вопросом, Enter отправляет и пустым. */
+  function openClarify(n) {
+    const frame = answersState.frame || {};
+    const q = frame.kind === 'choices' && !frame.readOnly && (frame.questions || []).find(x => x.n === n);
+    if (!q || sendingThis()) return;
+    const key = window.PickerAnswers.draftKey(frame);
+    const waiting = window.PickerAnswers.asksFor(answersAsks.get(key), frame).some(a => a.q === n && !a.text && !a.error);
+    const why = clarifyRefusal(frame) || (q.text == null && 'text not parsed - nothing to explain') || (waiting && 'already asking');
+    if (why) {
+      answersState = { ...answersState, hint: why };
+      render();
+      return;
+    }
+    applyAnswers({ state: { ...answersState, current: n, hint: '' }, handled: true });
+    const block = shownQuestions().querySelector(`.ans-q[data-q="${n}"]`);
+    if (block) openDraft({ key, q: n, clarify: true }, block);
+  }
+
+  /**
+   * Спросить подробности по вопросу `n`: `asking…` сразу, ответ форка придёт
+   * сам — ждать его страница не останавливается.
+   */
+  function askDetails(n, ask) {
+    const frame = answersState.frame;
+    const record = window.PickerAnswers.askRecord(frame, n, ask);
+    if (!record) return;
+    const q = frame.questions.find(x => x.n === n);
+    const key = window.PickerAnswers.draftKey(frame);
+    const list = answersAsks.get(key) || [];
+    const earlier = window.PickerAnswers.asksFor(list, frame).filter(a => a.q === n && a.text)
+      .map(a => ({ ask: a.ask, text: a.text }));
+    answersAsks.set(key, [...list, record]);
+    renderKeeping();
+    const row = answersRow(frame.id);
+    const options = (q.options || []).map(o => ({ letter: o.letter, text: o.text }));
+    invoke('clarify_question', {
+      source: (row && row.source) || CONFIG.sshHost,
+      id: frame.id,
+      body: JSON.stringify({ n, question: q.text, options, ask, earlier }),
+    }).then(
+      reply => (reply?.ok ? { text: reply.text } : { error: reply?.why || reply?.error || 'no answer' }),
+      err => ({ error: String(err) }),
+    ).then(result => settleAsk(key, record, result));
+  }
+
+  /** Ответ форка — по ключу кадра, с которого спрашивали, а не на тот, что на экране. */
+  function settleAsk(key, record, result) {
+    const list = answersAsks.get(key) || [];
+    // Убран крестиком или ответ по кадру уже отправлен — класть некуда.
+    if (!list.includes(record)) return;
+    answersAsks.set(key, list.map(a => (a === record ? { ...a, ...result } : a)));
+    keepDraft(key);
+    if (answersState) renderKeeping();
+  }
+
+  /** `×` у блока уточнения. */
+  function dropAsk(at) {
+    const key = window.PickerAnswers.draftKey(answersState.frame);
+    answersAsks.set(key, (answersAsks.get(key) || []).filter(a => a.at !== at));
+    keepDraft(key);
+    renderKeeping();
+  }
+
+  /** `retry` у несостоявшегося: тот же вопрос заново, вместо прежнего блока. */
+  function retryAsk(at) {
+    const record = (answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)) || []).find(a => a.at === at);
+    if (!record || sendingThis()) return;
+    dropAsk(at);
+    askDetails(record.q, record.ask);
+  }
+
+  /**
+   * Перерисовка, когда блок уточнения появляется или исчезает: читаемое не
+   * прыгает, открытое поле остаётся под своим вопросом.
+   */
+  function renderKeeping() {
+    const nodes = () => [...answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-line, .ans-msg, .ans-anns')]
+      .filter(n => !n.closest('.ans-detail'));
+    const top = answersPanel.scrollTop;
+    const list = nodes();
+    const seen = list.findIndex(n => n.offsetTop + n.offsetHeight > top);
+    // Поле комментария к цитате держится за узел над ним: у него нет своего вопроса.
+    const boxed = answersDraft && answersDraft.q === undefined
+      ? list.filter(n => n.offsetTop <= parseFloat(answersBox.style.top)).length - 1 : -1;
+    const marks = [seen, boxed].map(i => (i < 0 ? null : { i, y: list[i].offsetTop }));
+    render();
+    const after = nodes();
+    const [shift, boxShift] = marks.map(m => (m && after[m.i] ? after[m.i].offsetTop - m.y : 0));
+    if (shift) answersPanel.scrollTop = top + shift;
+    if (!answersDraft) return;
+    const block = answersDraft.q !== undefined && shownQuestions().querySelector(`.ans-q[data-q="${answersDraft.q}"]`);
+    if (block) placeBox(block);
+    else if (boxShift) answersBox.style.top = `${parseFloat(answersBox.style.top) + boxShift}px`;
   }
 
   /**
@@ -4615,9 +4744,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     let next = answersDrafts;
     for (const key of answersDirty) {
       let notes = answersNotes.get(key) || [];
-      if (answersDraft?.key === key && answersBox.value.trim()) notes = withOpenNote(notes);
+      // Набранное в поле уточнения — вопрос форку, а не ответ сессии.
+      if (answersDraft?.key === key && !answersDraft.clarify && answersBox.value.trim()) notes = withOpenNote(notes);
       next = window.UiState.keepAnswersDraft(next, {
-        key, notes, picks: answersPicks.get(key), reply: answersReplies.get(key),
+        key, notes, picks: answersPicks.get(key), reply: answersReplies.get(key), asks: answersAsks.get(key),
       });
     }
     answersDirty.clear();
@@ -4645,7 +4775,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Черновики из ui.json — в словари страницы; только на старте. */
   function restoreAnswersDrafts(list) {
     answersDrafts = list;
-    for (const { key, notes, picks, reply } of list) {
+    for (const { key, notes, picks, reply, asks } of list) {
+      if (asks) answersAsks.set(key, asks);
       if (notes) answersNotes.set(key, notes);
       if (picks) answersPicks.set(key, picks);
       if (reply) answersReplies.set(key, reply);
@@ -4661,7 +4792,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function closeDraft(save) {
     if (!answersDraft) return;
     const { key, note } = answersDraft;
-    if (save && (answersBox.value.trim() || note)) answersNotes.set(key, withOpenNote(answersNotes.get(key) || []));
+    if (save && !answersDraft.clarify && (answersBox.value.trim() || note)) answersNotes.set(key, withOpenNote(answersNotes.get(key) || []));
     answersDraft = null;
     answersBox.value = '';
     answersBox.hidden = true;
@@ -4676,11 +4807,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
       e.preventDefault();
       if (!e.repeat) {
-        const { q } = answersDraft;
+        const { q, clarify } = answersDraft;
+        const text = answersBox.value.trim();
         // Сохранённый свой ответ уводит к неотвеченному; пустой (удаление) и Esc — нет.
-        const answered = e.key === 'Enter' && q !== undefined && answersBox.value.trim();
+        const answered = e.key === 'Enter' && q !== undefined && !clarify && text;
         closeDraft(e.key === 'Enter');
-        if (answered) applyAnswers(window.PickerAnswers.ownAnswered(answersState, q, notesNow()));
+        if (clarify && e.key === 'Enter') askDetails(q, text);
+        else if (answered) applyAnswers(window.PickerAnswers.ownAnswered(answersState, q, notesNow()));
         else render();
       }
     } else {
@@ -4903,6 +5036,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // После перерисовки: поле встаёт под свежую строку ответа.
     if (out.write) writeReply();
+    if (out.clarify !== undefined) openClarify(out.clarify);
   }
 
   /**
@@ -4930,7 +5064,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-edit, .ans-del, .ans-own, .ans-send, .ans-opt, .ans-q');
+    const el = e.target.closest('.md-link, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session } = el.dataset;
@@ -4962,6 +5096,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (el.classList.contains('ans-del')) {
       dropNote(Number(el.dataset.note));
+      return;
+    }
+    // Клик по тексту уточнения ничего не выбирает и вопрос текущим не делает.
+    if (el.classList.contains('ans-detail')) return;
+    if (el.classList.contains('ans-ask')) {
+      openClarify(Number(el.dataset.q));
+      return;
+    }
+    if (el.classList.contains('ans-retry')) {
+      retryAsk(Number(el.dataset.at));
+      return;
+    }
+    if (el.classList.contains('ans-drop')) {
+      dropAsk(Number(el.dataset.at));
       return;
     }
     // Выше сторожа выделения: ни кнопка ✎, ни строка своего ответа сами не выделяются,
@@ -5032,6 +5180,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       notes: notesNow(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
       pathOf: raw => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap),
       sessionOf: answersSessionOf,
+      asks: answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)),
+      canClarify: !clarifyRefusal(answersState.frame),
     });
     // Та же разметка заново не пишется: переписанная панель теряла бы клик,
     // начатый на прежнем узле, и выделение в комментарии.

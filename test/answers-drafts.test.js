@@ -146,6 +146,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    answersAsks: new Map(),
     answersDrafts: [],
     answersDirty: new Set(),
     answersSaveTimer: 0,
@@ -179,7 +180,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'writeReply', 'editNote', 'closeDraft', 'draftKeydown',
+  vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'writeReply', 'editNote', 'closeDraft', 'draftKeydown',
     'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'sendAnswers',
     'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
     'withOpenNote', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')

@@ -247,6 +247,19 @@ unsent answer's number now belongs to a different question, the text moves to th
 comment list quoting the old question and the new one counts as unanswered. With a
 selection `Alt+Q` still comments on it, and `r` still writes a general reply. This needs a
 windows11-manager that keeps the history; with an older one nothing changes.
+When a question lacks context, press `?` (in any layout) for the current question,
+or click the `?` button next to `✎`: type what is unclear — or nothing, meaning
+"explain in more detail" — and press Enter. `asking…` appears under the question
+and is replaced by the explanation, a `Details: <your words>` block; answering goes
+on meanwhile, several questions can be asked at once, and asking again about the
+same question builds on the earlier details. A failure shows its reason and
+`retry`; `×` removes a block. The explanation is written by a background fork of
+the session (`claude-wt session clarify` on the ssh server, same model, no tools,
+nothing saved); the session itself never sees your question or the answer, and
+neither goes into what you send. Details are kept until the answer is sent. It works
+for Claude Code sessions on the ssh server; otherwise `?` says why not. A fork costs
+money: a few cents when it reuses the session's prompt cache, the price of the whole
+context when it does not.
 Picks, comments and reply text are kept until sent: closing the window or
 restarting it does not lose them (the 50 most recently edited messages; the
 `answersDrafts` key of `ui.json`).

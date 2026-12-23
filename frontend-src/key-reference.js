@@ -129,6 +129,7 @@
           row('^= / ^-', 'Text size'),
           row('^0', 'Default text size'),
           row('^↑ / ^↓', 'Older / newer answer of the session'),
+          row('?', 'Ask for details on the current question'),
         ] : [],
       },
       {

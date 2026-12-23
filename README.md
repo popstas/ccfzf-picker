@@ -109,7 +109,11 @@ and a session opens in the terminal of your choice.
   (or `✎` at the end of the question) writes an answer to the current one, with
   or without a picked option. Select any text and press `Alt+Q` to comment on it,
   or `r` to write a general reply. All of them are sent along with the answer, or
-  on their own, and `✎` edits them. A reply starting with `/` is run by Claude Code as a
+  on their own, and `✎` edits them. Short of context? `?` (or the `?` button next
+  to `✎`) asks for details on a question: a background fork of the session explains
+  it under that question, and the session itself sees none of it (Claude Code
+  sessions on the ssh server, needs `claude-wt` from a recent ccfzf there; a fork
+  costs money, more when it misses the prompt cache). A reply starting with `/` is run by Claude Code as a
   command only if you allow it on the Answers tab; `!` is always refused.
   `http://` and `https://` links in the agent's text (not in questions or
   options) open in your browser on click. A path to a file

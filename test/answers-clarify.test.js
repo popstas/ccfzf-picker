@@ -1,0 +1,403 @@
+// Уточнение вопроса в режиме ответов (`?`, Стас 23.12): фоновый форк сессии
+// поясняет вопрос, блок встаёт под ним. Чистые функции — напрямую, страница —
+// функциями из sessions.html в vm, тем же приёмом, что в answers-drafts.test.js.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const PickerAnswers = require('../frontend-src/picker-answers.js');
+const UiState = require('../frontend-src/ui-state.js');
+const ActionHotkey = require('../frontend-src/action-hotkey.js');
+const Vendors = require('../frontend-src/vendors.js');
+const { initialState, onKey, render, keyOfEvent, asksFor, askRecord } = PickerAnswers;
+
+const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+
+const opts = [{ letter: 'a', text: 'первый' }, { letter: 'b', text: 'второй' }];
+const choices = (id = 's1', version = 'v1', over = {}) => ({
+  version, id, name: id, state: 'question', kind: 'choices', notesOk: true,
+  questions: [{ n: 1, text: 'Один?', options: opts }, { n: 2, text: 'Два?', options: opts }],
+  waiting: [{ id: 's1' }, { id: 's2' }], ...over,
+});
+const review = (id = 's2') => ({ version: 'r1', id, name: id, state: 'idle', kind: 'review', text: 'Готово.', notesOk: true, waiting: [{ id: 's1' }, { id: 's2' }] });
+const plain = v => JSON.parse(JSON.stringify(v));
+const rec = (frame, n, ask, over = {}) => ({ ...askRecord(frame, n, ask), ...over });
+
+// ── чистые функции ──────────────────────────────────────────────────────────
+
+test('? в любой раскладке: US, русская (Shift+7 и клавиша у правого Shift)', () => {
+  assert.strictEqual(keyOfEvent({ code: 'Slash', key: '?', shiftKey: true }), '?');
+  assert.strictEqual(keyOfEvent({ code: 'Digit7', key: '?', shiftKey: true }), '?');
+  assert.strictEqual(keyOfEvent({ code: 'Slash', key: ',', shiftKey: true }), '?');
+  assert.strictEqual(keyOfEvent({ code: 'Digit7', key: '&', shiftKey: true }), '7');
+  assert.strictEqual(keyOfEvent({ code: 'Slash', key: '.', shiftKey: false }), '.');
+});
+
+test('? в choices просит уточнение текущего вопроса; в readOnly, dialog и review — нет', () => {
+  const out = onKey(initialState(choices()), { key: '?', shift: true });
+  assert.strictEqual(out.clarify, 1);
+  assert.deepStrictEqual(out.state.picks, []);
+  for (const frame of [
+    choices('s1', 'v1', { readOnly: true }), review(), { kind: 'dialog', id: 's1', version: 'd', dialog: { options: [] } },
+    { kind: 'none', id: 's1' },
+  ]) assert.strictEqual(onKey(initialState(frame), { key: '?', shift: true }).clarify, undefined, frame.kind);
+});
+
+test('чужой вопрос под тем же номером уточнения не получает', () => {
+  const list = [rec(choices(), 1, 'что', { text: 'ответ' })];
+  assert.strictEqual(asksFor(list, choices()).length, 1);
+  assert.strictEqual(asksFor(list, choices('s1', 'v2')).length, 1, 'тот же вопрос в новом кадре');
+  const other = choices('s1', 'v2', { questions: [{ n: 1, text: 'Другой?', options: opts }] });
+  assert.deepStrictEqual(asksFor(list, other), []);
+  assert.ok(!render(initialState(other), 0, { asks: list, canClarify: true }).includes('ans-detail'));
+});
+
+test('кнопка ? — за ✎, без текстового узла, остаётся и при своём ответе; без canClarify и в readOnly её нет', () => {
+  const button = '<button type="button" class="ans-ask" data-q="1" title="Ask for details (?)" aria-label="Ask for details"></button>';
+  const html = render(initialState(choices()), 0, { canClarify: true });
+  assert.ok(new RegExp(`class="ans-own"[^>]*></button>${button.replace(/[()?]/g, '\\$&')}`).test(html), html);
+  assert.ok(html.includes('? details'), 'подсказка клавиш');
+  const own = render(initialState(choices()), 0, { canClarify: true, notes: [{ quote: '', q: 1, qv: 'v1', comment: 'свой' }] });
+  assert.ok(own.includes(button), own);
+  for (const none of [
+    render(initialState(choices())),
+    render(initialState(choices('s1', 'v1', { readOnly: true })), 0, { canClarify: true }),
+  ]) assert.ok(!none.includes('ans-ask') && !none.includes('? details'), none);
+});
+
+test('блок: заголовок, ответ markdown, asking…, причина с retry, по порядку и с экранированием', () => {
+  const frame = choices();
+  const asks = [
+    rec(frame, 1, '<script>a</script>', { at: 1, text: '**жирно** <script>b</script>' }),
+    rec(frame, 1, '', { at: 2 }),
+    rec(frame, 2, 'x', { at: 3, error: 'no answer in 120 s <b>' }),
+  ];
+  const html = render(initialState(frame), 0, { asks, canClarify: true });
+  assert.ok(!html.includes('<script>') && !html.includes('<b>'), html);
+  assert.ok(html.includes('Details: &lt;script&gt;a&lt;/script&gt;'), html);
+  assert.ok(html.includes('<strong>жирно</strong>'), html);
+  assert.ok(html.includes('asking…'), html);
+  assert.match(html, /Details</);
+  assert.ok(html.includes('class="ans-retry" data-at="3"'), html);
+  assert.ok(html.includes('class="ans-drop" data-at="1"'), html);
+  assert.ok(html.indexOf('data-at="1"') < html.indexOf('data-at="2"'), 'по порядку');
+  // Блок — после вариантов своего вопроса и до следующего вопроса.
+  const q2 = html.indexOf('class="ans-q" data-q="2"');
+  assert.ok(html.indexOf('data-letter="b"') < html.indexOf('ans-detail') && html.indexOf('data-at="2"') < q2, html);
+});
+
+test('в ui.json идут только уточнения с ответом', () => {
+  const frame = choices();
+  const done = rec(frame, 1, '', { at: 1, text: 'ответ' });
+  const list = UiState.keepAnswersDraft([], { key: 's1', asks: [done, rec(frame, 2, 'x', { at: 2 }), rec(frame, 2, 'y', { at: 3, error: 'e' })] });
+  assert.deepStrictEqual(list, [{ key: 's1', asks: [done] }]);
+  assert.deepStrictEqual(UiState.normalizeUiState({ answersDrafts: plain(list) }).answersDrafts, list);
+  assert.deepStrictEqual(UiState.keepAnswersDraft(list, { key: 's1', asks: [] }), []);
+});
+
+test('блок уточнения не цитируется: его узлы в тексты комментариев не идут', () => {
+  const area = (inDetail, text) => ({ text, closest: sel => (sel === '.ans-detail' && inDetail ? {} : null) });
+  const ctx = {
+    answersBody: { querySelectorAll: () => [area(false, 'вопрос'), area(true, 'из блока')] },
+    NodeFilter: { SHOW_TEXT: 4 },
+    document: { createTreeWalker: a => { let done = false; return { nextNode: () => (done ? null : (done = true, a.text)) }; } },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('answersTextNodes'), ctx);
+  assert.deepStrictEqual(plain(ctx.answersTextNodes()), ['вопрос']);
+});
+
+// ── страница ────────────────────────────────────────────────────────────────
+
+function sourceOf(name) {
+  const re = new RegExp(`\\n {2}(?:async )?function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`);
+  const found = SESSIONS_HTML.match(re);
+  assert.ok(found, `${name} не найдена в sessions.html — тест сторожит не то`);
+  return found[0];
+}
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const settle = async () => { await flush(); await flush(); };
+
+/**
+ * Страница на кадре s1. `clarify_question` не отвечает, пока тест не назовёт
+ * ответ: `reply(i, value)` — i-му запросу. Вёрстка подставная: блок уточнения
+ * добавляет своему вопросу 50 px.
+ */
+function page({ rows = [], frames = { s1: choices(), s2: review() }, ui } = {}) {
+  const calls = [];
+  const sent = [];
+  const timers = [];
+  const box = () => ({ value: '', hidden: true, style: {}, focused: 0, focus() { this.focused++; }, scrollIntoView: () => {} });
+  // Сколько блоков нарисовано выше конца вопроса `q` — по разметке, а не по памяти страницы.
+  const blocks = q => {
+    const drawn = ctx.answersBody.innerHTML.split(new RegExp(`<div class="ans-q(?: current)?" data-q="${q + 1}"`))[0];
+    return drawn.split('class="ans-detail"').length - 1;
+  };
+  const rectAt = bottom => ({ getBoundingClientRect: () => ({ top: 0, bottom: bottom() }) });
+  // Узлы текста для сторожа прокрутки: первый вопрос на месте, строка ответа ниже всех блоков.
+  const node = offsetTop => ({ offsetTop, offsetHeight: 10, closest: () => null });
+  const ctx = {
+    window: { PickerAnswers, ActionHotkey, UiState, Vendors, PathMap: { mapTextPath: () => null }, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
+    document: { activeElement: null },
+    CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay', sshHost: 'agg' },
+    answersState: initialState(frames.s1),
+    answersByHotkey: false, answersSeq: 0, answersBusy: false, answersEnding: false,
+    answersDone: new Set(),
+    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersAsks: new Map(),
+    answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0,
+    answersHtml: '',
+    setTimeout: fn => timers.push(fn),
+    clearTimeout: n => { if (n) timers[n - 1] = null; },
+    disk: {},
+    ROLE: 'answers',
+    sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false,
+    wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
+    answersDraft: null, answersLastOpt: null, replyShown: false,
+    answersBox: box(),
+    answersReply: box(),
+    answersBody: { innerHTML: '', querySelector: () => rectAt(() => 10), querySelectorAll: () => [node(0), node(100 + 50 * blocks(9))] },
+    answersPanel: { querySelector: () => null, ...rectAt(() => 10), scrollTop: 0, style: {} },
+    shownQuestions: () => ({
+      querySelector: sel => {
+        const q = /\.ans-q\[data-q="(\d+)"\]/.exec(sel);
+        if (q) return rectAt(() => 40 * Number(q[1]) + 50 * blocks(Number(q[1])));
+        return { ...rectAt(() => 10), scrollIntoView: () => {} };
+      },
+    }),
+    selectionSync: { sync: () => {} },
+    list: { style: {} },
+    message: { style: {} },
+    notice: '',
+    lastState: { sessions: rows },
+    rowsOf: state => state.sessions,
+    answersHeadHtml: () => '',
+    answersSessionOf: () => null,
+    syncAgain: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, showNotice: () => {},
+    shownModeAndQuery: () => ({ mode: 'answers' }),
+    frames,
+    press: { result: 'sent', frame: { kind: 'none', id: 's1', waiting: [] } },
+    invoke: (cmd, args) => {
+      if (cmd === 'answers_frame') return Promise.resolve(ctx.frames[args.id]);
+      if (cmd === 'save_ui') { ctx.disk = { ...ctx.disk, ...plain(args.ui) }; return Promise.resolve(null); }
+      if (cmd === 'answers_press') { sent.push(plain(args.body)); return Promise.resolve(ctx.press); }
+      assert.strictEqual(cmd, 'clarify_question');
+      return new Promise((resolve, reject) => calls.push({ source: args.source, id: args.id, body: JSON.parse(args.body), resolve, reject }));
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'openOwn', 'closeDraft', 'draftKeydown',
+    'guardFieldKeys', 'replyKeydown', 'dropNote', 'withDrafts', 'loadAnswers', 'sendAnswers', 'applyAnswers',
+    'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'flushAnswersDrafts',
+    'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'renderAnswers',
+    'clarifyRefusal', 'openClarify', 'askDetails', 'settleAsk', 'retryAsk', 'dropAsk', 'renderKeeping'].map(sourceOf).join('\n')
+    + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
+  if (ui) ctx.restoreAnswersDrafts(UiState.normalizeUiState(ui).answersDrafts);
+  ctx.render();
+  const key = (code, k, mods = {}) => ctx.answersKeydown({ code, key: k, preventDefault: () => {}, ...mods });
+  const question = () => key('Slash', '?', { shiftKey: true });
+  const enter = () => key('Enter', 'Enter');
+  const esc = () => key('Escape', 'Escape');
+  const click = (cls, dataset = {}) => {
+    const el = { classList: { contains: c => c === cls }, dataset, ...rectAt(() => 10) };
+    ctx.answersClick({ detail: 1, target: { closest: s => (s.split(', ').includes(`.${cls}`) ? el : null) } });
+  };
+  const type = text => { ctx.answersBox.value = text; ctx.typeNote(); };
+  const ask = text => { question(); type(text); enter(); };
+  const reply = async (i, value) => { calls[i].resolve(value); await settle(); };
+  const pause = () => timers.splice(0).forEach(fn => fn && fn());
+  const html = () => ctx.answersBody.innerHTML;
+  const onDisk = () => JSON.stringify(ctx.disk.answersDrafts || []);
+  return { ctx, calls, sent, key, question, enter, esc, click, type, ask, reply, pause, html, onDisk };
+}
+
+const OK = { ok: true, text: 'Пояснение', costUsd: 0.01, cacheRead: 1, cacheWrite: 0, ms: 5 };
+
+test('? открывает поле под вопросом, Enter с текстом зовёт команду и рисует asking…', () => {
+  const p = page();
+  p.question();
+  assert.strictEqual(p.ctx.answersBox.hidden, false);
+  assert.strictEqual(p.ctx.answersBox.placeholder, 'Ask for details on 1 - Enter asks, Shift+Enter new line, Esc cancels');
+  p.type('что такое первый');
+  p.pause();
+  assert.strictEqual(p.onDisk(), '[]', 'набранное для уточнения — не свой ответ');
+  p.enter();
+  assert.strictEqual(p.ctx.answersBox.hidden, true);
+  assert.strictEqual(p.calls.length, 1);
+  assert.strictEqual(p.calls[0].source, 'agg');
+  assert.strictEqual(p.calls[0].id, 's1');
+  assert.deepStrictEqual(p.calls[0].body, { n: 1, question: 'Один?', options: opts, ask: 'что такое первый', earlier: [] });
+  assert.ok(p.html().includes('asking…'), p.html());
+  assert.ok(!p.onDisk().includes('что такое'), 'asking… на диск не идёт');
+  assert.deepStrictEqual(plain(p.ctx.answersState.picks), []);
+});
+
+test('клик по кнопке ?, Enter с пустым полем — «объясни подробнее»; Esc ничего не шлёт', () => {
+  const p = page();
+  p.click('ans-ask', { q: '2' });
+  assert.match(p.ctx.answersBox.placeholder, /details on 2/);
+  p.enter();
+  assert.strictEqual(p.calls[0].body.n, 2);
+  assert.strictEqual(p.calls[0].body.ask, '');
+  p.click('ans-ask', { q: '1' });
+  p.type('передумал');
+  p.esc();
+  assert.strictEqual(p.ctx.answersBox.hidden, true);
+  assert.strictEqual(p.calls.length, 1);
+  p.pause();
+  assert.strictEqual(p.ctx.answersNotes.get('s1'), undefined, 'набранное не стало своим ответом');
+});
+
+test('уход с кадра с открытым полем уточнения не делает из него свой ответ', async () => {
+  const p = page();
+  p.question();
+  p.type('вопрос форку');
+  await p.ctx.loadAnswers('s2');
+  p.pause();
+  assert.strictEqual(p.ctx.answersDraft, null);
+  assert.deepStrictEqual(plain(p.ctx.answersNotes.get('s1') || []), []);
+});
+
+test('ответ встаёт под вопросом и переживает перезапуск; повторное уточнение несёт прошлое', async () => {
+  const p = page();
+  p.ask('что это');
+  await p.reply(0, OK);
+  assert.ok(p.html().includes('Details: что это') && p.html().includes('Пояснение'), p.html());
+  assert.ok(!p.html().includes('asking…'));
+  const again = page({ ui: p.ctx.disk });
+  assert.ok(again.html().includes('Пояснение'), again.html());
+  p.click('ans-ask', { q: '1' });
+  p.enter();
+  assert.deepStrictEqual(p.calls[1].body.earlier, [{ ask: 'что это', text: 'Пояснение' }]);
+});
+
+test('пока ждём ответа, второй запрос по тому же вопросу не уходит; по другому — уходит', () => {
+  const p = page();
+  p.ask('раз');
+  p.click('ans-ask', { q: '1' });
+  assert.strictEqual(p.ctx.answersDraft, null);
+  assert.strictEqual(p.ctx.answersState.hint, 'already asking');
+  p.click('ans-ask', { q: '2' });
+  p.enter();
+  assert.deepStrictEqual(p.calls.map(c => c.body.n), [1, 2]);
+});
+
+test('ответ пришёл, пока открыто поле своего ответа: набранное и фокус на месте, поле под своим вопросом', async () => {
+  const p = page();
+  p.ask('x');
+  p.ctx.openOwn(2);
+  p.type('набираю');
+  const before = parseFloat(p.ctx.answersBox.style.top);
+  const focused = p.ctx.answersBox.focused;
+  // Ещё один блок над вторым вопросом: поле обязано уехать вместе с ним.
+  p.ctx.answersAsks.get('s1').push({ ...askRecord(choices(), 1, 'y'), at: 1, text: 'раньше' });
+  await p.reply(0, OK);
+  assert.strictEqual(p.ctx.answersBox.value, 'набираю');
+  assert.strictEqual(p.ctx.answersBox.hidden, false);
+  assert.strictEqual(p.ctx.answersBox.focused, focused, 'фокус не уводили и не брали заново');
+  assert.strictEqual(parseFloat(p.ctx.answersBox.style.top), before + 50);
+});
+
+test('прокрутка не прыгает: читаемое сдвигается вместе с блоком над ним', async () => {
+  const p = page();
+  p.ask('x');
+  p.ctx.answersPanel.scrollTop = 120;
+  p.ctx.answersAsks.get('s1').push({ ...askRecord(choices(), 1, 'y'), at: 1, text: 'раньше' });
+  await p.reply(0, OK);
+  assert.strictEqual(p.ctx.answersPanel.scrollTop, 170);
+});
+
+test('ответ пришёл, когда на экране другая сессия: чужой кадр не меняется, при возврате блок у вопроса', async () => {
+  const p = page();
+  p.ask('x');
+  await p.ctx.loadAnswers('s2');
+  const shown = p.html();
+  await p.reply(0, OK);
+  assert.strictEqual(p.html(), shown);
+  await p.ctx.loadAnswers('s1');
+  assert.ok(p.html().includes('Пояснение'), p.html());
+});
+
+test('ошибка ssh, отказ команды и retry: причина на месте asking…, повтор с тем же вопросом', async () => {
+  const p = page();
+  p.ask('непонятно');
+  p.calls[0].reject('ssh failed: Connection reset');
+  await settle();
+  assert.ok(p.html().includes('Connection reset') && !p.html().includes('asking…'), p.html());
+  const at = () => /class="ans-retry" data-at="(\d+)"/.exec(p.html())[1];
+  p.click('ans-retry', { at: at() });
+  assert.strictEqual(p.calls.length, 2);
+  assert.strictEqual(p.calls[1].body.ask, 'непонятно');
+  assert.ok(p.html().includes('asking…') && !p.html().includes('Connection reset'));
+  await p.reply(1, { ok: false, error: 'timeout', why: 'no answer in 120 s' });
+  assert.ok(p.html().includes('no answer in 120 s'), p.html());
+  p.click('ans-retry', { at: at() });
+  await p.reply(2, { ok: false, error: 'empty' });
+  assert.ok(p.html().includes('empty'), p.html());
+});
+
+test('× убирает блок, запоздавший ответ на убранный отбрасывается', async () => {
+  const p = page();
+  p.ask('x');
+  const at = /class="ans-drop" data-at="(\d+)"/.exec(p.html())[1];
+  p.click('ans-drop', { at });
+  assert.ok(!p.html().includes('ans-detail'));
+  await p.reply(0, OK);
+  assert.ok(!p.html().includes('ans-detail'));
+  assert.strictEqual(p.onDisk().includes('Пояснение'), false);
+});
+
+test('ответ отправлен — уточнения уходят с черновиком, пришедшее позже молча отбрасывается', async () => {
+  const p = page();
+  p.ask('x');
+  await p.reply(0, OK);
+  p.ctx.openClarify(2);
+  p.enter();
+  p.key('KeyA', 'a');
+  p.enter();
+  await settle();
+  assert.strictEqual(p.sent.length, 1);
+  await p.reply(1, OK);
+  assert.deepStrictEqual(plain(p.ctx.answersAsks.get('s1') || []), []);
+  assert.strictEqual(p.onDisk(), '[]');
+});
+
+test('send.notes и send.picks с уточнениями и без них одинаковы', async () => {
+  const run = async withAsk => {
+    const p = page();
+    if (withAsk) { p.ask('x'); await p.reply(0, OK); }
+    p.key('KeyA', 'a');
+    p.ctx.openOwn(2);
+    p.type('свой');
+    p.enter();
+    p.enter();
+    await settle();
+    return p.sent;
+  };
+  const without = await run(false);
+  assert.strictEqual(without.length, 1);
+  assert.deepStrictEqual(await run(true), without);
+});
+
+test('не Claude и местный источник — подсказка вместо поля и кнопки', () => {
+  for (const [row, hint] of [
+    [{ id: 's1', vendor: 'codex', source: 'agg' }, 'details work with Claude Code sessions only'],
+    [{ id: 's1', source: 'local' }, 'details need a session on the ssh server'],
+  ]) {
+    const p = page({ rows: [row] });
+    assert.ok(!p.html().includes('ans-ask'), hint);
+    p.question();
+    assert.strictEqual(p.ctx.answersDraft, null);
+    assert.strictEqual(p.ctx.answersState.hint, hint);
+    assert.strictEqual(p.calls.length, 0);
+  }
+});
+
+test('вопрос без разобранного текста спрашивать нечем', () => {
+  const p = page({ frames: { s1: choices('s1', 'v1', { questions: [{ n: 1, options: opts }] }) } });
+  p.question();
+  assert.strictEqual(p.ctx.answersDraft, null);
+  assert.strictEqual(p.ctx.answersState.hint, 'text not parsed - nothing to explain');
+});
