@@ -188,7 +188,7 @@ fn own_endpoint(raw: &serde_json::Value, state: &serde_json::Value) -> String {
     crate::place_order::tracker_http(state, own)
 }
 
-fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, String> {
+pub(crate) fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, String> {
     let raw = crate::load_config()?;
     let state = poller.snapshot().get("state").cloned().unwrap_or(serde_json::Value::Null);
     Ok(own_endpoint(&raw, &state))

@@ -5029,6 +5029,12 @@ fn main() {
                 .build(app)?;
             app.manage(tray_unread::TrayLook::new(tray, tray_icon()));
             spawn_mqtt_watch(app.handle().clone(), mqtt_item);
+            app.manage(tray_unread::Unread::default());
+            // Менеджер с режимом ответов есть только на Windows. Проверка в
+            // рантайме, а не `#[cfg]`: код собирается везде и мёртвым не числится.
+            if cfg!(windows) {
+                tray_unread::spawn(app.handle().clone());
+            }
 
             project_hotkeys::apply_cached(app.handle());
 

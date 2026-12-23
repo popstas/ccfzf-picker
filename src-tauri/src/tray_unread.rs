@@ -4,11 +4,16 @@
 //! сообщают сторож MQTT и опрос менеджера.
 
 use std::sync::Mutex;
+use std::time::Duration;
 
 use tauri::image::Image;
 use tauri::tray::TrayIcon;
+use tauri::Manager;
 
 use crate::mqtt_status::{self, Link};
+
+/// Такт опроса менеджера.
+const EVERY: Duration = Duration::from_secs(5);
 
 const ORANGE: [u8; 4] = [0xFF, 0x98, 0x00, 0xFF];
 const INK: [u8; 4] = [0x20, 0x14, 0x00, 0xFF];
@@ -117,6 +122,12 @@ impl TrayLook {
         self.draw(&state);
     }
 
+    pub fn set_count(&self, count: usize) {
+        let mut state = self.state.lock().unwrap();
+        state.0 = count;
+        self.draw(&state);
+    }
+
     fn draw(&self, (count, link): &(usize, Link)) {
         let (width, height) = (self.plain.width(), self.plain.height());
         let rgba = compose(self.plain.rgba(), width, height, *count, link);
@@ -125,6 +136,56 @@ impl TrayLook {
         // пришла бы цветной, и белый глиф пропал бы на светлой строке меню.
         let _ = self.tray.set_icon_with_as_template(Some(Image::new_owned(rgba, width, height)), true);
     }
+}
+
+/// Непрочитанные сессии кадра — `id` из `waiting`, порядок менеджера (самая
+/// давняя первая).
+pub fn ids_of(frame: &serde_json::Value) -> Vec<String> {
+    frame["waiting"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry["id"].as_str())
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// id непрочитанных с последнего опроса — клик по иконке берёт их отсюда и
+/// запроса не ждёт.
+#[derive(Default)]
+pub struct Unread(pub Mutex<Vec<String>>);
+
+/// Спрашивать менеджера своей машины о непрочитанных. Кадр без `includeSeen`,
+/// что бы ни стояло в `answersIncludeSeen`: считаются только непросмотренные.
+/// Отказ — это ноль, а не прежнее число.
+pub fn spawn(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let mut shown = 0;
+        let mut answering = true;
+        loop {
+            if !crate::user_idle::away(crate::poller::AWAY_AFTER) {
+                let frame = crate::manager_answers::endpoint_now(&app.state::<crate::poller::Poller>())
+                    .and_then(|http| crate::manager_answers::frame(&http, None, false, None, None));
+                // В журнал — только смена, а не строка на каждый такт.
+                if frame.is_ok() != answering {
+                    answering = frame.is_ok();
+                    match &frame {
+                        Ok(_) => ccfzf_log!("unread count: the manager answers again"),
+                        Err(e) => ccfzf_log!("unread count: {e}"),
+                    }
+                }
+                let ids = frame.map(|f| ids_of(&f)).unwrap_or_default();
+                let count = ids.len();
+                *app.state::<Unread>().0.lock().unwrap() = ids;
+                if count != shown {
+                    shown = count;
+                    app.state::<TrayLook>().set_count(count);
+                }
+            }
+            std::thread::sleep(EVERY);
+        }
+    });
 }
 
 #[cfg(test)]
@@ -192,5 +253,24 @@ mod tests {
         assert_eq!(tooltip(3, &Link::Connected), "ccfzf-picker — 3 unread sessions");
         assert_eq!(tooltip(3, &down), "ccfzf-picker — 3 unread sessions — MQTT disconnected: timeout");
         assert_eq!(tooltip(0, &down), "ccfzf-picker — MQTT disconnected: timeout");
+    }
+
+    #[test]
+    fn ids_of_keeps_the_managers_order() {
+        let frame = serde_json::json!({ "waiting": [{ "id": "a", "name": "x" }, { "id": "b", "name": "y" }] });
+        assert_eq!(ids_of(&frame), ["a", "b"]);
+    }
+
+    #[test]
+    fn ids_of_reads_a_frame_without_the_list_as_empty() {
+        for frame in [serde_json::json!({}), serde_json::json!({ "waiting": 3 }), serde_json::Value::Null] {
+            assert!(ids_of(&frame).is_empty(), "{frame}");
+        }
+    }
+
+    #[test]
+    fn ids_of_skips_an_entry_without_an_id() {
+        let frame = serde_json::json!({ "waiting": [{ "name": "x" }, { "id": "" }, { "id": "b" }] });
+        assert_eq!(ids_of(&frame), ["b"]);
     }
 }
