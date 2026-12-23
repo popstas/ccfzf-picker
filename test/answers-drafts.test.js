@@ -575,3 +575,16 @@ test('страница читает черновики на старте, пиш
   const changed = SESSIONS_HTML.match(/\n {2}async function reloadUi\([\s\S]*?\n {2}\}\n/);
   assert.ok(changed && !changed[0].includes('answersDrafts'));
 });
+
+test('черновик хранит номер вопроса своего ответа, прежние записи поля q не получают', () => {
+  const draft = UiState.normalizeUiState({ answersDrafts: [{ key: 's1', notes: [
+    { quote: '', comment: 'свой', at: 0, q: 2 }, { quote: 'раз', comment: 'один', at: 1 },
+    { quote: '', comment: 'общий', at: 0, q: 'x' },
+  ] }] }, {}).answersDrafts[0];
+  assert.deepStrictEqual(draft.notes, [
+    { quote: '', comment: 'свой', at: 0, q: 2 }, { quote: 'раз', comment: 'один', at: 1 }, { quote: '', comment: 'общий', at: 0 },
+  ]);
+  // После перезапуска ответ снова у своего вопроса, а не в общем списке.
+  const html = render(initialState(choices()), 0, { notes: draft.notes.slice(0, 1), noteKey: 'Alt+Q' });
+  assert.ok(html.includes('<span class="ans-own" data-q="2">свой</span>') && !html.includes('ans-anns'), html);
+});
