@@ -54,13 +54,6 @@ impl Link {
         }
     }
 
-    pub fn tooltip(&self) -> String {
-        match self {
-            Link::Down(reason) => format!("ccfzf-picker — MQTT disconnected: {reason}"),
-            _ => "ccfzf-picker".to_string(),
-        }
-    }
-
     /// Метка на значке — только у обрыва. «Подключаемся» длится секунды при
     /// старте, и мигать меткой на каждом запуске незачем.
     pub fn badged(&self) -> bool {
@@ -96,36 +89,16 @@ fn shorten(text: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// Значок с меткой обрыва: красная точка в правом нижнем углу, обведённая
-/// прозрачным кольцом.
+/// Значок с меткой обрыва: красная точка в правом верхнем углу (правый нижний
+/// занят числом непрочитанных), обведённая прозрачным кольцом.
 ///
 /// Кольцо — ради мака: там значок шаблонный, система красит его целиком в
 /// цвет строки меню, и красный становится тем же цветом, что и глиф. Точку
 /// тогда отделяет от глифа только вырезанное вокруг неё кольцо — форма
 /// читается и в монохроме. На Windows кольцо отделяет красное от белого глифа.
-///
-/// Размеры — доли стороны: `favicon.png` 16×16, но картинку могут и
-/// перерисовать, и точка, рассчитанная в пикселях, потерялась бы.
 pub fn badge(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
     let mut out = rgba.to_vec();
-    let side = width.min(height) as f32;
-    let dot = side * 0.25;
-    let ring = dot + (side / 16.0).max(1.0);
-    let cx = width as f32 - dot - 0.5;
-    let cy = height as f32 - dot - 0.5;
-    for y in 0..height {
-        for x in 0..width {
-            let dx = x as f32 + 0.5 - (cx + 0.5);
-            let dy = y as f32 + 0.5 - (cy + 0.5);
-            let d = (dx * dx + dy * dy).sqrt();
-            let i = ((y * width + x) * 4) as usize;
-            if d <= dot {
-                out[i..i + 4].copy_from_slice(&[0xE5, 0x39, 0x35, 0xFF]);
-            } else if d <= ring {
-                out[i + 3] = 0;
-            }
-        }
-    }
+    crate::tray_unread::disc(&mut out, width, height, (13.5, 2.5), 2.5, 0.7, |_, _| [0xE5, 0x39, 0x35, 0xFF]);
     out
 }
 
@@ -232,12 +205,6 @@ mod tests {
     }
 
     #[test]
-    fn tooltip_speaks_only_about_a_broken_link() {
-        assert_eq!(Link::Connected.tooltip(), "ccfzf-picker");
-        assert!(Link::Down("timeout".into()).tooltip().contains("timeout"));
-    }
-
-    #[test]
     fn refused_connection_reads_as_a_short_word() {
         let e = ConnectionError::ConnectionRefused(ConnectReturnCode::NotAuthorized);
         assert_eq!(reason(&e), "not authorized");
@@ -271,11 +238,11 @@ mod tests {
     }
 
     #[test]
-    fn badge_puts_an_opaque_red_dot_in_the_corner() {
+    fn badge_puts_an_opaque_red_dot_in_the_top_right_corner() {
         let out = badge(&white(16), 16, 16);
-        let [r, g, b, a] = pixel(&out, 16, 12, 12);
-        assert_eq!(a, 0xFF);
-        assert!(r > 0xC0 && g < 0x60 && b < 0x60, "точка в углу не красная");
+        assert_eq!(pixel(&out, 16, 13, 2), [0xE5, 0x39, 0x35, 0xFF]);
+        // Правый нижний угол отдан числу непрочитанных.
+        assert_eq!(pixel(&out, 16, 12, 12), [0xFF; 4]);
     }
 
     #[test]
@@ -283,7 +250,7 @@ mod tests {
         let out = badge(&white(16), 16, 16);
         // Между точкой и глифом — прозрачная полоса: на шаблонном значке мака
         // только она и отделяет метку от глифа.
-        assert!((0..16).any(|x| pixel(&out, 16, x, 12)[3] == 0), "кольца нет");
+        assert!((0..16).any(|x| pixel(&out, 16, x, 2)[3] == 0), "кольца нет");
     }
 
     #[test]
@@ -297,8 +264,8 @@ mod tests {
     #[test]
     fn badge_scales_with_the_icon() {
         let out = badge(&white(64), 64, 64);
-        assert_eq!(pixel(&out, 64, 50, 50)[3], 0xFF);
-        assert_eq!(pixel(&out, 64, 50, 50)[1], 0x39);
+        assert_eq!(pixel(&out, 64, 54, 10), [0xE5, 0x39, 0x35, 0xFF]);
+        assert_eq!(pixel(&out, 64, 50, 50), [0xFF; 4]);
         assert_eq!(pixel(&out, 64, 10, 10), [0xFF; 4]);
     }
 }

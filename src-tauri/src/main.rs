@@ -38,6 +38,7 @@ mod session_name;
 mod state_memo;
 mod state_source;
 mod tracker_signal;
+mod tray_unread;
 mod user_idle;
 mod wezterm_bell;
 // После `mod log`: макрос `ccfzf_log!` виден модулю только ниже своего объявления.
@@ -1670,31 +1671,16 @@ fn resize_picker(window: tauri::WebviewWindow, dx: i8, dy: i8) -> Result<(), Str
 /// `favicon.png` нарисован сразу под 16×16. Вшивается в бинарь на компиляции,
 /// а не читается с диска: иначе иконка зависела бы от рабочего каталога и
 /// пропадала бы в собранном приложении.
-/// Сторож связи с брокером: пункт меню, подсказка и метка на значке.
-///
-/// Обе картинки собираются один раз: метка рисуется по пикселям обычного
-/// значка, а не лежит вторым файлом — руками в `icons/` правится только
-/// `favicon.png`, и второй файл разошёлся бы с ним при первой же перерисовке.
-fn spawn_mqtt_watch(tray: tauri::tray::TrayIcon, item: MenuItem<tauri::Wry>) {
-    let plain = tray_icon();
-    let (width, height) = (plain.width(), plain.height());
-    let badged = mqtt_status::badge(plain.rgba(), width, height);
-    let plain = plain.rgba().to_vec();
+/// Сторож связи с брокером: пункт меню, подсказка и метка на значке (значок и
+/// подсказку ставит `tray_unread::TrayLook`).
+fn spawn_mqtt_watch(app: tauri::AppHandle, item: MenuItem<tauri::Wry>) {
     mqtt_status::spawn(
         || load_config().map(|raw| mqtt::broker_from_config(&raw)).unwrap_or_else(|_| {
             mqtt::broker_from_config(&serde_json::Value::Null)
         }),
         move |link| {
             let _ = item.set_text(link.menu_label());
-            let _ = tray.set_tooltip(Some(link.tooltip()));
-            let rgba = if link.badged() { badged.clone() } else { plain.clone() };
-            // Шаблонность заново вместе с картинкой: на маке новая картинка
-            // иначе пришла бы цветной, и белый глиф пропал бы на светлой
-            // строке меню.
-            let _ = tray.set_icon_with_as_template(
-                Some(tauri::image::Image::new_owned(rgba, width, height)),
-                true,
-            );
+            app.state::<tray_unread::TrayLook>().set_link(link.clone());
         },
     );
 }
@@ -5041,7 +5027,8 @@ fn main() {
                     }
                 })
                 .build(app)?;
-            spawn_mqtt_watch(tray, mqtt_item);
+            app.manage(tray_unread::TrayLook::new(tray, tray_icon()));
+            spawn_mqtt_watch(app.handle().clone(), mqtt_item);
 
             project_hotkeys::apply_cached(app.handle());
 
