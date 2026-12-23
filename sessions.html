@@ -44,6 +44,14 @@
         #answers .ans-qtext { color: var(--fg); white-space: pre-wrap; }
         #answers .ans-opt { margin-left: 14px; color: var(--fg-soft); white-space: pre-wrap; }
         #answers .ans-opt.picked { color: var(--fg-strong); background: var(--row-active); }
+        /* Свой ответ на вопрос — строкой под вариантами; выделение её обходит, чтобы не ломать цитату. */
+        #answers .ans-ownrow { display: flex; align-items: flex-start; gap: 8px; margin-left: 14px; color: var(--fg-strong); background: var(--row-active); user-select: none; }
+        #answers .ans-ownrow span.ans-own { flex: 1 1 auto; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+        /* Значок ✎ — из CSS: текст `.ans-qtext` читают цитаты. Не `visibility`: спрятанное фокуса не берёт. */
+        #answers button.ans-own { margin-left: 6px; padding: 0 4px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; opacity: 0; }
+        #answers button.ans-own::before { content: '✎'; }
+        #answers .ans-q.current button.ans-own, #answers .ans-q:hover button.ans-own, #answers button.ans-own:focus-visible { opacity: 1; }
+        #answers button.ans-own:hover { color: var(--fg-strong); }
         #answers .ans-rec { color: var(--ok); }
         #answers .ans-note { color: var(--fg-dim); font-style: italic; }
         #answers .ans-line { margin-top: 8px; font-family: monospace; color: var(--fg-strong); }
@@ -4478,12 +4486,23 @@ const infoBackdrop = document.getElementById('info-backdrop');
     window.CSS.highlights.set('ans-note', new window.Highlight(...ranges));
   }
 
-  /** Клавиша `annotateKey`: открыть поле комментария под выделенным. */
+  /** Клавиша `annotateKey`: комментарий под выделенным, без выделения — свой ответ на текущий вопрос. */
   function annotateSelection() {
     const refusal = window.PickerAnswers.annotateRefusal(answersState.frame);
     const selection = window.getSelection();
     const quote = window.PickerAnswers.quoteText(String(selection));
-    if (refusal === null || !quote || sendingThis()) return;
+    if (refusal === null || sendingThis()) return;
+    if (!quote) {
+      const f = answersState.frame;
+      if (f.kind !== 'choices' || f.readOnly) return;
+      if (refusal) {
+        answersState = { ...answersState, hint: refusal };
+        render();
+        return;
+      }
+      openOwn(answersState.current);
+      return;
+    }
     const range = selection.getRangeAt(0);
     const nodes = answersTextNodes();
     const spans = nodes.map(n => (range.intersectsNode(n)
@@ -4500,12 +4519,28 @@ const infoBackdrop = document.getElementById('info-backdrop');
     openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote, at }, range);
   }
 
+  /**
+   * Свой ответ на вопрос `n`: вопрос становится текущим, поле встаёт под его
+   * блоком той копии, что на экране; уже написанный ответ правится.
+   */
+  function openOwn(n) {
+    if (window.PickerAnswers.annotateRefusal(answersState.frame) !== '' || sendingThis()) return;
+    applyAnswers({ state: { ...answersState, current: n, hint: '' }, handled: true });
+    const block = shownQuestions().querySelector(`.ans-q[data-q="${n}"]`);
+    const own = window.PickerAnswers.ownDraft(answersState.frame, n);
+    if (!block || !own) return;
+    // Ответ на прежний вопрос под этим номером сюда не попадает: у него в `notesFor` номера нет.
+    const note = notesNow()[window.PickerAnswers.notesFor(notesNow(), answersState.frame).findIndex(x => x.q === n)];
+    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), ...own, ...(note && { note }) }, block, note?.comment);
+  }
+
   /** Открыть поле комментария под `anchor` (узел или диапазон); пустая цитата — свой ответ. */
   function openDraft(draft, anchor, text = '') {
     answersDraft = draft;
     answersBox.value = text;
-    const what = draft.quote ? 'Comment' : 'Reply';
-    answersBox.ariaLabel = draft.quote ? 'Comment on the selected text' : 'Your reply';
+    const own = draft.q !== undefined && `Own answer to ${draft.q}`;
+    const what = own || (draft.quote ? 'Comment' : 'Reply');
+    answersBox.ariaLabel = own || (draft.quote ? 'Comment on the selected text' : 'Your reply');
     answersBox.placeholder = `${what} - Enter saves, Shift+Enter new line, Esc cancels`;
     const under = anchor.getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
     answersBox.style.top = `${under + answersPanel.scrollTop + 4}px`;
@@ -4552,16 +4587,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function editNote(index, button) {
     const note = notesNow()[index];
     if (!note || sendingThis()) return;
-    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote: note.quote, at: note.at, note }, button, note.comment);
+    // Правится тем, чем показан: переехавший свой ответ — комментарием к цитате прежнего вопроса.
+    const { comment, ...shown } = window.PickerAnswers.notesFor(notesNow(), answersState.frame)[index];
+    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), ...shown, note }, button, comment);
   }
 
   /** Комментарии с тем, что в открытом поле: новый — в конец, правка — на месте, пустая — удаление. */
   function withOpenNote(list) {
-    const { quote, at, note } = answersDraft;
+    const { key, note, ...written } = answersDraft;
     const comment = answersBox.value.trim();
     const out = [...list];
     const i = note ? out.indexOf(note) : -1;
-    out.splice(i < 0 ? out.length : i, i < 0 ? 0 : 1, ...(comment ? [{ quote, comment, at }] : []));
+    out.splice(i < 0 ? out.length : i, i < 0 ? 0 : 1, ...(comment ? [{ ...written, comment }] : []));
     return out;
   }
 
@@ -4636,8 +4673,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
       e.preventDefault();
       if (!e.repeat) {
+        const { q } = answersDraft;
+        // Сохранённый свой ответ уводит к неотвеченному; пустой (удаление) и Esc — нет.
+        const answered = e.key === 'Enter' && q !== undefined && answersBox.value.trim();
         closeDraft(e.key === 'Enter');
-        render();
+        if (answered) applyAnswers(window.PickerAnswers.ownAnswered(answersState, q, notesNow()));
+        else render();
       }
     } else {
       guardFieldKeys(e, answersBox);
@@ -4886,7 +4927,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-edit, .ans-del, .ans-send, .ans-opt, .ans-q');
+    const el = e.target.closest('.md-link, .ans-edit, .ans-del, .ans-own, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session } = el.dataset;
@@ -4918,6 +4959,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (el.classList.contains('ans-del')) {
       dropNote(Number(el.dataset.note));
+      return;
+    }
+    // Выше сторожа выделения: ни кнопка ✎, ни строка своего ответа сами не выделяются,
+    // а выделенное в другом месте открытию не помеха.
+    if (el.classList.contains('ans-own')) {
+      openOwn(Number(el.dataset.q));
       return;
     }
     const send = el.classList.contains('ans-send');

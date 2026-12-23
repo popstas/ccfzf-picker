@@ -11,7 +11,7 @@
    * контракт в парном плане менеджера. Здесь только чистые функции: какую пару
    * «вопрос — буква» выбрал человек, что отправить и куда перейти. Ответ
    * собирает и печатает менеджер, сверив экран; свободный текст в отправке
-   * один — `notes`, комментарии человека к выделенному.
+   * один — `notes`: свои ответы на вопросы и комментарии человека.
    *
    * Всё видимое — по-английски (CLAUDE.md, «Язык»); причины отказа менеджер
    * присылает по-русски, их переводит `reasonText`.
@@ -234,12 +234,48 @@
     return { key: String(k?.key ?? ''), shift: !!k?.shift, ctrl: !!k?.ctrl };
   }
 
+  /** Свой ответ на вопрос — комментарий без цитаты с номером `q`. */
+  const isOwn = note => Number.isFinite(note?.q);
+
+  const flat = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+  /** Вопрос тем же составом, что `asked` у выборов, без переносов строк: перерисовка — тот же вопрос. */
+  const questionKey = q => asked([{ n: q.n, text: flat(q.text), options: (q.options || []).map(o => ({ letter: o.letter, text: flat(o.text) })) }]);
+
+  /**
+   * Заготовка своего ответа на вопрос `n` кадра, null — вопроса в нём нет. Номера
+   * у Codex/agy начинаются заново, а ключ черновика там — id сессии, поэтому
+   * запись хранит сам вопрос (`qt`, `qk`), а без текста — только `version` (`qv`).
+   */
+  function ownDraft(frame, n) {
+    const q = questionsOf(frame).find(x => x.n === n);
+    if (!q) return null;
+    return { quote: '', at: 0, q: n, qv: frame.version, ...(q.text != null && { qt: q.text, qk: questionKey(q) }) };
+  }
+
+  /**
+   * Комментарии, как их видит этот кадр: свой ответ, под номером которого теперь
+   * другой вопрос, — комментарий к цитате прежнего (без текста — общий ответ).
+   * Порядок и места те же: на них смотрит `data-note`.
+   */
+  function notesFor(notes, frame) {
+    const qs = questionsOf(frame);
+    return (notes || []).map(note => {
+      const q = isOwn(note) && note.qv !== undefined && qs.find(x => x.n === note.q);
+      if (!q || (note.qk && q.text != null ? note.qk === questionKey(q) : note.qv === frame.version)) return note;
+      const { q: _n, qv, qt, qk, ...rest } = note;
+      return { ...rest, quote: qt || '' };
+    });
+  }
+
+  /** Номера отвеченных вопросов: выбран вариант или написан свой ответ. */
+  const answeredSet = (picks, notes) => new Set([...picks.map(p => p.n), ...(notes || []).filter(isOwn).map(x => x.q)]);
+
   /**
    * Следующий вопрос без ответа после `n`, по кругу; все отвечены — `n`.
    * Буквы печатают подряд («ab» — 1a 2b), поэтому текущий уходит вперёд сам.
    */
-  function nextOpen(qs, picks, n) {
-    const answered = new Set(picks.map(p => p.n));
+  function nextOpen(qs, picks, n, notes) {
+    const answered = answeredSet(picks, notes);
     const i = qs.findIndex(q => q.n === n);
     for (let step = 1; step <= qs.length; step++) {
       const q = qs[(i + step) % qs.length];
@@ -261,15 +297,17 @@
   const quoted = q => (/^[!/]/.test(q) ? `"${q}"` : q);
 
   /**
-   * Комментарии → поле `notes`: сначала свои ответы без цитаты (`r`) как есть,
-   * затем `<выделенное> - <комментарий>` по порядку добавления (формат Alt+Q в
+   * Комментарии → поле `notes`: сначала свои ответы на вопросы `<номер> - <текст>`
+   * по номеру, потом общий ответ без цитаты (`r`) как есть, затем `<выделенное> - <комментарий>` по порядку добавления (формат Alt+Q в
    * AutoHotkey); между всеми пустая строка. Управляющие символы кроме `\n` и
    * `\t` менеджер отвергает 400.
    */
   function notesText(notes) {
     const all = notes || [];
     return [
-      ...all.filter(n => !n.quote).map(n => cleanText(n.comment)),
+      // Пустые строки внутри своего ответа — одной: на пустой строке журнал решений (divergence.py) кончает ответ.
+      ...all.filter(isOwn).sort((a, b) => a.q - b.q).map(n => `${n.q} - ${cleanText(n.comment).replace(/\n\s*\n/g, '\n')}`),
+      ...all.filter(n => !n.quote && !isOwn(n)).map(n => cleanText(n.comment)),
       ...all.filter(n => n.quote).map(n => `${quoted(cleanText(n.quote))} - ${cleanText(n.comment)}`),
     ].join('\n\n');
   }
@@ -372,11 +410,21 @@
     }
     // Повтор последнего выбора, когда отвечено всё, — отправка, как на доске.
     const last = state.picks[state.picks.length - 1];
-    if (last && last.n === q.n && last.letter === letter && state.picks.length === qs.length) {
+    const answered = answeredSet(state.picks, notes);
+    if (last && last.n === q.n && last.letter === letter && qs.every(x => answered.has(x.n))) {
       return onKey(state, 'Enter', notes);
     }
     const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
-    return { state: { ...state, picks, current: nextOpen(qs, picks, q.n), hint: '' }, handled: true };
+    return { state: { ...state, picks, current: nextOpen(qs, picks, q.n, notes), hint: '' }, handled: true };
+  }
+
+  /** Свой ответ на вопрос `n` сохранён: дальше к неотвеченному, как после буквы. */
+  function ownAnswered(state, n, raw) {
+    const notes = notesFor(raw, state.frame);
+    const qs = questionsOf(state.frame);
+    // Ответ на вопрос не из кадра (правка в списке внизу) текущий не уводит.
+    const current = qs.some(q => q.n === n) ? nextOpen(qs, state.picks, n, notes) : state.current;
+    return { state: { ...state, current, hint: '' }, handled: true };
   }
 
   /** `Ctrl+↑/↓`: к соседнему значимому ответу сессии (`history` кадра менеджера). */
@@ -389,8 +437,9 @@
     return { state, handled: true, go: 'page', entry };
   }
 
-  function onKey(state, raw, notes = []) {
+  function onKey(state, raw, all = []) {
     const { key, shift, ctrl } = normKey(raw);
+    const notes = notesFor(all, state.frame);
     const same = { state, handled: true };
     if (state.reply) return replyKey(state, { key, shift, ctrl }, notes);
     if (key === 'Tab') return { ...same, go: shift ? 'prev' : 'next' };
@@ -486,7 +535,7 @@
     if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
     const at = { ...state, current: target.q, hint: '' };
-    return target.letter ? choose(at, String(target.letter).toLowerCase(), notes) : { state: at, handled: true };
+    return target.letter ? choose(at, String(target.letter).toLowerCase(), notesFor(notes, state.frame)) : { state: at, handled: true };
   }
 
   /**
@@ -882,18 +931,23 @@
   const keysReview = draft => `${KEYS_ACT} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc close`;
   const KEYS_REPLY = 'Enter send · Shift+Enter new line · Tab next · Esc cancel';
 
-  /** Список комментариев под текстом хода: цитата коротко (у своего ответа её нет), комментарий, правка, крестик. */
-  function notesHtml(notes) {
-    if (!notes.length) return '';
+  /** Правка и крестик комментария `i` — в списке и под вопросом. */
+  const noteButtons = i => `<button type="button" class="ans-edit" data-note="${i}" title="Edit comment" aria-label="Edit comment">✎</button>`
+    + `<button type="button" class="ans-del" data-note="${i}" title="Delete comment" aria-label="Delete comment">×</button>`;
+
+  /**
+   * Список комментариев под текстом хода: цитата коротко (у своего ответа её нет), комментарий, правка, крестик.
+   * Свои ответы на вопросы из `asked` стоят под вопросами; `data-note` — индекс в исходном массиве.
+   */
+  function notesHtml(notes, asked = new Set()) {
     const items = notes.map((n, i) => {
+      if (isOwn(n) && asked.has(n.q)) return '';
       const quote = String(n.quote).replace(/\s+/g, ' ');
       const short = quote.length > 60 ? `${quote.slice(0, 60)}…` : quote;
-      const cited = quote ? `<span class="ans-quote">${esc(short)}</span> - ` : '';
-      return `<div class="ans-ann"><div class="ans-anntext">${cited}${esc(n.comment)}</div>`
-        + `<button type="button" class="ans-edit" data-note="${i}" title="Edit comment" aria-label="Edit comment">✎</button>`
-        + `<button type="button" class="ans-del" data-note="${i}" title="Delete comment" aria-label="Delete comment">×</button></div>`;
-    });
-    return `<div class="ans-anns">${items.join('')}</div>`;
+      const cited = quote ? `<span class="ans-quote">${esc(short)}</span> - ` : isOwn(n) ? `${n.q} - ` : '';
+      return `<div class="ans-ann"><div class="ans-anntext">${cited}${esc(n.comment)}</div>${noteButtons(i)}</div>`;
+    }).join('');
+    return items && `<div class="ans-anns">${items}</div>`;
   }
 
   /**
@@ -901,8 +955,9 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes = [], noteKey = '', headHtml = '', pathOf, sessionOf } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf } = {}) {
     const f = state.frame || {};
+    const notes = notesFor(all, f);
     const head = [];
     if (headHtml) {
       head.push(`<span class="ans-title ans-row">${headHtml}</span>`);
@@ -926,9 +981,14 @@
       const parts = [];
       const picked = new Map(state.picks.map(p => [p.n, p.letter]));
       if (f.textMissing) out.push('<div class="ans-note">text not parsed</div>');
+      // Кнопка своего ответа без текстового узла (значок — CSS): текст `.ans-qtext` читают цитаты.
+      const ownTitle = `Own answer${noteKey ? ` (${esc(noteKey)})` : ''}`;
       for (const q of questionsOf(f)) {
         const cls = q.n === state.current ? 'ans-q current' : 'ans-q';
-        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : questionHtml(q.text, sessionOf)}</div>`);
+        const at = notes.findIndex(x => x.q === q.n);
+        const ownButton = at < 0 && f.notesOk === true && !f.readOnly
+          ? `<button type="button" class="ans-own" data-q="${esc(q.n)}" title="${ownTitle}" aria-label="Own answer"></button>` : '';
+        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : questionHtml(q.text, sessionOf)}${ownButton}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
           // Агент часто сам пишет «(рекомендую)», «— рекомендую», «(recommended)»
@@ -940,15 +1000,18 @@
             ? ' <span class="ans-rec">(recommended)</span>' : '';
           parts.push(`<div class="ans-opt${isPick ? ' picked' : ''}" data-q="${esc(q.n)}" data-letter="${esc(o.letter)}">${esc(o.letter)}) ${o.text == null ? '' : esc(o.text)}${rec}</div>`);
         }
+        if (at >= 0) parts.push(`<div class="ans-ownrow"><span class="ans-own" data-q="${esc(q.n)}">${esc(notes[at].comment)}</span>${noteButtons(at)}</div>`);
         parts.push('</div>');
       }
-      const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || '_'}`).join(' ');
-      // Счётчик у кнопки: список комментариев ниже длинного текста не виден.
-      const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
+      const written = new Set(notes.filter(isOwn).map(x => x.q));
+      const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || (written.has(q.n) ? '' : '_')}${written.has(q.n) ? '+' : ''}`).join(' ');
+      // Счётчик у кнопки: список комментариев ниже длинного текста не виден. Свои ответы видны в строке `answer:`.
+      const comments = notes.length - notes.filter(isOwn).length;
+      const count = comments ? ` + ${comments} comment${comments > 1 ? 's' : ''}` : '';
       if (!f.readOnly) parts.push(`<div class="ans-line">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
       ask = parts.join('');
       out.push(ask);
-      const own = f.notesOk === true ? ' · r reply' : '';
+      const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${esc(noteKey)} own answer` : ''}` : '';
       const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
       out.push(`<div class="ans-keys">${f.readOnly ? KEYS_NONE_SEEN : `${KEYS_CHOICES}${own}${keys}`}${pages}</div>`);
     } else if (f.kind === 'dialog') {
@@ -980,12 +1043,12 @@
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
       out.push(`<div class="ans-msg">${markdown(f.message, pathOf, sessionOf)}</div>`);
     }
-    if (f.kind === 'choices' || f.kind === 'review') out.push(notesHtml(notes));
+    if (f.kind === 'choices' || f.kind === 'review') out.push(notesHtml(notes, new Set(questionsOf(f).map(q => q.n))));
     // Последним: страница прячет повтор, пока начало вопросов ещё на виду.
     if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}${hint}</div>`);
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
+  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, ownAnswered, ownDraft, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
     NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey };
 });

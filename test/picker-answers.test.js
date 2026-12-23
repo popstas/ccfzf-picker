@@ -1034,3 +1034,157 @@ test('имена через запятую и тире без пробела —
   assert.strictEqual(md('@co-x,@.kid'), `<p>${coX('@co-x')},${sessionLink('.kid', '@.kid')}</p>`);
   assert.strictEqual(md('@co-x—да'), `<p>${coX('@co-x')}—да</p>`);
 });
+
+// ── Свой ответ на вопрос ────────────────────────────────────────────────────
+// Комментарий без цитаты с номером вопроса: `{ quote: '', comment, at: 0, q }`.
+
+const own = (q, comment) => ({ quote: '', comment, at: 0, q });
+const OWN_FRAME = over => choicesFrame({ notesOk: true, ...over });
+const ownState = over => A.initialState(OWN_FRAME(over));
+const ownRender = (notes, st = ownState(), noteKey = 'Alt+Q') => A.render(st, 0, { notes, noteKey });
+const askOf = html => html.slice(0, html.indexOf('class="ans-keys"'));
+
+test('notes: свои ответы по номеру вопроса, потом общий ответ, потом цитаты', () => {
+  const notes = [{ quote: 'x', comment: 'c' }, { quote: '', comment: 'r' }, own(123, 'два'), own(122, 'один')];
+  assert.strictEqual(A.notesText(notes), '122 - один\n\n123 - два\n\nr\n\nx - c');
+});
+
+test('свой ответ на все вопросы без вариантов: Enter шлёт пустые picks и notes', () => {
+  const out = A.onKey(ownState(), 'Enter', [own(1, 't')]);
+  assert.deepStrictEqual(out.send, { id: 's1', version: 'v1', picks: [], notes: '1 - t' });
+});
+
+test('отвеченный своим текстом вопрос пропускается, повтор последнего варианта отправляет', () => {
+  const notes = [own(2, 't')];
+  const picked = A.onKey(ownState(), 'a', notes).state;
+  assert.strictEqual(picked.current, 1, 'неотвеченных не осталось');
+  assert.deepStrictEqual(A.onKey(picked, 'a', notes).send.picks, [{ n: 1, letter: 'a' }]);
+  // Без своего ответа у второго вопроса повтор — не отправка.
+  const bare = A.onKey(A.onKey(ownState(), 'a').state, 'ArrowUp').state;
+  assert.strictEqual(A.onKey(bare, 'a').send, undefined);
+});
+
+test('ownAnswered переводит к следующему неотвеченному, отвечены все — остаётся', () => {
+  const qs = [1, 2, 3].map(n => ({ n, text: 'q', options: [{ letter: 'a', text: 'x' }] }));
+  const st = { ...ownState({ questions: qs }), current: 2, hint: 'подсказка' };
+  const next = A.ownAnswered(st, 2, [own(2, 't')]);
+  assert.strictEqual(next.handled, true);
+  assert.deepStrictEqual([next.state.current, next.state.hint], [3, '']);
+  assert.strictEqual(A.ownAnswered({ ...st, picks: [{ n: 3, letter: 'a' }] }, 2, [own(2, 't')]).state.current, 1);
+  assert.strictEqual(A.ownAnswered(st, 2, [own(1, 'a'), own(2, 'b'), own(3, 'c')]).state.current, 2);
+});
+
+test('строка answer: свой ответ «+», вместе с вариантом «b+», счётчик его не считает', () => {
+  const qs = [121, 122, 123, 124].map(n => ({ n, text: 'q', options: [{ letter: 'a', text: 'x' }, { letter: 'b', text: 'y' }] }));
+  const st = { ...ownState({ questions: qs }), picks: [{ n: 121, letter: 'a' }, { n: 123, letter: 'b' }] };
+  const notes = [own(122, 't'), own(123, 'u'), { quote: 'q', comment: 'c', at: 0 }];
+  const html = ownRender(notes, st);
+  assert.ok(html.includes('answer: 121a 122+ 123b+ 124_ + 1 comment <button'), html);
+  assert.ok(ownRender([own(122, 't')], st).includes('answer: 121a 122+ 123b 124_ <button'));
+});
+
+test('у вопроса без своего ответа в конце текста — кнопка ✎ без текстового узла', () => {
+  const html = ownRender([]);
+  const button = '<button type="button" class="ans-own" data-q="1" title="Own answer (Alt+Q)" aria-label="Own answer"></button></div>';
+  assert.ok(html.includes(`Поставить обход?${button}`), html);
+  assert.ok(html.includes(' · r reply · Alt+Q own answer'), html);
+  // Без клавиши кнопка остаётся: это путь мышью.
+  const bare = ownRender([], ownState(), '');
+  assert.ok(bare.includes('title="Own answer" aria-label="Own answer"></button>') && !bare.includes('own answer ·'), bare);
+  for (const st of [A.initialState(choicesFrame()), ownState({ readOnly: true })]) {
+    assert.ok(!ownRender([], st).includes('ans-own'), 'без notesOk и в «только чтение» кнопки нет');
+  }
+});
+
+test('свой ответ — строка после вариантов своего вопроса, не в списке внизу', () => {
+  const notes = [{ quote: 'q', comment: 'c', at: 0 }, own(1, 'мой <script>x</script>')];
+  const html = ownRender(notes);
+  const row = '<div class="ans-ownrow"><span class="ans-own" data-q="1">мой &lt;script&gt;x&lt;/script&gt;</span>'
+    + '<button type="button" class="ans-edit" data-note="1" title="Edit comment" aria-label="Edit comment">✎</button>'
+    + '<button type="button" class="ans-del" data-note="1" title="Delete comment" aria-label="Delete comment">×</button></div></div>';
+  assert.ok(askOf(html).includes(`Нет</div>${row}<div class="ans-q" data-q="2">`), html);
+  assert.ok(!html.includes('<script>'), html);
+  // Кнопки ✎ у этого вопроса больше нет, у второго есть.
+  assert.ok(!html.includes('<button type="button" class="ans-own" data-q="1"'));
+  assert.ok(html.includes('<button type="button" class="ans-own" data-q="2"'));
+  // В списке — только цитата, с исходным индексом.
+  const list = html.slice(html.indexOf('class="ans-anns"'), html.indexOf('class="ans-again"') >>> 0);
+  assert.ok(list.includes('data-note="0"') && !list.includes('data-note="1"'), list);
+  assert.ok(!ownRender([own(1, 't')]).includes('ans-anns'), 'пустого списка нет');
+});
+
+test('свой ответ на вопрос, которого в кадре нет, виден в списке и уходит', () => {
+  const notes = [own(123, 'потерянный')];
+  assert.ok(ownRender(notes).includes('<div class="ans-anntext">123 - потерянный</div>'));
+  assert.strictEqual(A.onKey(ownState(), 'Enter', notes).send.notes, '123 - потерянный');
+});
+
+test('пустые строки внутри своего ответа уходят одной: следующий `N - ` не теряется', () => {
+  assert.strictEqual(A.notesText([own(1, 'абзац\n \n\nвторой'), own(2, 'два')]), '1 - абзац\nвторой\n\n2 - два');
+});
+
+test('правка ответа на вопрос не из кадра текущий не уводит', () => {
+  const st = { ...ownState(), current: 2 };
+  assert.strictEqual(A.ownAnswered(st, 77, [own(77, 't'), own(1, 'a'), own(2, 'b')]).state.current, 2);
+});
+
+// Номера у Codex/agy (и у live-кадра без истории) начинаются заново, а ключ
+// черновика — id сессии: запись хранит сам вопрос (`qt`, `qk`).
+const written = (frame, n, comment) => ({ ...A.ownDraft(frame, n), comment });
+const redrawn = text => choicesFrame({
+  notesOk: true, version: 'v2',
+  questions: [{ ...choicesFrame().questions[0], text }, choicesFrame().questions[1]],
+});
+
+test('тот же вопрос после перерисовки — свой ответ на месте', () => {
+  const note = written(OWN_FRAME(), 1, 't');
+  assert.strictEqual(note.qt, 'Поставить обход?');
+  for (const frame of [redrawn('Поставить\nобход? '), { ...OWN_FRAME({ version: 'v9' }), history: { id: 'h1' } }]) {
+    const html = ownRender([note], A.initialState(frame));
+    assert.ok(html.includes('<span class="ans-own" data-q="1">t</span>') && !html.includes('ans-anns'), html);
+    assert.ok(html.includes('answer: 1+ 2_ <button'), html);
+    assert.strictEqual(A.onKey(A.initialState(frame), 'Enter', [note]).send.notes, '1 - t');
+  }
+});
+
+test('под тем же номером другой вопрос — ответ в списке с цитатой прежнего, новый не отвечен', () => {
+  const note = written(OWN_FRAME(), 1, 't');
+  const otherOptions = OWN_FRAME({ questions: [{ ...choicesFrame().questions[0], options: [{ letter: 'a', text: 'иное' }] }] });
+  for (const frame of [redrawn('Мержить?'), otherOptions]) {
+    const st = A.initialState(frame);
+    const html = ownRender([note], st);
+    assert.ok(!html.includes('ans-ownrow') && html.includes('<button type="button" class="ans-own" data-q="1"'), html);
+    assert.ok(html.includes('<span class="ans-quote">Поставить обход?</span> - t</div>'), html);
+    assert.ok(/answer: 1_[^<]* \+ 1 comment </.test(html), html);
+    assert.strictEqual(A.onKey(st, 'Enter', [note]).send.notes, 'Поставить обход? - t');
+    // Отвеченным он не считается: буква на последнем вопросе к нему возвращает.
+    if (frame.questions.length > 1) assert.strictEqual(A.onKey({ ...st, current: 2 }, 'a', [note]).state.current, 1);
+  }
+});
+
+test('номера в кадре нет — `N - текст`, даже если вопрос записи сохранён', () => {
+  const note = written(OWN_FRAME(), 2, 't');
+  const one = OWN_FRAME({ questions: [choicesFrame().questions[0]] });
+  assert.ok(ownRender([note], A.initialState(one)).includes('<div class="ans-anntext">2 - t</div>'));
+  assert.strictEqual(A.onKey(A.initialState(one), 'Enter', [note]).send.notes, '2 - t');
+});
+
+test('у вопроса без текста свой ответ держится только при той же version, иначе — общий ответ', () => {
+  const bare = version => OWN_FRAME({ version, textMissing: true, questions: choicesFrame().questions.map(q => ({ ...q, text: null })) });
+  const note = written(bare('v1'), 1, 't');
+  assert.ok(!('qt' in note));
+  assert.ok(ownRender([note], A.initialState(bare('v1'))).includes('<span class="ans-own" data-q="1">t</span>'));
+  // Текст разобрали позже, кадр тот же — ответ на месте.
+  assert.ok(ownRender([note], ownState()).includes('<span class="ans-own" data-q="1">t</span>'));
+  const st = A.initialState(bare('v2'));
+  const html = ownRender([note], st);
+  assert.ok(html.includes('<div class="ans-anntext">t</div>') && html.includes('answer: 1_ 2_ + 1 comment <'), html);
+  assert.strictEqual(A.onKey(st, 'Enter', [note]).send.notes, 't');
+});
+
+test('пустые строки схлопываются только при отправке, запись остаётся как набрана', () => {
+  const notes = [own(1, 'абзац\n\nвторой')];
+  assert.strictEqual(A.onKey(ownState(), 'Enter', notes).send.notes, '1 - абзац\nвторой');
+  assert.ok(ownRender(notes).includes('абзац\n\nвторой'));
+  assert.strictEqual(notes[0].comment, 'абзац\n\nвторой');
+});
