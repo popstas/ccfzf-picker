@@ -40,6 +40,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    answersAsks: new Map(),
     keepDraft: () => {},
     answersDraft: null,
     answersLastOpt: null,
@@ -291,7 +292,7 @@ test('тик с той же разметкой не пишет панель за
   let writes = 0;
   let head = '<div class="dot idle"></div>';
   const ctx = {
-    window: { PickerAnswers: { render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) } },
+    window: { PickerAnswers: { draftKey: PickerAnswers.draftKey, render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) } },
     answersState: {},
     answersHtml: '',
     answersPanel: { style: {}, querySelector: () => null },
@@ -308,6 +309,8 @@ test('тик с той же разметкой не пишет панель за
     message: { style: {} },
     notice: '',
     selectionSync: { sync: () => {} },
+    answersAsks: new Map(),
+    clarifyRefusal: () => '',
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
@@ -339,6 +342,7 @@ function notePage(reply) {
     answersNotes: new Map([['s1', [NOTE]], ['s2', [NOTE]]]),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    answersAsks: new Map(),
     keepDraft: () => {},
     answersDraft: null,
     answersLastOpt: null,
@@ -575,6 +579,8 @@ test('renderAnswers переводит путь по строке кадра и 
     message: { style: {} },
     notice: '',
     selectionSync: { sync: () => {} },
+    answersAsks: new Map(),
+    clarifyRefusal: () => '',
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
@@ -783,7 +789,7 @@ function ownPage(frame = OWN) {
     },
   });
   ctx.paintNotes = () => {};
-  vm.runInContext(['openDraft', 'openOwn', 'editNote', 'annotateSelection'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['openDraft', 'placeBox', 'openOwn', 'editNote', 'annotateSelection'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   const altQ = () => ctx.answersKeydown(key('KeyQ', 'q', { altKey: true }));
   const write = (text, how = 'Enter') => {
     ctx.answersBox.value = text;

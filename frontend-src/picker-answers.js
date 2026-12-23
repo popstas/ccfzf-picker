@@ -208,6 +208,9 @@
     if (e?.repeat) return null;
     const code = String(e?.code || '');
     const key = String(e?.key || '');
+    // `?` — по знаку (в русской раскладке это Shift+7) и по клавише `/`, где
+    // русская раскладка даёт запятую.
+    if (key === '?' || (code === 'Slash' && e.shiftKey)) return '?';
     const letter = code.match(/^Key([A-Z])$/);
     if (letter) return letter[1].toLowerCase();
     const digit = code.match(/^Digit([0-9])$/);
@@ -252,6 +255,26 @@
     return { quote: '', at: 0, q: n, qv: frame.version, ...(q.text != null && { qt: q.text, qk: questionKey(q) }) };
   }
 
+  /** Запись, привязанная к вопросу (`ownDraft`), — всё ещё про вопрос `q` этого кадра. */
+  const boundTo = (rec, q, frame) => (rec.qk && q.text != null ? rec.qk === questionKey(q) : rec.qv === frame.version);
+
+  let askedAt = 0;
+
+  /** Заготовка уточнения вопроса `n` (`?`): та же привязка, что у своего ответа; `at` — её имя на странице. */
+  function askRecord(frame, n, ask) {
+    const own = ownDraft(frame, n);
+    if (!own) return null;
+    const { quote, at, ...bound } = own;
+    askedAt = Math.max(Date.now(), askedAt + 1);
+    return { ...bound, ask, at: askedAt };
+  }
+
+  /** Уточнения вопросов этого кадра; под тем же номером теперь другой вопрос — запись чужая. */
+  function asksFor(asks, frame) {
+    const qs = questionsOf(frame);
+    return (asks || []).filter(a => qs.some(q => q.n === a.q && boundTo(a, q, frame)));
+  }
+
   /**
    * Комментарии, как их видит этот кадр: свой ответ, под номером которого теперь
    * другой вопрос, — комментарий к цитате прежнего (без текста — общий ответ).
@@ -261,7 +284,7 @@
     const qs = questionsOf(frame);
     return (notes || []).map(note => {
       const q = isOwn(note) && note.qv !== undefined && qs.find(x => x.n === note.q);
-      if (!q || (note.qk && q.text != null ? note.qk === questionKey(q) : note.qv === frame.version)) return note;
+      if (!q || boundTo(note, q, frame)) return note;
       const { q: _n, qv, qt, qk, ...rest } = note;
       return { ...rest, quote: qt || '' };
     });
@@ -469,6 +492,8 @@
     if (frame.readOnly && (key.length === 1 || key === 'Enter' || key === 'Backspace')) {
       return { state: { ...state, hint: readOnlyText(frame) }, handled: true };
     }
+    // `?` — уточнение текущего вопроса (Стас 23.12); можно ли, решает страница.
+    if (key === '?' && frame.kind === 'choices') return { ...same, clarify: state.current };
     // `r` — свой ответ без цитаты (Стас 10.12): в `review` то же, что Enter, в
     // `choices` — поле комментария без выделенного, буквой варианта не служит.
     if (key === 'r' && (frame.kind === 'choices' || frame.kind === 'review')) {
@@ -950,12 +975,21 @@
     return items && `<div class="ans-anns">${items}</div>`;
   }
 
+  /** Блок уточнения под вопросом: пока ответа нет — `asking…`, не вышло — причина и `retry`. */
+  function detailHtml(a, pathOf, sessionOf) {
+    const body = a.text ? `<div class="ans-msg">${markdown(a.text, pathOf, sessionOf)}</div>`
+      : a.error ? `<div class="ans-err">${esc(a.error)} <button type="button" class="ans-retry" data-at="${esc(a.at)}">retry</button></div>`
+        : '<div class="ans-note">asking…</div>';
+    return `<div class="ans-detail"><div class="ans-dhead"><span>${a.ask ? `Details: ${esc(a.ask)}` : 'Details'}</span>`
+      + `<button type="button" class="ans-drop" data-at="${esc(a.at)}" title="Remove details" aria-label="Remove details">×</button></div>${body}</div>`;
+  }
+
   /**
    * `headHtml` — готовая шапка: первая строка списка, которую собирает страница
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, asks = [], canClarify = false } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -983,12 +1017,16 @@
       if (f.textMissing) out.push('<div class="ans-note">text not parsed</div>');
       // Кнопка своего ответа без текстового узла (значок — CSS): текст `.ans-qtext` читают цитаты.
       const ownTitle = `Own answer${noteKey ? ` (${esc(noteKey)})` : ''}`;
+      const clarify = canClarify && !f.readOnly;
+      const details = asksFor(asks, f);
       for (const q of questionsOf(f)) {
         const cls = q.n === state.current ? 'ans-q current' : 'ans-q';
         const at = notes.findIndex(x => x.q === q.n);
         const ownButton = at < 0 && f.notesOk === true && !f.readOnly
           ? `<button type="button" class="ans-own" data-q="${esc(q.n)}" title="${ownTitle}" aria-label="Own answer"></button>` : '';
-        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : namesHtml(q.text, sessionOf)}${ownButton}</div>`);
+        const askButton = clarify && q.text != null
+          ? `<button type="button" class="ans-ask" data-q="${esc(q.n)}" title="Ask for details (?)" aria-label="Ask for details"></button>` : '';
+        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : namesHtml(q.text, sessionOf)}${ownButton}${askButton}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
           // Агент часто сам пишет «(рекомендую)», «— рекомендую», «(recommended)»
@@ -1001,6 +1039,7 @@
           parts.push(`<div class="ans-opt${isPick ? ' picked' : ''}" data-q="${esc(q.n)}" data-letter="${esc(o.letter)}">${esc(o.letter)}) ${o.text == null ? '' : namesHtml(o.text, sessionOf)}${rec}</div>`);
         }
         if (at >= 0) parts.push(`<div class="ans-ownrow"><span class="ans-own" data-q="${esc(q.n)}">${esc(notes[at].comment)}</span>${noteButtons(at)}</div>`);
+        for (const a of details) if (a.q === q.n) parts.push(detailHtml(a, pathOf, sessionOf));
         parts.push('</div>');
       }
       const written = new Set(notes.filter(isOwn).map(x => x.q));
@@ -1013,7 +1052,7 @@
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${esc(noteKey)} own answer` : ''}` : '';
       const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
-      out.push(`<div class="ans-keys">${f.readOnly ? KEYS_NONE_SEEN : `${KEYS_CHOICES}${own}${keys}`}${pages}</div>`);
+      out.push(`<div class="ans-keys">${f.readOnly ? KEYS_NONE_SEEN : `${KEYS_CHOICES}${own}${clarify ? ' · ? details' : ''}${keys}`}${pages}</div>`);
     } else if (f.kind === 'dialog') {
       ask = `<div class="ans-q current"><div class="ans-qtext">${namesHtml(f.dialog?.question || '', sessionOf)}</div>`
         + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${namesHtml(o.text, sessionOf)}</div>`).join('')
@@ -1049,6 +1088,6 @@
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, ownAnswered, ownDraft, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
+  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
     NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey };
 });
