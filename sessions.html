@@ -1522,8 +1522,7 @@
   // разная формулировка одной и той же беды читалась бы как две разных.
   function noSources() {
     if ((CONFIG.sshHost && CONFIG.sshHost.trim()) || CONFIG.localSource) return false;
-    error = 'no source: set the host with sessions, or turn on sessions from this machine';
-    render();
+    openFailed('no source: set the host with sessions, or turn on sessions from this machine');
     return true;
   }
   // Путь помощника, разворачивающего команду на месте. Спрашивается у Rust:
@@ -4259,8 +4258,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * Забыть кадр: префикс режима снимается, `render` сбрасывает остальное.
-   * Следующим идёт гашение окна (Esc, `q`, `w`), открытие сессии или уже
-   * случившееся гашение (`picker-hidden`).
+   * Следующим идёт гашение окна (Esc, `q`, `w`) или уже случившееся гашение
+   * (`picker-hidden`).
    */
   function leaveAnswers() {
     search.value = '';
@@ -4784,14 +4783,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * `e`: перейти в окно сессии — той же дорогой, что Enter в списке (подъём
-   * окна, менеджер или местный терминал; окно Answer гасится там же). Кадр
-   * забываем до открытия: в кадре ошибка открытия не видна (renderAnswers
-   * рисует только notice). Просмотренной сессию не делаем.
+   * окна, менеджер или местный терминал; окно Answer гасится там же). Кадр не
+   * забывается: отменили или не вышло — он остаётся с причиной (openFailed), а
+   * после удачи его снимет `picker-hidden`. Просмотренной сессию не делаем.
    */
   function openFromAnswers(id) {
     // Сессия только из `waiting` менеджера строки не имеет — окно ищется по id.
     const row = answersRow(id);
-    leaveAnswers();
     if (row) openSession(row);
     else focusSession({ id });
   }
@@ -5087,13 +5085,27 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * нам, — и это сознательный размен: отчёт о подъёме окна того не стоит. У
    * ветки http ответ есть, и отказ доезжает до статуслайна пикера.
    */
+  /**
+   * Открытие не вышло. Список называет причину строкой отказа. Кадр Answer
+   * рисует только notice, а окно, погашенное перед просьбой (`hiddenId`),
+   * возвращается с той же сессией — список при этом не трогаем.
+   */
+  function openFailed(text, hiddenId) {
+    if (ROLE !== 'answers') {
+      error = text;
+      render();
+      return;
+    }
+    if (hiddenId) invoke('open_answers', { id: hiddenId, keepList: true }).catch(() => {});
+    showNotice(text);
+  }
+
   async function focusSession(row) {
     await invoke('hide_picker');
     try {
       await invoke('focus_window_mqtt', { id: row.id, base: focusBase(row), http: focusHttp(row) });
     } catch (e) {
-      error = String(e);
-      render();
+      openFailed(String(e), row.id);
       return;
     }
     error = '';
@@ -5127,8 +5139,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     try {
       await invoke('open_desktop_session', { id: row.id });
     } catch (e) {
-      error = String(e);
-      render();
+      openFailed(String(e), row.id);
       return;
     }
     error = '';
@@ -5329,8 +5340,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // 02.12). Ничего не запускаем — только говорим, почему.
     if (action === 'none') {
       const who = window.Vendors.vendorOf(row).name;
-      error = `${who} window not found: "${sessionName(row)}" is running, and its window cannot be raised from here`;
-      render();
+      openFailed(`${who} window not found: "${sessionName(row)}" is running, and its window cannot be raised from here`);
       return;
     }
     // Сессию завело приложение Claude Desktop — туда её и возвращаем. Флаг
@@ -5357,8 +5367,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // без единого слова.
       const refused = (strategy === 'resume' || strategy === 'takeover')
         && window.OpenStrategy.pathProblem(row.cwd);
-      if (refused) { error = refused; render(); }
-      else if (helperNeeded(terminal)) { error = helperError || 'terminal helper is not available'; render(); }
+      if (refused) openFailed(refused);
+      else if (helperNeeded(terminal)) openFailed(helperError || 'terminal helper is not available');
+      // Список молчит, как и раньше; `e` в Answer без единого слова — поломка на вид.
+      else if (ROLE === 'answers') openFailed(`Cannot open "${sessionName(row)}" from here`);
       return;
     }
     // Пункт трея спрашивает один раз на весь список и зовёт с `confirmed`.
@@ -5380,8 +5392,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     try {
       await invoke('spawn_detached', { argv: cmd.argv, cwd: cmd.cwd });
     } catch (e) {
-      error = String(e);
-      render();
+      openFailed(String(e));
       return;
     }
     // Отметка «посмотрел» ставится здесь: другого повода на маке нет.
@@ -5434,8 +5445,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         ) === 'manager',
       });
     } catch (e) {
-      error = String(e);
-      render();
+      openFailed(String(e), row.id);
       return;
     }
     error = '';
@@ -6239,6 +6249,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
   const issuedNames = new Map();
   const ISSUED_TTL_MS = 60_000;
 
+  /**
+   * Занять имя или освободить (`taken: false`) — здесь и в соседних окнах:
+   * `^N` списка и запуск из Ask не должны выдать одно и то же.
+   */
+  function issueName(name, taken = true) {
+    if (taken) issuedNames.set(name, Date.now());
+    else issuedNames.delete(name);
+    window.__TAURI__?.event.emit('name-issued', { from: ROLE, name, taken }).catch(() => {});
+  }
+
+  function applyIssuedName(payload) {
+    if (payload.from === ROLE) return;
+    if (payload.taken) issuedNames.set(payload.name, Date.now());
+    else issuedNames.delete(payload.name);
+  }
+
   function takenSessionNames() {
     const now = Date.now();
     for (const [name, at] of issuedNames) {
@@ -6305,7 +6331,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Имя запоминается только после удачного запуска: занять его на отказе
     // значило бы отдать следующей сессии `-2` без всякой первой.
     const name = window.OpenStrategy.newSessionName(cwd, taken);
-    if (name) issuedNames.set(name, Date.now());
+    if (name) issueName(name);
     invoke('hide_picker');
     return true;
   }
@@ -6502,7 +6528,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // этой отметки следующий `^N`, нажатый раньше, чем дамп ccfzf увидит
     // новую сессию, взял бы то же имя ещё раз.
     const name = window.OpenStrategy.newSessionName(dir, []);
-    if (name) issuedNames.set(name, Date.now());
+    if (name) issueName(name);
   }
 
   /**
@@ -6535,7 +6561,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // из них: второй `^N` увидел бы то же самое issuedNames, что и первый.
     // Заняв имя заранее, закрываем гонку, а не документируем её как
     // отсутствующую.
-    issuedNames.set(name, Date.now());
+    issueName(name);
     await invoke('hide_picker');
     try {
       // `prompt` — только у просьбы с промптом: пустой Rust сам прочтёт как
@@ -6548,7 +6574,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } catch (e) {
       // Отказ — имя не занято: сессия не поднялась, и следующая попытка
       // вправе получить то же самое.
-      issuedNames.delete(name);
+      issueName(name, false);
       // Менеджер прежней версии действия `terminal-prompt` не знает и
       // отвечает отказом с причиной `unsupported action` (её доносит Rust из
       // тела ответа): сказать, где искать. Прочим отказам — таймауту, пределу,
@@ -7181,7 +7207,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       name = suggested
         ? window.SessionName.uniqueSessionName(suggested, taken())
         : window.OpenStrategy.newSessionName(dir, taken());
-      issuedNames.set(name, Date.now());
+      issueName(name);
       await invoke('new_session_mqtt', {
         cwd: dir, name, base: managerBase(), http, noAutoplace: false,
         prompt, background: A.isBackground(modifiers, on), ...(model && { model }),
@@ -7196,7 +7222,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       saveUi();
     } catch (e) {
       // Отказ — имя не занято, черновик на месте.
-      issuedNames.delete(name);
+      issueName(name, false);
       askErrorCwd = cwd;
       askError = askFailure(e, model);
     } finally {
@@ -8198,6 +8224,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     setInterval(paintUsage, 60 * 1000);
 
     await listen('marks-changed', (event) => applyMarks(event.payload));
+    await listen('name-issued', (event) => applyIssuedName(event.payload));
     await listen('pin-changed', (event) => onPinChanged(event.payload));
 
     // Настройки правит другое окно, и своего ui.json пикер сам не перечитает.

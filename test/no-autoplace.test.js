@@ -45,6 +45,7 @@ function bodyOf(name, opts, args = '') {
     },
     rows: [ROW],
     issuedNames: new Map(),
+    issueName: () => {},
     takenSessionNames: () => [],
     newSession: () => Promise.resolve(),
     markSeen: () => Promise.resolve(),

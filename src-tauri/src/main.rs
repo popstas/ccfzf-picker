@@ -489,12 +489,15 @@ fn toggle_answers(app: &tauri::AppHandle) {
 
 /// «?», `^R`, `^K`, строка ждущих и `/a` из списка: окно ответов на названной
 /// сессии, список закрывается. Порядок обязателен — сперва показать, потом
-/// гасить: иначе пикер теряет право на передний план.
+/// гасить: иначе пикер теряет право на передний план. `keep_list` — у возврата
+/// окна после неудавшегося открытия сессии: список там ни при чём.
 #[tauri::command]
-fn open_answers(app: tauri::AppHandle, id: Option<String>) {
+fn open_answers(app: tauri::AppHandle, id: Option<String>, keep_list: Option<bool>) {
     show_window(&app, Win::Answers, None);
     emit_answers_open(&app, id, false);
-    hide_window(&app, Win::Picker);
+    if keep_list != Some(true) {
+        hide_window(&app, Win::Picker);
+    }
 }
 
 fn emit_answers_open(app: &tauri::AppHandle, id: Option<String>, by_hotkey: bool) {
@@ -1335,9 +1338,14 @@ impl SizeRequest {
     /// Страница назвала режим. Отвечает режимом, если ставить размер надо
     /// сейчас, и `None`, если ставить его некуда — окно скрыто, и геометрию
     /// посчитает ближайший показ.
-    fn asked(&mut self, fullscreen: bool, visible: bool) -> Option<bool> {
-        self.fullscreen = fullscreen;
-        visible.then_some(fullscreen)
+    ///
+    /// Запоминается только названное списком: у `ask` и `answers` лежит копия с
+    /// прошлого их показа. Им отвечают запомненным.
+    fn asked(&mut self, win: Win, fullscreen: bool, visible: bool) -> Option<bool> {
+        if win == Win::Picker {
+            self.fullscreen = fullscreen;
+        }
+        visible.then_some(self.fullscreen)
     }
 }
 
@@ -1581,7 +1589,7 @@ fn set_picker_size(window: tauri::WebviewWindow, fullscreen: bool) -> Result<(),
     // никогда.
     let visible = window.is_visible().unwrap_or(false);
     let apply = match app.try_state::<PickerSize>() {
-        Some(state) => state.0.lock().unwrap().asked(fullscreen, visible),
+        Some(state) => state.0.lock().unwrap().asked(win, fullscreen, visible),
         // Состояния нет только до конца `setup`, а страница до него не
         // загружается; правило при этом то же самое.
         None => visible.then_some(fullscreen),
@@ -7119,7 +7127,7 @@ actions:
     #[test]
     fn a_shown_window_gets_the_size_at_once() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, true), Some(true));
+        assert_eq!(req.asked(Win::Picker, true, true), Some(true));
     }
 
     /// Скрытому — не ставится вовсе: `set_size` по невыведенному окну на macOS
@@ -7129,7 +7137,7 @@ actions:
     #[test]
     fn a_hidden_window_remembers_the_mode_instead() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false), None);
+        assert_eq!(req.asked(Win::Picker, true, false), None);
         assert_eq!(req.fullscreen, true);
     }
 
@@ -7139,8 +7147,8 @@ actions:
     #[test]
     fn the_last_request_to_a_hidden_window_wins() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(true, false), None);
-        assert_eq!(req.asked(false, false), None);
+        assert_eq!(req.asked(Win::Picker, true, false), None);
+        assert_eq!(req.asked(Win::Picker, false, false), None);
         assert_eq!(req.fullscreen, false);
     }
 
@@ -7150,8 +7158,19 @@ actions:
     #[test]
     fn the_mode_survives_a_show() {
         let mut req = SizeRequest::default();
-        req.asked(true, false);
+        req.asked(Win::Picker, true, false);
         assert_eq!(req.fullscreen, true, "показ режима не съедает");
+    }
+
+    /// Раскладку списка называет только он сам: у `ask` и `answers` лежит копия с
+    /// прошлого их показа, и запомненная она перебивала бы `^F`, нажатый после.
+    #[test]
+    fn only_the_list_window_names_the_layout() {
+        let mut req = SizeRequest::default();
+        req.asked(Win::Picker, true, false);
+        assert_eq!(req.asked(Win::Ask, false, true), Some(true));
+        assert_eq!(req.asked(Win::Answers, false, false), None);
+        assert!(req.fullscreen);
     }
 
     /// Хоткей, гасящий окно, переднее окно не запоминает: при открытом пикере

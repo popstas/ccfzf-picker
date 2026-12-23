@@ -64,6 +64,7 @@ function callsOf(name, extra = {}, args = '') {
     snoozeOptsFor: () => undefined,
     rows: [ROW],
     issuedNames: new Map(),
+    issueName: () => {},
     takenSessionNames: () => [],
     newSession: () => { calls.push('newSession'); return Promise.resolve(); },
     markSeen: () => { calls.push('markSeen'); return Promise.resolve(); },

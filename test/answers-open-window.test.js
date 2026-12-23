@@ -125,14 +125,14 @@ const key = (code, k) => {
   return e;
 };
 
-test('e на странице: выход из режима и openSession со строкой списка, без отметки', () => {
+test('e на странице: openSession со строкой списка, без отметки', () => {
   for (const [kind, f] of Object.entries(FRAMES)) {
     const { ctx, log } = page(f);
     const e = key('KeyE', 'e');
     assert.strictEqual(ctx.answersKeydown(e), true, kind);
     assert.ok(e.prevented, kind);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(log.opened)), [{ id: 's1', kind: 'session' }], kind);
-    assert.strictEqual(log.left, 1, kind);
+    assert.strictEqual(log.left, 0, kind);
     assert.deepStrictEqual(log.seen, [], `${kind}: markSeenNow режима не зовётся`);
     assert.strictEqual(ctx.answersDone.size, 0, `${kind}: в разобранные не попадает (местную отметку ставит сам openSession, он здесь подменён)`);
     assert.strictEqual(log.done, 0, kind);

@@ -168,3 +168,104 @@ test('страница подписана только на события св�
 test('клавиши списка в окнах ask и answers не работают', () => {
   assert.match(SESSIONS_HTML, /ROLE !== 'picker' && plainCtrl && \/\^Key\[PLHF\]\$\/\.test\(e\.code\)/);
 });
+
+test('выданное имя и его снятие доходят до соседних окон', () => {
+  const sent = [];
+  const page = (role) => run({
+    ROLE: role, issuedNames: new Map(), ISSUED_TTL_MS: 60_000, lastSessions: [],
+    window: {
+      SessionName: { liveSessionNames: () => [] },
+      __TAURI__: { event: { emit: (name, payload) => { sent.push([name, JSON.parse(JSON.stringify(payload))]); return Promise.resolve(); } } },
+    },
+  }, 'issueName', 'applyIssuedName', 'takenSessionNames');
+  const ask = page('ask');
+  const picker = page('picker');
+  const taken = () => [...picker.takenSessionNames()];
+  ask.issueName('picker-snooze');
+  assert.strictEqual(sent[0][0], 'name-issued');
+  picker.applyIssuedName(sent[0][1]);
+  assert.deepStrictEqual(taken(), ['picker-snooze']);
+  ask.issueName('picker-snooze', false);
+  picker.applyIssuedName(sent[1][1]);
+  assert.deepStrictEqual(taken(), []);
+  // Своё эхо не воскрешает только что снятое имя.
+  ask.applyIssuedName(sent[0][1]);
+  assert.deepStrictEqual([...ask.takenSessionNames()], []);
+  assert.match(SESSIONS_HTML, /await listen\('name-issued', \(event\) => applyIssuedName\(event\.payload\)\);/);
+  assert.strictEqual(SESSIONS_HTML.match(/issuedNames\.set\(/g).length, 2, 'имя занято мимо issueName — соседи не узнают');
+});
+
+/** `e` окна Answer: настоящие openFromAnswers, openSession и дороги открытия. */
+function opening({ role = 'answers', action = 'local', command = { argv: ['t'], destructive: false }, fail = '', ssh = 'host', row = {} } = {}) {
+  const log = { invoked: [], notices: [], left: 0 };
+  const session = { id: 's1', kind: 'session', cwd: '/x', ...row };
+  const ctx = run({
+    ROLE: role, CONFIG: { sshHost: ssh, caps: {} }, PICKER_OS: 'windows', error: '',
+    window: {
+      OpenStrategy: {
+        chooseOpenStrategy: () => 'takeover', buildOpenCommand: () => command,
+        pathProblem: () => 'path with ; is refused',
+      },
+      OpenTransport: { chooseEnterAction: () => action, rowProjectDir: r => r.cwd, chooseOpenTransport: () => 'manager' },
+      Vendors: { vendorOf: () => ({ name: 'Codex' }) },
+    },
+    answersRow: () => session,
+    leaveAnswers: () => { log.left++; },
+    rowCanFocus: () => true, openManagerHere: () => ({}), managerReachable: () => true,
+    managerBase: () => 'b', managerHttpHere: () => 'h', focusBase: () => 'b', focusHttp: () => 'h',
+    sessionName: r => r.id, sourceLabel: () => 'host',
+    currentTerminal: async () => ({}), helperPath: async () => '', helperNeeded: () => false, helperError: '',
+    confirm: () => false,
+    markSeen: async () => {}, render: () => {},
+    showNotice: text => log.notices.push(text),
+    invoke: async (cmd, args) => {
+      log.invoked.push([cmd, args && JSON.parse(JSON.stringify(args))]);
+      if (cmd === fail) throw new Error('boom');
+    },
+  }, 'openFromAnswers', 'openSession', 'focusSession', 'openViaManager', 'openInDesktopApp', 'showGone',
+  'noSources', 'openFailed');
+  const commands = () => log.invoked.map(([cmd]) => cmd);
+  return { ctx, log, commands, go: async () => { ctx.openFromAnswers('s1'); await flush(); await flush(); } };
+}
+
+test('отказ от перехвата оставляет окно Answer с кадром', async () => {
+  const p = opening({ command: { argv: ['t'], destructive: true } });
+  await p.go();
+  assert.deepStrictEqual(p.commands(), []);
+  assert.strictEqual(p.log.left, 0, 'кадр забыт, а окно осталось');
+});
+
+test('причина отказа открытия видна в кадре', async () => {
+  const cases = {
+    'окно не-Claude не поднять': [{ action: 'none' }, /window not found/],
+    'каталога нет': [{ row: { missing: true } }, /directory is gone/],
+    'источник не настроен': [{ ssh: '' }, /no source/],
+    'путь отвергнут': [{ command: null }, /path with ;/],
+    'запуск не вышел': [{ fail: 'spawn_detached' }, /boom/],
+  };
+  for (const [name, [opts, text]] of Object.entries(cases)) {
+    const p = opening(opts);
+    await p.go();
+    assert.strictEqual(p.log.notices.length, 1, name);
+    assert.match(p.log.notices[0], text, name);
+    assert.strictEqual(p.log.left, 0, name);
+    assert.ok(!p.commands().includes('hide_picker'), name);
+  }
+});
+
+test('отказ после гашения возвращает окно Answer, список не закрывая', async () => {
+  for (const [action, fail] of [['focus', 'focus_window_mqtt'], ['manager', 'open_session_mqtt'], ['desktop', 'open_desktop_session']]) {
+    const p = opening({ action, fail });
+    await p.go();
+    assert.deepStrictEqual(p.log.invoked.at(-1), ['open_answers', { id: 's1', keepList: true }], action);
+    assert.match(p.log.notices[0], /boom/, action);
+  }
+});
+
+test('в списке отказ открытия идёт прежней дорогой — строкой отказа', async () => {
+  const p = opening({ role: 'picker', action: 'focus', fail: 'focus_window_mqtt' });
+  await p.ctx.openSession({ id: 's1', cwd: '/x' });
+  assert.match(p.ctx.error, /boom/);
+  assert.deepStrictEqual(p.log.notices, []);
+  assert.ok(!p.commands().includes('open_answers'));
+});

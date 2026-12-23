@@ -32,7 +32,7 @@ const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
-  'loadAskSkills', 'askTyped', 'askSuggest', 'paintAskSkills', 'insertAskSkill', 'askLiveRows', 'rowsOf', 'requestWindowIcons',
+  'issueName', 'loadAskSkills', 'askTyped', 'askSuggest', 'paintAskSkills', 'insertAskSkill', 'askLiveRows', 'rowsOf', 'requestWindowIcons',
 ];
 
 const HOME = '/p/home';
