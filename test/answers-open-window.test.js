@@ -73,9 +73,9 @@ test('подсказки: e window во всех кадрах с id, на «Load
   assert.ok(!A.render({ ...A.initialState(FRAMES.review), reply: { text: '' } }, 0).includes('e window'));
 });
 
-test('подсказка review: Esc back есть, Alt+Q при открытом поле не обещан', () => {
+test('подсказка review: Esc close есть, Alt+Q при открытом поле не обещан', () => {
   const closed = A.render(A.initialState(FRAMES.review), 0, { noteKey: 'Alt+Q' });
-  assert.ok(closed.includes('Esc back') && closed.includes('Alt+Q comment'), closed);
+  assert.ok(closed.includes('Esc close') && closed.includes('Alt+Q comment'), closed);
   const open = A.render({ ...A.initialState(FRAMES.review), reply: { text: '' } }, 0, { noteKey: 'Alt+Q' });
   assert.ok(!open.includes('Alt+Q'), open);
 });
