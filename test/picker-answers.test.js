@@ -997,20 +997,25 @@ test('id сессии в разметке экранирован', () => {
   assert.ok(A.markdown('@co-x', undefined, () => 'a"b').includes('data-session="a&quot;b"'));
 });
 
-test('render: сессия кликается в тексте хода и вопроса, в варианте и пункте диалога — нет', () => {
+test('render: сессия кликается в тексте хода, вопроса, варианта и пункта диалога', () => {
+  const option = '<b> `co-x` и @co-x ~/a.md https://example.com';
   const choices = {
     kind: 'choices', id: 's1', version: 'v', waiting: [], message: 'см. @co-x',
-    questions: [{ n: 1, text: '@co-x', options: [{ letter: 'a', text: '`co-x` и @co-x' }] }],
+    questions: [{ n: 1, text: '@co-x', recommended: 'a', options: [{ letter: 'a', text: option }] }],
   };
   const dialog = { kind: 'dialog', id: 's1', version: 'v', waiting: [], message: 'x',
-    dialog: { question: 'ждать @co-x?', options: [{ n: 1, text: '@co-x' }] } };
+    dialog: { question: 'ждать @co-x?', options: [{ n: 1, text: option }] } };
   const review = { kind: 'review', id: 's1', version: 'v', waiting: [], text: 'см. @co-x' };
-  // Вопрос рисуется дважды (верхний и `.ans-again`), плюс текст хода у choices.
-  for (const [frame, links] of [[choices, 3], [dialog, 2], [review, 1]]) {
-    const html = A.render(A.initialState(frame), 0, { sessionOf });
+  const shown = `&lt;b&gt; ${coX('`co-x`')} и ${coX('@co-x')} ~/a.md https://example.com`;
+  // Вопрос с вариантами рисуется дважды (верхний и `.ans-again`), плюс текст хода.
+  for (const [frame, links] of [[choices, 7], [dialog, 6], [review, 1]]) {
+    const html = A.render(A.initialState(frame), 0, { sessionOf, pathOf });
     assert.strictEqual(html.split('data-session=').length - 1, links, html);
-    assert.ok(!/class="ans-opt[^>]*>[^<]*<span/.test(html), html);
+    assert.ok(!html.includes('data-path') && !html.includes('data-url'), html);
   }
+  const opts = frame => A.render(A.initialState(frame), 0, { sessionOf }).split(`${shown}`).length - 1;
+  assert.deepStrictEqual([opts(choices), opts(dialog)], [2, 2]);
+  assert.ok(A.render(A.initialState(choices), 0, { sessionOf }).includes(`a) ${shown} <span class="ans-rec">(recommended)</span></div>`));
   assert.ok(A.render(A.initialState(dialog), 0, { sessionOf }).includes(`ждать ${coX('@co-x')}?</div>`));
 });
 

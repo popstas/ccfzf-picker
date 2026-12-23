@@ -635,14 +635,45 @@ test('имя сессии: двойной клик, выделение и отк
   assert.deepStrictEqual([dbl, dragged, drafting].flatMap(p => p.focused), []);
 });
 
+/** Клик по узлу внутри других, как в DOM: `closest` берёт ближайшего подходящего предка. */
+function nested(detail, ...nodes) {
+  const chain = nodes.map(([cls, dataset = {}]) => ({ cls, dataset, classList: { contains: c => c === cls } }));
+  return { detail, target: { closest: sel => chain.find(el => sel.split(', ').includes(`.${el.cls}`)) || null } };
+}
+
+const inOption = (dataset, detail = 1) => nested(detail, ['md-link', { session: 's2' }], ['ans-opt', dataset], ['ans-q', { q: '1' }]);
+
+test('клик по имени в варианте поднимает окно и вариант не выбирает', () => {
+  const { ctx, focused, sent } = sessionPage([]);
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  const { picks, current } = ctx.answersState;
+  ctx.answersClick(inOption({ q: '1', letter: 'a' }));
+  assert.strictEqual(focused.length, 1);
+  assert.strictEqual(focused[0][2], true);
+  assert.deepStrictEqual([ctx.answersState.picks, ctx.answersState.current, sent], [picks, current, []]);
+});
+
+test('клик по имени в пункте диалога ответ не отправляет', () => {
+  const p = page(DIALOG);
+  const focused = [];
+  Object.assign(p.ctx, { askLiveRows: () => [], rowCanFocus: () => true, focusSession: (...args) => focused.push(args) });
+  p.ctx.answersClick(inOption({ option: '2' }));
+  assert.strictEqual(focused.length, 1);
+  assert.deepStrictEqual(p.sent, []);
+});
+
+test('клик по варианту и сразу второй по имени в нём ответ не отправляет', () => {
+  const { ctx, focused, sent } = sessionPage([]);
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }, 1));
+  ctx.answersClick(inOption({ q: '1', letter: 'b' }, 2));
+  assert.deepStrictEqual([focused, sent], [[], []]);
+});
+
 test('клик по имени внутри вопроса поднимает окно и не трогает текущий вопрос', () => {
   const two = { ...CHOICES, questions: [...CHOICES.questions, { n: 2, text: '@co-x', options: [] }] };
   const { ctx, focused } = sessionPage([]);
   ctx.answersState = PickerAnswers.initialState(two);
-  // Как в DOM: ссылка лежит внутри вопроса, `closest` берёт ближайшую.
-  const chain = [{ cls: 'md-link', dataset: { session: 's2' } }, { cls: 'ans-q', dataset: { q: '2' } }];
-  chain.forEach(el => { el.classList = { contains: c => c === el.cls }; });
-  ctx.answersClick({ detail: 1, target: { closest: sel => chain.find(el => sel.split(', ').includes(`.${el.cls}`)) || null } });
+  ctx.answersClick(nested(1, ['md-link', { session: 's2' }], ['ans-q', { q: '2' }]));
   assert.strictEqual(focused.length, 1);
   assert.strictEqual(ctx.answersState.current, 1);
 });
@@ -705,10 +736,13 @@ test('raiseOnly шлёт только клик по имени: `e` и проч�
 });
 
 test('CSS: имя сессии выглядит так же, как веб-ссылка', () => {
-  // Вопросы лежат вне `.ans-msg`: им нужны те же правила.
-  assert.match(SESSIONS_HTML, /#answers \.ans-qtext \.md-link[,\s][^{}]*\{[^}]*text-decoration: underline/);
-  for (const tail of ['\\[data-session\\]', '\\[data-session\\]:hover']) {
-    assert.match(SESSIONS_HTML, new RegExp(`#answers \\.ans-qtext \\.md-link${tail}[,\\s]`));
+  // Вопросы и варианты лежат вне `.ans-msg`: им нужны те же правила. Цвет стоит на
+  // самой ссылке, поэтому выбранный вариант (`.picked`) его не перебивает.
+  for (const area of ['qtext', 'opt']) {
+    assert.match(SESSIONS_HTML, new RegExp(`#answers \\.ans-${area} \\.md-link[,\\s][^{}]*\\{[^}]*text-decoration: underline`));
+    for (const tail of ['\\[data-session\\]', '\\[data-session\\]:hover']) {
+      assert.match(SESSIONS_HTML, new RegExp(`#answers \\.ans-${area} \\.md-link${tail}[,\\s]`));
+    }
   }
   for (const tail of ['', ':hover']) {
     const re = new RegExp(`#answers \\.ans-msg \\.md-link\\[data-session\\]${tail}[,\\s][^{}]*\\{[^}]*(${tail ? 'text-decoration-thickness' : 'cursor: pointer'})`);
