@@ -153,6 +153,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     clearTimeout: n => { if (n) timers[n - 1] = null; },
     // То, что save_ui положил в ui.json, — после дороги через JSON.
     disk: {},
+    ROLE: 'answers',
     sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false,
     wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
     answersDraft: null,
@@ -172,7 +173,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     press: { result: 'sent', frame: { kind: 'none', id: 's1', waiting: [] } },
     invoke: async (cmd, args) => {
       if (cmd === 'answers_frame') return ctx.frames[args.id];
-      if (cmd === 'save_ui') { ctx.disk = plain(args.ui); return null; }
+      if (cmd === 'save_ui') { ctx.disk = { ...ctx.disk, ...plain(args.ui) }; return null; }
       if (cmd === 'answers_press') sent.push(plain(args.body));
       return ctx.press;
     },

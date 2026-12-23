@@ -3872,9 +3872,26 @@ fn load_ui() -> Result<serde_json::Value, String> {
     load_json("ui.json")
 }
 
+/// Замена ключей верхнего уровня: окна шлют только своё, остальное — из файла.
+fn merge_ui(old: serde_json::Value, patch: serde_json::Value) -> serde_json::Value {
+    let mut out = match old {
+        serde_json::Value::Object(map) => map,
+        _ => serde_json::Map::new(),
+    };
+    if let serde_json::Value::Object(patch) = patch {
+        out.extend(patch);
+    }
+    out.into()
+}
+
+/// Чтение, слияние и запись под одним замком: пишут четыре страницы. Нечитаемый
+/// файл — как пустой.
 #[tauri::command]
 fn save_ui(ui: serde_json::Value) -> Result<(), String> {
-    save_json("ui.json", &ui)
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let old = load_json("ui.json").unwrap_or(serde_json::Value::Null);
+    save_json("ui.json", &merge_ui(old, ui))
 }
 
 /// Хоткей пикера по умолчанию: `Cmd+Shift+C` на macOS, `Win+Shift+C` на Windows.
@@ -5459,6 +5476,14 @@ mod tests {
         assert!(!poll_visible([false, false, false]));
         assert!(poll_visible([false, false, true]));
         assert!(poll_visible([true, false, false]));
+    }
+
+    /// Окно шлёт только свои ключи: остальные из файла остаются как были.
+    #[test]
+    fn merge_ui_replaces_only_the_sent_keys() {
+        use serde_json::json;
+        assert_eq!(merge_ui(json!({"ask": 1, "sort": "a"}), json!({"sort": "b"})), json!({"ask": 1, "sort": "b"}));
+        assert_eq!(merge_ui(serde_json::Value::Null, json!({"sort": "b"})), json!({"sort": "b"}));
     }
 
     #[test]

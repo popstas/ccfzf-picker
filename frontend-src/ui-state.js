@@ -341,6 +341,24 @@
   }
 
   /**
+   * Ключи ui.json по окнам. `ui.json` пишут четыре страницы, а Rust сливает по
+   * ключам верхнего уровня (`merge_ui`), поэтому каждая шлёт только своё —
+   * иначе одна затирала бы черновики другой своим старым снимком. `picker` —
+   * всё, чего нет у `ask` и `answers`.
+   */
+  const OWNED_UI = {
+    ask: ['ask'],
+    answers: ['answersZoom', 'answersDrafts'],
+    settings: ['toggles', 'collapsed', 'order', 'hidden', 'wideSplit'],
+  };
+
+  function ownedUi(role, ui) {
+    const others = [...OWNED_UI.ask, ...OWNED_UI.answers];
+    const keys = role === 'picker' ? Object.keys(ui).filter(k => !others.includes(k)) : OWNED_UI[role];
+    return Object.fromEntries(keys.map(k => [k, ui[k]]));
+  }
+
+  /**
    * Плоская карта «показывать ли колонку» для рисовальщиков строк.
    *
    * Отдельная функция, а не второе поле состояния: рисовальщикам
@@ -353,5 +371,5 @@
     return out;
   }
 
-  return { normalizeUiState, uiStateToSave, keepAnswersDraft, listColumns, normalizeZoom, nextPin, PIN_MODES, nextChildRows, WIDE_COLUMNS, WIDE_SPLITS };
+  return { normalizeUiState, uiStateToSave, ownedUi, keepAnswersDraft, listColumns, normalizeZoom, nextPin, PIN_MODES, nextChildRows, WIDE_COLUMNS, WIDE_SPLITS };
 });

@@ -85,7 +85,8 @@ async function saveUiTab({ onDisk, snapshot, dirty }) {
   await ctx.done;
   const saved = calls.find(c => c.cmd === 'save_ui');
   assert.ok(saved, 'save_ui не позван');
-  return { saved: saved.args.ui, status, ui: ctx.ui, dirtyAxes };
+  // То, что окажется в файле: Rust сливает присланное с ним (`merge_ui`).
+  return { saved: { ...onDisk, ...saved.args.ui }, status, ui: ctx.ui, dirtyAxes };
 }
 
 // Снимок «как было при загрузке окна»: умолчания страницы, прочитанные из неё
@@ -526,7 +527,7 @@ async function savePanelsTab({ onDisk, snapshot, dirty }) {
   await ctx.done;
   const saved = calls.find(c => c.cmd === 'save_ui');
   assert.ok(saved, 'save_ui не позван');
-  return { saved: saved.args.ui, ui: ctx.ui, dirtyPanels: ctx.dirtyPanels };
+  return { saved: { ...onDisk, ...saved.args.ui }, ui: ctx.ui, dirtyPanels: ctx.dirtyPanels };
 }
 
 /** Настоящая разметка вкладки Panels — тем же приёмом, что и axesHtml. */

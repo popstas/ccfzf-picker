@@ -1346,6 +1346,9 @@
 <script src="picker-sections.js"></script>
 <script src="project-dim.js"></script>
 <script>
+  // Окно этой страницы: sessions.html грузят три окна — список (`picker`), ввод
+  // задачи (`ask`) и ответы (`answers`). Без моста Tauri (тесты) — список.
+  const ROLE = window.__TAURI__?.webviewWindow?.getCurrentWebviewWindow().label || 'picker';
   let groups = [];
   let rows = [];
   // Поиск по транскриптам (`*слова`): таймер, номер запроса и последний ответ.
@@ -2311,7 +2314,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi, childRows, answersDrafts) })
+    invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi, childRows, answersDrafts)) })
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.
@@ -3735,6 +3738,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Сохранить snooze.json на диск и обновить дедлайн в поллере. */
   function saveSnoozeState() {
     return invoke('save_snooze', { snooze: snoozeState })
+      .then(tellMarks)
       .catch((e) => { error = String(e); render(); });
   }
 
@@ -3799,7 +3803,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const res = window.SessionSnooze.advanceSnooze(snoozeState, nowSec, { pruneAfterSec, closedIds });
     if (res.changed) {
       snoozeState = res.state;
-      saveSnoozeState();
+      // Истёкшее по часам пишет только окно списка: три страницы с одним
+      // таймером иначе писали бы файл наперебой.
+      if (ROLE === 'picker') saveSnoozeState();
     }
     scheduleSnoozeTimer();
     if (res.changed && !silent) {
@@ -3966,7 +3972,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
     seen[id] = at;
     // Карта уходит целиком: она маленькая (одна запись на сессию), а частичная
     // запись потребовала бы слияния на стороне Rust.
-    return invoke('save_seen', { seen });
+    return invoke('save_seen', { seen }).then(tellMarks);
+  }
+
+  /**
+   * Отметки записаны — соседние окна берут их сразу: свои карты у них иначе
+   * устарели бы и следующей записью затёрли бы эту отметку.
+   */
+  function tellMarks() {
+    window.__TAURI__?.event.emit('marks-changed', { from: ROLE, seen, localUnread, snooze: snoozeState })
+      .catch(() => {});
+  }
+
+  function applyMarks(payload) {
+    if (payload.from === ROLE) return;
+    seen = payload.seen;
+    localUnread = payload.localUnread;
+    snoozeState = window.SessionSnooze.normalizeSnoozeState(payload.snooze);
+    scheduleSnoozeTimer();
+    regroup();
+    resendWindowSets();
   }
 
   /**
@@ -8105,6 +8130,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       error = String(e);
     }
     setInterval(paintUsage, 60 * 1000);
+
+    await listen('marks-changed', (event) => applyMarks(event.payload));
 
     // Настройки правит другое окно, и своего ui.json пикер сам не перечитает.
     await listen('ui-changed', async () => {
