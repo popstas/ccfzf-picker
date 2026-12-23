@@ -26,6 +26,26 @@ across every panel at once, so what belongs to the project and what does not is
 visible. It does not engage in a list of projects alone: there is nothing to
 separate there.
 
+## Windows
+
+The picker has up to three windows, and all of them can be open at once: the
+**list**, the [task window](#task-window) (Ask) and the Answer window
+([answers mode](#search)). Task and answer windows are Windows only.
+
+- The picker's hotkey always opens the list and leaves Ask and Answer as they
+  are. Every window hotkey works the same way on its own window: hidden — show;
+  open but not focused — bring to the front; focused — close. The task hotkey of
+  *another* project switches the project instead of closing.
+- **`Esc`** closes only the window it is pressed in (in the list the first `Esc`
+  still clears the search). Closing after a sent answer, a started task or an
+  opened session, and `Alt+F4`, also close that window alone.
+- **Answer** opened from the list (`?`, `^R`, `^K`, the waiting line, `/a`)
+  closes the list; an Answer window that is already open switches to the chosen
+  session.
+- Without pin, moving the focus to another application hides all the picker's
+  windows; switching between the picker's own windows hides none. With pin none
+  is hidden; “until closed” lasts until the last window is closed.
+
 ## Search
 
 A single line at the top filters every panel at once. Five mode prefixes
@@ -198,7 +218,7 @@ survives a restart.
 [Configuration](configuration.md#layout-snapshots).
 
 **Answers mode** (Windows only) answers a session's questions without raising
-its window. Enter it with **`Alt+Win+F10`** (the session whose window you are
+its window, in an [Answer window](#windows) of its own. Open it with **`Alt+Win+F10`** (the session whose window you are
 in, if it has something to answer — it is marked unread first — otherwise the
 first waiting session), the **`?`** button after a session's name, `^K` →
 **Answer**, or `/a` in the search line. The panel shows the questions and options in full, with the
@@ -218,7 +238,7 @@ newest unanswered one if there is any. Unanswered questions can be answered from
 an older message too; answered or superseded ones are read only, and the panel
 says why. Picks and typed text stay with their own message. This needs a
 windows11-manager that keeps the history; with an older one nothing changes.
-Picks, comments and reply text are kept until sent: hiding the picker or
+Picks, comments and reply text are kept until sent: closing the window or
 restarting it does not lose them (the 50 most recently edited messages; the
 `answersDrafts` key of `ui.json`).
 A reply that starts with `/` or `!`, with no option picked, is refused, because
@@ -248,11 +268,9 @@ text of questions and options are not links.
 
 `s` puts the session on screen aside: it opens the same list of periods as
 [Snooze](#snooze), with the same keys. Picking one snoozes the session, marks it
-seen and moves to the next waiting one (on the last one the picker hides); `Esc`, `←`, `Backspace`, `← Back` or a click outside returns to the same
+seen and moves to the next waiting one (on the last one the window closes); `Esc`, `←`, `Backspace`, `← Back` or a click outside returns to the same
 answer. `Tab` / `Shift+Tab`
-go to the next / previous waiting session, `Esc` goes back to the list — or hides
-the picker when the mode was opened by its global hotkey (setting
-`answersHotkeyEscCloses`, on by default). What
+go to the next / previous waiting session, `Esc` closes the window. What
 happens after sending is a setting (`answersAfterSend`). Waiting sessions go
 oldest first; those whose questions you have already looked at are included
 unless `answersIncludeSeen` is off. The frame and the typing are done by windows11-manager on this machine; without its http address
@@ -261,8 +279,7 @@ the panel says so.
 ## Task window
 
 Windows only. Every per-project hotkey gets a `Win` twin (`Ctrl+F11` →
-`Win+Ctrl+F11`) that shows a small input window for that project — the same
-picker window in another shape. A combination already used by one of the
+`Win+Ctrl+F11`) that shows a small input window for that project. A combination already used by one of the
 picker's own hotkeys (show, projects, history, answers, tile, group layout) is
 not taken over: the picker's key wins, silently. `Alt+P` in the task window
 reaches such a project.
@@ -336,3 +353,5 @@ the window says so and keeps the text.
 Sorting, the `^K` menu hint, filter checkboxes (`project`, `only windowed`,
 `show all`, `dim stale`), the key reference, the wide-mode switch, pin, the
 hierarchy and [child sessions](#the-session-row) buttons and the settings gear.
+The Answer window keeps the key reference, the bell, pin, usage and the gear:
+the rest is about the list.

@@ -105,7 +105,7 @@
   /** Что делать после отправленного ответа (`answersAfterSend`). */
   const ANSWERS_AFTER_SEND = [
     { value: 'next', label: 'Go to the next waiting session' },
-    { value: 'close', label: 'Close the picker' },
+    { value: 'close', label: 'Close the window' },
     { value: 'stay', label: 'Stay on this session' },
   ];
 

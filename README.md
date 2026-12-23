@@ -114,14 +114,14 @@ and a session opens in the terminal of your choice.
   there (`~/tmp/shot.png`, `docs/notes.md`) that `pathMap` can reach from this
   machine opens in PowerToys Peek on click (a folder in Explorer) and in Obsidian
   on `Shift`+click. Whatever you picked or typed stays until it is sent,
-  even if you switch away or restart the picker. `Esc` goes back
-  to the list, or hides the picker when the mode was opened by its hotkey (a
-  setting on the Answers tab). `Ctrl+=` / `Ctrl+-` change the text size of this
+  even if you switch away or restart the picker. The answers open in a window
+  of their own, next to the list and the task window: `Esc` closes it, and the
+  list hotkey leaves it open. `Ctrl+=` / `Ctrl+-` change the text size of this
   panel. Needs windows11-manager on the same machine.
 - **Review finished sessions in one place** (Windows) — a session that finished
   a turn without questions shows up in answers mode with the full text of its last
   reply. `q` marks the session seen (everywhere in this mode) and moves to the next
-  one — on the last one it hides the picker; Tab only browses and leaves it unseen.
+  one — on the last one it closes the window; Tab only browses and leaves it unseen.
   `w` ends a session that is not working (`claude-wt session end` on the aggregator
   machine) and moves on the same way; `e` jumps to the session's window;
   `s` snoozes the session for a chosen time, marks it seen and moves on.

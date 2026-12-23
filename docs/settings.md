@@ -4,7 +4,7 @@ Opened by the gear on the right of the status line, or with `Ctrl+,` (`Cmd+,` on
 a Mac). Tabs on the left, the page on the right.
 
 - **General** — the session host, the terminal, whether to show only working
-  sessions, whether to hide the window when it loses focus, whether to poll with
+  sessions, whether to hide the windows when the picker loses focus, whether to poll with
   the window closed, dimming of stale sessions and projects, and the name of
   this machine (Enter uses it to decide whether to raise an already-open
   window).
@@ -110,19 +110,15 @@ a Mac). Tabs on the left, the page on the right.
   the tray menu and cannot be rebound.
 - **Answers** — how answers mode behaves and reads. First its window size:
   width and height, like the Window popup ones. `Default` of the height keeps
-  the height of the list it opens in. `Default` of the width is 1080 px: the
+  the height of the list. `Default` of the width is 1080 px: the
   whole screen on a 1080 px one, the same 1080 px on a wide monitor, where
   Alt+Left/Right widen it from the first press. The width is held between
   `Answers min width` (`Default` = 1080 px, `No limit` removes it) and
   `Answers max width` (`Default` = no limit). A max below the min does
   nothing, the min wins: to go narrower than 1080, lower the min too.
-  **After an answer is sent**: go to the next waiting session, close the picker, or stay. **Include
+  **After an answer is sent**: go to the next waiting session, close the window, or stay. **Include
   already seen sessions** (on by default): answers mode also offers sessions
-  whose questions you have already looked at. **Esc closes the picker when
-  opened by hotkey** (`answersHotkeyEscCloses`, on by default): in answers mode
-  opened by its global hotkey Esc hides the picker instead of going back to the
-  session list; any other way in (`^R`, `?`, `^K` → Answer, `/a`) still goes
-  back to the list. **Allow replies starting with /** (`answersAllowCommands`,
+  whose questions you have already looked at. **Allow replies starting with /** (`answersAllowCommands`,
   off by default): a reply you type that starts with `/`, with no option picked,
   is sent, and Claude Code runs it as a command — `/context`, `/compact`, a
   skill. An unfinished name is completed by Claude Code's own command menu, as
