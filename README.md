@@ -105,9 +105,11 @@ and a session opens in the terminal of your choice.
   window. A digit or a click answers an AskUserQuestion dialog, Tab walks the
   waiting sessions, `Ctrl+↑` / `Ctrl+↓` go back and forth through the session's
   earlier questions and marked summaries (answered ones are read only).
-  Select any text and press `Alt+Q` to comment on it, or `r`
-  to write a reply of your own: both are sent along with the answer, or on their
-  own, and `✎` edits them. A reply starting with `/` is run by Claude Code as a
+  Any question can be answered in your own words: `Alt+Q` with nothing selected
+  (or `✎` at the end of the question) writes an answer to the current one, with
+  or without a picked option. Select any text and press `Alt+Q` to comment on it,
+  or `r` to write a general reply. All of them are sent along with the answer, or
+  on their own, and `✎` edits them. A reply starting with `/` is run by Claude Code as a
   command only if you allow it on the Answers tab; `!` is always refused.
   `http://` and `https://` links in the agent's text (not in questions or
   options) open in your browser on click. A path to a file

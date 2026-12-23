@@ -236,7 +236,16 @@ questions and the summaries the agent marked — and the header then says
 `answer 2 of 3 · 00:19` (`· summary` for a marked one). The mode opens on the
 newest unanswered one if there is any. Unanswered questions can be answered from
 an older message too; answered or superseded ones are read only, and the panel
-says why. Picks and typed text stay with their own message. This needs a
+says why. Picks and typed text stay with their own message.
+Any question can also be answered in your own words: press `Alt+Q` (the key from
+Settings) with nothing selected for the current question, or click `✎` at the end
+of a question. The field opens under that question; Enter saves and moves on to
+the next unanswered one, saving an empty field removes the answer. The text shows
+under the question's options, goes together with a picked option or instead of
+it (`122+`, `123b+` in the `answer:` line), and is sent as `122 - text`. If an
+unsent answer's number now belongs to a different question, the text moves to the
+comment list quoting the old question and the new one counts as unanswered. With a
+selection `Alt+Q` still comments on it, and `r` still writes a general reply. This needs a
 windows11-manager that keeps the history; with an older one nothing changes.
 Picks, comments and reply text are kept until sent: closing the window or
 restarting it does not lose them (the 50 most recently edited messages; the

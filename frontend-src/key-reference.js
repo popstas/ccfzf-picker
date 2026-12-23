@@ -125,7 +125,7 @@
         // Только там, где режим есть (Windows).
         title: 'Answers mode',
         rows: o.answersHere === true ? [
-          ...(o.annotateKey ? [row(formatHotkey(o.annotateKey), 'Comment on the selected text')] : []),
+          ...(o.annotateKey ? [row(formatHotkey(o.annotateKey), 'Comment on selection / own answer')] : []),
           row('^= / ^-', 'Text size'),
           row('^0', 'Default text size'),
           row('^↑ / ^↓', 'Older / newer answer of the session'),

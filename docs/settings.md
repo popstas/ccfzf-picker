@@ -81,7 +81,7 @@ a Mac). Tabs on the left, the page on the right.
   hotkey (which asks the window tracker to lay this machine's windows out in the
   order of the list — see [window-layouts.md](window-layouts.md)), the history
   hotkey, the answers-mode hotkey (`Alt+Win+F10`, Windows only; `Off` turns it
-  off), the key that comments on selected text there, the key that closes the
+  off), the key that comments on selected text there (with nothing selected it writes your own answer to the current question), the key that closes the
   highlighted live ssh session in the list (`closeSessionKey`, `Control+W` by
   default, no confirmation; listed in `F1` / `^?`), and the per-project
   hotkeys. Each per-project hotkey also gets a `Shift` twin that opens a new

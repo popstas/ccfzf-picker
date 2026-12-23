@@ -749,3 +749,182 @@ test('CSS: имя сессии выглядит так же, как веб-сс�
     assert.match(SESSIONS_HTML, re);
   }
 });
+
+// ── Свой ответ на вопрос ────────────────────────────────────────────────────
+
+const OWN = {
+  ...NOTED,
+  questions: [121, 122, 123].map(n => ({ n, text: `вопрос ${n}`, options: [{ letter: 'a', text: 'x' }] })),
+};
+
+/**
+ * `notePage` с настоящими функциями поля. `sel.text` — выделенное; якорь поля —
+ * узел вопроса, по которому видно, у какого его открыли.
+ */
+function ownPage(frame = OWN) {
+  const { ctx, sent } = notePage({});
+  const sel = { text: '' };
+  const node = { data: 'вопрос 121' };
+  ctx.answersState = PickerAnswers.initialState(frame);
+  ctx.answersNotes = new Map();
+  ctx.anchors = [];
+  ctx.window.getSelection = () => ({
+    toString: () => sel.text,
+    removeAllRanges: () => { sel.text = ''; },
+    getRangeAt: () => ({ getBoundingClientRect: () => ({ bottom: 10 }), intersectsNode: () => true, startContainer: node, startOffset: 0, endContainer: node, endOffset: 6 }),
+  });
+  ctx.answersTextNodes = () => [node];
+  Object.assign(ctx.answersBox, { style: {}, scrollIntoView: () => {} });
+  ctx.answersPanel = { scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }), querySelector: () => null };
+  ctx.shownQuestions = () => ({
+    querySelector: css => {
+      ctx.anchors.push(css);
+      return { getBoundingClientRect: () => ({ bottom: 10 }), scrollIntoView: () => {} };
+    },
+  });
+  ctx.paintNotes = () => {};
+  vm.runInContext(['openDraft', 'openOwn', 'editNote', 'annotateSelection'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  const altQ = () => ctx.answersKeydown(key('KeyQ', 'q', { altKey: true }));
+  const write = (text, how = 'Enter') => {
+    ctx.answersBox.value = text;
+    ctx.answersKeydown(key(how, how));
+  };
+  const line = () => {
+    const html = PickerAnswers.render(ctx.answersState, 0, { notes: ctx.notesNow(), noteKey: 'Alt+Q' });
+    return /answer: ([^<]*?) </.exec(html)[1];
+  };
+  return { ctx, sent, sel, altQ, write, line };
+}
+
+test('Alt+Q без выделения — свой ответ на текущий вопрос, Enter сохраняет и идёт дальше', () => {
+  const { ctx, sent, altQ, write, line } = ownPage();
+  ctx.answersKeydown(key('ArrowDown', 'ArrowDown'));
+  altQ();
+  const { qk, ...draft } = ctx.answersDraft;
+  assert.deepStrictEqual(draft, { key: 's1', quote: '', at: 0, q: 122, qv: 'v1', qt: 'вопрос 122' });
+  assert.ok(qk);
+  assert.strictEqual(ctx.answersBox.hidden, false);
+  assert.strictEqual(ctx.answersBox.ariaLabel, 'Own answer to 122');
+  assert.strictEqual(ctx.answersBox.placeholder, 'Own answer to 122 - Enter saves, Shift+Enter new line, Esc cancels');
+  assert.ok(ctx.anchors.includes('.ans-q[data-q="122"]'), 'поле под блоком своего вопроса');
+  write('  свой  ');
+  assert.strictEqual(ctx.answersDraft, null);
+  assert.deepStrictEqual(sent, [], 'Enter в поле ответ не отправляет');
+  assert.strictEqual(line(), '121_ 122+ 123_');
+  assert.strictEqual(ctx.answersState.current, 123);
+  ctx.answersKeydown(key('Enter', 'Enter'));
+  assert.deepStrictEqual(sent, [{ id: 's1', version: 'v1', picks: [], notes: '122 - свой' }]);
+});
+
+test('повторный Alt+Q правит тот же свой ответ, сохранённый пустым — удаляет его', () => {
+  const { ctx, altQ, write, line } = ownPage();
+  altQ();
+  write('первый');
+  ctx.answersKeydown(key('ArrowUp', 'ArrowUp'));
+  altQ();
+  assert.strictEqual(ctx.answersBox.value, 'первый');
+  write('второй');
+  assert.deepStrictEqual(Array.from(ctx.notesNow(), n => [n.q, n.comment]), [[121, 'второй']]);
+  ctx.answersKeydown(key('ArrowUp', 'ArrowUp'));
+  altQ();
+  write('  ');
+  assert.strictEqual(ctx.notesNow().length, 0);
+  assert.strictEqual(line(), '121_ 122_ 123_');
+  assert.strictEqual(ctx.answersState.current, 121, 'удаление вопрос не уводит');
+});
+
+test('Esc в поле своего ответа текущий вопрос не двигает', () => {
+  const { ctx, altQ, write } = ownPage();
+  altQ();
+  write('брошено', 'Escape');
+  assert.strictEqual(ctx.notesNow().length, 0);
+  assert.strictEqual(ctx.answersState.current, 121);
+});
+
+test('Alt+Q с выделением — прежний комментарий к цитате', () => {
+  const { ctx, sel, altQ, write } = ownPage();
+  sel.text = 'вопрос';
+  altQ();
+  assert.strictEqual(ctx.answersDraft.quote, 'вопрос');
+  assert.strictEqual(ctx.answersDraft.q, undefined);
+  write('почему');
+  assert.deepStrictEqual(Array.from(ctx.notesNow(), n => ({ ...n })), [{ quote: 'вопрос', comment: 'почему', at: 0 }]);
+  assert.strictEqual(ctx.answersState.current, 121, 'комментарий вопрос не двигает');
+});
+
+test('Alt+Q с выделением вне вопросов молчит, «только чтение» и review без выделения — тоже', () => {
+  const outside = ownPage();
+  outside.sel.text = 'шапка панели';
+  outside.altQ();
+  assert.strictEqual(outside.ctx.answersDraft, null);
+  for (const frame of [{ ...OWN, readOnly: true }, { kind: 'review', id: 's1', version: 'r', notesOk: true, waiting: [] }]) {
+    const { ctx, altQ } = ownPage(frame);
+    altQ();
+    assert.strictEqual(ctx.answersDraft, null, frame.kind);
+    assert.strictEqual(ctx.answersState.hint, '', frame.kind);
+  }
+});
+
+test('Alt+Q без notesOk и без выделения — подсказка обновить менеджер', () => {
+  const { ctx, altQ } = ownPage({ ...OWN, notesOk: false });
+  altQ();
+  assert.strictEqual(ctx.answersDraft, null);
+  assert.strictEqual(ctx.answersState.hint, 'update windows11-manager');
+});
+
+test('пока кадр отправляется, поле своего ответа не открывается', () => {
+  const { ctx, altQ } = ownPage();
+  ctx.answersBusy = { id: 's1', version: 'v1' };
+  altQ();
+  ctx.answersClick(click('ans-own', { q: '122' }));
+  assert.strictEqual(ctx.answersDraft, null);
+  assert.strictEqual(ctx.answersState.current, 121);
+});
+
+test('клик по ✎ открывает свой ответ своего вопроса и делает его текущим', () => {
+  const { ctx, sel } = ownPage();
+  // Выделенное где-то ещё не помеха: строка своего ответа сама не выделяется.
+  sel.text = 'вопрос';
+  ctx.answersClick(click('ans-own', { q: '123' }));
+  assert.strictEqual(ctx.answersDraft.q, 123);
+  assert.strictEqual(ctx.answersState.current, 123);
+});
+
+test('✎ в строке своего ответа сохраняет номер вопроса', () => {
+  const { ctx, altQ, write } = ownPage();
+  altQ();
+  write('первый');
+  const edit = click('ans-edit', { note: '0' });
+  edit.target.closest('.ans-edit').getBoundingClientRect = () => ({ bottom: 10 });
+  ctx.answersClick(edit);
+  assert.strictEqual(ctx.answersBox.value, 'первый');
+  assert.strictEqual(ctx.answersBox.ariaLabel, 'Own answer to 121');
+  write('правка');
+  assert.deepStrictEqual(Array.from(ctx.notesNow(), n => [n.q, n.comment]), [[121, 'правка']]);
+});
+
+test('CSS: кнопка ✎ видна у текущего вопроса, под мышью и в фокусе, место держит всегда', () => {
+  assert.match(SESSIONS_HTML, /#answers button\.ans-own \{[^}]*opacity: 0;/);
+  assert.match(SESSIONS_HTML, /#answers \.ans-q\.current button\.ans-own, #answers \.ans-q:hover button\.ans-own, #answers button\.ans-own:focus-visible \{ opacity: 1; \}/);
+  assert.match(SESSIONS_HTML, /#answers button\.ans-own::before \{ content: '✎'; \}/);
+});
+
+
+test('вопрос под номером сменился: Alt+Q пишет новый ответ, прежний правится как комментарий', () => {
+  const { ctx, altQ, write, line } = ownPage();
+  altQ();
+  write('прежний');
+  ctx.answersState = PickerAnswers.initialState({ ...OWN, version: 'v2', questions: OWN.questions.map(q => ({ ...q, text: `новый ${q.n}` })) });
+  assert.strictEqual(line(), '121_ 122_ 123_ + 1 comment');
+  altQ();
+  assert.strictEqual(ctx.answersBox.value, '', 'чужой ответ в поле не подставляется');
+  write('свежий');
+  assert.strictEqual(line(), '121+ 122_ 123_ + 1 comment');
+  const edit = click('ans-edit', { note: '0' });
+  edit.target.closest('.ans-edit').getBoundingClientRect = () => ({ bottom: 10 });
+  ctx.answersClick(edit);
+  assert.strictEqual(ctx.answersBox.ariaLabel, 'Comment on the selected text');
+  write('правка');
+  assert.deepStrictEqual(Array.from(ctx.notesNow(), n => [n.quote, n.q, n.comment]),
+    [['вопрос 121', undefined, 'правка'], ['', 121, 'свежий']]);
+});
