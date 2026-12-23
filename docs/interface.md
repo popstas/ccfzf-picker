@@ -78,8 +78,10 @@ Name, project, the human's last request and the agent's reply.
 A session recorded under a vault task shows the task after its name. With the
 `task title` column on (it needs `task`) the task takes the name's place —
 larger, up to two lines, a closed one green with `✓` — and the name moves to the
-line below, next to the project. Rows without a task and the compact rows of
-child sessions look the same either way.
+line below, next to the project. The compact rows of child sessions get the
+same title; in the wide (full screen) view their name and project end the line
+of columns, right of the age, instead. Rows without a task look the same either
+way.
 
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. Dimmed rows are also
@@ -118,7 +120,8 @@ hierarchy one in the status line cycles three views of their rows (remembered in
 `ui.json`, `full` by default):
 
 - `full` — rows like any other;
-- `compact` — no agent reply, the project moves to the end of the name line;
+- `compact` — no agent reply, the project moves to the end of the name line
+  (with a task title it stays next to the session name);
 - `minimal` — all descendants of a top head (coordinators, executors,
   grandchildren) that stand in the same panel become one row under it: a status
   circle per session, lined up with the head's text, with the deploy mark where

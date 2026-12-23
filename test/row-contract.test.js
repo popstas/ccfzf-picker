@@ -2144,7 +2144,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     childRows: extra.childRows || 'full',
     expandedChildren: extra.expandedChildren || new Set(),
     sessionName: Glyph.sessionName,
-    fullscreen: false,
+    fullscreen: Boolean(extra.fullscreen),
     // Режим звонка WezTerm страницы: им sessionItem красит кружки детей.
     bellMode: extra.bellMode ?? null,
     projectRows: [],
@@ -2569,7 +2569,57 @@ test('task title не трогает строку без задачи и мол�
     taskRow(toggles, fields, extra), taskRow({ ...toggles, showTaskTitle: false }, fields, extra));
   same(TITLED, { task: undefined });
   same({ ...TITLED, showTask: false });
-  same(TITLED, { head: 'boss', headId: 'head-uuid' }, { childRows: 'compact' });
+  const child = { head: 'boss', headId: 'head-uuid' };
+  for (const fullscreen of [false, true]) {
+    const extra = { childRows: 'compact', fullscreen };
+    same(TITLED, { ...child, task: undefined }, extra);
+    same({ ...TITLED, showTask: false }, child, extra);
+  }
+});
+
+// Сжатый ребёнок (Стас 23.12): задача крупно, имя — в узком виде второй
+// строкой, в широком последним в `.meta`, правее возраста.
+test('task title: сжатый ребёнок в узком виде — как обычная строка с заголовком', () => {
+  const html = taskRow(TITLED, { title: 'fence', head: 'boss', headId: 'head-uuid' },
+    { childRows: 'compact' });
+  assert.match(html, /class="row session[^"]* compact task-title/);
+  assert.match(html, /<span class="label ttl"[^>]*>Покрасить забор<\/span>/);
+  assert.match(html, /<div class="sub"><span class="who">fence<\/span><span class="hname"[^>]*>.*? · <span class="proj">cup-dashboard<\/span><\/div>/);
+  assert.ok(html.indexOf('class="sub"') < html.indexOf('class="meta"'), html);
+  assert.ok(!html.includes('class="cwd"'), html);
+  assert.ok(!html.includes('class="summary"'), html);
+});
+
+test('task title: сжатый ребёнок в широком виде — имя в конце .meta, за возрастом', () => {
+  for (const childRows of ['compact', 'minimal']) {
+    // Поиск: в `minimal` без запроса дети свёрнуты в кружки.
+    const { items } = renderSessionRows({ ok: true, sessions: [aggregatorSession({
+      task: TASK, title: 'fence', head: 'boss', headId: 'head-uuid' })] },
+      childRows === 'minimal' ? 'fence' : '', { ...TITLED }, undefined, false,
+      { childRows, fullscreen: true });
+    const html = items.find(i => i.key.startsWith('s:')).html;
+    assert.match(html, /class="row session[^"]* compact task-title/, childRows);
+    assert.match(html, /<div class="age">[^<]*<\/div><div class="sub"><span class="who">fence<\/span>.*? · <span class="proj">cup-dashboard<\/span><\/div><\/div><\/div>$/);
+    assert.strictEqual(html.match(/class="sub"/g).length, 1, html);
+    assert.ok(!html.includes('class="cwd"'), html);
+  }
+  // Обычная строка в широком виде — по-прежнему второй строкой под задачей.
+  const full = taskRow(TITLED, { title: 'fence' }, { fullscreen: true });
+  assert.ok(full.indexOf('class="sub"') < full.indexOf('class="meta"'), full);
+});
+
+test('task title: сжатый ребёнок без тела держит cost и model в строке имени', () => {
+  const html = taskRow(
+    { ...TITLED, showPrompt: false, showCost: true, showModel: true },
+    { title: 'fence', head: 'boss', headId: 'head-uuid', leaf: true, agent: { costUsd: 3, model: 'claude-opus-5', modelFamily: 'opus' } },
+    { childRows: 'compact', fullscreen: true });
+  const name = html.slice(html.indexOf('class="name"'), html.indexOf('class="meta"'));
+  assert.ok(name.includes('class="cost"') && name.includes('class="model"'), html);
+});
+
+test('стили имени в .meta: ужимается многоточием, а не третьей строкой', () => {
+  const rule = SESSIONS_HTML.match(/#list\.blocks \.row\.session \.meta > \.sub \{[^}]*\}/)?.[0] || '';
+  for (const decl of ['flex: 1 1 0', 'min-width: 0']) assert.ok(rule.includes(decl), `${decl}: ${rule}`);
 });
 
 test('task title экранирует задачу', () => {
