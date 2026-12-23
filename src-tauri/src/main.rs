@@ -1925,13 +1925,19 @@ fn require_broker(broker: Option<mqtt::Broker>) -> Result<mqtt::Broker, String> 
 /// человек и так увидел бы уже после того, как пикер погас. У http-ветки ответ
 /// есть, и отказ доезжает до статуслайна пикера сразу.
 #[tauri::command]
-async fn focus_window_mqtt(id: String, base: Option<String>, http: Option<String>) -> Result<(), String> {
+async fn focus_window_mqtt(
+    id: String,
+    base: Option<String>,
+    http: Option<String>,
+    raise_only: Option<bool>,
+) -> Result<(), String> {
+    let raise_only = raise_only.unwrap_or(false);
     // До просьбы, а не после: право должно быть на той стороне к моменту,
     // когда там дойдут до подъёма окна. Правило общее для обоих транспортов.
     allow_any_foreground();
     let endpoint = http.unwrap_or_default();
     match transport_for(&endpoint) {
-        Transport::Http => tauri::async_runtime::spawn_blocking(move || manager_http::focus(&endpoint, &id))
+        Transport::Http => tauri::async_runtime::spawn_blocking(move || manager_http::focus(&endpoint, &id, raise_only))
             .await
             .map_err(|e| format!("focus_window_mqtt task failed: {e}"))?,
         Transport::Mqtt => {
@@ -1939,7 +1945,7 @@ async fn focus_window_mqtt(id: String, base: Option<String>, http: Option<String
             // Адрес называет трекер той машины, где стоит окно; свой из конфига
             // — запасной ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || mqtt::focus(&broker, &base, &id))
+            tauri::async_runtime::spawn_blocking(move || mqtt::focus(&broker, &base, &id, raise_only))
                 .await
                 .map_err(|e| format!("focus_window_mqtt task failed: {e}"))?
         }

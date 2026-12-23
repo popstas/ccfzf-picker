@@ -602,7 +602,7 @@ function sessionPage(rows, selection = '') {
   Object.assign(p.ctx, {
     askLiveRows: () => rows,
     rowCanFocus: () => true,
-    focusSession: (row, backId) => focused.push([row, backId]),
+    focusSession: (...args) => focused.push(args),
     openSession: () => assert.fail('клик по имени сессии не открывает'),
   });
   return { ...p, focused };
@@ -613,7 +613,7 @@ test('клик по имени сессии поднимает её окно, в
   const { ctx, focused, invoked, sent } = sessionPage([row]);
   ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
   ctx.answersClick(onSession());
-  assert.deepStrictEqual(focused, [[row, 's1']]);
+  assert.deepStrictEqual(focused, [[row, 's1', true]]);
   assert.strictEqual(ctx.answersState.picks[0].letter, 'b');
   assert.deepStrictEqual([invoked, sent], [[], []]);
 });
@@ -621,7 +621,7 @@ test('клик по имени сессии поднимает её окно, в
 test('имя сессии: строки уже нет — окно ищется по id', () => {
   const { ctx, focused } = sessionPage([]);
   ctx.answersClick(onSession());
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(focused)), [[{ id: 's2' }, 's1']]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(focused)), [[{ id: 's2' }, 's1', true]]);
 });
 
 test('имя сессии: двойной клик, выделение и открытый черновик не поднимают ничего', () => {
@@ -668,6 +668,28 @@ test('отказ поднять названную сессию возвраща
   await ctx.focusSession({ id: 's2' }, 's1');
   await ctx.focusSession({ id: 's2' });
   assert.deepStrictEqual(opened, ['s1', 's2']);
+});
+
+test('raiseOnly шлёт только клик по имени: `e` и прочие просят как прежде', async () => {
+  const bodies = [];
+  const ctx = {
+    invoke: async (cmd, args) => { if (cmd === 'focus_window_mqtt') bodies.push(JSON.parse(JSON.stringify(args))); },
+    focusBase: () => 'b',
+    focusHttp: () => 'h',
+    answersRow: () => undefined,
+    markSeen: async () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['focusSession', 'openFromAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  await ctx.focusSession({ id: 's2' }, 's1', true);
+  await ctx.focusSession({ id: 's2' });
+  ctx.openFromAnswers('s3');
+  await flush();
+  assert.deepStrictEqual(bodies, [
+    { id: 's2', base: 'b', http: 'h', raiseOnly: true },
+    { id: 's2', base: 'b', http: 'h' },
+    { id: 's3', base: 'b', http: 'h' },
+  ]);
 });
 
 test('CSS: имя сессии выглядит так же, как веб-ссылка', () => {

@@ -274,6 +274,16 @@ pub(crate) fn focus_body(id: &str) -> String {
     serde_json::json!({ "id": id }).to_string()
 }
 
+/// Тело просьбы о подъёме. С `raiseOnly` менеджер закрытое окно не открывает
+/// заново, а отвечает `{ok: false, reason}`; без него тело прежнее.
+pub(crate) fn raise_body(id: &str, raise_only: bool) -> String {
+    if raise_only {
+        serde_json::json!({ "id": id, "raiseOnly": true }).to_string()
+    } else {
+        focus_body(id)
+    }
+}
+
 /// Тело просьбы о типе проекта: `{cwd, type}`, `type: null` — снять тип.
 /// Одно на оба транспорта — по той же причине, что `focus_body`.
 pub(crate) fn project_type_body(cwd: &str, project_type: Option<&str>) -> String {
@@ -286,8 +296,8 @@ pub fn project_type(broker: &Broker, base: &str, body: &str) -> Result<(), Strin
 }
 
 /// Попросить о подъёме окна сессии.
-pub fn focus(broker: &Broker, base: &str, id: &str) -> Result<(), String> {
-    publish(broker, base, FOCUS_TOPIC, &focus_body(id))
+pub fn focus(broker: &Broker, base: &str, id: &str, raise_only: bool) -> Result<(), String> {
+    publish(broker, base, FOCUS_TOPIC, &raise_body(id, raise_only))
 }
 
 /// Вернуть сессию в непрочитанное — у трекера, а не у себя.

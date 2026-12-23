@@ -4890,10 +4890,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // прежнее и открытию не помеха.
       if ((!url && !path && !session) || second || (!(path && e.shiftKey) && String(window.getSelection()))) return;
       if (session) {
-        // Не `openSession`: по устаревшей ссылке он открыл бы терминал. Отказ
-        // возвращает Answer с той сессией, что на экране.
+        // Не `openSession` и только поднять: по устаревшей ссылке оба открыли бы
+        // терминал. Отказ возвращает Answer с той сессией, что на экране.
         const row = askLiveRows().find(r => r.id === session && rowCanFocus(r));
-        focusSession(row || { id: session }, answersState.frame?.id);
+        focusSession(row || { id: session }, answersState.frame?.id, true);
         return;
       }
       const opened = path
@@ -5116,10 +5116,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     showNotice(text);
   }
 
-  async function focusSession(row, backId = row.id) {
+  async function focusSession(row, backId = row.id, raiseOnly = false) {
     await invoke('hide_picker');
     try {
-      await invoke('focus_window_mqtt', { id: row.id, base: focusBase(row), http: focusHttp(row) });
+      await invoke('focus_window_mqtt', { id: row.id, base: focusBase(row), http: focusHttp(row), ...(raiseOnly && { raiseOnly }) });
     } catch (e) {
       openFailed(String(e), backId);
       return;
