@@ -12,6 +12,7 @@
     "withGlobalTauri": true,
     "windows": [{
       "label": "picker",
+      "create": false,
       "title": "claude sessions",
       "width": 900,
       "height": 640,
@@ -22,6 +23,7 @@
       "visible": false
     }, {
       "label": "ask",
+      "create": false,
       "title": "claude ask",
       "width": 900,
       "height": 130,
@@ -32,6 +34,7 @@
       "visible": false
     }, {
       "label": "answers",
+      "create": false,
       "title": "claude answers",
       "width": 1080,
       "height": 640,

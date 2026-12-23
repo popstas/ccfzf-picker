@@ -4726,8 +4726,14 @@ fn main() {
             // перечитается сам.
             app.manage(icons::Cache::default());
             app.manage(icons::WindowCache::default());
+            // Окна создаются здесь, а не самим Tauri (`create: false`): он делает
+            // это до `setup`, а WebView2 крутит очередь сообщений, пока создаётся
+            // следующее окно. Страница первого успевала прислать `set_pin` и
+            // `set_picker_size` раньше `manage` выше, и просьбы молча пропадали.
             for win in Win::ALL {
-                let Some(window) = app.get_webview_window(win.label()) else { continue };
+                let conf = app.config().app.windows.iter().find(|c| c.label == win.label()).cloned();
+                let Some(conf) = conf else { continue };
+                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?.build()?;
                 let handle = app.handle().clone();
                 window.on_window_event(move |event| match event {
                     tauri::WindowEvent::Focused(focused) => {
@@ -5447,6 +5453,27 @@ mod tests {
         assert!(hide_on_blur(&serde_json::json!({"hideOnBlur": "нет"})));
         assert!(hide_on_blur(&serde_json::json!({"hideOnBlur": true})));
         assert!(!hide_on_blur(&serde_json::json!({"hideOnBlur": false})));
+    }
+
+    /// Страницы зовут `set_pin` и `set_picker_size` сразу на загрузке, а WebView2
+    /// крутит очередь сообщений, пока создаётся соседнее окно. Создай окна Tauri
+    /// сам, до `setup`, — и просьба первой страницы пришла бы раньше `manage` и
+    /// молча пропала: pin `always` не действовал, список открывался узким.
+    #[test]
+    fn windows_are_created_after_their_state() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        for w in conf["app"]["windows"].as_array().unwrap() {
+            assert_eq!(w["create"], false, "{} создаёт сам Tauri, до setup", w["label"]);
+        }
+        let src = include_str!("main.rs");
+        let setup = src.split_once(".setup(move |app| {").unwrap().1;
+        let built = setup.find("WebviewWindowBuilder::from_config(").expect("окна никто не создаёт");
+        for state in ["poller::Poller::start(", "HideOnBlur(", "Pin(", "PickerFocus::", "WindowScale(", "ScrimFlags(",
+            "ActiveDisplay(", "project_hotkeys::Registered::", "PickerSize::", "icons::Cache::", "icons::WindowCache::"] {
+            let at = setup.find(&format!("app.manage({state}")).unwrap_or_else(|| panic!("{state} не найден"));
+            assert!(at < built, "{state} появляется после окон");
+        }
     }
 
     /// Позиция pin приходит со страницы строкой; незнакомое слово — отказ,
