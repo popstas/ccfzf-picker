@@ -27,7 +27,9 @@ a Mac). Tabs on the left, the page on the right.
   bottom. Space in the status line is limited, and what goes there is your call.
   `task title` (`showTaskTitle` in `ui.json`, off by default) makes the vault
   task the row title, larger than the session name, which moves to the line
-  below; it needs the `task` column, and sessions without a task look the same.
+  below (compact child rows in the wide view put it at the end of the columns
+  line, right of the age); it needs the `task` column, and sessions without a
+  task look the same.
   The former `compact children rows` checkbox is now the three-position child
   sessions button in the status line (the `childRows` key of `ui.json`: `full`,
   `compact`, `minimal`); a checkbox that was on is read as `compact`.

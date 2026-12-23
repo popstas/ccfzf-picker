@@ -31,7 +31,8 @@ and a session opens in the terminal of your choice.
   of the last activity.
 - **The vault task as the row title** — with the `task title` column on, a
   session that has a task is listed by it, larger than the session name, which
-  moves to the line below. Off by default.
+  moves to the line below (in the wide view, compact child rows put it at the
+  end of the columns line). Off by default.
 - **Subagents under their session** — a session that launched subagents shows
   a `↳` row for each below it: description, status (when not `completed`),
   model family and cost `≈$4.48` (an estimate from token prices, already
@@ -42,7 +43,8 @@ and a session opens in the terminal of your choice.
   `subagents`; the last 8 are shown, older ones as `+N more`.
 - **Child sessions, three ways** — a button in the status line cycles the rows
   of a head's child sessions: `full` (like any other row), `compact` (no reply,
-  project at the end of the name line) and `minimal` — one row under the head
+  project at the end of the name line, or next to the session name under a task
+  title) and `minimal` — one row under the head
   with a status circle (and the deploy mark) per descendant; a click on the row
   unfolds it, a click on a circle opens that session.
 - **Claude usage in the statusline** — `5h: 43% -117m 54m left | week: 87% +1.4d`:

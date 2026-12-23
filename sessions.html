@@ -319,6 +319,9 @@
            по левому краю, и коробка в один padding плюс gap уводила соседку на
            20px от края текста. С колонкой окна раскладка прежняя. */
         #list.blocks .row.session .meta:not(:has(> .win)) > :is(.winhost, .state, .usage):empty { display: none; }
+        /* Имя сжатой строки с заголовком-задачей — последним в `.meta`: берёт
+           остаток строки и режется многоточием, а не уходит на третью. */
+        #list.blocks .row.session .meta > .sub { flex: 1 1 0; min-width: 0; padding-left: 10px; }
         /* Запрос и ответ — до трёх строк каждый, с обрезкой по последней.
            Ради этого режим и заведён: в строке от них видно первые слова, а
            узнают сессию как раз по тому, чем она занята. */
@@ -2637,18 +2640,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const depth = tree ? Number(session.treeDepth) || 0 : 0;
     const indent = depth > 0 ? ` style="--depth: ${depth}"` : '';
     // Галка `task title`: задача на месте имени, имя — второй строкой. Без
-    // задачи, без галки `task` и у сжатого ребёнка строка прежняя.
-    const title = toggles.showTaskTitle && toggles.showTask && rowKind === 'session' && !compact && !found
+    // задачи и без галки `task` строка прежняя.
+    const title = toggles.showTaskTitle && toggles.showTask && rowKind === 'session' && !found
       ? taskTitleHtml(session) : '';
+    // Имя с подписями и проектом для строки с заголовком. У сжатой карточки
+    // широкого вида своей второй строки нет — оно встаёт в конец `.meta`.
+    const sub = title
+      ? `<div class="sub"><span class="who">${escapeHtml(session.label)}</span>${nameTagsHtml(session, depth)}`
+        + `${sessionCwdLine ? ` · <span class="proj">${escapeHtml(sessionCwdLine)}</span>` : ''}</div>`
+      : '';
+    const subInMeta = compact && fullscreen;
     // Тело строки — собирается заранее: от того, есть ли оно, зависит место
     // метки модели.
     // У находки вместо тела строки — фрагмент, а проект уходит в строку имени,
     // как у сжатой.
     const body = found ? window.TranscriptSearch.lineHtml(found) :
-      (title
-        ? `<div class="sub"><span class="who">${escapeHtml(session.label)}</span>${nameTagsHtml(session, depth)}`
-          + `${sessionCwdLine ? ` · <span class="proj">${escapeHtml(sessionCwdLine)}</span>` : ''}</div>`
-        : '') +
+      (subInMeta ? '' : sub) +
       (sessionCwdLine && !compact && !title ? `<div class="cwd">${escapeHtml(sessionCwdLine)}</div>` : '') +
       // Две строки под карточкой: что спросили и чем ответили. Пустой div
       // всё равно занял бы высоту, поэтому рисуем только то, что есть.
@@ -2689,7 +2696,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       `<div class="text"><div class="name">` +
       sessionNameHtml(session, depth,
         snoozeBadgeHtml(session, nowSec)
-        + ((compact || found) && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : ''), title) +
+        + ((compact || found) && !title && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : ''), title) +
       (body ? '' : cost + model) +
       `</div>` +
       (body ? model + cost + body : '') +
@@ -2720,6 +2727,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }, nowSec) +
       promptsHtml(session, toggles.showPrompts)) +
       ageHtml(session, nowSec) +
+      (subInMeta ? sub : '') +
       `</div></div>`;
     return { key: rowKey(session), html };
   }
