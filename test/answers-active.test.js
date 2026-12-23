@@ -89,6 +89,7 @@ test('wantsUnread: кадр окна и строка есть, что бы он�
 test('хоткей просит кадр окна, остальные входы — нет', () => {
   const asked = [];
   const ctx = {
+    ROLE: 'answers',
     window: { PickerAnswers },
     answersByHotkey: false,
     answersState: null,

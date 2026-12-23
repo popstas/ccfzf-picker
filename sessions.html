@@ -108,6 +108,8 @@
            остальное на странице скрыто. Высоту окну ставит Rust по fitAsk. */
         body.ask { border-radius: 4px; }
         body.ask > :is(#search, #list, #answers, #message, #statusline) { display: none !important; }
+        /* Окно Answer списка не показывает — и кнопки про список в нём мертвы. */
+        body.answers-window :is(#sort-control, #status-checks, #wide-button, #tree-button, #child-rows-button) { display: none !important; }
         #ask { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; font-size: 14px; line-height: 1.45; }
         #ask[hidden], #ask-err[hidden], #ask-menu[hidden], #ask-skills[hidden] { display: none; }
         #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
@@ -1466,10 +1468,6 @@
   // вернётся прошлый кадр. Флаг отправки держит одну за раз — второй Enter
   // напечатал бы ответ дважды.
   let answersState = null;
-  // Режим открыт глобальным хоткеем (`picker-mode: answers`): Esc тогда гасит
-  // пикер, а не уводит в список — при `answersHotkeyEscCloses`. Любой другой вход
-  // признак снимает, выход из режима тоже: на следующий показ он не переезжает.
-  let answersByHotkey = false;
   let answersSeq = 0;
   let answersBusy = false;
   // Идёт закрытие сессии по `w` (до ~15 с): второе `w` команды не шлёт.
@@ -1754,9 +1752,6 @@
   // каждой раскладки: умолчания у них разные и по разным причинам (см.
   // defaultCollapsed в picker-sections.js).
   let fullscreen = false;
-  // Показан режим ответов — рама `pickerSize.answers`. Rust узнаёт о нём из
-  // той же просьбы `set_picker_size`, что и о раскладке (`onSearchInput`).
-  let answersFrame = false;
   let collapsed = { narrow: {}, wide: {} };
   // Порядок секций, назначенный перетаскиванием заголовка. Пятое поле ui.json,
   // рядом с sort/toggles/fullscreen/collapsed, и половинки у него свои на
@@ -3201,7 +3196,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersState) {
       closeDraft(true);
       answersState = null;
-      answersByHotkey = false;
       answersDone.clear();
       answersSeq++;
       answersHtml = '';
@@ -3210,6 +3204,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       syncReplyBox();
     }
     answersPanel.style.display = 'none';
+    // Окна ask и answers списка не рисуют: answers попадает сюда между кадрами.
+    if (ROLE !== 'picker') {
+      list.style.display = 'none';
+      message.textContent = notice || error;
+      message.style.display = message.textContent ? 'block' : 'none';
+      return;
+    }
     list.style.display = '';
     list.classList.toggle('blocks', fullscreen);
     const sections = sectionsFor(mode, query);
@@ -3656,6 +3657,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   const REOPEN_WAIT_MS = 20_000;
 
   function requestReopenDisconnected() {
+    if (ROLE !== 'picker') return;
     if (reopenWait) clearTimeout(reopenWait.timer);
     reopenWait = {
       left: 2,
@@ -3854,6 +3856,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Оба набора для трекеров — мигание кеша и панель задач — с одного ответа. */
   function sendWindowSets(state) {
+    // Наборы окон трекерам шлёт одно окно: три страницы слали бы их наперебой.
+    if (ROLE !== 'picker') return;
     const nowSec = Math.floor(Date.now() / 1000);
     const wakes = window.SessionSnooze.activeWakes(snoozeState, nowSec);
     const hideOn = taskbarHideEnabled();
@@ -3898,7 +3902,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // а не включают и выключают опрос.
 
   const selectionSync = window.PickerSelection.createSelectionSync(
-    id => invoke('set_picker_selection', { id }).catch(() => {}));
+    id => (ROLE === 'picker' ? invoke('set_picker_selection', { id }).catch(() => {}) : Promise.resolve()));
 
   function paint() {
     const nodes = list.querySelectorAll('.row');
@@ -4151,12 +4155,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * Показать режим ответов на сессии `id` или, без него, на первой
-   * ждущей (порядок задаёт менеджер). Входы: хоткей (`picker-mode: answers`),
+   * ждущей (порядок задаёт менеджер). Входы: хоткей (`answers-open`),
    * строка «N sessions waiting» и `^R`, кнопка «?» в строке, пункт `Answer` в
-   * `^K`, набранный `/a`. `byHotkey` — только у хоткея: от него зависит Esc.
+   * `^K`, набранный `/a`. `byHotkey` — только у хоткея: он просит кадр окна,
+   * из которого нажали. У списка режима нет: Answer — своё окно.
    */
   function openAnswers(id, { byHotkey = false } = {}) {
-    answersByHotkey = byHotkey;
+    if (ROLE === 'picker') {
+      invoke('open_answers', { id: id || null }).catch((err) => { error = String(err); render(); });
+      return;
+    }
     // Заглушка до showMode: тот перерисовывает, и render без состояния
     // спросил бы кадр второй раз — уже без id.
     answersState = window.PickerAnswers.errorState('Loading…');
@@ -4250,20 +4258,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Выйти из режима в обычный список (Esc) — префикс снимается.
-   *
-   * `hiding` — следом окно гаснет: раму списка тогда не просить, иначе окно
-   * сменило бы размер прямо перед гашением. Rust раму снимет на ближайшем
-   * показе (`show_picker`). Цена: если открытие из `openFromAnswers` упало и
-   * окно осталось, список до следующего показа стоит в раме ответов.
+   * Забыть кадр: префикс режима снимается, `render` сбрасывает остальное.
+   * Следующим идёт гашение окна (Esc, `q`, `w`), открытие сессии или уже
+   * случившееся гашение (`picker-hidden`).
    */
-  function leaveAnswers(hiding = false) {
-    answersByHotkey = false;
-    if (hiding) answersFrame = false;
+  function leaveAnswers() {
     search.value = '';
     onSearchInput();
     // Клик по панели уводит фокус из поиска, и набор после выхода пропадал бы.
     focusSearch();
+  }
+
+  /** `answers-open` из Rust: открыть названную сессию или первую ждущую. */
+  function onAnswersOpen(payload) {
+    openAnswers(payload?.id || null, { byHotkey: payload?.byHotkey === true });
   }
 
   /**
@@ -4275,7 +4283,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const id = window.PickerAnswers.neighbour(frame, fromId, dir, answersDone);
     if (id) loadAnswers(id);
     else if (closeOnLast) {
-      leaveAnswers(true);
+      leaveAnswers();
       invoke('hide_picker');
     } else answersState = { ...answersState, hint: 'nobody else is waiting' };
   }
@@ -4392,7 +4400,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersState = withDrafts(out.state);
       if (reply && (reply.result === 'refused' || reply.result === 'unclear')) showNotice(out.state.hint);
       if (out.go === 'close') {
-        leaveAnswers(true);
+        leaveAnswers();
         invoke('hide_picker');
       } else if (out.go === 'next') {
         goToNeighbour(out.state.frame, body.id, 1);
@@ -4776,14 +4784,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * `e`: перейти в окно сессии — той же дорогой, что Enter в списке (подъём
-   * окна, менеджер или местный терминал; пикер гасится там же). Из режима
-   * выходим до открытия: иначе при следующем показе пикер застрял бы в кадре, а
-   * ошибка открытия показалась бы в списке. Просмотренной сессию не делаем.
+   * окна, менеджер или местный терминал; окно Answer гасится там же). Кадр
+   * забываем до открытия: в кадре ошибка открытия не видна (renderAnswers
+   * рисует только notice). Просмотренной сессию не делаем.
    */
   function openFromAnswers(id) {
     // Сессия только из `waiting` менеджера строки не имеет — окно ищется по id.
     const row = answersRow(id);
-    leaveAnswers(true);
+    leaveAnswers();
     if (row) openSession(row);
     else focusSession({ id });
   }
@@ -4820,10 +4828,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1, { closeOnLast: !!out.seen });
     }
     else if (out.go === 'back') {
-      // Открыто хоткеем — Esc гасит пикер, как `q` на последней; иначе в список.
-      const hide = answersByHotkey && CONFIG.answersHotkeyEscCloses;
-      leaveAnswers(hide);
-      if (hide) invoke('hide_picker');
+      leaveAnswers();
+      invoke('hide_picker');
       return;
     }
     else if (out.go === 'open') { openFromAnswers(id); return; }
@@ -5519,17 +5525,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function onSearchInput() {
     active = 0;
     selectionReset = true;
-    // Вход в режим ответов и выход из него меняют раму: у режима свой размер.
-    // Все входы и выходы (хоткей, «?», `^K`, `/a`, Esc, стёртый префикс)
-    // проходят здесь.
-    const shown = shownModeAndQuery();
-    if (shown.mode === 'transcripts' && CONFIG.sshHost) transcriptSearch.input(shown.query);
-    const answers = shown.mode === 'answers';
-    if (answers !== answersFrame) {
-      answersFrame = answers;
-      invoke('set_picker_size', { fullscreen, answers: answersFrame, ask: askOpen })
-        .catch((err) => { error = String(err); });
+    let shown = shownModeAndQuery();
+    // `/a` в списке — не режим, а просьба открыть окно Answer.
+    if (ROLE === 'picker' && shown.mode === 'answers') {
+      search.value = '';
+      openAnswers(null);
+      shown = shownModeAndQuery();
     }
+    if (shown.mode === 'transcripts' && CONFIG.sshHost) transcriptSearch.input(shown.query);
     regroup();
   }
 
@@ -5559,7 +5562,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function toggleFullscreen() {
     fullscreen = !fullscreen;
-    invoke('set_picker_size', { fullscreen, answers: answersFrame, ask: askOpen })
+    invoke('set_picker_size', { fullscreen })
       .catch((err) => { error = String(err); });
     saveUi();
     // Кнопку красит paintToggles, а `render` её не зовёт: на дороге от
@@ -5568,6 +5571,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // раскладку до следующего ответа агрегатора.
     paintToggles();
     render();
+  }
+
+  /** Rust назвал новую позицию: кнопка — в каждом окне, файл пишет список. */
+  function onPinChanged(word) {
+    pin = word;
+    paintToggles();
+    if (ROLE === 'picker') saveUi();
   }
 
   /** Отдать позицию pin в Rust: он решает про blur и подложку. */
@@ -6566,6 +6576,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * быть не должно.
    */
   async function openProjectHotkey(payload) {
+    if (ROLE !== 'picker') return;
     const target = window.ProjectList.projectHotkeyTarget(payload, projectRows);
     if (!target) return;
     return openProjectHere(target.cwd, target.source, target.action, target.model);
@@ -6946,7 +6957,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askPanel.hidden = false;
     document.body.classList.add('ask');
     // Окно могло стоять рамой списка; по скрытому Rust только запомнит.
-    invoke('set_picker_size', { fullscreen, answers: false, ask: true })
+    invoke('set_picker_size', { fullscreen })
       .catch((err) => { askError = String(err); askErrorCwd = cwd; });
     paintAsk();
     askBox.focus();
@@ -7065,7 +7076,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askOpen = false;
     askMenu = false;
     askPanel.hidden = true;
-    document.body.classList.remove('ask');
+    // У окна ask под полем ничего нет: без класса показался бы пустой список.
+    if (ROLE !== 'ask') document.body.classList.remove('ask');
   }
 
   /** Смена проекта: у нового нет черновика — набранное переезжает туда. */
@@ -7606,6 +7618,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       openMenu();
       return;
     }
+    // Окна ask и answers списка не показывают: его префиксы и раскладка не их.
+    if (ROLE !== 'picker' && plainCtrl && /^Key[PLHF]$/.test(e.code)) {
+      e.preventDefault();
+      return;
+    }
     if (plainCtrl && e.code === 'KeyP') {
       // Ставит `/p ` в начало строки поиска. Не режим и не переключатель:
       // состояние живёт в самом тексте, и стирание префикса возвращает к
@@ -7692,7 +7709,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // `return` нужен и там — иначе Alt+↑/↓ двигали бы выделение.
     const resize = window.ActionHotkey.resizeOfEvent(e);
     if (resize) {
-      if (fullscreen || answersFrame) {
+      if (fullscreen || ROLE === 'answers') {
         e.preventDefault();
         invoke('resize_picker', { dx: resize[0], dy: resize[1] })
           .catch((err) => { error = String(err); render(); });
@@ -7867,35 +7884,36 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // that raced ahead of this webview finishing DOMContentLoaded (see
   // start()).
   function beginShow() {
-    // Обычный показ — всегда список; окно ввода откроет идущий следом `picker-ask`.
-    closeAsk();
     closeMenu();
     closeInfo();
     closeKeys();
     // Снимок usage — забрать заново, а не только перерисовать: у скрытого окна
     // WebView2 усыпляет страницу, и событие `claude-usage` могло пройти мимо.
     invoke('claude_usage').then(applyUsage).catch(() => paintUsage());
-    search.value = '';
-    // Без просьбы к Rust: раму показа он отметил сам до `show()` (список, или
-    // режим ответов у его хоткея, который придёт следом событием `picker-mode`).
-    answersFrame = false;
-    active = 0;
-    selectionReset = true;
-    // Панель прошлого показа забывается: её может уже не быть на экране, а
-    // умолчание «первая не-заголовок» для свежего окна и есть верное.
-    activePanel = '';
-    // Наведение прошлого показа — туда же: указатель остался стоять на
-    // строке проекта, пикер скрылся, а следующий показ рисует старый список
-    // первым кадром. Без сброса paintProjectDim гасит его по каталогу,
-    // наведённому в прошлый раз, — и на экране 0.3 прозрачности без единой
-    // строки под курсором, которая бы это объясняла.
-    hoverProjectCwd = '';
     // Показ начинается с чистого состояния: Shift, зажатый перед вызовом
     // пикера (или отпущенный, пока окно было скрыто и события до него не
     // доходили), не должен продолжать рисовать подсказку в новом сеансе.
     document.body.classList.remove('shift');
-    search.focus();
-    search.select();
+    if (ROLE === 'picker') {
+      search.value = '';
+      active = 0;
+      selectionReset = true;
+      // Панель прошлого показа забывается: её может уже не быть на экране, а
+      // умолчание «первая не-заголовок» для свежего окна и есть верное.
+      activePanel = '';
+      // Наведение прошлого показа — туда же: указатель остался стоять на
+      // строке проекта, пикер скрылся, а следующий показ рисует старый список
+      // первым кадром. Без сброса paintProjectDim гасит его по каталогу,
+      // наведённому в прошлый раз, — и на экране 0.3 прозрачности без единой
+      // строки под курсором, которая бы это объясняла.
+      hoverProjectCwd = '';
+      search.focus();
+      search.select();
+    } else {
+      // Свой черновик и кадр показ не трогает (их ставят `picker-ask` и
+      // `answers-open`), а сортировку и галки мог сменить список.
+      reloadUi();
+    }
     // Список предыдущего показа остаётся на экране до первого свежего ответа.
     // Здесь стояло `groups = []` — окно открывалось пустым, с «Loading…», и
     // настоящий список дорисовывался только через полсекунды (столько стоит
@@ -7915,7 +7933,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // Первый показ за загрузку страницы: рисовать нечего, и «Loading…» стоит
     // вместо пустоты. Дальше сюда не попадаем — список уже есть.
-    if (!rows.length && !error) message.textContent = 'Loading…';
+    if (ROLE === 'picker' && !rows.length && !error) message.textContent = 'Loading…';
     // Флаг звонка мог смениться, пока окно было скрыто: второй пикер, человек
     // в проводнике. Перечитывается на каждый показ — дёшево, это один stat.
     refreshBell();
@@ -7970,13 +7988,64 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /**
+   * Перечитать ui.json: по `ui-changed` из окна настроек, а в окнах ask и
+   * answers — ещё и на каждом показе (пишет список, читают все). Черновики и
+   * pin не трогаются: они свои и свежее файла.
+   */
+  async function reloadUi() {
+    try {
+      // Умолчания — из uiToggles, а не из плоской toggles: та же причина,
+      // что и при первой загрузке — иначе ось statusline у нетронутых
+      // человеком ключей молча обнулилась бы при следующем saveUi().
+      const ui = window.UiState.normalizeUiState(await invoke('load_ui'), {
+        sort: sortMode, toggles: toggleDefaults(),
+      });
+      sortMode = ui.sort;
+      uiToggles = ui.toggles;
+      toggles = window.UiState.listColumns(uiToggles);
+      fullscreen = ui.fullscreen;
+      collapsed = ui.collapsed;
+      order = ui.order;
+      hidden = ui.hidden;
+      tree = ui.tree;
+      childRows = ui.childRows;
+      wideSplit = ui.wideSplit;
+      applyAnswersZoom(ui.answersZoom);
+      // Тот же размер, что и при первой загрузке, и так же безусловно:
+      // дорога сюда гоночная (настройки перечитывают ui.json между ^F и
+      // записью saveUi), и `if (fullscreen)` приводил бы ровно в то
+      // состояние, ради ухода от которого чинили settings.html, — узкая
+      // раскладка в широкой раме.
+      invoke('set_picker_size', { fullscreen })
+        .catch((err) => { error = String(err); });
+    } catch (e) {
+      error = String(e);
+    }
+    // Набор вынесенных в статуслайн галок мог измениться — разметку чекбоксов
+    // надо собрать заново, а не просто проставить отметки.
+    renderChecks();
+    regroup();
+    resendWindowSets();
+  }
+
   async function start() {
     // До проверки моста: без __TAURI__ start() тут же выходит, а
     // loadAppVersion() безопасна и без него — invoke() внутри неё сама
     // возвращает Promise.resolve(), просто ничего не меняя в заголовке.
     loadAppVersion();
     if (!window.__TAURI__) { message.textContent = 'No backend detected.'; return; }
-    const { listen } = window.__TAURI__.event;
+    // Только события своего окна: общий `event.listen` получает и `emit_to`
+    // соседних (цель Any), а общий `emit` слышно и здесь.
+    const own = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
+    const listen = (name, handler) => own.listen(name, handler);
+    // Окна ask и answers списка не показывают с самой загрузки.
+    if (ROLE === 'ask') document.body.classList.add('ask');
+    if (ROLE === 'answers') {
+      document.body.classList.add('answers-window');
+      // Строка поиска здесь держит только префикс режима: стирать её некуда.
+      search.readOnly = true;
+    }
     const { getCurrentWindow } = window.__TAURI__.window;
 
     // До первого опроса: без отметок список показал бы всё непрочитанным, и
@@ -8039,7 +8108,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // остаться в once. Окно при этом обычно скрыто — Rust запомнит позицию
       // до показа.
       pin = ui.pin;
-      sendPin();
+      if (ROLE === 'picker') sendPin();
       // Размер просим у Rust сразу: окно открывается с размером из
       // tauri.conf.json, и без этого широкий режим помнился бы, а окно
       // осталось бы узким. Просим безусловно, в обе стороны: узкий режим —
@@ -8048,7 +8117,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // скрытому окну — загрузка идёт до первого показа, — и Rust такую
       // просьбу откладывает до показа сам (`SizeRequest` в main.rs): на
       // скрытом окне центровка не работает.
-      invoke('set_picker_size', { fullscreen, answers: answersFrame, ask: askOpen })
+      invoke('set_picker_size', { fullscreen })
         .catch((err) => { error = String(err); });
       // Набор вынесенных в статуслайн галок мог прийти из файла другим, чем
       // при первой отрисовке разметки (до загрузки uiToggles ещё нет) —
@@ -8083,14 +8152,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // четыре пункта-режима в меню трея. Имя режима приезжает телом события и
     // ищется в `PREFIXES` — незнакомое `withPrefix` оставит строку как есть,
     // то есть окно просто откроется обычным списком.
-    await listen('picker-mode', (event) => {
-      // Хоткей ответов: режим на сессии окна, из которого нажали, а нечего ей
-      // отвечать — на первой ждущей. Кадр спрашивается заново на каждый показ,
-      // прошлый мог устареть, пока окно было скрыто.
-      closeAsk();
-      if (event.payload === 'answers') openAnswers(null, { byHotkey: true });
-      else showMode(event.payload);
-    });
+    await listen('picker-mode', (event) => showMode(event.payload));
+
+    // Окно Answer: хоткей ответов и входы из списка. Кадр спрашивается заново
+    // на каждый раз, прошлый мог устареть, пока окно было скрыто.
+    await listen('answers-open', (event) => onAnswersOpen(event.payload));
 
     // Какие клавиши не встали. Приезжает от Rust на каждое применение списка:
     // судить об этом со страницы нельзя — регистрирует не она.
@@ -8132,43 +8198,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     setInterval(paintUsage, 60 * 1000);
 
     await listen('marks-changed', (event) => applyMarks(event.payload));
+    await listen('pin-changed', (event) => onPinChanged(event.payload));
 
     // Настройки правит другое окно, и своего ui.json пикер сам не перечитает.
-    await listen('ui-changed', async () => {
-      try {
-        // Умолчания — из uiToggles, а не из плоской toggles: та же причина,
-        // что и при первой загрузке — иначе ось statusline у нетронутых
-        // человеком ключей молча обнулилась бы при следующем saveUi().
-        const ui = window.UiState.normalizeUiState(await invoke('load_ui'), {
-          sort: sortMode, toggles: toggleDefaults(),
-        });
-        sortMode = ui.sort;
-        uiToggles = ui.toggles;
-        toggles = window.UiState.listColumns(uiToggles);
-        fullscreen = ui.fullscreen;
-        collapsed = ui.collapsed;
-        order = ui.order;
-        hidden = ui.hidden;
-        tree = ui.tree;
-        childRows = ui.childRows;
-        wideSplit = ui.wideSplit;
-        applyAnswersZoom(ui.answersZoom);
-        // Тот же размер, что и при первой загрузке, и так же безусловно:
-        // дорога сюда гоночная (настройки перечитывают ui.json между ^F и
-        // записью saveUi), и `if (fullscreen)` приводил бы ровно в то
-        // состояние, ради ухода от которого чинили settings.html, — узкая
-        // раскладка в широкой раме.
-        invoke('set_picker_size', { fullscreen, answers: answersFrame, ask: askOpen })
-          .catch((err) => { error = String(err); });
-      } catch (e) {
-        error = String(e);
-      }
-      // Набор вынесенных в статуслайн галок мог измениться — разметку чекбоксов
-      // надо собрать заново, а не просто проставить отметки.
-      renderChecks();
-      regroup();
-      resendWindowSets();
-    });
+    await listen('ui-changed', reloadUi);
 
     // Хоткеи и хост опроса Rust уже переставил сам; здесь остаётся то, что
     // читает страница, — терминал, пути, действия, caps.
@@ -8202,14 +8235,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     await listen('picker-shown', beginShow);
 
     // Пара Win проектного хоткея: окно ввода задачи.
-    await listen('picker-ask', (event) => {
-      // Из режима ответов — сначала в список, иначе его состояние осталось бы.
-      if (answersState) {
-        search.value = '';
-        onSearchInput();
-      }
-      onPickerAsk(event.payload);
-    });
+    await listen('picker-ask', (event) => onPickerAsk(event.payload));
 
     await listen('picker-hidden', () => {
       // Таймер скрытой страницы WebView2 усыпляет: набранное — на диск сразу.
@@ -8217,12 +8243,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       closeAsk();
       closeMenu();
       closeInfo();
-      // «До закрытия» кончился. Rust снял once сам, в hide_window, раньше
-      // этого события, — здесь только кнопка.
-      if (pin === 'once') {
-        pin = 'off';
-        paintToggles();
-      }
+      // Окно Answer погашено: следующий показ начнётся с `answers-open`.
+      if (answersState) leaveAnswers();
       // Rust забыл выбор вместе с гашением — на следующем показе он уйдёт
       // заново, даже если строка та же.
       selectionSync.reset();
@@ -8247,6 +8269,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const alreadyVisible = await getCurrentWindow().isVisible().catch(() => false);
     if (alreadyVisible) {
       beginShow();
+      // `answers-open` мог уйти раньше подписки: пустое окно хуже первой ждущей.
+      if (ROLE === 'answers' && !answersState) openAnswers(null);
     }
 
     // Не раньше poll_now: список важнее — иначе окно ждало бы поход за

@@ -1,6 +1,6 @@
-// Esc в режиме ответов, открытом глобальным хоткеем, гасит пикер
-// (`answersHotkeyEscCloses`). Функции вычитываются из sessions.html и
-// исполняются в vm — тем же приёмом, что в answers-polish-page.test.js.
+// Esc в окне Answer всегда закрывает окно, откуда бы его ни открыли. Функции
+// вычитываются из sessions.html и исполняются в vm — тем же приёмом, что в
+// answers-polish-page.test.js.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -32,20 +32,19 @@ const review = (id, ids) => ({
   text: 'Готово.', notesOk: true, waiting: waiting(ids),
 });
 
-/** Страница с настоящими openAnswers, leaveAnswers, applyAnswers и Esc/Tab. */
-function page({ escCloses = true, frames = {} } = {}) {
-  const log = { hidden: 0, left: [], loaded: [] };
+/** Страница окна Answer с настоящими openAnswers, leaveAnswers, applyAnswers и Esc/Tab. */
+function page({ frames = {} } = {}) {
+  const log = { hidden: 0, loaded: [] };
   const ctx = {
+    ROLE: 'answers',
     window: {
       PickerAnswers, ActionHotkey,
       PickerMode: { stripPrefix: s => s.replace(/^\/a\b/, ''), withPrefix: (s, m) => `/${m[0]} ${s}` },
       getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }),
     },
     document: { activeElement: null },
-    CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'next', answersHotkeyEscCloses: escCloses },
+    CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'next' },
     answersState: null,
-    answersByHotkey: false,
-    answersFrame: true,
     answersBusy: false,
     answersEnding: false,
     answersSeq: 0,
@@ -90,97 +89,47 @@ function page({ escCloses = true, frames = {} } = {}) {
 const FRAMES = { first: review('s1', ['s1', 's2']), s1: review('s1', ['s1', 's2']), s2: review('s2', ['s1', 's2']) };
 const esc = p => p.press('Escape', 'Escape');
 
-test('умолчание answersHotkeyEscCloses — true, выключает только булев false', () => {
-  assert.strictEqual(normalizeConfig(null).answersHotkeyEscCloses, true);
-  assert.strictEqual(normalizeConfig({ answersHotkeyEscCloses: false }).answersHotkeyEscCloses, false);
-  assert.strictEqual(normalizeConfig({ answersHotkeyEscCloses: true }).answersHotkeyEscCloses, true);
-  for (const junk of ['false', 0, null, 'no', [], {}]) {
-    assert.strictEqual(normalizeConfig({ answersHotkeyEscCloses: junk }).answersHotkeyEscCloses, true,
-      `мусор ${JSON.stringify(junk)} должен читаться как true`);
+test('Esc закрывает окно при любом входе', () => {
+  for (const open of [[null, { byHotkey: true }], [null], ['s2']]) {
+    const p = page({ frames: FRAMES });
+    p.ctx.openAnswers(...open);
+    assert.ok(esc(p));
+    assert.strictEqual(p.log.hidden, 1, JSON.stringify(open));
+    assert.strictEqual(p.ctx.search.value, '', 'режим не снят');
   }
 });
 
-test('хоткей + Esc гасит пикер', () => {
-  const p = page({ frames: FRAMES });
-  p.ctx.openAnswers(null, { byHotkey: true });
-  assert.ok(esc(p));
-  assert.strictEqual(p.log.hidden, 1, 'пикер не погашен');
-  assert.strictEqual(p.ctx.search.value, '', 'режим не снят');
-  assert.strictEqual(p.ctx.answersFrame, false, 'рама ответов не снята перед гашением');
-  assert.strictEqual(p.ctx.answersByHotkey, false);
-});
-
-test('хоткей при выключенной настройке: Esc ведёт в список', () => {
-  const p = page({ escCloses: false, frames: FRAMES });
-  p.ctx.openAnswers(null, { byHotkey: true });
-  esc(p);
-  assert.strictEqual(p.log.hidden, 0);
-  assert.strictEqual(p.ctx.search.value, '');
-});
-
-test('вход не с хоткея (^R, «?», ^K, строка ждущих): Esc ведёт в список', () => {
+test('Tab к соседу → Esc закрывает окно', () => {
   const p = page({ frames: FRAMES });
   p.ctx.openAnswers(null);
-  esc(p);
-  assert.strictEqual(p.log.hidden, 0);
-  p.ctx.openAnswers('s2');
-  esc(p);
-  assert.strictEqual(p.log.hidden, 0);
-});
-
-test('хоткей → Tab к соседу → Esc гасит: признак живёт при переходах', () => {
-  const p = page({ frames: FRAMES });
-  p.ctx.openAnswers(null, { byHotkey: true });
   p.press('Tab', 'Tab');
   assert.deepStrictEqual(p.log.loaded.slice(-1), ['s2']);
-  assert.strictEqual(p.ctx.answersByHotkey, true, 'Tab потерял признак');
   esc(p);
   assert.strictEqual(p.log.hidden, 1);
 });
 
-test('хоткей → гашение → вход из списка → Esc в список: признак не переехал', () => {
+test('ошибка загрузки и «Loading…»: Esc тоже закрывает окно', () => {
+  for (const text of ['no manager', 'Loading…']) {
+    const p = page();
+    p.ctx.loadAnswers = () => { p.ctx.answersState = PickerAnswers.errorState(text); };
+    p.ctx.openAnswers(null);
+    assert.ok(esc(p));
+    assert.strictEqual(p.log.hidden, 1, text);
+  }
+});
+
+test('Esc в открытом поле ответа закрывает только поле, окно остаётся', () => {
   const p = page({ frames: FRAMES });
-  p.ctx.openAnswers(null, { byHotkey: true });
-  esc(p);
-  assert.strictEqual(p.log.hidden, 1);
-  p.ctx.openAnswers('s1');
-  esc(p);
-  assert.strictEqual(p.log.hidden, 1, 'второй Esc погасил пикер, хотя вход был из списка');
-});
-
-test('вход с хоткея после входа из списка снова ставит признак', () => {
-  const p = page({ frames: FRAMES });
-  p.ctx.openAnswers('s1');
-  p.ctx.openAnswers(null, { byHotkey: true });
-  esc(p);
-  assert.strictEqual(p.log.hidden, 1);
-});
-
-test('ошибка загрузки кадра после хоткея: Esc тоже гасит пикер', () => {
-  // Менеджера нет — loadAnswers кладёт заглушку с ошибкой, кадра в ней нет.
-  const p = page();
-  p.ctx.loadAnswers = () => { p.ctx.answersState = PickerAnswers.errorState('no manager'); };
-  p.ctx.openAnswers(null, { byHotkey: true });
-  assert.ok(esc(p));
-  assert.strictEqual(p.log.hidden, 1);
-});
-
-test('«Loading…» после хоткея: Esc гасит пикер', () => {
-  const p = page();
-  p.ctx.loadAnswers = () => { p.ctx.answersState = PickerAnswers.errorState('Loading…'); };
-  p.ctx.openAnswers(null, { byHotkey: true });
-  esc(p);
-  assert.strictEqual(p.log.hidden, 1);
-});
-
-test('Esc в открытом поле ответа закрывает только поле, пикер остаётся', () => {
-  const p = page({ frames: FRAMES });
-  p.ctx.openAnswers(null, { byHotkey: true });
+  p.ctx.openAnswers(null);
   p.ctx.answersState = { ...p.ctx.answersState, reply: { text: '' } };
   esc(p);
   assert.strictEqual(p.log.hidden, 0);
   assert.ok(!p.ctx.answersState.reply, 'поле не закрыто');
-  assert.strictEqual(p.ctx.answersByHotkey, true, 'признак пропал вместе с полем');
   esc(p);
   assert.strictEqual(p.log.hidden, 1, 'второй Esc, без поля, должен гасить');
+});
+
+test('старый ключ answersHotkeyEscCloses в конфиге — не ошибка', () => {
+  const config = normalizeConfig({ answersHotkeyEscCloses: false });
+  assert.ok(!('answersHotkeyEscCloses' in config));
 });

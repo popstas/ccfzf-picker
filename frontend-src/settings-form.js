@@ -431,16 +431,12 @@
         { id: 'pickerSize.answers.height', label: 'Answers height', type: 'size',
           options: SIZE_CHOICES,
           hint: 'Answers mode height; Alt+Up/Down there change it. '
-            + 'Default keeps the height of the list it opens in.' },
+            + 'Default keeps the height of the list.' },
         { id: 'answersAfterSend', label: 'After an answer is sent', type: 'choice',
           default: 'next', options: ANSWERS_AFTER_SEND },
         { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
           default: true,
           hint: 'Answers mode also offers sessions whose questions you have already looked at.' },
-        { id: 'answersHotkeyEscCloses', label: 'Esc closes the picker when opened by hotkey', type: 'bool',
-          default: true,
-          hint: 'Esc in answers mode opened by its global hotkey hides the picker '
-            + 'instead of going back to the session list.' },
         { id: 'answersAllowCommands', label: 'Allow replies starting with /', type: 'bool',
           default: false,
           hint: 'Claude Code runs such a reply as a command, as if you typed it in the session '

@@ -418,7 +418,7 @@ function hideAndShow(p) {
   assert.ok(hidden && cut > 0, 'picker-hidden или render изменились — тест сторожит не то');
   const noop = () => {};
   Object.assign(ctx, {
-    pin: 'off', answersFrame: true, answersEnding: false, answersHtml: '', active: 0, selectionReset: false,
+    pin: 'off', answersEnding: false, reloadUi: noop, answersHtml: '', active: 0, selectionReset: false,
     activePanel: '', hoverProjectCwd: '', projectRows: [], hotkeysTaken: [], fullscreen: false, error: '', rows: [], message: {},
     closeAsk: noop, closeMenu: noop, closeInfo: noop, closeKeys: noop, paintToggles: noop, renderAnswers: noop,
     advanceSnoozeNow: () => false, resendWindowSets: noop, regroup: noop, applyUsage: noop, paintUsage: noop,
@@ -426,6 +426,7 @@ function hideAndShow(p) {
     search: { value: '/a ', focus: noop, select: noop },
     shownModeAndQuery: () => ({ mode: ctx.search.value.startsWith('/a') ? 'answers' : 'sessions' }),
     showMode: () => { ctx.search.value = '/a '; ctx.render(); },
+    onSearchInput: () => ctx.render(), focusSearch: noop,
   });
   ctx.window.ProjectList = { markHotkeysTaken: noop };
   ctx.window.PickerMode = { stripPrefix: v => v.replace(/^\/a\s*/, '') };
@@ -433,7 +434,7 @@ function hideAndShow(p) {
   const invoke = ctx.invoke;
   ctx.invoke = async (cmd, args) => (['claude_usage', 'poll_now'].includes(cmd) ? {} : invoke(cmd, args));
   vm.runInContext(`${render.slice(0, cut)}}\nfunction renderAll() { render(); syncReplyBox(); }\n`
-    + `${sourceOf('beginShow')}\n${sourceOf('openAnswers')}\nvar onHidden = ${hidden[1]};`, ctx);
+    + `${sourceOf('beginShow')}\n${sourceOf('openAnswers')}\n${sourceOf('leaveAnswers')}\nvar onHidden = ${hidden[1]};`, ctx);
   ctx.onHidden();
   ctx.beginShow();
   ctx.openAnswers(null, { byHotkey: false });
@@ -571,6 +572,6 @@ test('страница читает черновики на старте, пиш
   assert.ok(SESSIONS_HTML.includes("answersBox.addEventListener('input', typeNote)"));
   assert.ok(/await listen\('picker-hidden', \(\) => \{[\s\S]*?flushAnswersDrafts\(\);/.test(SESSIONS_HTML));
   // Окно настроек файл пишет, а черновики страницы свежее — по ui-changed не перечитываются.
-  const changed = SESSIONS_HTML.match(/await listen\('ui-changed'[\s\S]*?\n {4}\}\);/);
+  const changed = SESSIONS_HTML.match(/\n {2}async function reloadUi\([\s\S]*?\n {2}\}\n/);
   assert.ok(changed && !changed[0].includes('answersDrafts'));
 });

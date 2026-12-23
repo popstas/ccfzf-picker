@@ -1007,9 +1007,9 @@ test('поведение после ответа выбирается из тр�
   assert.deepStrictEqual(field.options.map(o => o.value), ['next', 'close', 'stay']);
 });
 
-test('вкладка Answers: шесть настроек режима ответов, в Hotkeys их нет', () => {
+test('вкладка Answers: пять настроек режима ответов, в Hotkeys их нет', () => {
   const ids = id => PAGES.find(p => p.id === id).fields.map(f => f.id);
-  const moved = ['answersAfterSend', 'answersIncludeSeen', 'answersHotkeyEscCloses',
+  const moved = ['answersAfterSend', 'answersIncludeSeen',
     'answersAllowCommands', 'answersLineHeight', 'answersParagraphSpacing'];
   // Четыре поля рамы идут первыми (11.12), за ними — настройки поведения.
   assert.deepStrictEqual(ids('answers').slice(4), moved);
@@ -1045,19 +1045,6 @@ test('answersIncludeSeen без ключа показан включённым, 
   assert.deepStrictEqual(fieldsToPatch(fields, original), {});
   assert.deepStrictEqual(fieldsToPatch({ ...fields, answersIncludeSeen: false }, original),
     { answersIncludeSeen: false });
-});
-
-test('answersHotkeyEscCloses: галка, умолчание включено, выключенная сохраняется', () => {
-  const field = PAGES.find(p => p.id === 'answers').fields.find(f => f.id === 'answersHotkeyEscCloses');
-  assert.strictEqual(field.type, 'bool');
-  assert.strictEqual(field.default, true);
-  assert.strictEqual(field.label, 'Esc closes the picker when opened by hotkey');
-  const original = { sshHost: 'host', ...NO_PICKER_SIZE };
-  const fields = configToFields(original);
-  assert.strictEqual(fields.answersHotkeyEscCloses, true);
-  assert.deepStrictEqual(fieldsToPatch(fields, original), {});
-  assert.deepStrictEqual(fieldsToPatch({ ...fields, answersHotkeyEscCloses: false }, original),
-    { answersHotkeyEscCloses: false });
 });
 
 test('форма называет клавишу комментария, которую окно не услышит', () => {
