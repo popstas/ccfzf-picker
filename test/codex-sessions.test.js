@@ -174,7 +174,7 @@ test('страница на ветке none ничего не открывает
   assert.ok(src, 'openSession не найдена — тест сторожит не то');
   const branch = src[0].match(/if \(action === 'none'\) \{([\s\S]*?)\n {4}\}/);
   assert.ok(branch, 'ветки none в openSession нет');
-  assert.match(branch[1], /error = /, 'отказ обязан быть виден в статусе');
+  assert.match(branch[1], /openFailed\(/, 'отказ обязан быть виден: строкой отказа или notice кадра');
   assert.match(branch[1], /return;/);
   assert.doesNotMatch(branch[1], /invoke\(/, 'ветка none ничего не просит');
   // Ветка стоит до менеджера и до сборки команды.

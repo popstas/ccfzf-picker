@@ -1334,10 +1334,10 @@
         // прогоном persist().
         dirtyPanels.clear();
         await invoke('save_ui', {
-          ui: window.UiState.uiStateToSave(
+          ui: window.UiState.ownedUi('settings', window.UiState.uiStateToSave(
             fresh.sort, fresh.toggles, fresh.fullscreen, fresh.collapsed, fresh.order,
             fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin, fresh.ask,
-            fresh.childRows, fresh.answersDrafts),
+            fresh.childRows, fresh.answersDrafts)),
         });
         if (window.__TAURI__) await window.__TAURI__.event.emit('ui-changed');
         // Правка, случившаяся, пока мы ждали запись, — уже не в fresh:
@@ -1370,10 +1370,10 @@
         // порядок, а пикер получил бы по `ui-changed` узкую раскладку внутри
         // широкой рамы. Мина срабатывала уже дважды, на двух полях подряд.
         await invoke('save_ui', {
-          ui: window.UiState.uiStateToSave(
+          ui: window.UiState.ownedUi('settings', window.UiState.uiStateToSave(
             fresh.sort, fresh.toggles, fresh.fullscreen, fresh.collapsed, fresh.order,
             fresh.hidden, fresh.tree, fresh.wideSplit, fresh.answersZoom, fresh.pin, fresh.ask,
-            fresh.childRows, fresh.answersDrafts),
+            fresh.childRows, fresh.answersDrafts)),
         });
         // Пикер — другое окно, своего ui.json он не перечитает. Событие
         // рассылается всем окнам, и подписан на него только он.

@@ -48,6 +48,7 @@ const OPEN = {
 function endOf(script, { sessions = [], projectOpenAction = 'focus' } = {}) {
   const calls = [];
   const ctx = {
+    ROLE: 'picker',
     CONFIG: {
       windowHost: 'mac', mqtt: { configured: true }, projectOpenAction,
       sshHost: 'remote-host',

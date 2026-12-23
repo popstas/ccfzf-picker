@@ -74,12 +74,6 @@ answersAfterSend: next
 # Отбирает ждущих windows11-manager; прежняя его версия настройку не замечает.
 answersIncludeSeen: true
 
-# Esc в режиме ответов, открытом глобальным хоткеем, закрывает пикер, а не
-# уводит в список сессий. Входы не с хоткея (^R, кнопка «?», ^K → Answer, строка
-# «N sessions waiting», набранный /a) Esc ведёт в список всегда. Выключает
-# только false.
-answersHotkeyEscCloses: true
-
 # Разрешить в режиме ответов свой ответ, начинающийся с `/`: Claude Code
 # выполнит его как команду. Ответ с `!` отвергается всегда. Включает только true.
 answersAllowCommands: false

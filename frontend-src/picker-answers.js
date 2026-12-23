@@ -835,11 +835,11 @@
 
   // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
   const KEYS_ACT = 'q seen · w close · e window · s snooze · ^R refresh';
-  const KEYS_CHOICES = `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · ${KEYS_ACT} · Tab next · Esc back`;
-  const KEYS_DIALOG = `digit or click choose · ${KEYS_ACT} · Tab next · Esc back`;
-  const KEYS_NONE = 'Tab next · Esc back';
-  const KEYS_NONE_SEEN = `${KEYS_ACT} · Tab next · Esc back`;
-  const keysReview = draft => `${KEYS_ACT} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc back`;
+  const KEYS_CHOICES = `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · ${KEYS_ACT} · Tab next · Esc close`;
+  const KEYS_DIALOG = `digit or click choose · ${KEYS_ACT} · Tab next · Esc close`;
+  const KEYS_NONE = 'Tab next · Esc close';
+  const KEYS_NONE_SEEN = `${KEYS_ACT} · Tab next · Esc close`;
+  const keysReview = draft => `${KEYS_ACT} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc close`;
   const KEYS_REPLY = 'Enter send · Shift+Enter new line · Tab next · Esc cancel';
 
   /** Список комментариев под текстом хода: цитата коротко (у своего ответа её нет), комментарий, правка, крестик. */

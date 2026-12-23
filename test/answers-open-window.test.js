@@ -73,9 +73,9 @@ test('подсказки: e window во всех кадрах с id, на «Load
   assert.ok(!A.render({ ...A.initialState(FRAMES.review), reply: { text: '' } }, 0).includes('e window'));
 });
 
-test('подсказка review: Esc back есть, Alt+Q при открытом поле не обещан', () => {
+test('подсказка review: Esc close есть, Alt+Q при открытом поле не обещан', () => {
   const closed = A.render(A.initialState(FRAMES.review), 0, { noteKey: 'Alt+Q' });
-  assert.ok(closed.includes('Esc back') && closed.includes('Alt+Q comment'), closed);
+  assert.ok(closed.includes('Esc close') && closed.includes('Alt+Q comment'), closed);
   const open = A.render({ ...A.initialState(FRAMES.review), reply: { text: '' } }, 0, { noteKey: 'Alt+Q' });
   assert.ok(!open.includes('Alt+Q'), open);
 });
@@ -125,14 +125,14 @@ const key = (code, k) => {
   return e;
 };
 
-test('e на странице: выход из режима и openSession со строкой списка, без отметки', () => {
+test('e на странице: openSession со строкой списка, без отметки', () => {
   for (const [kind, f] of Object.entries(FRAMES)) {
     const { ctx, log } = page(f);
     const e = key('KeyE', 'e');
     assert.strictEqual(ctx.answersKeydown(e), true, kind);
     assert.ok(e.prevented, kind);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(log.opened)), [{ id: 's1', kind: 'session' }], kind);
-    assert.strictEqual(log.left, 1, kind);
+    assert.strictEqual(log.left, 0, kind);
     assert.deepStrictEqual(log.seen, [], `${kind}: markSeenNow режима не зовётся`);
     assert.strictEqual(ctx.answersDone.size, 0, `${kind}: в разобранные не попадает (местную отметку ставит сам openSession, он здесь подменён)`);
     assert.strictEqual(log.done, 0, kind);

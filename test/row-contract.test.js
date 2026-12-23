@@ -1135,6 +1135,7 @@ function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit, pinMode) {
     // Одиннадцатый — окно ask.
     askUi: { zoom: 100, drafts: {}, pending: [] },
     answersDrafts: [],
+    ROLE: 'picker',
   };
   vm.createContext(ctx);
   vm.runInContext(`${source[0]}\nsaveUi();`, ctx, { filename: 'sessions.html' });
@@ -1163,12 +1164,10 @@ test('saveUi пишет двухосный uiToggles, ось statusline не т�
     // Иерархию не включали — режим выключен.
     tree: false,
     childRows: 'full',
-    answersDrafts: [],
     // Переключатель ширины не трогали — поровну.
     wideSplit: 'equal',
-    answersZoom: 130,
+    // answersZoom, answersDrafts и ask пишут окна answers и ask.
     pin: 'off',
-    ask: { zoom: 100, drafts: {}, pending: [] },
   });
 });
 

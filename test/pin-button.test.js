@@ -85,17 +85,18 @@ function listener(name) {
   return SESSIONS_HTML.slice(at, end > 0 ? end : undefined);
 }
 
-test('picker-hidden снимает once на странице, always оставляет', () => {
-  // Rust снял once сам, в hide_window, до этого события — здесь только
-  // перерисовка. Гашение хоткеем вызова идёт той же дорогой, что Esc.
-  const body = listener('picker-hidden');
-  assert.match(body, /if \(pin === 'once'\) \{\s*pin = 'off';\s*paintToggles\(\);/);
+test('once снимает Rust и называет позицию событием pin-changed', () => {
+  // Окно погасло одно из трёх — once ещё жив, поэтому по picker-hidden
+  // страница позицию не трогает.
+  assert.doesNotMatch(listener('picker-hidden'), /\bpin = /);
+  assert.match(SESSIONS_HTML, /await listen\('pin-changed', \(event\) => onPinChanged\(event\.payload\)\);/);
 });
 
 test('загрузка страницы отдаёт позицию из ui.json в Rust', () => {
   // Rust после старта в off; `always` из файла он узнаёт только отсюда.
   // Безусловно: после перезагрузки страницы Rust мог остаться в once.
-  const load = SESSIONS_HTML.slice(SESSIONS_HTML.indexOf("const ui = window.UiState.normalizeUiState(await invoke('load_ui')"));
+  const start = SESSIONS_HTML.slice(SESSIONS_HTML.indexOf('async function start()'));
+  const load = start.slice(start.indexOf("const ui = window.UiState.normalizeUiState(await invoke('load_ui')"));
   const head = load.slice(0, load.indexOf('} catch'));
   assert.match(head, /pin = ui\.pin;/);
   assert.match(head, /sendPin\(\);/);
@@ -104,5 +105,8 @@ test('загрузка страницы отдаёт позицию из ui.json
 test('ui-changed не трогает pin: окно настроек им не распоряжается', () => {
   // Перечитай страница pin из файла — живой once затёрся бы в off, а Rust
   // остался бы в once: кнопка соврала бы.
-  assert.doesNotMatch(listener('ui-changed'), /\bpin = /);
+  assert.match(SESSIONS_HTML, /await listen\('ui-changed', reloadUi\);/);
+  const reload = SESSIONS_HTML.match(/\n {2}async function reloadUi\([\s\S]*?\n {2}\}\n/);
+  assert.ok(reload, 'reloadUi не найдена');
+  assert.doesNotMatch(reload[0], /\bpin = /);
 });

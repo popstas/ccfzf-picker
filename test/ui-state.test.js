@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { normalizeUiState, uiStateToSave, listColumns, nextChildRows, keepAnswersDraft } = require('../frontend-src/ui-state');
+const { normalizeUiState, uiStateToSave, listColumns, nextChildRows, keepAnswersDraft, ownedUi } = require('../frontend-src/ui-state');
 // Целиком — ради самого объявления числа колонок: оно живёт здесь, и сверяться
 // с ним другим модулям неоткуда больше.
 const UiState = require('../frontend-src/ui-state');
@@ -392,4 +392,18 @@ test('черновик ответов: изменённый уходит в ко
   assert.strictEqual(keepAnswersDraft(list, { key: 'нет', reply: '' }), list);
   assert.deepStrictEqual(keepAnswersDraft(list, { key: 'a', reply: '3' }).map(d => d.key), ['b', 'a']);
   assert.deepStrictEqual(keepAnswersDraft(list, { key: 'a', notes: [] }), [list[1]]);
+});
+
+test('окна пишут в ui.json только своё, а вместе — всё', () => {
+  const all = Object.keys(uiStateToSave('name', {}, false));
+  const parts = ['picker', 'ask', 'answers'].map((r) => Object.keys(ownedUi(r, uiStateToSave('name', {}, false))));
+  assert.deepStrictEqual(parts.flat().sort(), all.slice().sort());
+  assert.strictEqual(new Set(parts.flat()).size, parts.flat().length, 'ключ у двух окон сразу');
+  assert.deepStrictEqual(parts[1], ['ask']);
+  assert.deepStrictEqual(parts[2].sort(), ['answersDrafts', 'answersZoom']);
+});
+
+test('окно настроек чужих черновиков и pin не пишет', () => {
+  const keys = Object.keys(ownedUi('settings', uiStateToSave('name', {}, false)));
+  assert.deepStrictEqual(keys.sort(), ['collapsed', 'hidden', 'order', 'toggles', 'wideSplit']);
 });

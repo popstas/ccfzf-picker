@@ -62,10 +62,6 @@
     // смотрели (решение Стаса 07.12 — по умолчанию да). Ждущих отбирает
     // менеджер, пикер только просит его флагом `includeSeen`.
     answersIncludeSeen: true,
-    // Esc в режиме ответов, открытом глобальным хоткеем, гасит пикер, а не
-    // уводит в список сессий (решение Стаса 15.12 — по умолчанию да). У входов
-    // не с хоткея Esc ведёт в список всегда.
-    answersHotkeyEscCloses: true,
     // Ответ с `/` в начале без выбранных вариантов Claude Code выполнит
     // командой. Менеджер такое отвергает, пока пикер не попросит флагом
     // `allowCommands` (Стас 22.12, умолчание — нет).
@@ -547,8 +543,6 @@
         ? src.answersAfterSend : DEFAULTS.answersAfterSend,
       answersIncludeSeen: typeof src.answersIncludeSeen === 'boolean'
         ? src.answersIncludeSeen : DEFAULTS.answersIncludeSeen,
-      answersHotkeyEscCloses: typeof src.answersHotkeyEscCloses === 'boolean'
-        ? src.answersHotkeyEscCloses : DEFAULTS.answersHotkeyEscCloses,
       answersAllowCommands: src.answersAllowCommands === true,
       answersLineHeight: decimalIn(src.answersLineHeight, 0.8, 3, DEFAULTS.answersLineHeight),
       answersParagraphSpacing: decimalIn(src.answersParagraphSpacing, 0, 4, DEFAULTS.answersParagraphSpacing),

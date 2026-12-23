@@ -705,7 +705,7 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, registered: &str) {
     // Гасим до просьбы, а не после: показанный пикер накрыл бы поднятое окно.
     // Та же причина, по которой гасит до публикации `focusSession` на странице.
     // Идемпотентна — уже скрытое окно повторно не гасит.
-    crate::hide_window(app);
+    crate::hide_window(app, crate::Win::Picker);
 
     // Отказ обязан быть виден — в этом файле уже расследовали занятый
     // `Ctrl+F11`, который молчал строкой в непрочитанный stderr. Молчаливый
@@ -767,7 +767,7 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, registered: &str) {
                 "no road to this machine's manager"
             }
         );
-        let _ = app.emit("project-hotkey", hotkey_event(cwd, action, model));
+        let _ = app.emit_to(crate::Win::Picker.label(), "project-hotkey", hotkey_event(cwd, action, model));
         return;
     }
     let transport = route.expect("route.is_none() checked above");

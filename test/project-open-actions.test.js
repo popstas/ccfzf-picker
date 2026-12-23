@@ -118,6 +118,7 @@ function openProjectRow(projectOpenAction) {
       OpenStrategy: { newSessionName: () => 'x-2' },
     },
     issuedNames: new Map(),
+    issueName: () => {},
     newSessionHere: () => { calls.push('newSessionHere'); return Promise.resolve(); },
     openManagerHere: () => ({ host: 'pc-win', mqttBase: 'windows/pc-win' }),
     managerBase: () => 'windows/pc-win',

@@ -4,9 +4,12 @@
   works both as a `<script>` and as a CommonJS module in tests. The tag order in
   `sessions.html` is part of the contract: a module takes its neighbour from
   `globalThis` at load time. `test/frontend-load.test.js` guards this.
-- `sessions.html` — the picker window: markup, styles and all writing to the
-  DOM.
-- `src-tauri/` — the shell: the window, the tray, global hotkeys, reading the
+- `sessions.html` — the page of the picker's three windows: list (`picker`),
+  task (`ask`) and answers (`answers`). Markup, styles and all writing to the
+  DOM; the role is the window label. A page listens with
+  `getCurrentWebviewWindow().listen`: the global `event.listen` also receives
+  events sent to another window.
+- `src-tauri/` — the shell: the windows, the tray, global hotkeys, reading the
   config, calling ssh.
 - `scripts/prepare-frontend.js` — assembles the static files into `frontend/` by
   copying, with no bundler. Run from `beforeBuildCommand` in Tauri.

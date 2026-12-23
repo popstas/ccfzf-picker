@@ -252,6 +252,7 @@ function makeKeydownPage(overrides = {}) {
   const listeners = {};
   const log = { actions: [] };
   const ctx = {
+    ROLE: 'picker',
     window: {
       ActionHotkey,
       OpenTransport: { noAutoplaceWanted: () => false },

@@ -46,7 +46,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     answersBox: { focus: () => {} },
     answersPanel: { querySelector: () => null },
     shownQuestions: () => ctx.answersPanel,
-    invoke: (cmd, args) => { invoked.push([cmd, JSON.parse(JSON.stringify(args))]); return invokeImpl(cmd, args); },
+    invoke: (cmd, args) => { invoked.push([cmd, args && JSON.parse(JSON.stringify(args))]); return invokeImpl(cmd, args); },
     showNotice: msg => notices.push(msg),
     sendAnswers: body => sent.push(JSON.parse(JSON.stringify(body))),
     goToNeighbour: () => {},

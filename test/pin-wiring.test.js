@@ -31,10 +31,20 @@ test('hide_window снимает once раньше, чем шлёт picker-hidde
   assert.ok(body.indexOf('is_visible') < reset);
 });
 
-test('обработчик blur спрашивает pin', () => {
-  const handler = MAIN_RS.match(/WindowEvent::Focused\(focused\) = event \{[\s\S]*?hide_window\(/);
-  assert.ok(handler, 'обработчик Focused не найден');
-  assert.match(handler[0], /if !\*focused && blur_hides\(hide_on_blur_now\(&handle\), pin_now\(&handle\)\)/);
+test('обработчик blur ждёт фокуса соседа и спрашивает pin', () => {
+  // На Windows blur приходит раньше фокуса соседнего окна пикера.
+  assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) =>[\s\S]*?blur_later\(&handle, win\)/);
+  const body = fnBody('blur_later');
+  assert.match(body, /sleep\(Duration::from_millis\(50\)\)/);
+  assert.match(body, /run_on_main_thread/);
+  assert.match(body, /blur_hides\(hide_on_blur_now\(&main\), pin_now\(&main\), own_focused\(&main\)\)/);
+  // Окно, погашенное нами же (Esc, Enter), остальные за собой не уводит.
+  assert.match(body, /win\.visible\(&main\) && blur_hides/);
+  assert.match(body, /hide_all\(&main\)/);
+});
+
+test('Alt+F4 прячет окно, а не уничтожает', () => {
+  assert.match(MAIN_RS, /CloseRequested \{ api, \.\. \} => \{\s*api\.prevent_close\(\);\s*dismiss_window\(&handle, win\);/);
 });
 
 test('apply_scrim спрашивает pin сам, а не полагается на вызывающих', () => {
@@ -46,6 +56,8 @@ test('set_pin зарегистрирована и на видимом окне �
   const body = fnBody('set_pin');
   assert.match(body, /pin_on_set\(mode, visible\)/);
   assert.match(body, /if visible \{\s*apply_scrim\(&app, current_fullscreen\(&app\)\)/);
+  // Кнопка pin есть в каждом окне — новую позицию получают все.
+  assert.match(body, /app\.emit\("pin-changed"/);
 });
 
 test('alwaysOnTop следует за pin: set_pin и сброс once в hide_window', () => {
@@ -59,17 +71,18 @@ test('alwaysOnTop следует за pin: set_pin и сброс once в hide_wi
   const hide = fnBody('hide_window');
   assert.ok(hide.indexOf('apply_on_top(') > hide.indexOf('pin_after_hide('),
     'hide_window не возвращает alwaysOnTop после сброса once');
-  assert.match(fnBody('apply_on_top'), /set_always_on_top\(on_top\(pin_now\(app\)\)\)/);
+  assert.match(fnBody('apply_on_top'), /on_top\(pin_now\(app\)\)[\s\S]*for win in Win::ALL[\s\S]*set_always_on_top\(top\)/);
 });
 
 test('хоткей решает по toggle_action и по своему учёту фокуса', () => {
   const body = fnBody('toggle_window');
   assert.match(body, /toggle_action\(/);
-  assert.match(body, /seen_focused\(/);
+  assert.match(body, /window_focused\(/);
+  assert.match(fnBody('window_focused'), /seen_focused\(/);
   // Фокус ведёт обработчик событий окна — те же Focused, по которым гаснет
   // blur, а не `is_focused()` tao: на Windows тот считает фокус по
   // WM_SETFOCUS/WM_KILLFOCUS верхнего окна, а клавиатурный фокус живёт в
   // дочернем окне WebView2.
-  assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) = event[\s\S]{0,400}?PickerFocus/);
+  assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) =>[\s\S]{0,400}?PickerFocus/);
   assert.doesNotMatch(body, /is_focused\(/);
 });

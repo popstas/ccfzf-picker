@@ -32,7 +32,7 @@ const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
-  'loadAskSkills', 'askTyped', 'askSuggest', 'paintAskSkills', 'insertAskSkill', 'askLiveRows', 'rowsOf', 'requestWindowIcons',
+  'issueName', 'loadAskSkills', 'askTyped', 'askSuggest', 'paintAskSkills', 'insertAskSkill', 'askLiveRows', 'rowsOf', 'requestWindowIcons',
 ];
 
 const HOME = '/p/home';
@@ -51,6 +51,7 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
   };
   const classes = new Set();
   const ctx = {
+    ROLE: 'ask',
     window: {
       PickerAsk, OpenStrategy, ActionHotkey, PickerAnswers, SessionName, KeyReference, PickerFilter,
       SessionList, SessionGroups,
