@@ -281,6 +281,14 @@ test('answersIncludeSeen: по умолчанию true, выключается �
   }
 });
 
+test('answersDimAnswered: по умолчанию true, выключается только булевым false', () => {
+  assert.strictEqual(normalizeConfig(null).answersDimAnswered, true);
+  assert.strictEqual(normalizeConfig({ answersDimAnswered: false }).answersDimAnswered, false);
+  for (const junk of ['false', 0, null]) {
+    assert.strictEqual(normalizeConfig({ answersDimAnswered: junk }).answersDimAnswered, true);
+  }
+});
+
 // ── Размер окна долями экрана ──────────────────────────────────────────────
 
 test('без ключа размер окна встроенный, а не нулевой процент', () => {

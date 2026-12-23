@@ -437,6 +437,10 @@
         { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
           default: true,
           hint: 'Answers mode also offers sessions whose questions you have already looked at.' },
+        { id: 'answersDimAnswered', label: 'Dim answered questions', type: 'bool',
+          default: true,
+          hint: 'Questions you have already answered fade, so the ones left stand out. '
+            + 'The current question never fades.' },
         { id: 'answersAllowCommands', label: 'Allow replies starting with /', type: 'bool',
           default: false,
           hint: 'Claude Code runs such a reply as a command, as if you typed it in the session '

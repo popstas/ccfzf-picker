@@ -247,6 +247,10 @@ unsent answer's number now belongs to a different question, the text moves to th
 comment list quoting the old question and the new one counts as unanswered. With a
 selection `Alt+Q` still comments on it, and `r` still writes a general reply. This needs a
 windows11-manager that keeps the history; with an older one nothing changes.
+Questions already answered, by an option or in your own words, fade, so the ones
+left stand out. The current question never fades: move to an answered one or click
+it to read it at full strength. **Dim answered questions** on the Answers settings
+tab (`answersDimAnswered`) turns this off.
 When a question lacks context, press `?` (in any layout) for the current question,
 or click the `?` button next to `✎`: type what is unclear — or nothing, meaning
 "explain in more detail" — and press Enter. `asking…` appears under the question
