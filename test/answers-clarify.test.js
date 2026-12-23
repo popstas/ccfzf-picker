@@ -126,7 +126,7 @@ const settle = async () => { await flush(); await flush(); };
  * ответ: `reply(i, value)` — i-му запросу. Вёрстка подставная: блок уточнения
  * добавляет своему вопросу 50 px.
  */
-function page({ rows = [], frames = { s1: choices(), s2: review() }, ui } = {}) {
+function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden = [] } = {}) {
   const calls = [];
   const sent = [];
   const timers = [];
@@ -158,7 +158,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui } = {}) 
     answersDraft: null, answersLastOpt: null, replyShown: false,
     answersBox: box(),
     answersReply: box(),
-    answersBody: { innerHTML: '', querySelector: () => rectAt(() => 10), querySelectorAll: () => [node(0), node(100 + 50 * blocks(9))] },
+    answersBody: { innerHTML: '', querySelector: () => rectAt(() => 10), querySelectorAll: () => [node(0), node(100 + 50 * blocks(9)), ...hidden] },
     answersPanel: { querySelector: () => null, ...rectAt(() => 10), scrollTop: 0, style: {} },
     shownQuestions: () => ({
       querySelector: sel => {
@@ -192,7 +192,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui } = {}) 
     'guardFieldKeys', 'replyKeydown', 'dropNote', 'withDrafts', 'loadAnswers', 'sendAnswers', 'applyAnswers',
     'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'flushAnswersDrafts',
     'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'renderAnswers',
-    'clarifyRefusal', 'openClarify', 'askDetails', 'settleAsk', 'retryAsk', 'dropAsk', 'renderKeeping'].map(sourceOf).join('\n')
+    'clarifyRefusal', 'askable', 'openClarify', 'askDetails', 'settleAsk', 'retryAsk', 'dropAsk', 'renderKeeping'].map(sourceOf).join('\n')
     + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
   if (ui) ctx.restoreAnswersDrafts(UiState.normalizeUiState(ui).answersDrafts);
   ctx.render();
@@ -400,4 +400,31 @@ test('вопрос без разобранного текста спрашива
   p.question();
   assert.strictEqual(p.ctx.answersDraft, null);
   assert.strictEqual(p.ctx.answersState.hint, 'text not parsed - nothing to explain');
+});
+
+test('поле комментария к цитате уезжает за блоком и при скрытой копии вопросов внизу', async () => {
+  // Узлы скрытой `.ans-again` стоят последними и меряются нулями.
+  const p = page({ hidden: [{ offsetTop: 0, offsetHeight: 0, closest: () => null }] });
+  p.ask('x');
+  p.ctx.answersDraft = { key: 's1', quote: 'Один', at: 0 };
+  p.ctx.answersBox.hidden = false;
+  p.ctx.answersBox.style.top = '154px';
+  p.ctx.answersAsks.get('s1').push({ ...askRecord(choices(), 1, 'y'), at: 1, text: 'раньше' });
+  await p.reply(0, OK);
+  assert.strictEqual(p.ctx.answersBox.style.top, '204px');
+});
+
+test('retry не шлёт второй запрос, пока по вопросу ждут, и молчит на отвеченном кадре', async () => {
+  const p = page();
+  p.ask('раз');
+  await p.reply(0, { ok: false, error: 'timeout', why: 'no answer in 120 s' });
+  const at = /class="ans-retry" data-at="(\d+)"/.exec(p.html())[1];
+  p.ask('два');
+  p.click('ans-retry', { at });
+  assert.strictEqual(p.calls.length, 2);
+  assert.strictEqual(p.ctx.answersState.hint, 'already asking');
+  await p.reply(1, OK);
+  p.ctx.answersState = initialState(choices('s1', 'v1', { readOnly: true }));
+  p.click('ans-retry', { at });
+  assert.strictEqual(p.calls.length, 2);
 });

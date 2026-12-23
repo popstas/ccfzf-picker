@@ -4592,19 +4592,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return !source || source === 'local' ? 'details need a session on the ssh server' : '';
   }
 
-  /** `?` и кнопка у вопроса `n`: то же поле под вопросом, Enter отправляет и пустым. */
-  function openClarify(n) {
+  /** Можно ли сейчас спросить по вопросу `n`; почему нельзя — в подсказке. */
+  function askable(n) {
     const frame = answersState.frame || {};
     const q = frame.kind === 'choices' && !frame.readOnly && (frame.questions || []).find(x => x.n === n);
-    if (!q || sendingThis()) return;
+    if (!q || sendingThis()) return false;
     const key = window.PickerAnswers.draftKey(frame);
     const waiting = window.PickerAnswers.asksFor(answersAsks.get(key), frame).some(a => a.q === n && !a.text && !a.error);
     const why = clarifyRefusal(frame) || (q.text == null && 'text not parsed - nothing to explain') || (waiting && 'already asking');
-    if (why) {
-      answersState = { ...answersState, hint: why };
-      render();
-      return;
-    }
+    if (!why) return true;
+    answersState = { ...answersState, hint: why };
+    render();
+    return false;
+  }
+
+  /** `?` и кнопка у вопроса `n`: то же поле под вопросом, Enter отправляет и пустым. */
+  function openClarify(n) {
+    if (!askable(n)) return;
+    const key = window.PickerAnswers.draftKey(answersState.frame);
     applyAnswers({ state: { ...answersState, current: n, hint: '' }, handled: true });
     const block = shownQuestions().querySelector(`.ans-q[data-q="${n}"]`);
     if (block) openDraft({ key, q: n, clarify: true }, block);
@@ -4658,7 +4663,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** `retry` у несостоявшегося: тот же вопрос заново, вместо прежнего блока. */
   function retryAsk(at) {
     const record = (answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)) || []).find(a => a.at === at);
-    if (!record || sendingThis()) return;
+    if (!record || !askable(record.q)) return;
     dropAsk(at);
     askDetails(record.q, record.ask);
   }
@@ -4675,7 +4680,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const seen = list.findIndex(n => n.offsetTop + n.offsetHeight > top);
     // Поле комментария к цитате держится за узел над ним: у него нет своего вопроса.
     const boxed = answersDraft && answersDraft.q === undefined
-      ? list.filter(n => n.offsetTop <= parseFloat(answersBox.style.top)).length - 1 : -1;
+      // Скрытая копия `.ans-again` стоит последней и меряется нулями.
+      ? list.filter(n => n.offsetHeight && n.offsetTop <= parseFloat(answersBox.style.top)).length - 1 : -1;
     const marks = [seen, boxed].map(i => (i < 0 ? null : { i, y: list[i].offsetTop }));
     render();
     const after = nodes();
