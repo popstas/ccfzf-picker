@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use crate::mqtt::{
     focus_body, open_new_payload, open_payload, open_project_payload, open_prompt_payload, place_payload,
-    restore_payload, vendor_new_payload, Placement,
+    raise_body, restore_payload, vendor_new_payload, Placement,
 };
 
 /// Тот же потолок, что у публикации в MQTT: Enter не должен залипать на
@@ -74,6 +74,11 @@ fn parse_endpoint(raw: &str) -> Option<(String, u16)> {
 /// видна в тексте самого отказа, и ловит её тест без единого похода в сеть
 /// (`every_public_request_carries_its_own_route` ниже).
 fn post(endpoint: &str, topic_tail: &str, body: String) -> Result<(), String> {
+    send(endpoint, topic_tail, body).map(|_| ())
+}
+
+/// Та же просьба, но с ответом: его тело читает только `focus`.
+fn send(endpoint: &str, topic_tail: &str, body: String) -> Result<ureq::Response, String> {
     let route = route_for(topic_tail)
         .ok_or_else(|| format!("no http route for {topic_tail}"))?;
     let (host, port) = parse_endpoint(endpoint)
@@ -84,7 +89,6 @@ fn post(endpoint: &str, topic_tail: &str, body: String) -> Result<(), String> {
         .post(&url)
         .set("Content-Type", "application/json")
         .send_string(&body)
-        .map(|_| ())
         .map_err(|e| refusal(&host, port, route, e))
 }
 
@@ -134,9 +138,27 @@ fn reason_of(body: &str) -> Option<String> {
     (!reason.is_empty()).then(|| reason.to_string())
 }
 
-/// Попросить о подъёме окна сессии.
-pub fn focus(endpoint: &str, id: &str) -> Result<(), String> {
-    post(endpoint, "/claude-focus", focus_body(id))
+/// Причина из ответа 200 на «только поднять», или None: отказ — только `ok: false`.
+fn raise_refusal(body: &str) -> Option<String> {
+    let parsed: serde_json::Value = serde_json::from_str(body).ok()?;
+    if parsed.get("ok")?.as_bool()? {
+        return None;
+    }
+    let reason = parsed.get("reason").and_then(|r| r.as_str()).unwrap_or_default().trim();
+    Some(if reason.is_empty() { "the manager did not raise the window" } else { reason }.to_string())
+}
+
+/// Попросить о подъёме окна сессии. `raise_only` — только поднять (клик по имени
+/// в Answer): тогда менеджер отказывает телом ответа 200.
+pub fn focus(endpoint: &str, id: &str, raise_only: bool) -> Result<(), String> {
+    let reply = send(endpoint, "/claude-focus", raise_body(id, raise_only))?;
+    if !raise_only {
+        return Ok(());
+    }
+    match reply.into_string().ok().and_then(|text| raise_refusal(&text)) {
+        Some(reason) => Err(reason),
+        None => Ok(()),
+    }
 }
 
 /// Вернуть сессию в непрочитанное — у менеджера, а не у себя.
@@ -400,6 +422,51 @@ mod tests {
     #[test]
     fn focus_body_is_the_same_as_the_published_one() {
         assert_eq!(focus_body("aaa"), r#"{"id":"aaa"}"#);
+        assert_eq!(raise_body("aaa", false), focus_body("aaa"));
+        assert_eq!(raise_body("aaa", true), r#"{"id":"aaa","raiseOnly":true}"#);
+    }
+
+    /// Отказ «только поднять» менеджер называет телом ответа 200. Всё прочее,
+    /// включая нечитаемое тело и `foreground: false`, отказом не считается.
+    #[test]
+    fn raise_refusal_is_only_ok_false() {
+        assert_eq!(raise_refusal(r#"{"ok":false,"reason":"no window"}"#), Some("no window".to_string()));
+        assert_eq!(raise_refusal(r#"{"ok":false}"#), Some("the manager did not raise the window".to_string()));
+        for body in [r#"{"action":"focus","ok":true,"foreground":false}"#, r#"{"action":"restore"}"#, "", "<html>"] {
+            assert_eq!(raise_refusal(body), None, "{body}");
+        }
+    }
+
+    /// Тело ответа читается только у «только поднять»: Enter и `e` ведут себя как прежде.
+    #[test]
+    fn only_a_raise_only_focus_reads_the_reply() {
+        use std::io::{Read, Write};
+        let ask = |raise_only| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let server = std::thread::spawn(move || {
+                let (mut sock, _) = listener.accept().unwrap();
+                let mut got = Vec::new();
+                let mut buf = [0u8; 2048];
+                // Заголовки и тело могут приехать разными пакетами.
+                while !got.ends_with(b"}") {
+                    let n = sock.read(&mut buf).unwrap();
+                    assert!(n > 0, "запрос оборвался");
+                    got.extend_from_slice(&buf[..n]);
+                }
+                let reply = r#"{"ok":false,"reason":"no window"}"#;
+                let _ = write!(sock, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
+                String::from_utf8(got).unwrap()
+            });
+            let result = focus(&format!("127.0.0.1:{port}"), "aaa", raise_only);
+            (result, server.join().unwrap())
+        };
+        let (result, request) = ask(true);
+        assert_eq!(result, Err("no window".to_string()));
+        assert!(request.ends_with(r#"{"id":"aaa","raiseOnly":true}"#), "{request}");
+        let (result, request) = ask(false);
+        assert_eq!(result, Ok(()));
+        assert!(request.ends_with(r#"{"id":"aaa"}"#), "{request}");
     }
 
     /// Оба предполётных отказа `post()` — до всякого ввода-вывода, и текст у
@@ -443,7 +510,7 @@ mod tests {
     fn every_public_request_carries_its_own_route() {
         let placement = Placement::default();
         let cases: [(&str, Result<(), String>); 14] = [
-            ("/claude-wt/focus", focus("bad", "id")),
+            ("/claude-wt/focus", focus("bad", "id", false)),
             ("/claude-wt/session-unread", unread("bad", "id")),
             ("/claude-wt/session-seen", seen("bad", "id")),
             ("/claude-wt/session-open", open("bad", "id", "cwd", placement)),

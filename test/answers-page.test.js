@@ -300,6 +300,7 @@ test('тик с той же разметкой не пишет панель за
     answersBody: { set innerHTML(v) { writes++; } },
     answersHeadHtml: () => head,
     answersRow: () => undefined,
+    answersSessionOf: () => null,
     notesNow: () => [],
     paintNotes: () => {},
     CONFIG: {},
@@ -559,7 +560,8 @@ test('renderAnswers переводит путь по строке кадра и 
   let html = '';
   const ctx = {
     window: { PickerAnswers, PathMap: require('../frontend-src/path-map.js') },
-    answersState: PickerAnswers.initialState({ ...CHOICES, message: 'см. `docs/a.md`' }),
+    answersState: PickerAnswers.initialState({ ...CHOICES, message: 'см. `docs/a.md` у @co-x' }),
+    answersSessionOf: name => (name === 'co-x' ? 's2' : null),
     answersHtml: '',
     answersPanel: { style: {}, querySelector: () => null },
     syncAgain: () => {},
@@ -579,11 +581,137 @@ test('renderAnswers переводит путь по строке кадра и 
   vm.runInContext(sourceOf('renderAnswers'), ctx, { filename: 'sessions.html' });
   ctx.renderAnswers();
   assert.ok(html.includes('data-path="/Volumes/r/x/docs/a.md"'), html);
+  assert.ok(html.includes('data-session="s2"'), html);
 });
 
 test('CSS: путь выглядит так же, как веб-ссылка', () => {
   for (const tail of ['', ':hover']) {
     const re = new RegExp(`#answers \\.ans-msg \\.md-link\\[data-path\\]${tail},\\s*#answers \\.ans-msg \\.md-link\\[data-url\\]${tail}\\s*\\{`);
+    assert.match(SESSIONS_HTML, re);
+  }
+});
+
+// ── Имя открытой сессии в тексте хода ───────────────────────────────────────
+
+const onSession = (detail = 1) => click('md-link', { session: 's2' }, detail);
+
+/** Страница с заглушками фокуса: `rows` — живые строки, чьё окно поднимается отсюда. */
+function sessionPage(rows, selection = '') {
+  const p = page(CHOICES, selection);
+  const focused = [];
+  Object.assign(p.ctx, {
+    askLiveRows: () => rows,
+    rowCanFocus: () => true,
+    focusSession: (...args) => focused.push(args),
+    openSession: () => assert.fail('клик по имени сессии не открывает'),
+  });
+  return { ...p, focused };
+}
+
+test('клик по имени сессии поднимает её окно, выборы целы', () => {
+  const row = { id: 's2', title: 'co-x' };
+  const { ctx, focused, invoked, sent } = sessionPage([row]);
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  ctx.answersClick(onSession());
+  assert.deepStrictEqual(focused, [[row, 's1', true]]);
+  assert.strictEqual(ctx.answersState.picks[0].letter, 'b');
+  assert.deepStrictEqual([invoked, sent], [[], []]);
+});
+
+test('имя сессии: строки уже нет — окно ищется по id', () => {
+  const { ctx, focused } = sessionPage([]);
+  ctx.answersClick(onSession());
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(focused)), [[{ id: 's2' }, 's1', true]]);
+});
+
+test('имя сессии: двойной клик, выделение и открытый черновик не поднимают ничего', () => {
+  const dbl = sessionPage([]);
+  dbl.ctx.answersClick(onSession(2));
+  const dragged = sessionPage([], 'выделение');
+  dragged.ctx.answersClick(onSession());
+  const drafting = sessionPage([]);
+  drafting.ctx.answersDraft = { key: 's1', quote: 'x', at: 0 };
+  drafting.ctx.answersClick(onSession());
+  assert.deepStrictEqual([dbl, dragged, drafting].flatMap(p => p.focused), []);
+});
+
+test('клик по имени внутри вопроса поднимает окно и не трогает текущий вопрос', () => {
+  const two = { ...CHOICES, questions: [...CHOICES.questions, { n: 2, text: '@co-x', options: [] }] };
+  const { ctx, focused } = sessionPage([]);
+  ctx.answersState = PickerAnswers.initialState(two);
+  // Как в DOM: ссылка лежит внутри вопроса, `closest` берёт ближайшую.
+  const chain = [{ cls: 'md-link', dataset: { session: 's2' } }, { cls: 'ans-q', dataset: { q: '2' } }];
+  chain.forEach(el => { el.classList = { contains: c => c === el.cls }; });
+  ctx.answersClick({ detail: 1, target: { closest: sel => chain.find(el => sel.split(', ').includes(`.${el.cls}`)) || null } });
+  assert.strictEqual(focused.length, 1);
+  assert.strictEqual(ctx.answersState.current, 1);
+});
+
+test('answersSessionOf: только одна сессия с поднимаемым окном', () => {
+  const rows = [
+    { id: 'a', title: 'co-x', win: true },
+    { id: 'b', title: 'twin', win: true },
+    { id: 'c', title: 'twin', win: true },
+    { id: 'd', title: 'hidden' },
+    { id: 'e', title: 'two-cards', win: true },
+    { id: 'e', title: 'two-cards', win: true },
+  ];
+  const ctx = { askLiveRows: () => rows, rowCanFocus: r => !!r.win };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('answersSessionOf'), ctx, { filename: 'sessions.html' });
+  assert.deepStrictEqual(['co-x', 'twin', 'hidden', 'nobody', 'two-cards'].map(n => ctx.answersSessionOf(n)),
+    ['a', null, null, null, 'e']);
+});
+
+test('отказ поднять названную сессию возвращает Answer с прежней', async () => {
+  const opened = [];
+  const ctx = {
+    ROLE: 'answers',
+    invoke: async (cmd, args) => {
+      if (cmd === 'focus_window_mqtt') throw 'no window';
+      if (cmd === 'open_answers') opened.push(args.id);
+    },
+    focusBase: () => '',
+    focusHttp: () => '',
+    showNotice: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['openFailed', 'focusSession'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  await ctx.focusSession({ id: 's2' }, 's1');
+  await ctx.focusSession({ id: 's2' });
+  assert.deepStrictEqual(opened, ['s1', 's2']);
+});
+
+test('raiseOnly шлёт только клик по имени: `e` и прочие просят как прежде', async () => {
+  const bodies = [];
+  const ctx = {
+    invoke: async (cmd, args) => { if (cmd === 'focus_window_mqtt') bodies.push(JSON.parse(JSON.stringify(args))); },
+    focusBase: () => 'b',
+    focusHttp: () => 'h',
+    answersRow: () => undefined,
+    markSeen: async () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['focusSession', 'openFromAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  await ctx.focusSession({ id: 's2' }, 's1', true);
+  await ctx.focusSession({ id: 's2' });
+  ctx.openFromAnswers('s3');
+  await flush();
+  assert.deepStrictEqual(bodies, [
+    { id: 's2', base: 'b', http: 'h', raiseOnly: true },
+    { id: 's2', base: 'b', http: 'h' },
+    { id: 's3', base: 'b', http: 'h' },
+  ]);
+});
+
+test('CSS: имя сессии выглядит так же, как веб-ссылка', () => {
+  // Вопросы лежат вне `.ans-msg`: им нужны те же правила.
+  assert.match(SESSIONS_HTML, /#answers \.ans-qtext \.md-link[,\s][^{}]*\{[^}]*text-decoration: underline/);
+  for (const tail of ['\\[data-session\\]', '\\[data-session\\]:hover']) {
+    assert.match(SESSIONS_HTML, new RegExp(`#answers \\.ans-qtext \\.md-link${tail}[,\\s]`));
+  }
+  for (const tail of ['', ':hover']) {
+    const re = new RegExp(`#answers \\.ans-msg \\.md-link\\[data-session\\]${tail}[,\\s][^{}]*\\{[^}]*(${tail ? 'text-decoration-thickness' : 'cursor: pointer'})`);
     assert.match(SESSIONS_HTML, re);
   }
 });

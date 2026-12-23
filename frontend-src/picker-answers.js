@@ -584,6 +584,14 @@
     return path ? `<span class="md-link" data-path="${esc(path)}" title="${esc(path)}">${label}</span>` : null;
   }
 
+  /** Ссылка на открытую сессию, или null: `sessionOf` получает неэкранированное имя без `@`. */
+  function sessionHtml(escaped, label, sessionOf) {
+    const name = unesc(escaped).replace(/^@/, '');
+    // Пустое имя — одинокий `@`: безымянные сессии приходят с `title: ''`.
+    const id = name && sessionOf ? sessionOf(name) : null;
+    return id ? `<span class="md-link" data-session="${esc(id)}" title="focus ${esc(name)}">${label}</span>` : null;
+  }
+
   /**
    * Разметка ссылки без `<a>`: переход возможен лишь через `data-url` для http(s)
    * и `data-path` для пути.
@@ -630,45 +638,77 @@
     return [url, tail];
   }
 
+  /** `splitUrlTail` плюс конец выделения: для пути и имени, стоящих внутри `**…**` или `_…_`. */
+  function splitTail(match, at, line) {
+    let [body, tail] = splitUrlTail(match);
+    // `*` и `_` в хвосте — конец выделения, только если оно открыто раньше:
+    // иначе это маска (`shot_*`) или часть имени (`__init__`).
+    const mark = /(\*+|_+)$/.exec(body)?.[1];
+    if (mark && line.slice(0, at).includes(mark) && !body.endsWith(`/${mark}`)) {
+      // Под выделением могла остаться своя пунктуация: `**~/a.png:**`.
+      const [cut, more] = splitUrlTail(body.slice(0, -mark.length));
+      body = cut;
+      tail = more + mark + tail;
+    }
+    return [body, tail];
+  }
+
+  // Код: закрывает серия той же длины, так внутри него живёт сама кавычка.
+  const CODE_RE = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g;
+  const URL_RE = /(?<![\p{L}\p{N}_])https?:\/\/(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000])+/giu;
+  const MENTION_RE = /(?<![\p{L}\p{N}_./@-])@(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000«»“”…,—])+/gu;
+  const QUESTION_RE = new RegExp([CODE_RE, URL_RE, MENTION_RE].map(r => r.source).join('|'), 'giu');
+
   /**
-   * Строка внутри блока: `код`, ссылка, голый URL или путь, жирный, курсив.
+   * Текст вопроса: только имена сессий, теми же правилами, что в тексте хода.
+   * Markdown тут нет — кавычки кода видны; URL разбирается лишь затем, чтобы
+   * `@` внутри него не стал упоминанием.
+   */
+  function questionHtml(text, sessionOf) {
+    return esc(text).replace(QUESTION_RE, (match, ticks, code, at, line) => {
+      if (ticks) return sessionHtml(ticks.length > 1 ? code.trim() : code, match, sessionOf) || match;
+      if (match[0] !== '@') return match;
+      const [mention, tail] = splitTail(match, at, line);
+      const html = sessionHtml(mention, mention, sessionOf);
+      return html ? html + tail : match;
+    });
+  }
+
+  /**
+   * Строка внутри блока: `код`, ссылка, голый URL, путь или `@имя` сессии, жирный, курсив.
    * Получает уже экранированный текст. Код и ссылки прячутся в заглушки, чтобы
    * звёздочки и подчёркивания в них не разбирались.
    */
-  function inline(escaped, pathOf) {
+  function inline(escaped, pathOf, sessionOf) {
     const kept = [];
     const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
     const back = s => s.replace(/\u0000(\d+)\u0000/g, (_, i) => back(kept[i]));
     return back(escaped
-      // Закрывает серия той же длины: так внутри кода живёт сама кавычка.
-      .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
+      .replace(CODE_RE, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
       // Перехода внутри webview нет намеренно: http(s) открывает оболочка по `data-url`.
       .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(linkHtml(text, url, pathOf)))
-      // Код-путь оборачивается после ссылок: код из подписи `[…](url)` к этому
-      // месту уже внутри неё и своей ссылки не получает.
+      // Код-путь и код-имя сессии оборачиваются после ссылок: код из подписи `[…](url)`
+      // к этому месту уже внутри неё и своей ссылки не получает.
       .replace(/\u0000(\d+)\u0000/g, (slot, i) => {
         const code = /^<code>(.*)<\/code>$/.exec(kept[i]);
-        if (code) kept[i] = pathHtml(code[1], kept[i], pathOf) || kept[i];
+        if (code) kept[i] = pathHtml(code[1], kept[i], pathOf) || sessionHtml(code[1], kept[i], sessionOf) || kept[i];
         return slot;
       })
       // Голые URL — до жирного и курсива, чтобы `_` и `*` в адресе не стали `<em>`.
-      .replace(/(?<![\p{L}\p{N}_])https?:\/\/(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000])+/giu, match => {
+      .replace(URL_RE, match => {
         const [url, tail] = splitUrlTail(match);
         return isHttpUrl(url) ? keep(linkHtml(url, url)) + tail : match;
       })
       // Голый путь: от `~/` или от корня, не из середины слова и не после схемы.
       .replace(/(?<![\p{L}\p{N}_./~:-])~?\/(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000«»“”…])+/gu, (match, at, line) => {
-        let [path, tail] = splitUrlTail(match);
-        // `*` и `_` в хвосте — конец выделения, только если оно открыто раньше:
-        // иначе это маска (`shot_*`) или часть имени (`__init__`).
-        const mark = /(\*+|_+)$/.exec(path)?.[1];
-        if (mark && line.slice(0, at).includes(mark) && !path.endsWith(`/${mark}`)) {
-          // Под выделением могла остаться своя пунктуация: `**~/a.png:**`.
-          const [cut, more] = splitUrlTail(path.slice(0, -mark.length));
-          path = cut;
-          tail = more + mark + tail;
-        }
+        const [path, tail] = splitTail(match, at, line);
         const html = pathHtml(path, path, pathOf);
+        return html ? keep(html) + tail : match;
+      })
+      // `@имя` — после голых путей: почта `a@b` и `@` внутри пути не упоминание.
+      .replace(MENTION_RE, (match, at, line) => {
+        const [mention, tail] = splitTail(match, at, line);
+        const html = sessionHtml(mention, mention, sessionOf);
         return html ? keep(html) + tail : match;
       })
       // Тройные раньше двойных: иначе теги перекрестились бы.
@@ -721,7 +761,7 @@
    * колонок, `|` в обеих строках), дальше тело до пустой строки или строки без
    * `|`. Не таблица — null, и строка остаётся абзацем.
    */
-  function table(lines, i, pathOf) {
+  function table(lines, i, pathOf, sessionOf) {
     const head = lines[i];
     const sep = lines[i + 1];
     if (sep == null || !head.includes('|') || !sep.includes('|')) return null;
@@ -729,7 +769,7 @@
     const seps = splitRow(sep);
     if (!heads.length || heads.length !== seps.length || !seps.every(c => /^:?-+:?$/.test(c))) return null;
     const align = seps.map(c => (c.startsWith(':') ? (c.endsWith(':') ? 'center' : 'left') : (c.endsWith(':') ? 'right' : '')));
-    const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text, pathOf)}</${tag}>`;
+    const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text, pathOf, sessionOf)}</${tag}>`;
     const rows = [];
     let next = i + 2;
     while (next < lines.length && lines[next].trim() && lines[next].includes('|') && !QUOTE.test(lines[next])) {
@@ -748,12 +788,12 @@
    * списки, цитаты, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
    * CSP у окна выключен, и тег из сообщения выполнился бы.
    */
-  function markdown(text, pathOf) {
-    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, 0);
+  function markdown(text, pathOf, sessionOf) {
+    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, sessionOf, 0);
   }
 
   /** Блоки уже экранированных строк; `depth` — сколько цитат вокруг них. */
-  function blocks(lines, pathOf, depth) {
+  function blocks(lines, pathOf, sessionOf, depth) {
     const out = [];
     let para = [];
     let item = null;
@@ -762,8 +802,8 @@
     // два нельзя, у вложенного под `9.` и под `10.` их разное число.
     let indents = [];
     const flush = () => {
-      if (para.length) out.push(`<p>${para.map(line => inline(line, pathOf)).join('<br>')}</p>`);
-      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '), pathOf)}</span></div>`);
+      if (para.length) out.push(`<p>${para.map(line => inline(line, pathOf, sessionOf)).join('<br>')}</p>`);
+      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '), pathOf, sessionOf)}</span></div>`);
       para = [];
       item = null;
     };
@@ -786,7 +826,7 @@
         const inner = [];
         while (i < lines.length && QUOTE.test(lines[i])) inner.push(lines[i++].replace(QUOTE, ''));
         i--;
-        out.push(`<blockquote>${blocks(inner, pathOf, depth + 1)}</blockquote>`);
+        out.push(`<blockquote>${blocks(inner, pathOf, sessionOf, depth + 1)}</blockquote>`);
         continue;
       }
       const fence = line.match(/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/);
@@ -794,15 +834,15 @@
       const li = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/);
       if (fence) { flush(); code = { fence: fence[1] || fence[2], indent: line.search(/\S/), lines: [] }; }
       else if (!line.trim()) flush();
-      else if (head) { flush(); indents = []; out.push(`<div class="md-h">${inline(head[1], pathOf)}</div>`); }
+      else if (head) { flush(); indents = []; out.push(`<div class="md-h">${inline(head[1], pathOf, sessionOf)}</div>`); }
       else if (li) {
         flush();
         while (indents.length && indents[indents.length - 1] >= li[1].length) indents.pop();
         item = { depth: Math.min(3, indents.push(li[1].length) - 1), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
       } else if (item && /^\s/.test(line)) item.text.push(line.trim());
-      else if (table(lines, i, pathOf)) {
+      else if (table(lines, i, pathOf, sessionOf)) {
         // Таблица прерывает абзац; в пункте (с отступом) её нет — выше.
-        const t = table(lines, i, pathOf);
+        const t = table(lines, i, pathOf, sessionOf);
         flush();
         indents = [];
         out.push(t.html);
@@ -861,7 +901,7 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes = [], noteKey = '', headHtml = '', pathOf } = {}) {
+  function render(state, nowMs = Date.now(), { notes = [], noteKey = '', headHtml = '', pathOf, sessionOf } = {}) {
     const f = state.frame || {};
     const head = [];
     if (headHtml) {
@@ -888,7 +928,7 @@
       if (f.textMissing) out.push('<div class="ans-note">text not parsed</div>');
       for (const q of questionsOf(f)) {
         const cls = q.n === state.current ? 'ans-q current' : 'ans-q';
-        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : esc(q.text)}</div>`);
+        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : questionHtml(q.text, sessionOf)}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
           // Агент часто сам пишет «(рекомендую)», «— рекомендую», «(recommended)»
@@ -912,7 +952,7 @@
       const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
       out.push(`<div class="ans-keys">${f.readOnly ? KEYS_NONE_SEEN : `${KEYS_CHOICES}${own}${keys}`}${pages}</div>`);
     } else if (f.kind === 'dialog') {
-      ask = `<div class="ans-q current"><div class="ans-qtext">${esc(f.dialog?.question || '')}</div>`
+      ask = `<div class="ans-q current"><div class="ans-qtext">${questionHtml(f.dialog?.question || '', sessionOf)}</div>`
         + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`).join('')
         + '</div>';
       out.push(ask);
@@ -921,7 +961,7 @@
       // Текст — содержимое кадра, а не хвост под вопросами: сверху, до подсказки.
       if (f.textFrom === 'summary') out.push('<div class="ans-note">summary only - the full answer was not saved</div>');
       out.push(typeof f.text === 'string' && f.text.trim()
-        ? `<div class="ans-msg ans-review">${markdown(f.text, pathOf)}</div>`
+        ? `<div class="ans-msg ans-review">${markdown(f.text, pathOf, sessionOf)}</div>`
         : '<div class="ans-note">no text</div>');
       const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
@@ -938,7 +978,7 @@
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
     // вытолкнул бы вопросы и подсказку из окна.
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
-      out.push(`<div class="ans-msg">${markdown(f.message, pathOf)}</div>`);
+      out.push(`<div class="ans-msg">${markdown(f.message, pathOf, sessionOf)}</div>`);
     }
     if (f.kind === 'choices' || f.kind === 'review') out.push(notesHtml(notes));
     // Последним: страница прячет повтор, пока начало вопросов ещё на виду.
