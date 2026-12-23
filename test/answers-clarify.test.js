@@ -163,7 +163,8 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     shownQuestions: () => ({
       querySelector: sel => {
         const q = /\.ans-q\[data-q="(\d+)"\]/.exec(sel);
-        if (q) return rectAt(() => 40 * Number(q[1]) + 50 * blocks(Number(q[1])));
+        // Как настоящий getBoundingClientRect: от видимого края, а не от начала текста.
+        if (q) return rectAt(() => 40 * Number(q[1]) + 50 * blocks(Number(q[1])) - ctx.answersPanel.scrollTop);
         return { ...rectAt(() => 10), scrollIntoView: () => {} };
       },
     }),
@@ -298,6 +299,19 @@ test('ответ пришёл, пока открыто поле своего о�
   assert.strictEqual(p.ctx.answersBox.hidden, false);
   assert.strictEqual(p.ctx.answersBox.focused, focused, 'фокус не уводили и не брали заново');
   assert.strictEqual(parseFloat(p.ctx.answersBox.style.top), before + 50);
+});
+
+test('открытое поле остаётся на том же месте экрана, когда над ним приходит ответ', async () => {
+  const p = page();
+  p.ask('x');
+  p.ctx.openOwn(2);
+  const onScreen = () => parseFloat(p.ctx.answersBox.style.top) - p.ctx.answersPanel.scrollTop;
+  const before = onScreen();
+  // Читаемое (верх панели) блок не двигает, а поле под ним — двигает.
+  p.ctx.answersAsks.get('s1').push({ ...askRecord(choices(), 1, 'y'), at: 1, text: 'раньше' });
+  await p.reply(0, OK);
+  assert.strictEqual(p.ctx.answersPanel.scrollTop, 50);
+  assert.strictEqual(onScreen(), before);
 });
 
 test('прокрутка не прыгает: читаемое сдвигается вместе с блоком над ним', async () => {

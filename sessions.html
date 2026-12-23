@@ -4670,12 +4670,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * Перерисовка, когда блок уточнения появляется или исчезает: читаемое не
-   * прыгает, открытое поле остаётся под своим вопросом.
+   * прыгает; открытое поле остаётся под своим вопросом и там же на экране.
    */
   function renderKeeping() {
     const nodes = () => [...answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-line, .ans-msg, .ans-anns')]
       .filter(n => !n.closest('.ans-detail'));
     const top = answersPanel.scrollTop;
+    const boxTop = parseFloat(answersBox.style.top);
     const list = nodes();
     const seen = list.findIndex(n => n.offsetTop + n.offsetHeight > top);
     // Поле комментария к цитате держится за узел над ним: у него нет своего вопроса.
@@ -4691,6 +4692,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const block = answersDraft.q !== undefined && shownQuestions().querySelector(`.ans-q[data-q="${answersDraft.q}"]`);
     if (block) placeBox(block);
     else if (boxShift) answersBox.style.top = `${parseFloat(answersBox.style.top) + boxShift}px`;
+    // Человек смотрит в открытое поле: оно остаётся на том же месте экрана.
+    answersPanel.scrollTop = top + parseFloat(answersBox.style.top) - boxTop;
   }
 
   /**
