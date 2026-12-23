@@ -4527,9 +4527,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (window.PickerAnswers.annotateRefusal(answersState.frame) !== '' || sendingThis()) return;
     applyAnswers({ state: { ...answersState, current: n, hint: '' }, handled: true });
     const block = shownQuestions().querySelector(`.ans-q[data-q="${n}"]`);
-    if (!block) return;
-    const note = notesNow().find(x => x.q === n);
-    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote: '', at: 0, q: n, ...(note && { note }) }, block, note?.comment);
+    const own = window.PickerAnswers.ownDraft(answersState.frame, n);
+    if (!block || !own) return;
+    // Ответ на прежний вопрос под этим номером сюда не попадает: у него в `notesFor` номера нет.
+    const note = notesNow()[window.PickerAnswers.notesFor(notesNow(), answersState.frame).findIndex(x => x.q === n)];
+    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), ...own, ...(note && { note }) }, block, note?.comment);
   }
 
   /** Открыть поле комментария под `anchor` (узел или диапазон); пустая цитата — свой ответ. */
@@ -4585,16 +4587,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function editNote(index, button) {
     const note = notesNow()[index];
     if (!note || sendingThis()) return;
-    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote: note.quote, at: note.at, q: note.q, note }, button, note.comment);
+    // Правится тем, чем показан: переехавший свой ответ — комментарием к цитате прежнего вопроса.
+    const { comment, ...shown } = window.PickerAnswers.notesFor(notesNow(), answersState.frame)[index];
+    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), ...shown, note }, button, comment);
   }
 
   /** Комментарии с тем, что в открытом поле: новый — в конец, правка — на месте, пустая — удаление. */
   function withOpenNote(list) {
-    const { quote, at, q, note } = answersDraft;
+    const { key, note, ...written } = answersDraft;
     const comment = answersBox.value.trim();
     const out = [...list];
     const i = note ? out.indexOf(note) : -1;
-    out.splice(i < 0 ? out.length : i, i < 0 ? 0 : 1, ...(comment ? [{ quote, comment, at, ...(q !== undefined && { q }) }] : []));
+    out.splice(i < 0 ? out.length : i, i < 0 ? 0 : 1, ...(comment ? [{ ...written, comment }] : []));
     return out;
   }
 
@@ -4957,9 +4961,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       dropNote(Number(el.dataset.note));
       return;
     }
+    // Выше сторожа выделения: ни кнопка ✎, ни строка своего ответа сами не выделяются,
+    // а выделенное в другом месте открытию не помеха.
     if (el.classList.contains('ans-own')) {
-      // Протяжка по тексту своего ответа — выделение; кнопке ✎ выделенное в другом месте не помеха.
-      if (el.tagName !== 'BUTTON' && String(window.getSelection())) return;
       openOwn(Number(el.dataset.q));
       return;
     }

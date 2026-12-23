@@ -578,13 +578,30 @@ test('страница читает черновики на старте, пиш
 
 test('черновик хранит номер вопроса своего ответа, прежние записи поля q не получают', () => {
   const draft = UiState.normalizeUiState({ answersDrafts: [{ key: 's1', notes: [
-    { quote: '', comment: 'свой', at: 0, q: 2 }, { quote: 'раз', comment: 'один', at: 1 },
+    { quote: '', comment: 'свой', at: 0, q: 2, qv: 'v1', qt: 'Два?', qk: 'key' }, { quote: 'раз', comment: 'один', at: 1 },
     { quote: '', comment: 'общий', at: 0, q: 'x' },
   ] }] }, {}).answersDrafts[0];
   assert.deepStrictEqual(draft.notes, [
-    { quote: '', comment: 'свой', at: 0, q: 2 }, { quote: 'раз', comment: 'один', at: 1 }, { quote: '', comment: 'общий', at: 0 },
+    { quote: '', comment: 'свой', at: 0, q: 2, qv: 'v1', qt: 'Два?', qk: 'key' }, { quote: 'раз', comment: 'один', at: 1 }, { quote: '', comment: 'общий', at: 0 },
   ]);
   // После перезапуска ответ снова у своего вопроса, а не в общем списке.
-  const html = render(initialState(choices()), 0, { notes: draft.notes.slice(0, 1), noteKey: 'Alt+Q' });
+  const html = render(initialState(choices()), 0, { notes: [{ quote: '', comment: 'свой', at: 0, q: 2 }], noteKey: 'Alt+Q' });
   assert.ok(html.includes('<span class="ans-own" data-q="2">свой</span>') && !html.includes('ans-anns'), html);
+});
+
+test('перезапуск пикера: свой ответ из ui.json возвращается к своему вопросу, а не к сменившемуся', async () => {
+  const p = page();
+  const note = { ...PickerAnswers.ownDraft(choices(), 1), comment: 'свой\n\nответ' };
+  p.ctx.answersNotes.set('s1', [note]);
+  p.ctx.keepDraft('s1');
+  await flush();
+  const shown = next => render(next.ctx.answersState, 0, { notes: next.ctx.notesNow(), noteKey: 'Alt+Q' });
+  const same = shown(await restart(p, { s1: choices('s1', 'v2'), s2: review() }));
+  assert.ok(same.includes('<span class="ans-own" data-q="1">свой\n\nответ</span>') && same.includes('answer: 1+ 2_ <'), same);
+  const questions = [{ n: 1, text: 'Три?', options: abc }, { n: 2, text: 'Два?', options: abc }];
+  const next = await restart(p, { s1: choices('s1', 'v3', { questions }), s2: review() });
+  const moved = shown(next);
+  assert.ok(moved.includes('<span class="ans-quote">Один?</span> - свой') && moved.includes('answer: 1_ 2_ + 1 comment <'), moved);
+  next.press('Enter', 'Enter');
+  assert.strictEqual(next.sent[0].notes, 'Один? - свой\n\nответ');
 });

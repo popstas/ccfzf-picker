@@ -370,7 +370,7 @@
           hint: 'Answer a session\'s questions without raising its window. Not supported on a Mac.' },
         // Не глобальная: слушает её само окно в режиме ответов.
         { id: 'annotateKey', label: 'Comment or own answer in answers', type: 'hotkey',
-          hint: 'Works inside the picker only: select text in answers mode and press it.' },
+          hint: 'Works inside the picker only: in answers mode, comments on the selected text, or writes your own answer when nothing is selected.' },
         // Не глобальная: слушает её само окно списка пикера.
         { id: 'closeSessionKey', label: 'Close the selected session', type: 'hotkey',
           hint: 'Works inside the picker list: closes the highlighted session (including under the mouse).' },

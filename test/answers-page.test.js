@@ -766,7 +766,9 @@ test('Alt+Q без выделения — свой ответ на текущи�
   const { ctx, sent, altQ, write, line } = ownPage();
   ctx.answersKeydown(key('ArrowDown', 'ArrowDown'));
   altQ();
-  assert.deepStrictEqual({ ...ctx.answersDraft }, { key: 's1', quote: '', at: 0, q: 122 });
+  const { qk, ...draft } = ctx.answersDraft;
+  assert.deepStrictEqual(draft, { key: 's1', quote: '', at: 0, q: 122, qv: 'v1', qt: 'вопрос 122' });
+  assert.ok(qk);
   assert.strictEqual(ctx.answersBox.hidden, false);
   assert.strictEqual(ctx.answersBox.ariaLabel, 'Own answer to 122');
   assert.strictEqual(ctx.answersBox.placeholder, 'Own answer to 122 - Enter saves, Shift+Enter new line, Esc cancels');
@@ -847,13 +849,9 @@ test('пока кадр отправляется, поле своего отве
 
 test('клик по ✎ открывает свой ответ своего вопроса и делает его текущим', () => {
   const { ctx, sel } = ownPage();
-  // Выделенное где-то ещё кнопке не помеха, протяжка по тексту ответа — не открытие.
+  // Выделенное где-то ещё не помеха: строка своего ответа сама не выделяется.
   sel.text = 'вопрос';
-  const button = click('ans-own', { q: '123' });
-  button.target.closest('.ans-own').tagName = 'BUTTON';
   ctx.answersClick(click('ans-own', { q: '123' }));
-  assert.strictEqual(ctx.answersDraft, null);
-  ctx.answersClick(button);
   assert.strictEqual(ctx.answersDraft.q, 123);
   assert.strictEqual(ctx.answersState.current, 123);
 });
@@ -877,3 +875,22 @@ test('CSS: кнопка ✎ видна у текущего вопроса, по�
   assert.match(SESSIONS_HTML, /#answers button\.ans-own::before \{ content: '✎'; \}/);
 });
 
+
+test('вопрос под номером сменился: Alt+Q пишет новый ответ, прежний правится как комментарий', () => {
+  const { ctx, altQ, write, line } = ownPage();
+  altQ();
+  write('прежний');
+  ctx.answersState = PickerAnswers.initialState({ ...OWN, version: 'v2', questions: OWN.questions.map(q => ({ ...q, text: `новый ${q.n}` })) });
+  assert.strictEqual(line(), '121_ 122_ 123_ + 1 comment');
+  altQ();
+  assert.strictEqual(ctx.answersBox.value, '', 'чужой ответ в поле не подставляется');
+  write('свежий');
+  assert.strictEqual(line(), '121+ 122_ 123_ + 1 comment');
+  const edit = click('ans-edit', { note: '0' });
+  edit.target.closest('.ans-edit').getBoundingClientRect = () => ({ bottom: 10 });
+  ctx.answersClick(edit);
+  assert.strictEqual(ctx.answersBox.ariaLabel, 'Comment on the selected text');
+  write('правка');
+  assert.deepStrictEqual(Array.from(ctx.notesNow(), n => [n.quote, n.q, n.comment]),
+    [['вопрос 121', undefined, 'правка'], ['', 121, 'свежий']]);
+});

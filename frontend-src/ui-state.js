@@ -252,8 +252,11 @@
       .filter(n => n && isFilled(n.comment))
       .map(n => ({
         quote: isFilled(n.quote) ? n.quote : '', comment: n.comment, at: Number.isFinite(n.at) ? n.at : 0,
-        // Номер вопроса — только у своего ответа на вопрос.
+        // Номер вопроса и сам вопрос — только у своего ответа на вопрос.
         ...(Number.isFinite(n.q) && { q: n.q }),
+        ...(isFilled(n.qv) && { qv: n.qv }),
+        ...(isFilled(n.qt) && { qt: n.qt }),
+        ...(isFilled(n.qk) && { qk: n.qk }),
       }));
     const picks = normalizePicks(raw.picks);
     const reply = isFilled(raw.reply) ? raw.reply : '';

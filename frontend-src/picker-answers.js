@@ -237,6 +237,36 @@
   /** Свой ответ на вопрос — комментарий без цитаты с номером `q`. */
   const isOwn = note => Number.isFinite(note?.q);
 
+  const flat = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+  /** Вопрос тем же составом, что `asked` у выборов, без переносов строк: перерисовка — тот же вопрос. */
+  const questionKey = q => asked([{ n: q.n, text: flat(q.text), options: (q.options || []).map(o => ({ letter: o.letter, text: flat(o.text) })) }]);
+
+  /**
+   * Заготовка своего ответа на вопрос `n` кадра, null — вопроса в нём нет. Номера
+   * у Codex/agy начинаются заново, а ключ черновика там — id сессии, поэтому
+   * запись хранит сам вопрос (`qt`, `qk`), а без текста — только `version` (`qv`).
+   */
+  function ownDraft(frame, n) {
+    const q = questionsOf(frame).find(x => x.n === n);
+    if (!q) return null;
+    return { quote: '', at: 0, q: n, qv: frame.version, ...(q.text != null && { qt: q.text, qk: questionKey(q) }) };
+  }
+
+  /**
+   * Комментарии, как их видит этот кадр: свой ответ, под номером которого теперь
+   * другой вопрос, — комментарий к цитате прежнего (без текста — общий ответ).
+   * Порядок и места те же: на них смотрит `data-note`.
+   */
+  function notesFor(notes, frame) {
+    const qs = questionsOf(frame);
+    return (notes || []).map(note => {
+      const q = isOwn(note) && note.qv !== undefined && qs.find(x => x.n === note.q);
+      if (!q || (note.qk && q.text != null ? note.qk === questionKey(q) : note.qv === frame.version)) return note;
+      const { q: _n, qv, qt, qk, ...rest } = note;
+      return { ...rest, quote: qt || '' };
+    });
+  }
+
   /** Номера отвеченных вопросов: выбран вариант или написан свой ответ. */
   const answeredSet = (picks, notes) => new Set([...picks.map(p => p.n), ...(notes || []).filter(isOwn).map(x => x.q)]);
 
@@ -275,7 +305,8 @@
   function notesText(notes) {
     const all = notes || [];
     return [
-      ...all.filter(isOwn).sort((a, b) => a.q - b.q).map(n => `${n.q} - ${cleanText(n.comment)}`),
+      // Пустые строки внутри своего ответа — одной: на пустой строке журнал решений (divergence.py) кончает ответ.
+      ...all.filter(isOwn).sort((a, b) => a.q - b.q).map(n => `${n.q} - ${cleanText(n.comment).replace(/\n\s*\n/g, '\n')}`),
       ...all.filter(n => !n.quote && !isOwn(n)).map(n => cleanText(n.comment)),
       ...all.filter(n => n.quote).map(n => `${quoted(cleanText(n.quote))} - ${cleanText(n.comment)}`),
     ].join('\n\n');
@@ -388,8 +419,12 @@
   }
 
   /** Свой ответ на вопрос `n` сохранён: дальше к неотвеченному, как после буквы. */
-  function ownAnswered(state, n, notes) {
-    return { state: { ...state, current: nextOpen(questionsOf(state.frame), state.picks, n, notes), hint: '' }, handled: true };
+  function ownAnswered(state, n, raw) {
+    const notes = notesFor(raw, state.frame);
+    const qs = questionsOf(state.frame);
+    // Ответ на вопрос не из кадра (правка в списке внизу) текущий не уводит.
+    const current = qs.some(q => q.n === n) ? nextOpen(qs, state.picks, n, notes) : state.current;
+    return { state: { ...state, current, hint: '' }, handled: true };
   }
 
   /** `Ctrl+↑/↓`: к соседнему значимому ответу сессии (`history` кадра менеджера). */
@@ -402,8 +437,9 @@
     return { state, handled: true, go: 'page', entry };
   }
 
-  function onKey(state, raw, notes = []) {
+  function onKey(state, raw, all = []) {
     const { key, shift, ctrl } = normKey(raw);
+    const notes = notesFor(all, state.frame);
     const same = { state, handled: true };
     if (state.reply) return replyKey(state, { key, shift, ctrl }, notes);
     if (key === 'Tab') return { ...same, go: shift ? 'prev' : 'next' };
@@ -499,7 +535,7 @@
     if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
     const at = { ...state, current: target.q, hint: '' };
-    return target.letter ? choose(at, String(target.letter).toLowerCase(), notes) : { state: at, handled: true };
+    return target.letter ? choose(at, String(target.letter).toLowerCase(), notesFor(notes, state.frame)) : { state: at, handled: true };
   }
 
   /**
@@ -919,8 +955,9 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes = [], noteKey = '', headHtml = '', pathOf, sessionOf } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf } = {}) {
     const f = state.frame || {};
+    const notes = notesFor(all, f);
     const head = [];
     if (headHtml) {
       head.push(`<span class="ans-title ans-row">${headHtml}</span>`);
@@ -1012,6 +1049,6 @@
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, ownAnswered, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
+  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, ownAnswered, ownDraft, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
     NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey };
 });

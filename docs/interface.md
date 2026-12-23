@@ -242,7 +242,9 @@ Settings) with nothing selected for the current question, or click `✎` at the 
 of a question. The field opens under that question; Enter saves and moves on to
 the next unanswered one, saving an empty field removes the answer. The text shows
 under the question's options, goes together with a picked option or instead of
-it (`122+`, `123b+` in the `answer:` line), and is sent as `122 - text`. With a
+it (`122+`, `123b+` in the `answer:` line), and is sent as `122 - text`. If an
+unsent answer's number now belongs to a different question, the text moves to the
+comment list quoting the old question and the new one counts as unanswered. With a
 selection `Alt+Q` still comments on it, and `r` still writes a general reply. This needs a
 windows11-manager that keeps the history; with an older one nothing changes.
 Picks, comments and reply text are kept until sent: closing the window or
