@@ -997,16 +997,31 @@ test('id сессии в разметке экранирован', () => {
   assert.ok(A.markdown('@co-x', undefined, () => 'a"b').includes('data-session="a&quot;b"'));
 });
 
-test('render: сессия кликается в тексте хода, в тексте вопроса и варианта — нет', () => {
+test('render: сессия кликается в тексте хода и вопроса, в варианте и пункте диалога — нет', () => {
   const choices = {
     kind: 'choices', id: 's1', version: 'v', waiting: [], message: 'см. @co-x',
-    questions: [{ n: 1, text: '@co-x', options: [{ letter: 'a', text: '`co-x`' }] }],
+    questions: [{ n: 1, text: '@co-x', options: [{ letter: 'a', text: '`co-x` и @co-x' }] }],
   };
+  const dialog = { kind: 'dialog', id: 's1', version: 'v', waiting: [], message: 'x',
+    dialog: { question: 'ждать @co-x?', options: [{ n: 1, text: '@co-x' }] } };
   const review = { kind: 'review', id: 's1', version: 'v', waiting: [], text: 'см. @co-x' };
-  for (const frame of [choices, review]) {
+  // Вопрос рисуется дважды (верхний и `.ans-again`), плюс текст хода у choices.
+  for (const [frame, links] of [[choices, 3], [dialog, 2], [review, 1]]) {
     const html = A.render(A.initialState(frame), 0, { sessionOf });
-    assert.strictEqual(html.split('data-session=').length, 2, html);
+    assert.strictEqual(html.split('data-session=').length - 1, links, html);
+    assert.ok(!/class="ans-opt[^>]*>[^<]*<span/.test(html), html);
   }
+  assert.ok(A.render(A.initialState(dialog), 0, { sessionOf }).includes(`ждать ${coX('@co-x')}?</div>`));
+});
+
+test('render: в тексте вопроса только имена сессий — без markdown, ссылок на пути и веб', () => {
+  const text = '<b> `co-x`, `@co-x` и (@co-x). ~/a.md https://example.com/?u=@co-x `npm i @co-x` **x** a@co-x';
+  const frame = { kind: 'choices', id: 's1', version: 'v', waiting: [], questions: [{ n: 1, text, options: [] }] };
+  const qtext = html => html.match(/<div class="ans-qtext">1\. (.*?)<\/div>/)[1];
+  assert.strictEqual(qtext(A.render(A.initialState(frame), 0, { sessionOf, pathOf })),
+    `&lt;b&gt; ${coX('`co-x`')}, ${coX('`@co-x`')} и (${coX('@co-x')}). ~/a.md https://example.com/?u=@co-x \`npm i @co-x\` **x** a@co-x`);
+  assert.strictEqual(qtext(A.render(A.initialState(frame), 0, { pathOf })),
+    '&lt;b&gt; `co-x`, `@co-x` и (@co-x). ~/a.md https://example.com/?u=@co-x `npm i @co-x` **x** a@co-x');
 });
 
 test('одинокий `@` не ссылка на безымянную сессию', () => {

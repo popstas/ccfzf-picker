@@ -653,6 +653,27 @@
     return [body, tail];
   }
 
+  // Код: закрывает серия той же длины, так внутри него живёт сама кавычка.
+  const CODE_RE = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g;
+  const URL_RE = /(?<![\p{L}\p{N}_])https?:\/\/(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000])+/giu;
+  const MENTION_RE = /(?<![\p{L}\p{N}_./@-])@(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000«»“”…,—])+/gu;
+  const QUESTION_RE = new RegExp([CODE_RE, URL_RE, MENTION_RE].map(r => r.source).join('|'), 'giu');
+
+  /**
+   * Текст вопроса: только имена сессий, теми же правилами, что в тексте хода.
+   * Markdown тут нет — кавычки кода видны; URL разбирается лишь затем, чтобы
+   * `@` внутри него не стал упоминанием.
+   */
+  function questionHtml(text, sessionOf) {
+    return esc(text).replace(QUESTION_RE, (match, ticks, code, at, line) => {
+      if (ticks) return sessionHtml(ticks.length > 1 ? code.trim() : code, match, sessionOf) || match;
+      if (match[0] !== '@') return match;
+      const [mention, tail] = splitTail(match, at, line);
+      const html = sessionHtml(mention, mention, sessionOf);
+      return html ? html + tail : match;
+    });
+  }
+
   /**
    * Строка внутри блока: `код`, ссылка, голый URL, путь или `@имя` сессии, жирный, курсив.
    * Получает уже экранированный текст. Код и ссылки прячутся в заглушки, чтобы
@@ -663,8 +684,7 @@
     const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
     const back = s => s.replace(/\u0000(\d+)\u0000/g, (_, i) => back(kept[i]));
     return back(escaped
-      // Закрывает серия той же длины: так внутри кода живёт сама кавычка.
-      .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
+      .replace(CODE_RE, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
       // Перехода внутри webview нет намеренно: http(s) открывает оболочка по `data-url`.
       .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(linkHtml(text, url, pathOf)))
       // Код-путь и код-имя сессии оборачиваются после ссылок: код из подписи `[…](url)`
@@ -675,7 +695,7 @@
         return slot;
       })
       // Голые URL — до жирного и курсива, чтобы `_` и `*` в адресе не стали `<em>`.
-      .replace(/(?<![\p{L}\p{N}_])https?:\/\/(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000])+/giu, match => {
+      .replace(URL_RE, match => {
         const [url, tail] = splitUrlTail(match);
         return isHttpUrl(url) ? keep(linkHtml(url, url)) + tail : match;
       })
@@ -686,7 +706,7 @@
         return html ? keep(html) + tail : match;
       })
       // `@имя` — после голых путей: почта `a@b` и `@` внутри пути не упоминание.
-      .replace(/(?<![\p{L}\p{N}_./@-])@(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000«»“”…,—])+/gu, (match, at, line) => {
+      .replace(MENTION_RE, (match, at, line) => {
         const [mention, tail] = splitTail(match, at, line);
         const html = sessionHtml(mention, mention, sessionOf);
         return html ? keep(html) + tail : match;
@@ -908,7 +928,7 @@
       if (f.textMissing) out.push('<div class="ans-note">text not parsed</div>');
       for (const q of questionsOf(f)) {
         const cls = q.n === state.current ? 'ans-q current' : 'ans-q';
-        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : esc(q.text)}</div>`);
+        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : questionHtml(q.text, sessionOf)}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
           // Агент часто сам пишет «(рекомендую)», «— рекомендую», «(recommended)»
@@ -932,7 +952,7 @@
       const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
       out.push(`<div class="ans-keys">${f.readOnly ? KEYS_NONE_SEEN : `${KEYS_CHOICES}${own}${keys}`}${pages}</div>`);
     } else if (f.kind === 'dialog') {
-      ask = `<div class="ans-q current"><div class="ans-qtext">${esc(f.dialog?.question || '')}</div>`
+      ask = `<div class="ans-q current"><div class="ans-qtext">${questionHtml(f.dialog?.question || '', sessionOf)}</div>`
         + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${esc(o.text)}</div>`).join('')
         + '</div>';
       out.push(ask);

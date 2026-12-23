@@ -635,6 +635,18 @@ test('имя сессии: двойной клик, выделение и отк
   assert.deepStrictEqual([dbl, dragged, drafting].flatMap(p => p.focused), []);
 });
 
+test('клик по имени внутри вопроса поднимает окно и не трогает текущий вопрос', () => {
+  const two = { ...CHOICES, questions: [...CHOICES.questions, { n: 2, text: '@co-x', options: [] }] };
+  const { ctx, focused } = sessionPage([]);
+  ctx.answersState = PickerAnswers.initialState(two);
+  // Как в DOM: ссылка лежит внутри вопроса, `closest` берёт ближайшую.
+  const chain = [{ cls: 'md-link', dataset: { session: 's2' } }, { cls: 'ans-q', dataset: { q: '2' } }];
+  chain.forEach(el => { el.classList = { contains: c => c === el.cls }; });
+  ctx.answersClick({ detail: 1, target: { closest: sel => chain.find(el => sel.split(', ').includes(`.${el.cls}`)) || null } });
+  assert.strictEqual(focused.length, 1);
+  assert.strictEqual(ctx.answersState.current, 1);
+});
+
 test('answersSessionOf: только одна сессия с поднимаемым окном', () => {
   const rows = [
     { id: 'a', title: 'co-x', win: true },
@@ -693,6 +705,11 @@ test('raiseOnly шлёт только клик по имени: `e` и проч�
 });
 
 test('CSS: имя сессии выглядит так же, как веб-ссылка', () => {
+  // Вопросы лежат вне `.ans-msg`: им нужны те же правила.
+  assert.match(SESSIONS_HTML, /#answers \.ans-qtext \.md-link[,\s][^{}]*\{[^}]*text-decoration: underline/);
+  for (const tail of ['\\[data-session\\]', '\\[data-session\\]:hover']) {
+    assert.match(SESSIONS_HTML, new RegExp(`#answers \\.ans-qtext \\.md-link${tail}[,\\s]`));
+  }
   for (const tail of ['', ':hover']) {
     const re = new RegExp(`#answers \\.ans-msg \\.md-link\\[data-session\\]${tail}[,\\s][^{}]*\\{[^}]*(${tail ? 'text-decoration-thickness' : 'cursor: pointer'})`);
     assert.match(SESSIONS_HTML, re);

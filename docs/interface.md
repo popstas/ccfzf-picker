@@ -266,8 +266,11 @@ is never handed to its default program, because the path comes from the agent's
 text. Masks (`*.png`), paths with `..`, a bare file name, code blocks and the
 text of questions and options are not links.
 
-So is the name of an open session: `@name` anywhere in that text, or inline code
-that is exactly `name` or `@name`. It has to match the session's name in full,
+The name of an open session is a link too, both in that text and in the text of a
+question (not in options): `@name` anywhere, or inline code that is exactly
+`name` or `@name`. A question is not rendered as markdown, so its backticks stay
+visible, and clicking a name there neither picks an answer nor moves to that
+question. It has to match the session's name in full,
 and exactly one session with that name must have a window that can be focused
 from this machine; otherwise it stays plain text, and so does a session whose
 window was closed, from the next refresh on. A click does what `e` does, for the
