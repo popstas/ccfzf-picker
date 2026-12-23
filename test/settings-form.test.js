@@ -1007,9 +1007,9 @@ test('поведение после ответа выбирается из тр�
   assert.deepStrictEqual(field.options.map(o => o.value), ['next', 'close', 'stay']);
 });
 
-test('вкладка Answers: пять настроек режима ответов, в Hotkeys их нет', () => {
+test('вкладка Answers: шесть настроек режима ответов, в Hotkeys их нет', () => {
   const ids = id => PAGES.find(p => p.id === id).fields.map(f => f.id);
-  const moved = ['answersAfterSend', 'answersIncludeSeen',
+  const moved = ['answersAfterSend', 'answersIncludeSeen', 'answersDimAnswered',
     'answersAllowCommands', 'answersLineHeight', 'answersParagraphSpacing'];
   // Четыре поля рамы идут первыми (11.12), за ними — настройки поведения.
   assert.deepStrictEqual(ids('answers').slice(4), moved);
@@ -1045,6 +1045,17 @@ test('answersIncludeSeen без ключа показан включённым, 
   assert.deepStrictEqual(fieldsToPatch(fields, original), {});
   assert.deepStrictEqual(fieldsToPatch({ ...fields, answersIncludeSeen: false }, original),
     { answersIncludeSeen: false });
+});
+
+test('answersDimAnswered: галка, без ключа включена, выключенная сохраняется', () => {
+  const field = PAGES.find(p => p.id === 'answers').fields.find(f => f.id === 'answersDimAnswered');
+  assert.strictEqual(field.type, 'bool');
+  assert.strictEqual(field.default, true);
+  const original = { sshHost: 'host', ...NO_PICKER_SIZE };
+  const fields = configToFields(original);
+  assert.strictEqual(fields.answersDimAnswered, true);
+  assert.deepStrictEqual(fieldsToPatch({ ...fields, answersDimAnswered: false }, original),
+    { answersDimAnswered: false });
 });
 
 test('форма называет клавишу комментария, которую окно не услышит', () => {

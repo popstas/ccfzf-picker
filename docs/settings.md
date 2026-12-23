@@ -118,7 +118,9 @@ a Mac). Tabs on the left, the page on the right.
   nothing, the min wins: to go narrower than 1080, lower the min too.
   **After an answer is sent**: go to the next waiting session, close the window, or stay. **Include
   already seen sessions** (on by default): answers mode also offers sessions
-  whose questions you have already looked at. **Allow replies starting with /** (`answersAllowCommands`,
+  whose questions you have already looked at. **Dim answered questions**
+  (`answersDimAnswered`, on by default): questions you have answered fade, except
+  the current one, so the ones left stand out. **Allow replies starting with /** (`answersAllowCommands`,
   off by default): a reply you type that starts with `/`, with no option picked,
   is sent, and Claude Code runs it as a command — `/context`, `/compact`, a
   skill. An unfinished name is completed by Claude Code's own command menu, as

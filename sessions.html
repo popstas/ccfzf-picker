@@ -41,6 +41,8 @@
         #answers .ans-history { margin-left: auto; }
         #answers .ans-q { margin: 6px 0 8px; padding-left: 8px; border-left: 2px solid transparent; }
         #answers .ans-q.current { border-left-color: var(--warn); }
+        /* Отвеченный бледнеет, чтобы пропущенный был виден; класс ставит render при `answersDimAnswered`. */
+        #answers .ans-q.answered:not(.current) { opacity: .45; }
         #answers .ans-qtext { color: var(--fg); white-space: pre-wrap; }
         #answers .ans-opt { margin-left: 14px; color: var(--fg-soft); white-space: pre-wrap; }
         #answers .ans-opt.picked { color: var(--fg-strong); background: var(--row-active); }
@@ -5192,6 +5194,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       sessionOf: answersSessionOf,
       asks: answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)),
       canClarify: !clarifyRefusal(answersState.frame),
+      dimAnswered: CONFIG.answersDimAnswered,
     });
     // Та же разметка заново не пишется: переписанная панель теряла бы клик,
     // начатый на прежнем узле, и выделение в комментарии.

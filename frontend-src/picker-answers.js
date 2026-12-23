@@ -989,7 +989,7 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, asks = [], canClarify = false } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, asks = [], canClarify = false, dimAnswered = false } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1019,8 +1019,9 @@
       const ownTitle = `Own answer${noteKey ? ` (${esc(noteKey)})` : ''}`;
       const clarify = canClarify && !f.readOnly;
       const details = asksFor(asks, f);
+      const answered = dimAnswered ? answeredSet(state.picks, notes) : new Set();
       for (const q of questionsOf(f)) {
-        const cls = q.n === state.current ? 'ans-q current' : 'ans-q';
+        const cls = `ans-q${q.n === state.current ? ' current' : ''}${answered.has(q.n) ? ' answered' : ''}`;
         const at = notes.findIndex(x => x.q === q.n);
         const ownButton = at < 0 && f.notesOk === true && !f.readOnly
           ? `<button type="button" class="ans-own" data-q="${esc(q.n)}" title="${ownTitle}" aria-label="Own answer"></button>` : '';
