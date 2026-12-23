@@ -78,8 +78,10 @@
         #answers .ans-msg blockquote > :first-child { margin-top: 0; }
         #answers .ans-msg blockquote > :last-child { margin-bottom: 0; }
         #answers .ans-msg .md-link { text-decoration: underline; }
+        #answers .ans-msg .md-link[data-session],
         #answers .ans-msg .md-link[data-path],
         #answers .ans-msg .md-link[data-url] { color: var(--link); cursor: pointer; }
+        #answers .ans-msg .md-link[data-session]:hover,
         #answers .ans-msg .md-link[data-path]:hover,
         #answers .ans-msg .md-link[data-url]:hover { text-decoration-thickness: 2px; }
         /* Широкая таблица прокручивается вбок внутри обёртки; перенос в ячейках вернуть — только здесь. */
@@ -4752,6 +4754,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return (lastState && lastState.sessions ? rowsOf(lastState) : []).find(r => r.id === id);
   }
 
+  /** Id открытой сессии с этим именем, чьё окно поднимается отсюда; тёзки — null: неясно, какую. */
+  function answersSessionOf(name) {
+    const ids = new Set(askLiveRows().filter(r => r.title === name && rowCanFocus(r)).map(r => r.id));
+    return ids.size === 1 ? [...ids][0] : null;
+  }
+
   /** `q` режима ответов: тот же «Mark seen», что в `^K`, по id из кадра. */
   function seenFromAnswers(id) {
     // Строки нет в списке (сессия из `waiting` менеджера) — просьба уходит по
@@ -4877,10 +4885,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const el = e.target.closest('.md-link, .ans-edit, .ans-del, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
     if (el.classList.contains('md-link')) {
-      const { url, path } = el.dataset;
+      const { url, path, session } = el.dataset;
       // Shift по пути выделения не тянет (mousedown погашен): выделенное здесь
       // прежнее и открытию не помеха.
-      if ((!url && !path) || second || (!(path && e.shiftKey) && String(window.getSelection()))) return;
+      if ((!url && !path && !session) || second || (!(path && e.shiftKey) && String(window.getSelection()))) return;
+      if (session) {
+        // Не `openSession`: по устаревшей ссылке он открыл бы терминал. Отказ
+        // возвращает Answer с той сессией, что на экране.
+        const row = askLiveRows().find(r => r.id === session && rowCanFocus(r));
+        focusSession(row || { id: session }, answersState.frame?.id);
+        return;
+      }
       const opened = path
         ? invoke('open_local_path', { path, app: e.shiftKey ? 'obsidian' : 'preview' })
         : invoke('open_url', { url });
@@ -4962,6 +4977,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const html = window.PickerAnswers.render(answersState, Date.now(), {
       notes: notesNow(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
       pathOf: raw => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap),
+      sessionOf: answersSessionOf,
     });
     // Та же разметка заново не пишется: переписанная панель теряла бы клик,
     // начатый на прежнем узле, и выделение в комментарии.
@@ -5100,12 +5116,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     showNotice(text);
   }
 
-  async function focusSession(row) {
+  async function focusSession(row, backId = row.id) {
     await invoke('hide_picker');
     try {
       await invoke('focus_window_mqtt', { id: row.id, base: focusBase(row), http: focusHttp(row) });
     } catch (e) {
-      openFailed(String(e), row.id);
+      openFailed(String(e), backId);
       return;
     }
     error = '';

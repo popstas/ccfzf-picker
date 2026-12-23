@@ -960,3 +960,62 @@ test('пунктуация перед закрывающим выделение�
     assert.ok(md(text).includes(`data-path="${path}"`), `${text} → ${md(text)}`);
   }
 });
+
+// Имя открытой сессии в тексте хода: `sessionOf` получает неэкранированное имя без `@`.
+const sessionOf = name => (name === 'co-x' || name === '.kid' ? `id-${name}` : null);
+const sessionLink = (name, label) => `<span class="md-link" data-session="id-${name}" title="focus ${name}">${label}</span>`;
+const coX = label => sessionLink('co-x', label);
+
+test('имя сессии: с @ где угодно и целиком в коде', () => {
+  const md = s => A.markdown(s, pathOf, sessionOf);
+  for (const [text, html] of [
+    ['@co-x', `<p>${coX('@co-x')}</p>`],
+    ['`co-x`', `<p>${coX('<code>co-x</code>')}</p>`],
+    ['`@co-x`', `<p>${coX('<code>@co-x</code>')}</p>`],
+    ['@.kid', `<p>${sessionLink('.kid', '@.kid')}</p>`],
+    ['спроси @co-x.', `<p>спроси ${coX('@co-x')}.</p>`],
+    ['**@co-x**', `<p><strong>${coX('@co-x')}</strong></p>`],
+    ['**ждём @co-x:**', `<p><strong>ждём ${coX('@co-x')}:</strong></p>`],
+    ['(@co-x).', `<p>(${coX('@co-x')}).</p>`],
+    ['"@co-x"', `<p>&quot;${coX('@co-x')}&quot;</p>`],
+    ['@co-x [bbaa91]', `<p>${coX('@co-x')} [bbaa91]</p>`],
+  ]) assert.strictEqual(md(text), html, text);
+  assert.ok(md('| a |\n|---|\n| @co-x |').includes(`<td>${coX('@co-x')}</td>`));
+});
+
+test('что ссылкой на сессию не становится', () => {
+  const md = s => A.markdown(s, pathOf, sessionOf);
+  for (const text of ['co-x', 'a@co-x', 'из a.@co-x', '@co-x/y', '@co-x-2', '`co-x --flag`', '```\n@co-x\n```', '@other', '~/y/@co-x']) {
+    assert.ok(!md(text).includes('data-session'), `${text} → ${md(text)}`);
+  }
+  const web = md('[`co-x`](https://example.com)');
+  assert.ok(web.includes('data-url="https://example.com"') && !web.includes('data-session'), web);
+  assert.ok(!A.markdown('@co-x и `co-x`', pathOf).includes('data-session'));
+});
+
+test('id сессии в разметке экранирован', () => {
+  assert.ok(A.markdown('@co-x', undefined, () => 'a"b').includes('data-session="a&quot;b"'));
+});
+
+test('render: сессия кликается в тексте хода, в тексте вопроса и варианта — нет', () => {
+  const choices = {
+    kind: 'choices', id: 's1', version: 'v', waiting: [], message: 'см. @co-x',
+    questions: [{ n: 1, text: '@co-x', options: [{ letter: 'a', text: '`co-x`' }] }],
+  };
+  const review = { kind: 'review', id: 's1', version: 'v', waiting: [], text: 'см. @co-x' };
+  for (const frame of [choices, review]) {
+    const html = A.render(A.initialState(frame), 0, { sessionOf });
+    assert.strictEqual(html.split('data-session=').length, 2, html);
+  }
+});
+
+test('одинокий `@` не ссылка на безымянную сессию', () => {
+  const md = s => A.markdown(s, pathOf, () => 'untitled');
+  for (const text of ['жми `@` в поле', 'a @. b', '@: x']) assert.ok(!md(text).includes('data-session'), `${text} → ${md(text)}`);
+});
+
+test('имена через запятую и тире без пробела — ссылки', () => {
+  const md = s => A.markdown(s, pathOf, sessionOf);
+  assert.strictEqual(md('@co-x,@.kid'), `<p>${coX('@co-x')},${sessionLink('.kid', '@.kid')}</p>`);
+  assert.strictEqual(md('@co-x—да'), `<p>${coX('@co-x')}—да</p>`);
+});

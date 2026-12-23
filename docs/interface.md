@@ -266,6 +266,15 @@ is never handed to its default program, because the path comes from the agent's
 text. Masks (`*.png`), paths with `..`, a bare file name, code blocks and the
 text of questions and options are not links.
 
+So is the name of an open session: `@name` anywhere in that text, or inline code
+that is exactly `name` or `@name`. It has to match the session's name in full,
+and exactly one session with that name must have a window that can be focused
+from this machine; otherwise it stays plain text, and so does a session whose
+window was closed, from the next refresh on. A click does what `e` does, for the
+named session: the Answers window closes, its window comes forward, and whatever
+you picked or typed is kept. If the window is gone by then, Answers comes back
+with the session you were reading and the reason. A terminal is never opened.
+
 `s` puts the session on screen aside: it opens the same list of periods as
 [Snooze](#snooze), with the same keys. Picking one snoozes the session, marks it
 seen and moves to the next waiting one (on the last one the window closes); `Esc`, `←`, `Backspace`, `← Back` or a click outside returns to the same
