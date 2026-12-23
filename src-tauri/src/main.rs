@@ -1786,6 +1786,18 @@ async fn answers_end(source: String, id: String) -> Result<serde_json::Value, St
     .map_err(|e| format!("end task failed: {e}"))?
 }
 
+/// Подробности по вопросу сессии (`?` режима ответов): `claude-wt session
+/// clarify` на машине источника, `body` — JSON вопроса. Ответ — странице как есть.
+///
+/// `async` и пул — форк отвечает секунды, а то и минуты; страница не ждёт.
+#[tauri::command]
+async fn clarify_question(source: String, id: String, body: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    tauri::async_runtime::spawn_blocking(move || state_source::clarify_question(&source, &id, &body))
+        .await
+        .map_err(|e| format!("clarify task failed: {e}"))?
+}
+
 /// Отдать фронтенду то, что уже известно, и подтолкнуть опрос.
 ///
 /// Зовётся один раз, сразу после подписки на событие `state`: поток мог
@@ -4662,7 +4674,7 @@ fn main() {
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
             new_session_mqtt, vendor_new_mqtt,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
-            set_comment, set_auto_compact, search_transcripts, list_skills, suggest_session_name, answers_end, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
+            set_comment, set_auto_compact, search_transcripts, list_skills, suggest_session_name, answers_end, clarify_question, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh

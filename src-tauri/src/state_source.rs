@@ -454,6 +454,18 @@ pub fn end_outcome(code: Option<i32>, output: &str) -> serde_json::Value {
 /// Местного источника нет, как у `run_compact`: `claude-wt` живёт на машине
 /// агрегатора.
 pub fn run_end(source: &Source, id: &str) -> Result<(Option<i32>, String), String> {
+    run_bounded(source, id, end_remote(id), None, END_TIMEOUT)
+}
+
+/// Команда `claude-wt` на машине агрегатора с потолком по времени и, если
+/// нужно, текстом на stdin: у ssh своих часов нет.
+fn run_bounded(
+    source: &Source,
+    id: &str,
+    line: String,
+    input: Option<&str>,
+    timeout: std::time::Duration,
+) -> Result<(Option<i32>, String), String> {
     if !looks_like_session_id(id) {
         return Err("not a session id".into());
     }
@@ -461,20 +473,29 @@ pub fn run_end(source: &Source, id: &str) -> Result<(Option<i32>, String), Strin
         return Err("claude-wt lives on the aggregator machine, not on a local source".into());
     };
     let mut child = ssh(host)
-        .arg(end_remote(id))
-        .stdin(Stdio::null())
+        .arg(line)
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("failed to start ssh: {e}"))?;
+    if let Some(text) = input {
+        // Отброшенный после записи stdin закрывается — иначе та сторона ждала бы конца ввода.
+        child
+            .stdin
+            .take()
+            .ok_or_else(|| "ssh has no stdin".to_string())?
+            .write_all(text.as_bytes())
+            .map_err(|e| format!("cannot write to ssh: {e}"))?;
+    }
     let started = std::time::Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
-            Ok(None) if started.elapsed() >= END_TIMEOUT => {
+            Ok(None) if started.elapsed() >= timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("no answer in {} s", END_TIMEOUT.as_secs()));
+                return Err(format!("no answer in {} s", timeout.as_secs()));
             }
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
             Err(e) => return Err(format!("ssh failed: {e}")),
@@ -486,6 +507,35 @@ pub fn run_end(source: &Source, id: &str) -> Result<(Option<i32>, String), Strin
     text.push('\n');
     text.push_str(&String::from_utf8_lossy(&out.stderr));
     Ok((out.status.code(), text))
+}
+
+/// Удалённая команда уточнения вопроса — та же форма, что у `end_remote`;
+/// вопрос и слова человека едут через stdin и шелла не касаются.
+fn clarify_remote(id: &str) -> String {
+    format!("exec $SHELL -ic 'claude-wt session clarify --session-id {id}'")
+}
+
+/// Потолок всей команды `session clarify`: форк она сама обрывает через 120 с,
+/// остальное — ssh и rc интерактивного шелла.
+const CLARIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(140);
+
+/// Ответ `claude-wt session clarify` — разбор тот же, что у `end_outcome`.
+/// `claude-wt` без этой команды отказывает разбором аргументов: тогда человеку
+/// называется то, что надо сделать.
+pub fn clarify_outcome(code: Option<i32>, output: &str) -> serde_json::Value {
+    let v = end_outcome(code, output);
+    let old = output.contains("unknown option") || output.contains("unknown command");
+    if v["error"] == "no-answer" && old {
+        return serde_json::json!({"ok": false, "error": "failed", "why": "update ccfzf"});
+    }
+    v
+}
+
+/// Спросить подробности по вопросу сессии (`?` режима ответов): `body` — JSON
+/// вопроса на stdin команды.
+pub fn clarify_question(source: &Source, id: &str, body: &str) -> Result<serde_json::Value, String> {
+    let (code, output) = run_bounded(source, id, clarify_remote(id), Some(body), CLARIFY_TIMEOUT)?;
+    Ok(clarify_outcome(code, &output))
 }
 
 /// Форма id сессии: тридцать шесть знаков UUID и ничего больше.
@@ -512,9 +562,43 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
+        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
     };
+
+    #[test]
+    fn clarify_remote_idyot_cherez_interaktivnyy_shell() {
+        assert_eq!(
+            clarify_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76"),
+            "exec $SHELL -ic 'claude-wt session clarify --session-id b5a54ce3-a022-4c9a-aa91-e306d75bdc76'"
+        );
+    }
+
+    #[test]
+    fn clarify_outcome_beret_otvet_i_otkaz_komandy() {
+        let ok = clarify_outcome(Some(0), "{\"ok\":true,\"text\":\"t\",\"costUsd\":0.01}\n");
+        assert_eq!(ok["text"], "t");
+        let no = clarify_outcome(Some(3), "{\"ok\":false,\"error\":\"timeout\",\"why\":\"no answer in 120 s\"}\n");
+        assert_eq!(no["why"], "no answer in 120 s");
+    }
+
+    #[test]
+    fn clarify_outcome_staryy_claude_wt_prosit_obnovit_ccfzf() {
+        // Так отвечает `claude-wt` без команды: разбор аргументов отказывает по флагу.
+        let out = "\nclaude-wt: unknown option: --session-id\nusage: claude-wt <group> <action>\n";
+        let v = clarify_outcome(Some(1), out);
+        assert_eq!(v["ok"], false);
+        assert_eq!(v["why"], "update ccfzf");
+        // Обрыв ssh остаётся собой.
+        let v = clarify_outcome(Some(255), "\nssh: connect to host x port 22: Connection refused\n");
+        assert!(v["why"].as_str().unwrap().contains("Connection refused"));
+    }
+
+    #[test]
+    fn clarify_ne_hodit_po_mestnomu_istochniku_i_chuzhomu_id() {
+        assert!(clarify_question(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", "{}").is_err());
+        assert!(clarify_question(&Source::Ssh("h".into()), "x; rm -rf ~", "{}").is_err());
+    }
 
     #[test]
     fn id_sessii_prinimaetsya_tolko_v_forme_uuid() {

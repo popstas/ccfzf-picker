@@ -260,8 +260,20 @@
       }));
     const picks = normalizePicks(raw.picks);
     const reply = isFilled(raw.reply) ? raw.reply : '';
-    if (!notes.length && !picks && !reply) return null;
-    return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }) };
+    // Уточнения вопросов (`?`) — только с ответом: ожидающие и ошибки живут в памяти страницы.
+    const asks = (Array.isArray(raw.asks) ? raw.asks : [])
+      .filter(a => a && Number.isFinite(a.q) && Number.isFinite(a.at) && isFilled(a.text))
+      .map(a => ({
+        q: a.q,
+        ...(isFilled(a.qv) && { qv: a.qv }),
+        ...(isFilled(a.qt) && { qt: a.qt }),
+        ...(isFilled(a.qk) && { qk: a.qk }),
+        ask: typeof a.ask === 'string' ? a.ask : '',
+        at: a.at,
+        text: a.text,
+      }));
+    if (!notes.length && !picks && !reply && !asks.length) return null;
+    return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }), ...(asks.length && { asks }) };
   }
 
   /**
