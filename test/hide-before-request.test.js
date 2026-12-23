@@ -96,7 +96,8 @@ function callsOf(name, extra = {}, args = '') {
 }
 
 const BRANCHES = [
-  ['focusSession', 'focus_window_mqtt'],
+  // Второй аргумент — `raiseOnly`: клик по имени в Answer окно не гасит.
+  ['focusSession', 'focus_window_mqtt', 'false'],
   ['openProjectRow', 'open_project_mqtt'],
   ['newSessionHere', 'new_session_mqtt'],
   // «Open in Codex» и «Open in Antigravity» кончаются новым окном агента у
