@@ -190,6 +190,12 @@ pub fn spawn(app: tauri::AppHandle) {
         let mut shown = 0;
         let mut answering = true;
         loop {
+            // Адрес менеджера приходит с первым опросом списка: до него
+            // спрашивать некого, и это не отказ.
+            if app.state::<crate::poller::Poller>().snapshot()["state"].is_null() {
+                std::thread::sleep(Duration::from_secs(1));
+                continue;
+            }
             if !crate::user_idle::away(crate::poller::AWAY_AFTER) {
                 let frame = crate::manager_answers::endpoint_now(&app.state::<crate::poller::Poller>())
                     .and_then(|http| crate::manager_answers::frame(&http, None, false, None, None));

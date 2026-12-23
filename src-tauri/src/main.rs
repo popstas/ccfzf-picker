@@ -4564,7 +4564,8 @@ fn tray_sessions(app: &tauri::AppHandle) {
         tray_unread::TrayTarget::CloseAnswers => toggle_window(app, Win::Answers, None),
         tray_unread::TrayTarget::Answers(id) => {
             *state.0.lock().unwrap() = Some((Instant::now(), id.clone()));
-            open_answers(app.clone(), Some(id), None);
+            // Открывают не из списка — закреплённый список остаётся на месте.
+            open_answers(app.clone(), Some(id), Some(true));
         }
     }
 }
@@ -6251,6 +6252,19 @@ mod tests {
                 "действие трея {id} не разобрано в run_tray_action — клик молча сделает не то"
             );
         }
+    }
+
+    /// Клик по иконке открывает Answer не из списка, поэтому закреплённый
+    /// список он не гасит. Сторож текстовый: вызову нужен `AppHandle`.
+    #[test]
+    fn tray_click_keeps_the_list_open() {
+        let src = include_str!("main.rs");
+        let body = src
+            .split_once("fn tray_sessions(app: &tauri::AppHandle) {")
+            .expect("обработчик левого клика пропал — тест сторожит не то")
+            .1;
+        let (body, _) = body.split_once("\n}\n").expect("обработчик не закрыт");
+        assert!(body.contains("open_answers(app.clone(), Some(id), Some(true))"), "клик по трею гасит список");
     }
 
     /// Проектный хоткей знает оба действия поимённо.
