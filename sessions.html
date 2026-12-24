@@ -4518,6 +4518,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const adopt = () => {
       if (answersState?.frame?.id === body.id && !answersState.reply && !answersDraft) answersState = withDrafts(answersState);
     };
+    // Не ушло, и кадр на экране тот, с которого ждали: подсказку и поле — в окно.
+    let stayed = false;
     render();
     try {
       const reply = await invoke('answers_press', {
@@ -4559,6 +4561,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         return;
       }
       answersState = withDrafts(out.state);
+      stayed = !out.go;
       if (reply && (reply.result === 'refused' || reply.result === 'unclear')) showNotice(out.state.hint);
       if (out.go === 'close') {
         leaveAnswers();
@@ -4576,6 +4579,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const f = (answersState || {}).frame || {};
       if (f.id === body.id && f.version === body.version && f.entry === body.entry) {
         answersState = { ...answersState, hint: String(e) };
+        stayed = true;
         showNotice(String(e));
       } else {
         showNotice(`${body.id}: ${String(e)}`);
@@ -4583,7 +4587,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } finally {
       answersBusy = false;
       render();
+      if (stayed) revealReply();
     }
+  }
+
+  /**
+   * Открытое поле пережило отказ, а новый кадр мог увести его за край: второй
+   * Enter отправил бы невидимое. Подсказка последней — не влезают оба, важнее она;
+   * видимое `nearest` не двигает.
+   */
+  function revealReply() {
+    if (!answersState?.reply) return;
+    answersReply.scrollIntoView({ block: 'nearest' });
+    answersBody.querySelector('.ans-hint')?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Поставить размер текста панели; незнакомое и крайнее правит normalizeZoom. */

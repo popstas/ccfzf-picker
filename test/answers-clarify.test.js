@@ -191,7 +191,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'openOwn', 'closeDraft', 'draftKeydown',
-    'guardFieldKeys', 'replyKeydown', 'dropNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'sendAnswers', 'applyAnswers',
+    'guardFieldKeys', 'replyKeydown', 'dropNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
     'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'flushAnswersDrafts',
     'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers',
     'clarifyRefusal', 'askable', 'openClarify', 'askDetails', 'settleAsk', 'retryAsk', 'dropAsk', 'renderKeeping'].map(sourceOf).join('\n')

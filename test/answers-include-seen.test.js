@@ -52,7 +52,7 @@ async function run(call, answersIncludeSeen, answersAllowCommands) {
     SEND,
   };
   vm.createContext(ctx);
-  vm.runInContext(['loadAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['loadAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'revealReply', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   await vm.runInContext(call, ctx);
   return calls;
 }

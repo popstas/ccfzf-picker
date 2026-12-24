@@ -53,7 +53,8 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
     keepDraft: () => {},
     answersDraft: null,
     answersBox: { value: '', hidden: true, focus: () => {} },
-    answersReply: { value: '', hidden: true, focus: () => {} },
+    answersReply: { value: '', hidden: true, focus: () => {}, scrollIntoView: () => {} },
+    answersBody: { querySelector: () => null },
     answersPanel: { querySelector: () => null },
     shownQuestions: () => ctx.answersPanel,
     answersZoom: 100,
@@ -70,7 +71,7 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
-    'answersRow', 'seenFromAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'sendAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
+    'answersRow', 'seenFromAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, seen, went, notices, sent };
 }

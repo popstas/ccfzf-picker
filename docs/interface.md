@@ -276,7 +276,8 @@ Code queues it (`queued`). Codex and agy do not. When an answer is not sent —
 refused, unclear, or the questions changed — the comments and reply text are no
 longer tied to their message: they move to the panel you see next, and to the
 session's following messages, until you send or delete them; so does text
-typed on the `the agent is working` panel and not sent. On a panel that
+typed on the `the agent is working` panel and not sent. A reply field left open
+by such a refusal is scrolled into view together with the reason. On a panel that
 cannot take them they are listed as lines. Picks stay with their questions. This
 needs a matching windows11-manager; with an older one the panel takes no reply.
 Any question can also be answered in your own words: press `Alt+Q` (the key from

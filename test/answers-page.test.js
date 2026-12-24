@@ -362,7 +362,7 @@ function notePage(reply) {
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'dropNote',
-    'carriedKeys', 'moveDraftText', 'withDrafts', 'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
+    'carriedKeys', 'moveDraftText', 'withDrafts', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() { annotated++; }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, sent };
 }

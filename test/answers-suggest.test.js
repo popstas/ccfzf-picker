@@ -34,7 +34,7 @@ const FUNCTIONS = [
   'loadSkills', 'answersSkillsAt', 'openAnswersSuggest', 'paintAnswersSuggest', 'askLiveRows', 'rowsOf',
   'requestWindowIcons', 'notesNow', 'sendingThis', 'withOpenNote', 'openDraft', 'placeBox', 'writeReply', 'editNote',
   'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown', 'typeReply', 'typeNote', 'carriedKeys', 'moveDraftText', 'withDrafts',
-  'loadAnswers', 'sendAnswers', 'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
+  'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
   'notesShown', 'renderAnswers', 'answersRow', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'openAnswers',
 ];
 

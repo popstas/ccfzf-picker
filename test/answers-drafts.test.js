@@ -164,7 +164,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     replyShown: false,
     answersBox: box(),
     answersReply: box(),
-    answersBody: { querySelector: () => ({ getBoundingClientRect: rect }) },
+    answersBody: { querySelector: () => ({ getBoundingClientRect: rect, scrollIntoView: () => {} }) },
     answersPanel: { querySelector: () => null, getBoundingClientRect: rect, scrollTop: 0 },
     shownQuestions: () => ({ querySelector: sel => (sel === '.ans-line' ? { getBoundingClientRect: rect, scrollIntoView: () => {} } : null) }),
     paintNotes: () => {},
@@ -183,7 +183,7 @@ function page(frames = { s1: choices(), s2: review() }) {
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'writeReply', 'editNote', 'closeDraft', 'draftKeydown',
-    'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'sendAnswers',
+    'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'revealReply', 'sendAnswers',
     'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
     'withOpenNote', 'carriedKeys', 'moveDraftText', 'notesShown', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
     + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
@@ -967,4 +967,47 @@ test('выбор пункта диалога не отвязывает ждущ�
   p.ctx.frames.s1 = item('a2');
   await p.load('s1');
   assert.deepStrictEqual(p.notes('s1 a2'), [['', 'раз']]);
+});
+
+/** Что страница подтянула в окно панели, по порядку. */
+function watchScroll(p) {
+  const seen = [];
+  const at = name => ({ scrollIntoView: o => seen.push([name, o.block]) });
+  p.ctx.answersReply.scrollIntoView = at('field').scrollIntoView;
+  p.ctx.answersBody.querySelector = sel => (sel === '.ans-hint' ? at('hint') : null);
+  return seen;
+}
+
+test('отказ при открытом поле подтягивает поле, затем подсказку: она важнее', async () => {
+  const next = review('s1', 'r2', { history: { id: 'a2' } });
+  for (const answer of [
+    { error: 'stale', frame: next },
+    { result: 'refused', reason: 'x', frame: next },
+    { result: 'unclear', reason: 'x', frame: next },
+    { error: 'stale', frame: working() },
+    { result: 'refused', reason: 'поле ввода не пустое' },
+  ]) {
+    const p = page({ s1: review('s1', 'r1', { history: { id: 'a1' } }), s2: review() });
+    p.press('KeyR', 'r');
+    p.type('шли');
+    const seen = watchScroll(p);
+    await send(p, answer);
+    assert.deepStrictEqual(seen, [['field', 'nearest'], ['hint', 'nearest']], JSON.stringify(answer));
+  }
+});
+
+test('поздний отказ и отправленное прокрутку не трогают', async () => {
+  const p = page({ s1: review('s1'), s2: review() });
+  p.press('KeyR', 'r');
+  p.type('шли');
+  const pending = hang(p);
+  await p.load('s2');
+  p.press('KeyR', 'r');
+  const seen = watchScroll(p);
+  pending.resolve({ result: 'refused', reason: 'x' });
+  await flush();
+  assert.deepStrictEqual(seen, []);
+  p.type('дошло');
+  await send(p, { result: 'sent', frame: working({ id: 's2' }) });
+  assert.deepStrictEqual(seen, []);
 });
