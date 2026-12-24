@@ -38,6 +38,7 @@ mod session_name;
 mod state_memo;
 mod state_source;
 mod tracker_signal;
+mod tray_unread;
 mod user_idle;
 mod wezterm_bell;
 // После `mod log`: макрос `ccfzf_log!` виден модулю только ниже своего объявления.
@@ -435,6 +436,19 @@ fn window_focused(app: &tauri::AppHandle, win: Win) -> bool {
         .unwrap_or(true)
 }
 
+/// Погасло ли окно только что, в пределах `DEBOUNCE` (см. `picker_toggle`).
+fn just_hidden(app: &tauri::AppHandle, win: Win) -> bool {
+    app.try_state::<LastHidden>()
+        .and_then(|s| s.0.lock().unwrap()[win as usize])
+        .is_some_and(|t| Instant::now().duration_since(t) < DEBOUNCE)
+}
+
+/// Открыто ли окно в глазах человека: видно и в фокусе либо погасло только что —
+/// клик по трею сначала уводит фокус.
+fn window_active(app: &tauri::AppHandle, win: Win) -> bool {
+    just_hidden(app, win) || (win.visible(app) && window_focused(app, win))
+}
+
 fn toggle_picker(app: &tauri::AppHandle) {
     toggle_window(app, Win::Picker, None);
 }
@@ -580,11 +594,7 @@ fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
     }
 
     let Some(window) = win.window(app) else { return };
-    let just_hidden = app
-        .try_state::<LastHidden>()
-        .and_then(|s| s.0.lock().unwrap()[win as usize])
-        .is_some_and(|t| Instant::now().duration_since(t) < DEBOUNCE);
-    let action = toggle_action(window.is_visible().unwrap_or(false), just_hidden, window_focused(app, win));
+    let action = toggle_action(window.is_visible().unwrap_or(false), just_hidden(app, win), window_focused(app, win));
     // Переднее окно читается до показа: после `show()` впереди уже сам пикер.
     if mode == Some(ANSWERS_MODE) {
         if let Some(state) = app.try_state::<AnswersForeground>() {
@@ -1670,31 +1680,16 @@ fn resize_picker(window: tauri::WebviewWindow, dx: i8, dy: i8) -> Result<(), Str
 /// `favicon.png` нарисован сразу под 16×16. Вшивается в бинарь на компиляции,
 /// а не читается с диска: иначе иконка зависела бы от рабочего каталога и
 /// пропадала бы в собранном приложении.
-/// Сторож связи с брокером: пункт меню, подсказка и метка на значке.
-///
-/// Обе картинки собираются один раз: метка рисуется по пикселям обычного
-/// значка, а не лежит вторым файлом — руками в `icons/` правится только
-/// `favicon.png`, и второй файл разошёлся бы с ним при первой же перерисовке.
-fn spawn_mqtt_watch(tray: tauri::tray::TrayIcon, item: MenuItem<tauri::Wry>) {
-    let plain = tray_icon();
-    let (width, height) = (plain.width(), plain.height());
-    let badged = mqtt_status::badge(plain.rgba(), width, height);
-    let plain = plain.rgba().to_vec();
+/// Сторож связи с брокером: пункт меню, подсказка и метка на значке (значок и
+/// подсказку ставит `tray_unread::TrayLook`).
+fn spawn_mqtt_watch(app: tauri::AppHandle, item: MenuItem<tauri::Wry>) {
     mqtt_status::spawn(
         || load_config().map(|raw| mqtt::broker_from_config(&raw)).unwrap_or_else(|_| {
             mqtt::broker_from_config(&serde_json::Value::Null)
         }),
         move |link| {
             let _ = item.set_text(link.menu_label());
-            let _ = tray.set_tooltip(Some(link.tooltip()));
-            let rgba = if link.badged() { badged.clone() } else { plain.clone() };
-            // Шаблонность заново вместе с картинкой: на маке новая картинка
-            // иначе пришла бы цветной, и белый глиф пропал бы на светлой
-            // строке меню.
-            let _ = tray.set_icon_with_as_template(
-                Some(tauri::image::Image::new_owned(rgba, width, height)),
-                true,
-            );
+            app.state::<tray_unread::TrayLook>().set_link(link.clone());
         },
     );
 }
@@ -4545,6 +4540,36 @@ fn run_tray_action(app: &tauri::AppHandle, action: &str) {
     }
 }
 
+/// Когда и на какой сессии клик по иконке открыл Answer — ради второго клика
+/// двойного щелчка (`tray_unread::target`).
+#[derive(Default)]
+struct TrayOpened(Mutex<Option<(Instant, String)>>);
+
+/// Левый клик по иконке при `sessions`: есть непрочитанные — Answer на самой
+/// давней, открытое окно — погасить, иначе список.
+fn tray_sessions(app: &tauri::AppHandle) {
+    let state = app.state::<TrayOpened>();
+    let just_opened = state.0.lock().unwrap().clone().filter(|(at, _)| at.elapsed() < DEBOUNCE);
+    let oldest = match &just_opened {
+        Some((_, id)) => Some(id.clone()),
+        None => app.state::<tray_unread::Unread>().oldest(),
+    };
+    match tray_unread::target(
+        just_opened.is_some(),
+        window_active(app, Win::Picker),
+        window_active(app, Win::Answers),
+        oldest,
+    ) {
+        tray_unread::TrayTarget::Picker => toggle_picker(app),
+        tray_unread::TrayTarget::CloseAnswers => toggle_window(app, Win::Answers, None),
+        tray_unread::TrayTarget::Answers(id) => {
+            *state.0.lock().unwrap() = Some((Instant::now(), id.clone()));
+            // Открывают не из списка — закреплённый список остаётся на месте.
+            open_answers(app.clone(), Some(id), Some(true));
+        }
+    }
+}
+
 /// Нажали кнопкой по иконке трея.
 ///
 /// Конфиг читается на каждом нажатии, а не запоминается на старте: иначе
@@ -4559,7 +4584,14 @@ fn tray_press(app: &tauri::AppHandle, key: &str, fallback: &'static str) {
             serde_json::Value::Null
         }
     };
-    run_tray_action(app, tray_action(&raw, key, fallback));
+    let action = tray_action(&raw, key, fallback);
+    // Непрочитанные ведут в Answer только с левой кнопки: средняя делает ровно
+    // то, что ей назначено.
+    if key == "trayClickAction" && action == "sessions" {
+        tray_sessions(app);
+    } else {
+        run_tray_action(app, action);
+    }
 }
 
 const MODE_MENU: [(&str, &str, &str); 4] = [
@@ -4658,6 +4690,7 @@ fn main() {
     tauri::Builder::default()
         .manage(LastToggle(Mutex::new([None; 3])))
         .manage(LastHidden(Mutex::new([None; 3])))
+        .manage(TrayOpened::default())
         .manage(PickerSelection(Mutex::new(None)))
         .manage(AnswersForeground(Mutex::new(None)))
         .manage(AskHeight::default())
@@ -5041,7 +5074,14 @@ fn main() {
                     }
                 })
                 .build(app)?;
-            spawn_mqtt_watch(tray, mqtt_item);
+            app.manage(tray_unread::TrayLook::new(tray, tray_icon()));
+            spawn_mqtt_watch(app.handle().clone(), mqtt_item);
+            app.manage(tray_unread::Unread::default());
+            // Менеджер с режимом ответов есть только на Windows. Проверка в
+            // рантайме, а не `#[cfg]`: код собирается везде и мёртвым не числится.
+            if cfg!(windows) {
+                tray_unread::spawn(app.handle().clone());
+            }
 
             project_hotkeys::apply_cached(app.handle());
 
@@ -6212,6 +6252,19 @@ mod tests {
                 "действие трея {id} не разобрано в run_tray_action — клик молча сделает не то"
             );
         }
+    }
+
+    /// Клик по иконке открывает Answer не из списка, поэтому закреплённый
+    /// список он не гасит. Сторож текстовый: вызову нужен `AppHandle`.
+    #[test]
+    fn tray_click_keeps_the_list_open() {
+        let src = include_str!("main.rs");
+        let body = src
+            .split_once("fn tray_sessions(app: &tauri::AppHandle) {")
+            .expect("обработчик левого клика пропал — тест сторожит не то")
+            .1;
+        let (body, _) = body.split_once("\n}\n").expect("обработчик не закрыт");
+        assert!(body.contains("open_answers(app.clone(), Some(id), Some(true))"), "клик по трею гасит список");
     }
 
     /// Проектный хоткей знает оба действия поимённо.

@@ -36,6 +36,16 @@ The picker has up to three windows, and all of them can be open at once: the
   are. Every window hotkey works the same way on its own window: hidden — show;
   open but not focused — bring to the front; focused — close. The task hotkey of
   *another* project switches the project instead of closing.
+- On Windows the tray icon counts unread sessions: those that wait in answers
+  mode and have not been seen, whatever **Include already seen sessions** says.
+  The orange disc sits in the lower right corner (`9+` from ten on), the tooltip
+  names the number, and the manager of this machine is asked every five seconds
+  (not while you are away). While there are any, a left click on the icon set to
+  show the list opens Answer on the longest-waiting one and leaves a pinned list
+  where it is; a click while the list or Answer is open and focused closes it.
+  The number appears after the first poll of the list: with `backgroundRefresh:
+  false`, once a picker window has been opened. A lost MQTT broker is a red dot in the upper right
+  corner. The middle click does only what it is set to.
 - **`Esc`** closes only the window it is pressed in (in the list the first `Esc`
   still clears the search). Closing after a sent answer, a started task or an
   opened session, and `Alt+F4`, also close that window alone.

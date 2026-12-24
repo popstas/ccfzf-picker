@@ -106,8 +106,10 @@ a Mac). Tabs on the left, the page on the right.
   `Alt+P` inside the task window reaches that project. A combination is not typed as text: click the field and
   press the keys; `Clear` switches the key off (`none`), `Reset` restores the
   built-in default. Also here: what a click and a middle click on the tray icon
-  do — show the list, show projects, or tile the windows. The right button opens
-  the tray menu and cannot be rebound.
+  do — show the list, show projects, or tile the windows. A left click set to
+  show the list opens Answer instead while there are
+  [unread sessions](interface.md#windows) (Windows). The right button opens the
+  tray menu and cannot be rebound.
 - **Answers** — how answers mode behaves and reads. First its window size:
   width and height, like the Window popup ones. `Default` of the height keeps
   the height of the list. `Default` of the width is 1080 px: the

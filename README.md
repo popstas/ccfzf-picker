@@ -138,6 +138,13 @@ and a session opens in the terminal of your choice.
   The panel header is the session's list row.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
   Tab moves on and keeps what you typed).
+- **Unread sessions on the tray icon** (Windows) — an orange disc in the lower
+  right corner of the icon counts the sessions that wait in answers mode and that
+  you have not seen yet (`9+` from ten on), refreshed every five seconds; the
+  tooltip names the number. While there are any, a left click opens Answer on the
+  longest-waiting one, and a click again closes it; with none it shows the list.
+  Needs windows11-manager on the same machine. A lost MQTT broker is a red dot in
+  the upper right corner.
 - **Start a task without opening a terminal** (Windows) — every project hotkey
   has a `Win` twin (`Win+Ctrl+F11` for a project on `Ctrl+F11`) that opens a
   small input window: type the task, `Enter` starts a session with it,

@@ -16,13 +16,14 @@ use std::time::Duration;
 
 /// Путь кадра: без `id` — первая в `waiting` менеджера, с `id` — эта сессия.
 ///
-/// Оба пути не в `ROUTES` (`manager_http.rs`): топика MQTT у режима ответов
+/// Пути режима ответов не в `ROUTES` (`manager_http.rs`): топика MQTT у него
 /// нет. Слушает их не `ROUTES` в `windows11-manager/src/http-server.js`, а
-/// константы `SESSION_ANSWERS` и `SESSION_ANSWERS_PRESS` там же; сверяет —
-/// `test/manager-routes.test.js`.
+/// константы `SESSION_ANSWERS*` там же; сверяет — `test/manager-routes.test.js`.
 pub const FRAME_ROUTE: &str = "/claude-wt/session-answers";
 /// Путь отправки выбора: путь кадра и `/press` (сверяет тот же сторож).
 pub const PRESS_ROUTE: &str = "/claude-wt/session-answers/press";
+/// Только список ждущих, без кадра, — для значка трея.
+pub const WAITING_ROUTE: &str = "/claude-wt/session-answers/waiting";
 
 /// Срок кадра — тот же, что у прочих просьб к менеджеру (`manager_http.rs`).
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -164,6 +165,17 @@ pub fn frame(
     finish(FRAME_ROUTE, agent.get(&frame_url(port, id, include_seen, hwnd, entry)).call())
 }
 
+/// `waiting` для значка трея. Менеджер прежней версии маршрута не знает (404) —
+/// тогда список берётся из кадра; прочие отказы кадром не подменяются.
+pub fn waiting(http: &str) -> Result<serde_json::Value, String> {
+    let port = endpoint_or_refusal(http, WAITING_ROUTE)?;
+    let url = format!("http://127.0.0.1:{port}{WAITING_ROUTE}");
+    match finish(WAITING_ROUTE, agent(TIMEOUT).get(&url).call()) {
+        Err(e) if e == NOT_SUPPORTED => frame(http, None, false, None, None),
+        reply => reply,
+    }
+}
+
 /// Отправить выбор `{id, version, picks}` (и `includeSeen`, когда страница его
 /// положила). Тело уходит как есть: проверяет его менеджер (400 с причиной на
 /// кривое).
@@ -188,7 +200,7 @@ fn own_endpoint(raw: &serde_json::Value, state: &serde_json::Value) -> String {
     crate::place_order::tracker_http(state, own)
 }
 
-fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, String> {
+pub(crate) fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, String> {
     let raw = crate::load_config()?;
     let state = poller.snapshot().get("state").cloned().unwrap_or(serde_json::Value::Null);
     Ok(own_endpoint(&raw, &state))
@@ -369,6 +381,48 @@ mod tests {
         let got = frame(&format!("box:{port}"), None, false, None, None);
         server.join().unwrap();
         assert_eq!(got, Err("manager refused /claude-wt/session-answers: status 302".to_string()));
+    }
+
+    /// Отвечает по одному запросу на каждый ответ из списка и возвращает пути.
+    fn serve(replies: &[(&'static str, &'static str)]) -> (u16, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let replies = replies.to_vec();
+        let server = std::thread::spawn(move || {
+            replies
+                .into_iter()
+                .map(|(status, body)| {
+                    let (mut sock, _) = listener.accept().unwrap();
+                    let mut buf = [0u8; 2048];
+                    let n = sock.read(&mut buf).unwrap();
+                    let path = String::from_utf8_lossy(&buf[..n]).split(' ').nth(1).unwrap().to_string();
+                    let len = body.len();
+                    write!(sock, "HTTP/1.1 {status}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{body}").unwrap();
+                    path
+                })
+                .collect()
+        });
+        (port, server)
+    }
+
+    #[test]
+    fn waiting_falls_back_to_the_frame_only_on_404() {
+        let list = r#"{"waiting":[{"id":"a","name":"x"}]}"#;
+        let (port, server) = serve(&[("200 OK", list)]);
+        assert_eq!(waiting(&format!("box:{port}")).unwrap()["waiting"][0]["id"], "a");
+        assert_eq!(server.join().unwrap(), [WAITING_ROUTE]);
+
+        let (port, server) = serve(&[("404 Not Found", "{}"), ("200 OK", list)]);
+        assert_eq!(waiting(&format!("box:{port}")).unwrap()["waiting"][0]["id"], "a");
+        assert_eq!(server.join().unwrap(), [WAITING_ROUTE, FRAME_ROUTE]);
+
+        let (port, server) = serve(&[("500 Internal Server Error", "{}")]);
+        assert_eq!(
+            waiting(&format!("box:{port}")),
+            Err("manager refused /claude-wt/session-answers/waiting: status 500".to_string()),
+        );
+        server.join().unwrap();
     }
 
     /// Молчание менеджера дольше срока — не отказ: ответ мог уже напечататься.
