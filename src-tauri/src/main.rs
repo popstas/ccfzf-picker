@@ -5054,7 +5054,10 @@ fn main() {
                         show_window(app, Win::Picker, None);
                         let _ = app.emit_to(Win::Picker.label(), "reopen-disconnected", ());
                     }
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        app.state::<tray_unread::TrayLook>().remove();
+                        app.exit(0);
+                    }
                     // Пункты-режимы разбираются таблицей, а не веткой на
                     // каждый: ветка, забытая при заведении пятого режима, дала
                     // бы пункт меню, который молча ничего не делает.
@@ -6212,6 +6215,17 @@ mod tests {
                 "пункт трея {id} не разобран в on_menu_event — нажатие молча не сделает ничего"
             );
         }
+    }
+
+    /// `app.exit` значка не снимает: вторую ссылку на него держит `TrayLook`, и
+    /// без `remove` он висит в трее Windows до наведения мыши. Сторож
+    /// текстовый: значок без настоящего приложения не построить.
+    #[test]
+    fn quit_removes_tray_icon_before_exit() {
+        let src = include_str!("main.rs");
+        let branch = src.split_once("\"quit\" => ").expect("ветка quit пропала").1;
+        let before_exit = branch.split_once("app.exit(0)").expect("quit без выхода").0;
+        assert!(before_exit.contains("TrayLook>().remove()"), "Quit выходит, не сняв значок");
     }
 
     /// У каждого значения таблицы есть своя ветка.

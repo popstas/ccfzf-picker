@@ -116,6 +116,13 @@ impl TrayLook {
         TrayLook { tray, plain, state: Mutex::new((0, Link::Connecting)) }
     }
 
+    /// Снять значок перед выходом: `app.exit` чистит только свои ссылки на него,
+    /// а эта живёт в состоянии и не роняется. Замок не берётся: под ним
+    /// перерисовка ждёт главный поток, а выход идёт как раз из него.
+    pub fn remove(&self) {
+        let _ = self.tray.set_visible(false);
+    }
+
     pub fn set_link(&self, link: Link) {
         let mut state = self.state.lock().unwrap();
         state.1 = link;
