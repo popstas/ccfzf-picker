@@ -288,13 +288,14 @@ test('из ^K прежнее: строка берётся из rows, «наза�
 
 // ── клавиши сроков ──────────────────────────────────────────────────────────
 
-test('клавиша срока равна числу часов, 0 — полчаса', () => {
-  const keys = { 0: 1800, 1: 3600, 2: 7200, 3: 10800, 4: 14400, 6: 21600, 8: 28800 };
-  for (const [key, sec] of Object.entries(keys)) {
+test('клавиша срока равна числу часов, ` и ё — полчаса', () => {
+  const keys = [['Backquote', '`', 1800], ['Backquote', 'ё', 1800],
+    ...[1, 2, 3, 4, 6, 8].map(h => [`Digit${h}`, String(h), h * 3600])];
+  for (const [code, key, sec] of keys) {
     const { ctx, press, ctrlS } = listPage([live('a1')]);
     ctrlS();
     const before = Math.floor(Date.now() / 1000);
-    assert.ok(press(`Digit${key}`, key).prevented, key);
+    assert.ok(press(code, key).prevented, key);
     const got = ctx.snoozeState.active.a1 - before;
     assert.ok(got >= sec && got < sec + 60, `${key}: ${got}`);
     assert.strictEqual(ctx.menuOpen, false, key);
@@ -304,7 +305,7 @@ test('клавиша срока равна числу часов, 0 — полч
 test('цифры без срока и прочие буквы гасятся, экран остаётся', () => {
   const { ctx, press, ctrlS, snoozed, log } = listPage([live('a1')]);
   ctrlS();
-  for (const [code, k] of [['Digit5', '5'], ['Digit7', '7'], ['Digit9', '9'], ['KeyB', 'b']]) {
+  for (const [code, k] of [['Digit0', '0'], ['Digit5', '5'], ['Digit7', '7'], ['Digit9', '9'], ['KeyB', 'b']]) {
     assert.ok(press(code, k).prevented, code);
   }
   assert.deepStrictEqual([ctx.menuOpen, ctx.menuSubmenu, snoozed(), log.custom], [true, 'snooze', [], null]);
@@ -326,6 +327,7 @@ test('при открытом поле цифры и c достаются пол
   ctrlS();
   press('KeyC', 'c');
   for (const k of '0123456789') assert.ok(!press(`Digit${k}`, k).prevented, k);
+  for (const k of '`ё') assert.ok(!press('Backquote', k).prevented, k);
   assert.ok(!press('KeyC', 'c').prevented, 'c');
   assert.deepStrictEqual([ctx.menuOpen, snoozed()], [true, []]);
 });

@@ -21,7 +21,7 @@ test('периоды snooze и TTL жёлтого мигания совпада�
   assert.deepStrictEqual(
     SNOOZE_DURATIONS.map(d => [d.id, d.label, d.sec, d.key]),
     [
-      ['30m', '30m', 1800, '0'],
+      ['30m', '30m', 1800, '`'],
       ['1h', '1h', 3600, '1'],
       ['2h', '2h', 7200, '2'],
       ['3h', '3h', 10800, '3'],

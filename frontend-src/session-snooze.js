@@ -13,10 +13,10 @@
   /**
    * Периоды snooze, выбранные владельцем (22.12.2026).
    * Подписи короткие и английские — они же идут в пункты второго экрана меню.
-   * `key` — клавиша пункта: число часов, `0` — полчаса.
+   * `key` — клавиша пункта: число часов, `` ` `` (`ё`) — полчаса.
    */
   const SNOOZE_DURATIONS = Object.freeze([
-    Object.freeze({ id: '30m', label: '30m', sec: 1800, key: '0' }),
+    Object.freeze({ id: '30m', label: '30m', sec: 1800, key: '`' }),
     Object.freeze({ id: '1h', label: '1h', sec: 3600, key: '1' }),
     Object.freeze({ id: '2h', label: '2h', sec: 7200, key: '2' }),
     Object.freeze({ id: '3h', label: '3h', sec: 10800, key: '3' }),
