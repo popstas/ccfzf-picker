@@ -393,8 +393,10 @@ reaches such a project.
   the window works as before.
 - Typing **`@`** at the start of a line or after a space lists the live sessions:
   icon, `@name` and the vault task of the session. Head sessions come first, then
-  ordinary ones, then child sessions, each group in the list's sort order; a name
-  typed in full is on top. The search looks at names and task text and
+  ordinary ones, then child sessions, each group in the list's sort order. Once
+  you type, the match decides first: a name typed in full, then names starting
+  with it, then names containing it, then sessions whose task text alone matches;
+  the head / ordinary / child order applies within each of these. The search
   understands a forgotten keyboard layout. The list ignores the filters of the
   main list; closed sessions are not offered. With `sshHost` set, only sessions
   of that host are offered: the task starts there and could not reach this

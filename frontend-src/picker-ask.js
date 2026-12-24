@@ -238,8 +238,9 @@
   }
 
   /**
-   * Сессии под `@`, по имени и тексту задачи. Набранное целиком имя — первым,
-   * дальше head без родителя, обычные, дети; внутри групп порядок на входе.
+   * Сессии под `@`, по имени и тексту задачи. Имя, набранное целиком, потом
+   * имена с этого начала, потом с вхождением, потом совпала только задача;
+   * внутри групп head без родителя, обычные, дети, дальше порядок на входе.
    * Несколько карточек одной сессии (по окну на каждую) — одна строка.
    */
   function matchMentions(sessions, query) {
@@ -247,9 +248,11 @@
     const q = query.toLowerCase();
     const queries = [q, swapLayout(q)].filter((v, i) => i === 0 || v);
     const rank = s => {
-      if (queries.includes(s.title.toLowerCase())) return 0;
-      if (s.headId) return 3;
-      return s.leaf === true ? 2 : 1;
+      const low = s.title.toLowerCase();
+      const name = queries.includes(low) ? 0
+        : queries.some(v => low.startsWith(v)) ? 1
+          : queries.some(v => matchesText(s.label, v)) ? 2 : 3;
+      return name * 3 + (s.headId ? 2 : s.leaf === true ? 1 : 0);
     };
     const seen = new Set();
     return sessions.filter(s => {
