@@ -3539,7 +3539,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /**
    * «To background» и «From background». Обратный ход сначала снимает отметку
    * (менеджер вернёт кнопку на панель), дожидается этого и только потом
-   * поднимает окно ходом Enter.
+   * поднимает окно, не гася пикер (`raiseOnly`, Стас 24.12).
    */
   async function toggleBackground(row, restore) {
     const mark = markBackground(row.id, !restore);
@@ -3554,7 +3554,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return;
     }
-    if (restore) await focusSession(row);
+    if (restore) await focusSession(row, true);
   }
 
   /**
@@ -5346,8 +5346,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * только владельцу либо тому, кто получил последнее событие ввода; это право
    * выдаёт `focus_window_mqtt` на стороне Rust, и выдать его надо, пока
    * последнее нажатие ещё наше. Гасить после значило бы отбирать у окна фокус
-   * сразу после того, как оно его получило. Исключение — клик по имени сессии в
-   * Answer (`raiseOnly`, Стас 23.12): окно не гасится вовсе, а pin `once`
+   * сразу после того, как оно его получило. Исключения — клик по имени сессии в
+   * Answer и «From background» (`raiseOnly`, Стас 23.12 и 24.12): окно не гасится вовсе, а pin `once`
    * держит его при уходе фокуса и снимает «поверх всех», иначе поднятое окно
    * сессии осталось бы под ним. То же правило гашения — у трёх остальных
    * просьб, кончающихся окном: `openProjectRow`, `newSessionHere`,

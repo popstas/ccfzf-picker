@@ -216,10 +216,12 @@ picker stays open; the key does nothing in answers mode.
 While that window is in the background, the same place in the menu reads
 **`From background`** and `Ctrl+B` / `b` do the reverse: the mark is removed
 (`claude-wt window taskbar <session> auto`), so the taskbar button returns, and
-the window is raised as on Enter — the picker hides. Pressing `Ctrl+B` twice in a
-row therefore sends the window away and brings it back, without waiting for the
-list to catch up. A window you raised from the background with Enter offers
-`To background` again. With an older windows11-manager or ccfzf that does not
+the window is raised. The picker stays open with the same row, search and scroll;
+with pin off it takes the "until closed" pin, so losing focus does not hide it.
+Pressing `Ctrl+B` twice in a row therefore sends the window away and brings it
+back, without waiting for the list to catch up. The keyboard goes to the raised
+window: click the picker before the next `Ctrl+B`. A window you raised from the
+background with Enter offers `To background` again. With an older windows11-manager or ccfzf that does not
 report the state, the item always reads `To background`.
 
 `Ctrl+B` belongs to this action now: a `hotkey: Ctrl+B` of your own action in
