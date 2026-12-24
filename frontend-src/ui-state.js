@@ -273,7 +273,9 @@
         text: a.text,
       }));
     if (!notes.length && !picks && !reply && !asks.length) return null;
-    return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }), ...(asks.length && { asks }) };
+    // `carry` — набранное не привязано к сообщению: идёт за сессией, пока не отправлено.
+    const carry = raw.carry === true && (notes.length > 0 || reply !== '');
+    return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }), ...(asks.length && { asks }), ...(carry && { carry }) };
   }
 
   /**

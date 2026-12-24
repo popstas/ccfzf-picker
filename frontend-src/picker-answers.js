@@ -146,13 +146,36 @@
     return { ...state, reply: { text: String(text ?? '') } };
   }
 
-  /** Поле ответа не теряет набранное на кадре `review` (stale, refused). */
+  /** Отвечают текстом без вопросов: `review` и работающая сессия Claude Code (`none` с `notesOk`). */
+  const takesReply = f => f?.kind === 'review' || (f?.kind === 'none' && f.notesOk === true);
+
+  /** Кадр, на котором набранное можно отправить: сюда переезжает несданный текст. */
+  const takesText = f => !!f && !f.readOnly && (f.kind === 'choices' || takesReply(f));
+
+  /** Поле ответа не теряет набранное при отказе: оно едет за кадром, на котором можно ответить. */
   function keepReply(next, state) {
-    // Другой пункт или «только чтение» — набранное не его: поле закрывается,
-    // черновик остаётся у своего сообщения.
-    const keep = state.reply && next.frame && next.frame.kind === 'review'
-      && !next.frame.readOnly && draftKey(next.frame) === draftKey(state.frame);
+    const keep = state.reply && takesReply(next.frame) && !next.frame.readOnly;
     return keep ? { ...next, reply: state.reply } : next;
+  }
+
+  /**
+   * Несданный текст `from` поверх набранного `to` под кадром `frame`: комментарии
+   * дописываются, свой ответ на тот же вопрос — к его же ответу, поле ответа на
+   * `choices` становится общим комментарием, как `r`.
+   */
+  function moveText(from, to, frame) {
+    const notes = [...(to.notes || [])];
+    for (const n of from.notes || []) {
+      const i = isOwn(n) ? notes.findIndex(x => x.q === n.q && (x.qk || x.qv) === (n.qk || n.qv)) : -1;
+      if (i < 0) notes.push(n);
+      else notes[i] = { ...notes[i], comment: `${notes[i].comment}\n${n.comment}` };
+    }
+    let reply = [to.reply, from.reply].filter(Boolean).join('\n\n');
+    if (reply && frame?.kind === 'choices') {
+      notes.push({ quote: '', comment: reply, at: 0 });
+      reply = '';
+    }
+    return { notes, reply };
   }
 
   /**
@@ -168,7 +191,7 @@
       && (picked.version === f.version || (f.history?.id && asked(picked.questions) === asked(f.questions)))) {
       return { ...state, picks: picked.picks, current: picked.current };
     }
-    if (f.kind === 'review' && replyText && !annotateRefusal(f)) return { ...state, draft: replyText };
+    if (takesReply(f) && replyText && !annotateRefusal(f)) return { ...state, draft: replyText };
     return state;
   }
 
@@ -496,9 +519,9 @@
     if (key === '?' && frame.kind === 'choices') return { ...same, clarify: state.current };
     // `r` — свой ответ без цитаты (Стас 10.12): в `review` то же, что Enter, в
     // `choices` — поле комментария без выделенного, буквой варианта не служит.
-    if (key === 'r' && (frame.kind === 'choices' || frame.kind === 'review')) {
+    if (key === 'r' && (frame.kind === 'choices' || takesReply(frame))) {
       if (shift) return same;
-      if (frame.kind === 'review') return openReply(state);
+      if (takesReply(frame)) return openReply(state);
       const refusal = annotateRefusal(frame);
       return refusal ? { state: { ...state, hint: refusal }, handled: true } : { ...same, write: true };
     }
@@ -516,7 +539,7 @@
       return { state, handled: eaten };
     }
 
-    if (frame.kind === 'review' && key === 'Enter') return openReply(state);
+    if (takesReply(frame) && key === 'Enter') return openReply(state);
     if (frame.kind !== 'choices') return { state, handled: eaten };
 
     const qs = questionsOf(frame);
@@ -602,11 +625,12 @@
     if (sent && (f.id !== sent.id || f.version !== sent.version || f.entry !== sent.entry)) return { state, late: true };
     if (r.error === 'stale') {
       const next = keepReply(initialState(r.frame || state.frame), state);
-      return { state: { ...next, hint: next.frame?.kind === 'review' ? 'the answer changed' : 'questions changed' } };
+      return { state: { ...next, hint: takesReply(next.frame) ? 'the answer changed' : 'questions changed' } };
     }
     if (r.result === 'sent') {
       const frame = r.frame || state.frame;
-      const next = initialState(frame);
+      // `queued` — напечатано работающей сессии, в очередь поставил сам Claude Code.
+      const next = { ...initialState(frame), hint: r.queued ? 'queued' : '' };
       const sameId = state.frame && frame && frame.id === state.frame.id;
       if (frame && frame.kind === 'dialog' && sameId) return { state: next, go: 'stay' };
       if (afterSend === 'close') return { state: next, go: 'close' };
@@ -955,6 +979,7 @@
   const KEYS_NONE_SEEN = `${KEYS_ACT} · Tab next · Esc close`;
   const keysReview = draft => `${KEYS_ACT} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc close`;
   const KEYS_REPLY = 'Enter send · Shift+Enter new line · Tab next · Esc cancel';
+  const replyCount = notes => (notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '');
 
   /** Правка и крестик комментария `i` — в списке и под вопросом. */
   const noteButtons = i => `<button type="button" class="ans-edit" data-note="${i}" title="Edit comment" aria-label="Edit comment">✎</button>`
@@ -962,6 +987,7 @@
 
   /**
    * Список комментариев под текстом хода: цитата коротко (у своего ответа её нет), комментарий, правка, крестик.
+   * `saved` — строка без кнопок: на этом кадре набранное только ждёт.
    * Свои ответы на вопросы из `asked` стоят под вопросами; `data-note` — индекс в исходном массиве.
    */
   function notesHtml(notes, asked = new Set()) {
@@ -970,7 +996,7 @@
       const quote = String(n.quote).replace(/\s+/g, ' ');
       const short = quote.length > 60 ? `${quote.slice(0, 60)}…` : quote;
       const cited = quote ? `<span class="ans-quote">${esc(short)}</span> - ` : isOwn(n) ? `${n.q} - ` : '';
-      return `<div class="ans-ann"><div class="ans-anntext">${cited}${esc(n.comment)}</div>${noteButtons(i)}</div>`;
+      return `<div class="ans-ann"><div class="ans-anntext">${cited}${esc(n.comment)}</div>${n.saved ? '' : noteButtons(i)}</div>`;
     }).join('');
     return items && `<div class="ans-anns">${items}</div>`;
   }
@@ -1066,15 +1092,16 @@
       out.push(typeof f.text === 'string' && f.text.trim()
         ? `<div class="ans-msg ans-review">${markdown(f.text, pathOf, sessionOf)}</div>`
         : '<div class="ans-note">no text</div>');
-      const count = notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '';
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
       const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${esc(noteKey)} comment` : '';
       const actions = f.readOnly ? KEYS_NONE_SEEN : keysReview(state.draft) + keys;
-      out.push(`<div class="ans-keys">${replying ? KEYS_REPLY + count : actions + pages}</div>`);
+      out.push(`<div class="ans-keys">${replying ? KEYS_REPLY + replyCount(notes) : actions + pages}</div>`);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
-      out.push(`<div class="ans-keys">${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}${pages}</div>`);
+      let keys = `${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}${pages}`;
+      if (takesReply(f)) keys = state.reply ? KEYS_REPLY + replyCount(notes) : keysReview(state.draft) + pages;
+      out.push(`<div class="ans-keys">${keys}</div>`);
     }
     const hint = state.hint ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
     out.push(hint);
@@ -1083,12 +1110,14 @@
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
       out.push(`<div class="ans-msg">${markdown(f.message, pathOf, sessionOf)}</div>`);
     }
-    if (f.kind === 'choices' || f.kind === 'review') out.push(notesHtml(notes, new Set(questionsOf(f).map(q => q.n))));
+    // У диалога комментариев нет — только то, что ждёт кадра с ответом.
+    const listed = f.kind === 'dialog' ? notes.filter(n => n.saved) : notes;
+    out.push(notesHtml(listed, new Set(questionsOf(f).map(q => q.n))));
     // Последним: страница прячет повтор, пока начало вопросов ещё на виду.
     if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}${hint}</div>`);
     return out.join('');
   }
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
-    NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey };
+    NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey, takesText, moveText };
 });

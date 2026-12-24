@@ -35,7 +35,7 @@ function page(frame = frameOf()) {
     answersDone: new Set(['gone']),
     answersNotes: new Map([['s1', [{ quote: 'q', comment: 'c', at: 0 }]]]),
     answersPicks: new Map(),
-    answersReplies: new Map(),
+    answersReplies: new Map(), answersCarry: new Map(),
     answersPanel: { scrollTop: 250 },
     CONFIG: { answersIncludeSeen: true, annotateKey: 'Alt+Q' },
     invoke: (cmd, args) => {
@@ -45,7 +45,7 @@ function page(frame = frameOf()) {
     render: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['withDrafts', 'refreshAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['carriedKey', 'moveDraftText', 'withDrafts', 'refreshAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, calls, pending };
 }
 
