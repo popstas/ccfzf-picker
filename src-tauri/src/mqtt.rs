@@ -1128,13 +1128,13 @@ mod tests {
         }
     }
 
-    // Контракт менеджера (`claude-project-type`): `type: null` — снять тип,
-    // а не строка `"none"` — её менеджер отвергает как зарезервированную.
     #[test]
     fn background_body_is_the_cli_window_taskbar_request() {
         assert_eq!(background_body("aaa"), r#"{"id":"aaa","taskbar":"background"}"#);
     }
 
+    // Контракт менеджера (`claude-project-type`): `type: null` — снять тип,
+    // а не строка `"none"` — её менеджер отвергает как зарезервированную.
     #[test]
     fn project_type_body_sends_null_to_clear() {
         assert_eq!(project_type_body("/p/a", Some("work")), r#"{"cwd":"/p/a","type":"work"}"#);
