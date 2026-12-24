@@ -227,3 +227,23 @@ test('matchCommands: набранное целиком — первым, без 
     assert.deepStrictEqual(A.matchCommands(skills, query).map(s => s.name), ['Do', 'do-task', 'redo'], query);
   }
 });
+
+test('matchMentions: целиком → с начала → в имени → в задаче; внутри групп head, обычные, дети', () => {
+  const row = (id, title, extra = {}) => ({ id, title, label: title, ...extra });
+  const kid = { headId: 'h', leaf: true };
+  const sessions = [
+    row('task-head', 'wp80-head', { task: { text: 'Import CO data' } }),
+    row('mid-kid', 'do-co', kid),
+    row('mid-plain', 'x-co', { leaf: true }),
+    row('mid-head', 'y-co'),
+    row('start-kid', 'co-b', kid),
+    row('start-plain', 'Co-yesterday', { leaf: true }),
+    row('start-head', 'co-z'),
+    row('exact', 'co', kid),
+  ];
+  const ids = query => A.matchMentions(sessions, query).map(s => s.id);
+  const typed = ['exact', 'start-head', 'start-plain', 'start-kid', 'mid-head', 'mid-plain', 'mid-kid', 'task-head'];
+  for (const query of ['co', 'CO', 'сщ']) assert.deepStrictEqual(ids(query), typed, query);
+  assert.deepStrictEqual(ids(''),
+    ['task-head', 'mid-head', 'start-head', 'mid-plain', 'start-plain', 'mid-kid', 'start-kid', 'exact']);
+});
