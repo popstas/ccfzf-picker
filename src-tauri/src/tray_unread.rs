@@ -182,9 +182,9 @@ pub fn target(just_opened: bool, picker_active: bool, answers_active: bool, olde
     }
 }
 
-/// Спрашивать менеджера своей машины о непрочитанных. Кадр без `includeSeen`,
-/// что бы ни стояло в `answersIncludeSeen`: считаются только непросмотренные.
-/// Отказ — это ноль, а не прежнее число.
+/// Спрашивать менеджера своей машины о непрочитанных. Просмотренные не
+/// считаются, что бы ни стояло в `answersIncludeSeen`. Отказ — это ноль, а не
+/// прежнее число.
 pub fn spawn(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut shown = 0;
@@ -198,7 +198,7 @@ pub fn spawn(app: tauri::AppHandle) {
             }
             if !crate::user_idle::away(crate::poller::AWAY_AFTER) {
                 let frame = crate::manager_answers::endpoint_now(&app.state::<crate::poller::Poller>())
-                    .and_then(|http| crate::manager_answers::frame(&http, None, false, None, None));
+                    .and_then(|http| crate::manager_answers::waiting(&http));
                 // В журнал — только смена, а не строка на каждый такт.
                 if frame.is_ok() != answering {
                     answering = frame.is_ok();
