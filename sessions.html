@@ -7858,9 +7858,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
       else if (menuSubmenu === 'snooze' && !(e.ctrlKey || e.metaKey || e.altKey)) {
         e.preventDefault();
-        // По `code`, чтобы `c` работала и в русской раскладке. У «← Back»
-        // клавиши нет; цифры без срока (5, 7, 9) только гасятся.
-        const key = /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.code === 'KeyC' ? 'c' : '';
+        // По `code`, чтобы `c` и `` ` `` (`ё`) работали и в русской раскладке. У «← Back»
+        // клавиши нет; цифры без срока (0, 5, 7, 9) только гасятся.
+        const key = /^Digit\d$/.test(e.code) ? e.code.slice(5)
+          : e.code === 'KeyC' ? 'c' : e.code === 'Backquote' ? '`' : '';
         const index = menuActions.findIndex(a => a.key === key);
         if (index !== -1) {
           menuActive = index;
