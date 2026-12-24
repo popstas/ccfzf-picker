@@ -204,6 +204,18 @@ blinks yellow for up to an hour (windows11-manager, a session with a window).
 Its HTML dashboard does not show snoozed sessions at all. Snoozes survive a
 restart of the picker.
 
+## To background
+
+**`Ctrl+B`** on the highlighted row, or **`To background`** in the `^K` menu
+(under `Snooze…`; `b` there), minimizes the session's window and takes its button
+off the taskbar until the session has something to ask — the same as
+`claude-wt window taskbar <session> background`. Windows only, and only for a
+session with a window on this machine (windows11-manager does the work). The
+picker stays open; the key does nothing in answers mode.
+
+`Ctrl+B` belongs to this action now: a `hotkey: Ctrl+B` of your own action in
+`config.yaml` is ignored, give it another combination.
+
 ## Keys
 
 **The `^K` menu** — actions on a session; an item fires on a bare letter,

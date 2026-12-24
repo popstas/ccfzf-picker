@@ -109,6 +109,17 @@
     + '</svg>',
   );
 
+  // Перечёркнутый глаз — тот же знак, что у модификатора `background` окна ask.
+  const askApi = typeof module === 'object' && module.exports
+    ? require('./picker-ask')
+    : globalThis.PickerAsk;
+  const backgroundMark = (theme) => 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" '
+    + `stroke="${MONO_FILL[theme] || MONO_FILL.dark}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">`
+    + askApi.ICONS.background
+    + '</svg>',
+  );
+
   /** Колокольчик для пункта `unsnooze` («Unsnooze») — монохромный по теме. */
   const unsnoozeMark = (theme) => 'data:image/svg+xml;utf8,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">'
@@ -127,6 +138,7 @@
       'agy-continue': ANTIGRAVITY_MARK,
       snooze: snoozeMark(theme),
       unsnooze: unsnoozeMark(theme),
+      background: backgroundMark(theme),
     };
   };
 

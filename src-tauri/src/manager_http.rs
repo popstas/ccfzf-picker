@@ -33,7 +33,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// Хвост топика → путь у приёмника. Общего источника правды у этих пар нет,
 /// как нет его и у имён команд; согласие держит сторож
 /// `test/manager-routes.test.js`.
-pub const ROUTES: [(&str, &str); 11] = [
+pub const ROUTES: [(&str, &str); 12] = [
     ("/claude-focus", "/claude-wt/focus"),
     ("/claude-session-unread", "/claude-wt/session-unread"),
     ("/claude-session-seen", "/claude-wt/session-seen"),
@@ -43,6 +43,7 @@ pub const ROUTES: [(&str, &str); 11] = [
     ("/claude-cache-warn", "/claude-wt/cache-warn"),
     ("/claude-project-type", "/claude-wt/project-type"),
     ("/claude-taskbar-hide", "/claude-wt/taskbar-hide"),
+    ("/claude-window-taskbar", "/claude-wt/window-taskbar"),
     ("/claude-codex-new", "/claude-wt/codex-new"),
     ("/claude-agy-new", "/claude-wt/agy-new"),
 ];
@@ -186,6 +187,12 @@ pub fn cache_warn(endpoint: &str, body: &str) -> Result<(), String> {
 /// уходит как есть, проверяет его служба.
 pub fn taskbar_hide(endpoint: &str, body: &str) -> Result<(), String> {
     post(endpoint, "/claude-taskbar-hide", body.to_string())
+}
+
+/// «To background»: менеджер сворачивает окно сессии и прячет его кнопку с
+/// панели задач. Тело — `mqtt::background_body`; окна нет — тоже 200.
+pub fn window_taskbar(endpoint: &str, body: &str) -> Result<(), String> {
+    post(endpoint, "/claude-window-taskbar", body.to_string())
 }
 
 /// Поставить или снять тип проекта у менеджера (`project_type_body`). Ответ
@@ -413,6 +420,7 @@ mod tests {
         assert_eq!(route_for("/claude-cache-warn"), Some("/claude-wt/cache-warn"));
         assert_eq!(route_for("/claude-project-type"), Some("/claude-wt/project-type"));
         assert_eq!(route_for("/claude-taskbar-hide"), Some("/claude-wt/taskbar-hide"));
+        assert_eq!(route_for("/claude-window-taskbar"), Some("/claude-wt/window-taskbar"));
         assert_eq!(route_for("/claude-unknown"), None);
     }
 
@@ -509,7 +517,7 @@ mod tests {
     #[test]
     fn every_public_request_carries_its_own_route() {
         let placement = Placement::default();
-        let cases: [(&str, Result<(), String>); 14] = [
+        let cases: [(&str, Result<(), String>); 15] = [
             ("/claude-wt/focus", focus("bad", "id", false)),
             ("/claude-wt/session-unread", unread("bad", "id")),
             ("/claude-wt/session-seen", seen("bad", "id")),
@@ -522,6 +530,7 @@ mod tests {
             ("/claude-wt/cache-warn", cache_warn("bad", "{}")),
             ("/claude-wt/project-type", project_type("bad", "{}")),
             ("/claude-wt/taskbar-hide", taskbar_hide("bad", "{}")),
+            ("/claude-wt/window-taskbar", window_taskbar("bad", "{}")),
             ("/claude-wt/codex-new", vendor_new("bad", "codex", "cwd", placement)),
             ("/claude-wt/agy-new", vendor_new("bad", "agy", "cwd", placement)),
         ];

@@ -44,6 +44,9 @@ const CACHE_WARN_TOPIC: &str = "/claude-cache-warn";
 /// Набор погашенных сессий, чьи кнопки прячутся с панели задач. Тело то же,
 /// что у http-пути `/claude-wt/taskbar-hide`.
 const TASKBAR_HIDE_TOPIC: &str = "/claude-taskbar-hide";
+/// «To background»: свернуть окно сессии и убрать его кнопку с панели задач.
+/// Тело то же, что у http-пути `/claude-wt/window-taskbar`.
+const WINDOW_TASKBAR_TOPIC: &str = "/claude-window-taskbar";
 /// Поставить или снять тип проекта (`work`, `home`, свой) в `claudeWt.projects`
 /// менеджера: пункт `Type` в `^K`. Тело то же, что у http-пути
 /// `/claude-wt/project-type`; ответа пикер не ждёт — тип приезжает файлом
@@ -282,6 +285,16 @@ pub(crate) fn raise_body(id: &str, raise_only: bool) -> String {
     } else {
         focus_body(id)
     }
+}
+
+/// Тело «To background»: `{id, taskbar}`, одно на оба транспорта.
+pub(crate) fn background_body(id: &str) -> String {
+    serde_json::json!({ "id": id, "taskbar": "background" }).to_string()
+}
+
+/// Попросить трекер увести окно сессии в фон.
+pub fn window_taskbar(broker: &Broker, base: &str, body: &str) -> Result<(), String> {
+    publish(broker, base, WINDOW_TASKBAR_TOPIC, body)
 }
 
 /// Тело просьбы о типе проекта: `{cwd, type}`, `type: null` — снять тип.
@@ -801,6 +814,7 @@ fn publish(broker: &Broker, base: &str, tail: &str, payload: &str) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::{
+        background_body,
         broker_from_config, group_payload, open_new_payload, open_payload, open_project_payload,
         open_prompt_payload, place_payload, project_type_body,
         resolve_base, restore_payload, terminal_name, topic_of, unread_bases, vendor_new_payload, Placement,
@@ -1112,6 +1126,11 @@ mod tests {
                 .collect();
             assert!(calls.is_empty(), "{name} снова считает имя терминала для менеджера: {calls:?}");
         }
+    }
+
+    #[test]
+    fn background_body_is_the_cli_window_taskbar_request() {
+        assert_eq!(background_body("aaa"), r#"{"id":"aaa","taskbar":"background"}"#);
     }
 
     // Контракт менеджера (`claude-project-type`): `type: null` — снять тип,

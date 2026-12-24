@@ -2147,6 +2147,14 @@ async fn taskbar_hide_send(target: Target, body: serde_json::Value) -> Result<()
     send_to_target("taskbar_hide_send", target, body.to_string(), manager_http::taskbar_hide, mqtt::taskbar_hide).await
 }
 
+/// «To background» (`^B`, пункт `^K`): менеджер машины окна сворачивает его и
+/// прячет кнопку с панели задач.
+#[tauri::command]
+async fn window_background(target: Target, id: String) -> Result<(), String> {
+    let body = mqtt::background_body(&id);
+    send_to_target("window_background", target, body, manager_http::window_taskbar, mqtt::window_taskbar).await
+}
+
 /// Поставить тип проекта `cwd` (пункт `Type` в `^K`) менеджеру своей машины.
 ///
 /// Цель одна — менеджер этой машины (`CONFIG.windowHost`): у строки проекта
@@ -4703,7 +4711,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
-            copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, project_type_set,
+            copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
             new_session_mqtt, vendor_new_mqtt,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,

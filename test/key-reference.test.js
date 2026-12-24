@@ -33,6 +33,12 @@ test('^S — Snooze…, есть и без трекера', () => {
   assert.strictEqual(findKey(buildKeyReference({ trackerHere: false }), '^S')?.label, 'Snooze…');
 });
 
+test('^B — To background, только на Windows', () => {
+  const win = buildKeyReference({ trackerHere: false, answersHere: true });
+  assert.strictEqual(findKey(win, '^B')?.label, 'To background');
+  assert.strictEqual(findKey(buildKeyReference({ trackerHere: true }), '^B'), undefined);
+});
+
 test('^R обещается только там, где есть режим ответов', () => {
   const win = buildKeyReference({ trackerHere: false, answersHere: true });
   assert.strictEqual(findKey(win, '^R')?.label, 'Waiting sessions, refresh in answers');

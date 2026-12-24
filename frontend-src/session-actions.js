@@ -291,6 +291,12 @@
       if (Number((opts || {}).snoozedUntil) > 0) actions.push({ id: 'unsnooze', label: 'Unsnooze' });
       actions.push({ id: 'snooze', label: 'Snooze…' });
     }
+    // Свернуть окно и убрать его кнопку с панели задач (`window-taskbar
+    // background` менеджера). `windowHere` — `rowCanFocus` страницы: окно строки
+    // стоит на этой машине и есть кому сказать; без него сворачивать нечего.
+    if ((opts || {}).os === 'windows' && (opts || {}).windowHere && row && row.id) {
+      actions.push({ id: 'background', label: 'To background' });
+    }
     // Тип проекта-владельца — рядом с отметками: тоже просьба к менеджеру
     // своей машины, а не действие над сессией.
     actions.push(...projectTypeActions(row, opts));

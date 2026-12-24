@@ -1041,6 +1041,20 @@ test('Open in Codex/Antigravity стоят у ssh-строки любого ве
 
 // ── Snooze / Unsnooze ───────────────────────────────────────────────────────
 
+test('To background — сразу под Snooze…, только на Windows и при окне на этой машине', () => {
+  const row = { id: 's1', live: true, agentUpdated: 5, agentSeen: true };
+  const ids = (opts, r = row) => availableActions(r, {}, opts).map(a => a.id);
+  const shown = ids({ os: 'windows', windowHere: true });
+  assert.strictEqual(shown[shown.indexOf('snooze') + 1], 'background');
+  assert.deepStrictEqual(
+    availableActions(row, {}, { os: 'windows', windowHere: true }).find(a => a.id === 'background'),
+    { id: 'background', label: 'To background' },
+  );
+  assert.ok(!ids({ os: 'windows' }).includes('background'), 'без окна сворачивать нечего');
+  assert.ok(!ids({ os: 'macos', windowHere: true }).includes('background'), 'мак этого не умеет');
+  assert.ok(!ids({ os: 'windows', windowHere: true }, { kind: 'project', id: '/p', cwd: '/p' }).includes('background'));
+});
+
 test('Snooze… и Unsnooze — только у живой локальной сессии сразу после Mark unread / Mark seen', () => {
   const localLive = { id: 's1', live: true, agentUpdated: 5, agentSeen: true };
   const plain = availableActions(localLive).map(a => a.id);

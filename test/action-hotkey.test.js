@@ -143,6 +143,12 @@ test('^S — Snooze…, своей клавиши у снимков нет', () 
   assert.deepStrictEqual(menuKeys([{ id: 'snooze', label: 'Snooze…' }]), ['s']);
 });
 
+test('^B — To background, в меню буква b', () => {
+  assert.deepStrictEqual(BUILTIN_SHORTCUTS.filter(e => e.code === 'KeyB'),
+    [{ code: 'KeyB', label: 'To background', action: 'background', needsAnswers: true }]);
+  assert.deepStrictEqual(menuKeys([{ id: 'background', label: 'To background' }]), ['b']);
+});
+
 test('встроенная клавиша показывается в том же виде, что и в статуслайне', () => {
   assert.strictEqual(builtinGlyph('KeyK'), '^K');
   assert.strictEqual(builtinGlyph('KeyF'), '^F');
