@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const NO_SUGGEST = require('./no-suggest');
 
 const A = require('../frontend-src/picker-answers.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
@@ -115,7 +116,7 @@ function page(frame, { rows = [{ id: 's1', kind: 'session' }] } = {}) {
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'openFromAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
-    + '\nfunction annotateSelection() {}\nfunction sendAnswers() {}\nfunction endFromAnswers() {}', ctx, { filename: 'sessions.html' });
+    + '\nfunction annotateSelection() {}\nfunction sendAnswers() {}\nfunction endFromAnswers() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, log };
 }
 

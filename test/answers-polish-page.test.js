@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const NO_SUGGEST = require('./no-suggest');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
@@ -71,7 +72,7 @@ function page({ frame = review('s1', ['s1', 's2']), endReply = { ok: true } } = 
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'goToNeighbour', 'endFromAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
-    + '\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
+    + '\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   /** Показать кадр сессии `id` так, как это делает loadAnswers после перехода. */
   ctx.show = f => { ctx.answersState = PickerAnswers.initialState(f); };
   return { ctx, log };

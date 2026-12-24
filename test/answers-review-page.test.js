@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const NO_SUGGEST = require('./no-suggest');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
@@ -70,7 +71,7 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'withDrafts', 'sendAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
-    + '\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
+    + '\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, seen, went, notices, sent };
 }
 

@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const NO_SUGGEST = require('./no-suggest');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
@@ -81,7 +82,7 @@ function page({ frames = {} } = {}) {
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'goToNeighbour', 'endFromAnswers', 'applyAnswers', 'answersKeydown',
     'showMode', 'openAnswers', 'leaveAnswers'].map(sourceOf).join('\n')
-    + '\nfunction annotateSelection() {}\nfunction refreshAnswers() {}', ctx, { filename: 'sessions.html' });
+    + '\nfunction annotateSelection() {}\nfunction refreshAnswers() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));
   return { ctx, log, press };
 }

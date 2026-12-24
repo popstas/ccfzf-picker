@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const NO_SUGGEST = require('./no-suggest');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const UiState = require('../frontend-src/ui-state.js');
@@ -194,7 +195,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'flushAnswersDrafts',
     'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'renderAnswers',
     'clarifyRefusal', 'askable', 'openClarify', 'askDetails', 'settleAsk', 'retryAsk', 'dropAsk', 'renderKeeping'].map(sourceOf).join('\n')
-    + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
+    + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   if (ui) ctx.restoreAnswersDrafts(UiState.normalizeUiState(ui).answersDrafts);
   ctx.render();
   const key = (code, k, mods = {}) => ctx.answersKeydown({ code, key: k, preventDefault: () => {}, ...mods });
