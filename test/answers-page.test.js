@@ -714,6 +714,7 @@ function focusPage(pin, refuse) {
     focusHttp: () => '',
     markSeen: async () => {},
     showNotice: text => log.push(`notice:${text}`),
+    inBackground: () => false,
   };
   vm.createContext(ctx);
   vm.runInContext(['openFailed', 'focusSession'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
@@ -756,6 +757,7 @@ test('raiseOnly шлёт только клик по имени: `e` и проч�
     focusHttp: () => 'h',
     answersRow: () => undefined,
     markSeen: async () => {},
+    inBackground: () => false,
     pin: 'off',
   };
   vm.createContext(ctx);

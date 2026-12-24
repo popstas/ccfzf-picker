@@ -2148,10 +2148,11 @@ async fn taskbar_hide_send(target: Target, body: serde_json::Value) -> Result<()
 }
 
 /// «To background» (`^B`, пункт `^K`): менеджер машины окна сворачивает его и
-/// прячет кнопку с панели задач.
+/// прячет кнопку с панели задач. `on: false` — «From background»: отметка
+/// снимается, а окно поднимает уже страница ходом Enter.
 #[tauri::command]
-async fn window_background(target: Target, id: String) -> Result<(), String> {
-    let body = mqtt::background_body(&id);
+async fn window_background(target: Target, id: String, on: bool) -> Result<(), String> {
+    let body = mqtt::background_body(&id, on);
     send_to_target("window_background", target, body, manager_http::window_taskbar, mqtt::window_taskbar).await
 }
 

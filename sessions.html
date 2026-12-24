@@ -3519,6 +3519,44 @@ const infoBackdrop = document.getElementById('info-backdrop');
       && window.SessionWindows.canFocusRow(row, lastState, CONFIG.windowHost);
   }
 
+  // Своя отметка фона поверх состояния: файл окон и опрос доезжают секундами, а
+  // второй `^B` бывает сразу. id → `{ on, until }`.
+  const localBackground = {};
+  // shortcut: срок вместо признака свежести — у ответа опроса нет времени файла
+  // окон; поднятое мимо пикера окно в эти секунды ещё зовётся фоновым.
+  const LOCAL_BACKGROUND_MS = 15_000;
+
+  function inBackground(row) {
+    const own = localBackground[row && row.id];
+    if (own && Date.now() < own.until) return own.on;
+    return window.SessionWindows.backgroundHere(row, lastState, CONFIG.windowHost);
+  }
+
+  function markBackground(id, on) {
+    return (localBackground[id] = { on, until: Date.now() + LOCAL_BACKGROUND_MS });
+  }
+
+  /**
+   * «To background» и «From background». Обратный ход сначала снимает отметку
+   * (менеджер вернёт кнопку на панель), дожидается этого и только потом
+   * поднимает окно, не гася пикер (`raiseOnly`, Стас 24.12).
+   */
+  async function toggleBackground(row, restore) {
+    const mark = markBackground(row.id, !restore);
+    try {
+      await invoke('window_background', {
+        id: row.id, on: !restore, target: { base: focusBase(row), http: focusHttp(row) },
+      });
+    } catch (e) {
+      // Отметку поставленную более поздним нажатием отказ раннего не снимает.
+      if (localBackground[row.id] === mark) delete localBackground[row.id];
+      error = String(e);
+      render();
+      return;
+    }
+    if (restore) await focusSession(row, true);
+  }
+
   /**
    * Трекер, чей менеджер откроет сессию. Ответ на вопрос про машину, а не про
    * строку: у строки проекта окна нет вовсе.
@@ -5308,8 +5346,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * только владельцу либо тому, кто получил последнее событие ввода; это право
    * выдаёт `focus_window_mqtt` на стороне Rust, и выдать его надо, пока
    * последнее нажатие ещё наше. Гасить после значило бы отбирать у окна фокус
-   * сразу после того, как оно его получило. Исключение — клик по имени сессии в
-   * Answer (`raiseOnly`, Стас 23.12): окно не гасится вовсе, а pin `once`
+   * сразу после того, как оно его получило. Исключения — клик по имени сессии в
+   * Answer и «From background» (`raiseOnly`, Стас 23.12 и 24.12): окно не гасится вовсе, а pin `once`
    * держит его при уходе фокуса и снимает «поверх всех», иначе поднятое окно
    * сессии осталось бы под ним. То же правило гашения — у трёх остальных
    * просьб, кончающихся окном: `openProjectRow`, `newSessionHere`,
@@ -5350,6 +5388,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     error = '';
+    // Поднятое окно не в фоне, что бы ни говорил ещё не обновившийся список.
+    if (inBackground(row)) markBackground(row.id, false);
     // Та же отметка «посмотрел», что и у открытия: сессию человек увидел.
     await markSeen(row.id, Math.floor(Date.now() / 1000));
   }
@@ -6426,6 +6466,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       projectTypes: managerReachable() ? window.SessionActions.projectTypeChoices(projectRows) : undefined,
       snoozedUntil: snoozeResolved.untilOf.get(row && row.id) || 0,
       windowHere: rowCanFocus(row),
+      inBackground: inBackground(row),
     });
     if (window.OpenTransport.canOpenRemote(row, openManagerHere(), CONFIG.windowHost, managerReachable())) {
       actions.push({
@@ -6894,7 +6935,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function runAction(row, id) {
     // У строки детей есть cwd, и настроенные действия приняли бы её за сессию.
     if (!row || row.kind === 'child-strip') return;
-    if (!actionsFor(row).some(a => a.id === id)) return;
+    const action = actionsFor(row).find(a => a.id === id);
+    if (!action) return;
     // Эти три запускают в каталоге мимо openSession.
     if (row.missing && ['new', 'terminal', 'open-remote'].includes(id)) return showGone(row);
     // Настроенные действия проверяются первыми: встроенных id немного, но
@@ -7026,9 +7068,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (id === 'background') {
-      // Менеджер машины окна сворачивает его и прячет кнопку, пока сессии нечего спросить.
-      invoke('window_background', { id: row.id, target: { base: focusBase(row), http: focusHttp(row) } })
-        .catch((e) => { error = String(e); render(); });
+      // Менеджер машины окна сворачивает его и прячет кнопку, пока сессии нечего
+      // спросить; обратный пункт отметку снимает и поднимает окно.
+      toggleBackground(row, action.restore === true);
       return;
     }
     if (id === 'open-remote') {

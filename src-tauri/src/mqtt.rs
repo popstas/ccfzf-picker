@@ -287,9 +287,11 @@ pub(crate) fn raise_body(id: &str, raise_only: bool) -> String {
     }
 }
 
-/// Тело «To background»: `{id, taskbar}`, одно на оба транспорта.
-pub(crate) fn background_body(id: &str) -> String {
-    serde_json::json!({ "id": id, "taskbar": "background" }).to_string()
+/// Тело «To background» и «From background»: `{id, taskbar}`, одно на оба
+/// транспорта; `taskbar: null` снимает отметку.
+pub(crate) fn background_body(id: &str, on: bool) -> String {
+    let taskbar = on.then_some("background");
+    serde_json::json!({ "id": id, "taskbar": taskbar }).to_string()
 }
 
 /// Попросить трекер увести окно сессии в фон.
@@ -1130,7 +1132,8 @@ mod tests {
 
     #[test]
     fn background_body_is_the_cli_window_taskbar_request() {
-        assert_eq!(background_body("aaa"), r#"{"id":"aaa","taskbar":"background"}"#);
+        assert_eq!(background_body("aaa", true), r#"{"id":"aaa","taskbar":"background"}"#);
+        assert_eq!(background_body("aaa", false), r#"{"id":"aaa","taskbar":null}"#);
     }
 
     // Контракт менеджера (`claude-project-type`): `type: null` — снять тип,

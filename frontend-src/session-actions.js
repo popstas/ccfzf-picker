@@ -294,8 +294,13 @@
     // Свернуть окно и убрать его кнопку с панели задач (`window-taskbar
     // background` менеджера). `windowHere` — `rowCanFocus` страницы: окно строки
     // стоит на этой машине и есть кому сказать; без него сворачивать нечего.
+    // Окно уже в фоне (`inBackground`) — пункт обратный, на том же месте и под
+    // той же буквой; `restore` читает `runAction`, так что подпись и действие
+    // решаются здесь вместе.
     if ((opts || {}).os === 'windows' && (opts || {}).windowHere && row && row.id) {
-      actions.push({ id: 'background', label: 'To background' });
+      actions.push((opts || {}).inBackground
+        ? { id: 'background', label: 'From background', restore: true }
+        : { id: 'background', label: 'To background' });
     }
     // Тип проекта-владельца — рядом с отметками: тоже просьба к менеджеру
     // своей машины, а не действие над сессией.

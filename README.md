@@ -185,6 +185,9 @@ and a session opens in the terminal of your choice.
   **To background** (Windows) minimizes the session's window and takes its button
   off the taskbar until the session has something to ask; windows11-manager does
   it, and the item is there only for a session with a window on this machine.
+  On a window that is already in the background the same item and key read
+  **From background**: the button comes back and the window is raised, while the
+  picker stays open.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
   `Alt+←/→` changes its width and `Alt+↑/↓` its height; the size is remembered.

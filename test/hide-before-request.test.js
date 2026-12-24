@@ -68,6 +68,7 @@ function callsOf(name, extra = {}, args = '') {
     takenSessionNames: () => [],
     newSession: () => { calls.push('newSession'); return Promise.resolve(); },
     markSeen: () => { calls.push('markSeen'); return Promise.resolve(); },
+    inBackground: () => false,
     // Адрес машины — не предмет этого сторожа, он про порядок вызовов; тут
     // достаточно заглушки с тем же именем, что и у настоящих помощников.
     // Пустая строка — mqtt-ветка, как вело себя всё до появления http;
