@@ -18,20 +18,49 @@ const EVERY: Duration = Duration::from_secs(5);
 const ORANGE: [u8; 4] = [0xFF, 0x98, 0x00, 0xFF];
 const INK: [u8; 4] = [0x20, 0x14, 0x00, 0xFF];
 
-/// Цифры 5×7 от `1` до `9` и `9+` (8 клеток в ширину).
-const DIGITS: [[&str; 7]; 9] = [
-    ["00110", "01110", "00110", "00110", "00110", "00110", "01111"],
-    ["11110", "00011", "00011", "01110", "11000", "11000", "11111"],
-    ["11110", "00011", "00011", "01110", "00011", "00011", "11110"],
-    ["11011", "11011", "11011", "11111", "00011", "00011", "00011"],
-    ["11111", "11000", "11000", "11110", "00011", "00011", "11110"],
-    ["01110", "11000", "11000", "11110", "11011", "11011", "01110"],
-    ["11111", "00011", "00011", "00110", "00110", "01100", "01100"],
-    ["01110", "11011", "11011", "01110", "11011", "11011", "01110"],
-    ["01110", "11011", "11011", "01111", "00011", "00011", "01110"],
+/// Цифры 7×11 от `1` до `9` и `9+` (9×9: крупнее в круг не входит).
+const DIGITS: [[&str; 11]; 9] = [
+    [
+        "0001100", "0011100", "0111100", "1101100", "0001100", "0001100",
+        "0001100", "0001100", "0001100", "0111111", "0111111",
+    ],
+    [
+        "0111110", "1111111", "1100011", "0000011", "0000011", "0000110",
+        "0001100", "0011000", "0110000", "1111111", "1111111",
+    ],
+    [
+        "0111110", "1111111", "1100011", "0000011", "0011110", "0011110",
+        "0000011", "0000011", "1100011", "1111111", "0111110",
+    ],
+    [
+        "0000110", "0001110", "0011110", "0011110", "0110110", "0110110",
+        "1100110", "1111111", "1111111", "0000110", "0000110",
+    ],
+    [
+        "1111111", "1111111", "1100000", "1100000", "1111110", "1111111",
+        "0000011", "0000011", "1100011", "1111111", "0111110",
+    ],
+    [
+        "0111110", "1111111", "1100011", "1100000", "1111110", "1111111",
+        "1100011", "1100011", "1100011", "1111111", "0111110",
+    ],
+    [
+        "1111111", "1111111", "0000011", "0000011", "0000110", "0000110",
+        "0001100", "0001100", "0011000", "0011000", "0011000",
+    ],
+    [
+        "0111110", "1111111", "1100011", "1100011", "0111110", "0111110",
+        "1100011", "1100011", "1100011", "1111111", "0111110",
+    ],
+    [
+        "0111110", "1111111", "1100011", "1100011", "1100011", "1111111",
+        "0111111", "0000011", "1100011", "1111111", "0111110",
+    ],
 ];
-const NINE_PLUS: [&str; 7] =
-    ["01100000", "10010000", "10010010", "01110111", "00010010", "00010000", "01100000"];
+const NINE_PLUS: [&str; 9] = [
+    "011100000", "111110000", "110110000", "110110010", "111110111",
+    "011110010", "000110000", "111110000", "011100000",
+];
 
 /// Диск с прозрачным кольцом на сетке 16×16: пиксель картинки другого размера
 /// берёт свою клетку, расстояние — от центра клетки. `paint` называет цвет
@@ -66,12 +95,12 @@ pub fn badge(rgba: &[u8], width: u32, height: u32, count: usize) -> Vec<u8> {
     if count == 0 {
         return out;
     }
-    let (glyph, left) = match DIGITS.get(count - 1) {
-        Some(digit) => (digit, 7),
-        None => (&NINE_PLUS, 5),
+    let (glyph, left, top): (&[&str], u32, u32) = match DIGITS.get(count - 1) {
+        Some(digit) => (digit, 6, 4),
+        None => (&NINE_PLUS, 5, 5),
     };
     disc(&mut out, width, height, (9.5, 9.5), 6.5, 1.0, |x, y| {
-        let row = y.checked_sub(6).and_then(|y| glyph.get(y as usize));
+        let row = y.checked_sub(top).and_then(|y| glyph.get(y as usize));
         let bit = row.zip(x.checked_sub(left)).and_then(|(row, x)| row.as_bytes().get(x as usize));
         if bit == Some(&b'1') { INK } else { ORANGE }
     });
@@ -264,15 +293,27 @@ mod tests {
     #[test]
     fn badge_puts_an_orange_disc_in_the_lower_right_corner() {
         let out = badge(&white(16), 16, 16, 1);
-        assert_eq!(pixel(&out, 16, 9, 14), ORANGE);
+        assert_eq!(pixel(&out, 16, 9, 15), ORANGE);
         assert_eq!(pixel(&out, 16, 1, 1), [0xFF; 4]);
     }
 
     #[test]
     fn badge_draws_the_digit() {
         let out = badge(&white(16), 16, 16, 1);
-        assert_eq!(pixel(&out, 16, 9, 6), INK);
-        assert_eq!(pixel(&out, 16, 7, 6), ORANGE);
+        assert_eq!(pixel(&out, 16, 9, 4), INK);
+        assert_eq!(pixel(&out, 16, 9, 14), INK);
+        assert_eq!(pixel(&out, 16, 6, 4), ORANGE);
+    }
+
+    #[test]
+    fn every_glyph_fits_the_disc() {
+        let glyphs = DIGITS.iter().map(|d| &d[..]).chain([&NINE_PLUS[..]]);
+        for (count, glyph) in (1..).zip(glyphs) {
+            let out = badge(&white(16), 16, 16, count);
+            let inked = out.chunks(4).filter(|p| *p == INK).count();
+            let ones = glyph.iter().flat_map(|row| row.bytes()).filter(|b| *b == b'1').count();
+            assert_eq!(inked, ones, "{count}");
+        }
     }
 
     #[test]
@@ -285,13 +326,13 @@ mod tests {
     #[test]
     fn badge_scales_with_the_icon() {
         let out = badge(&white(32), 32, 32, 1);
-        assert_eq!(pixel(&out, 32, 18, 28), ORANGE);
+        assert_eq!(pixel(&out, 32, 18, 30), ORANGE);
     }
 
     #[test]
     fn number_and_broken_link_are_both_on_the_icon() {
         let out = compose(&white(16), 16, 16, 3, &Link::Down("timeout".into()));
-        assert_eq!(pixel(&out, 16, 9, 14), ORANGE);
+        assert_eq!(pixel(&out, 16, 9, 15), ORANGE);
         assert_eq!(pixel(&out, 16, 13, 2), [0xE5, 0x39, 0x35, 0xFF]);
         assert_eq!(compose(&white(16), 16, 16, 0, &Link::Connected), white(16));
     }
