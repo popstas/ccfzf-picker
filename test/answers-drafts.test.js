@@ -147,6 +147,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
+    answersCarry: new Set(),
     answersAsks: new Map(),
     answersDrafts: [],
     answersDirty: new Set(),
@@ -163,7 +164,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     replyShown: false,
     answersBox: box(),
     answersReply: box(),
-    answersBody: { querySelector: () => ({ getBoundingClientRect: rect }) },
+    answersBody: { querySelector: () => ({ getBoundingClientRect: rect, scrollIntoView: () => {} }) },
     answersPanel: { querySelector: () => null, getBoundingClientRect: rect, scrollTop: 0 },
     shownQuestions: () => ({ querySelector: sel => (sel === '.ans-line' ? { getBoundingClientRect: rect, scrollIntoView: () => {} } : null) }),
     paintNotes: () => {},
@@ -182,9 +183,9 @@ function page(frames = { s1: choices(), s2: review() }) {
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'writeReply', 'editNote', 'closeDraft', 'draftKeydown',
-    'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'sendAnswers',
+    'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'revealReply', 'sendAnswers',
     'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
-    'withOpenNote', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
+    'withOpenNote', 'carriedKeys', 'moveDraftText', 'notesShown', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
     + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));
   const load = async id => { await ctx.loadAnswers(id); };
@@ -606,4 +607,407 @@ test('перезапуск пикера: свой ответ из ui.json воз
   assert.ok(moved.includes('<span class="ans-quote">Один?</span> - свой') && moved.includes('answer: 1_ 2_ + 1 comment <'), moved);
   next.press('Enter', 'Enter');
   assert.strictEqual(next.sent[0].notes, 'Один? - свой\n\nответ');
+});
+
+// ── ответ работающей сессии и перенос после отказа ──────────────────────────
+
+/** Вопросы сообщения `id` сессии s1: ключ черновика — `s1 <id>`. */
+const item = (id, over = {}) => choices('s1', `v-${id}`, { entry: 'live', history: { id, index: 1, total: 1 }, ...over });
+/** Кадр работающей сессии Claude Code (контракт менеджера). */
+const working = (over = {}) => ({
+  version: 'w1', id: 's1', name: 's1', state: 'active', kind: 'none', reason: 'агент работает', notesOk: true,
+  waiting: [{ id: 's1' }, { id: 's2' }], ...over,
+});
+/** Свой ответ по `r`: поле, Enter. */
+const reply = (p, text) => { p.press('KeyR', 'r'); p.write(text); p.press('Enter', 'Enter'); };
+/** Что нарисовано на кадре. */
+const shown = p => render(p.ctx.answersState, 0, { notes: p.ctx.notesShown() });
+const send = async (p, answer) => { p.ctx.press = answer; p.press('Enter', 'Enter'); await flush(); };
+
+test('отказ «агент работает»: набранное по r видно на этом кадре и переходит к следующему сообщению', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'мой ответ');
+  await send(p, { result: 'refused', reason: 'агент работает', frame: working({ notesOk: false }) });
+  assert.ok(shown(p).includes('мой ответ'), shown(p));
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'мой ответ']]);
+  assert.strictEqual(p.ctx.answersNotes.has('s1 a1'), false, 'из-под старого ключа ушло');
+});
+
+const saved = p => Object.fromEntries((p.ctx.disk.answersDrafts || []).map(d => [d.key, d]));
+
+test('409 с новым сообщением: комментарии переезжают, набранное там дополняется, выборы — нет', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  p.press('KeyB', 'b');
+  reply(p, 'старый');
+  p.ctx.answersNotes.set('s1 a2', [{ quote: '', comment: 'новый', at: 0 }]);
+  await send(p, { error: 'stale', frame: item('a2') });
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'новый'], ['', 'старый']]);
+  assert.deepStrictEqual(plain(p.ctx.answersState.picks), [], '1b на чужие вопросы не переносится');
+  assert.strictEqual(p.ctx.answersNotes.has('s1 a1'), false);
+  assert.strictEqual(saved(p)['s1 a1'], undefined);
+  assert.strictEqual(saved(p)['s1 a2'].notes.length, 2);
+  assert.strictEqual(saved(p)['s1 a2'].carry, true);
+});
+
+test('свой ответ на вопрос, под номером которого теперь другой, уходит с цитатой прежнего', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  const own = PickerAnswers.ownDraft(item('a1'), 1);
+  p.ctx.answersNotes.set('s1 a1', [{ ...own, comment: 'да' }]);
+  const next = item('a2', { questions: [{ n: 1, text: 'Другой?', options: abc }] });
+  await send(p, { error: 'stale', frame: next });
+  assert.ok(shown(p).includes('Один?'), shown(p));
+  await send(p, { result: 'sent', frame: working() });
+  assert.strictEqual(p.sent.at(-1).notes, 'Один? - да');
+});
+
+test('текст поля review: на none + notesOk поле остаётся открытым, на choices — общий комментарий', async () => {
+  const p = page({ s1: review('s1'), s2: review() });
+  p.press('KeyR', 'r');
+  p.type('шли');
+  await send(p, { result: 'refused', reason: 'агент работает', frame: working() });
+  assert.strictEqual(p.ctx.answersReply.hidden, false);
+  assert.strictEqual(p.ctx.answersReply.value, 'шли');
+  assert.strictEqual(p.ctx.answersReplies.get('s1'), 'шли');
+  p.press('Escape', 'Escape');
+  p.press('KeyR', 'r');
+  p.type('ещё раз');
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'ещё раз']]);
+  assert.strictEqual(p.ctx.answersReplies.size, 0);
+});
+
+test('открытое поле после отказа забирает и то, что ждало на новом кадре', async () => {
+  const p = page({ s1: review('s1', 'r1', { history: { id: 'a1' } }), s2: review() });
+  p.ctx.answersReplies.set('s1 a2', 'уже там');
+  p.press('KeyR', 'r');
+  p.type('шли');
+  await send(p, { error: 'stale', frame: review('s1', 'r2', { history: { id: 'a2' } }) });
+  assert.strictEqual(p.ctx.answersReply.value, 'уже там\n\nшли');
+  assert.deepStrictEqual(plain(p.ctx.answersState.reply), { text: 'уже там\n\nшли' });
+});
+
+test('кадр без ответа: сохранённое видно строками без кнопок', async () => {
+  for (const frame of [
+    working({ notesOk: false }),
+    { kind: 'dialog', id: 's1', version: 'd', dialog: { options: [{ n: 1, text: 'x' }] } },
+  ]) {
+    const p = page({ s1: review('s1', 'r1', { history: { id: 'a1' } }), s2: review() });
+    p.ctx.answersNotes.set('s1 a1', [{ quote: 'Готово', comment: 'цитата', at: 0 }]);
+    p.press('KeyR', 'r');
+    p.type('текст поля');
+    await send(p, { result: 'refused', reason: 'x', frame });
+    const html = shown(p);
+    assert.ok(html.includes('цитата') && html.includes('текст поля'), html);
+    assert.ok(!html.includes('ans-del'), html);
+  }
+});
+
+test('refused на readOnly того же пункта: текст поля виден строкой', async () => {
+  const at = over => review('s1', 'r1', { history: { id: 'a1' }, ...over });
+  const p = page({ s1: at(), s2: review() });
+  p.press('KeyR', 'r');
+  p.type('не потеряй');
+  await send(p, { result: 'refused', reason: 'есть вопросы новее', frame: at({ readOnly: true, reason: 'есть вопросы новее' }) });
+  assert.ok(shown(p).includes('не потеряй'), shown(p));
+  p.ctx.frames.s1 = review('s1', 'r2', { history: { id: 'a2' } });
+  await p.load('s1');
+  assert.strictEqual(p.ctx.answersReplies.get('s1 a2'), 'не потеряй');
+});
+
+test('два отказа подряд текст не дублируют, sent убирает его и с диска', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  await send(p, { result: 'refused', reason: 'x', frame: working() });
+  p.press('KeyR', 'r');
+  await send(p, { result: 'unclear', reason: 'x', frame: working() });
+  assert.strictEqual(p.sent.length, 2);
+  assert.deepStrictEqual(p.notes(), [['', 'раз']]);
+  assert.strictEqual(p.ctx.answersReply.value, '');
+  await send(p, { result: 'sent', queued: true, frame: working({ version: 'w2' }) });
+  assert.strictEqual(p.sent.at(-1).notes, 'раз');
+  assert.strictEqual(p.ctx.answersState.hint, 'queued');
+  assert.deepStrictEqual(p.notes(), []);
+  assert.deepStrictEqual(saved(p), {});
+});
+
+test('отказ с тем же сообщением оставляет всё на месте, но следующему текст переходит', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  await send(p, { result: 'refused', reason: 'поле ввода не пустое', frame: item('a1') });
+  assert.deepStrictEqual(p.notes('s1 a1'), [['', 'раз']]);
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'раз']]);
+});
+
+test('отказ транспорта (400, таймаут) тоже не привязывает текст к сообщению', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  const invoke = p.ctx.invoke;
+  p.ctx.invoke = async (cmd, args) => { if (cmd === 'answers_press') throw new Error('400'); return invoke(cmd, args); };
+  await send(p);
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'раз']]);
+});
+
+test('без отказа набранное остаётся у своего сообщения, уточнения не переезжают', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  p.ctx.answersAsks.set('s1 a1', [{ q: 1, at: 1, ask: '', text: 'подробнее' }]);
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a2'), []);
+  p.ctx.frames.s1 = item('a1');
+  await p.load('s1');
+  await send(p, { error: 'stale', frame: item('a2') });
+  assert.ok(p.ctx.answersAsks.has('s1 a1'));
+  assert.strictEqual(p.ctx.answersAsks.has('s1 a2'), false);
+});
+
+test('набранное на кадре работающей сессии достаётся следующему сообщению', async () => {
+  const p = page({ s1: working(), s2: review() });
+  p.press('Enter', 'Enter');
+  p.type('пока работаешь');
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'пока работаешь']]);
+});
+
+test('ответ пришёл после ухода: чужой кадр не тронут, при возврате текст на месте, диск переписан', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  p.ctx.press = { result: 'refused', reason: 'x', frame: working() };
+  p.press('Enter', 'Enter');
+  const left = p.load('s2');
+  await flush();
+  await left;
+  assert.strictEqual(p.ctx.answersState.frame.id, 's2');
+  assert.deepStrictEqual(p.notes('s2'), []);
+  assert.strictEqual(saved(p)['s1 a1'], undefined);
+  assert.strictEqual(saved(p).s1.carry, true);
+  p.ctx.frames.s1 = working();
+  await p.load('s1');
+  assert.ok(shown(p).includes('раз'), shown(p));
+});
+
+test('пока ответ уходит, вернувшийся на сессию текст не переносит', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  let done;
+  const invoke = p.ctx.invoke;
+  p.ctx.invoke = (cmd, args) => (cmd === 'answers_press' ? new Promise(r => { done = r; }) : invoke(cmd, args));
+  p.press('Enter', 'Enter');
+  p.ctx.answersCarry.add('s1 a1');
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a2'), []);
+  done({ result: 'sent', frame: working() });
+  await flush();
+  assert.deepStrictEqual(p.notes('s1 a1'), []);
+  assert.deepStrictEqual(p.notes('s1 a2'), [], 'отправленное не воскресает');
+});
+
+test('отказ пришёл, когда вернулись на новое сообщение той же сессии: текст уже на нём', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  let done;
+  const invoke = p.ctx.invoke;
+  p.ctx.invoke = (cmd, args) => (cmd === 'answers_press' ? new Promise(r => { done = r; }) : invoke(cmd, args));
+  p.press('Enter', 'Enter');
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  done({ result: 'refused', reason: 'x', frame: item('a2') });
+  await flush();
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'раз']]);
+});
+
+test('перенесённое переживает перезапуск и идёт за следующим сообщением', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  await send(p, { error: 'stale', frame: item('a2') });
+  const after = page({ s1: item('a3'), s2: review() });
+  after.ctx.restoreAnswersDrafts(UiState.normalizeUiState(p.ctx.disk, {}).answersDrafts);
+  await after.load('s1');
+  assert.deepStrictEqual(after.notes('s1 a3'), [['', 'раз']]);
+});
+
+test('свой ответ на тот же вопрос дописывается, а не прячется вторым', () => {
+  const own = PickerAnswers.ownDraft(item('a1'), 1);
+  const out = PickerAnswers.moveText(
+    { notes: [{ ...own, comment: 'старый' }], reply: 'поле' },
+    { notes: [{ ...own, comment: 'тут' }], reply: 'уже' },
+    { kind: 'review' },
+  );
+  assert.deepStrictEqual(out.notes.map(n => n.comment), ['тут\nстарый']);
+  assert.strictEqual(out.reply, 'уже\n\nполе');
+});
+
+test('кадр работающей сессии: r и Enter открывают поле, клавиши и подсказка как у review', () => {
+  for (const k of ['r', 'Enter']) assert.deepStrictEqual(onKey(initialState(working()), k).state.reply, { text: '' }, k);
+  const open = setReply(initialState(working()), 'привет');
+  assert.deepStrictEqual(onKey(open, 'Enter').send, { id: 's1', version: 'w1', picks: [], notes: 'привет' });
+  assert.strictEqual(onKey(open, { key: 'Enter', shift: true }).handled, false);
+  assert.strictEqual(onKey(open, 'Escape').state.reply, null);
+  assert.strictEqual(onKey(open, 'Tab').go, 'next');
+  const keys = f => render(initialState(f)).match(/<div class="ans-keys">.*?<\/div>/)[0];
+  assert.strictEqual(keys(working()), keys(review('s1')));
+  const silent = initialState(working({ notesOk: undefined }));
+  for (const k of ['r', 'Enter']) assert.strictEqual(onKey(silent, k).state.reply, null, k);
+  assert.ok(!keys(working({ notesOk: undefined })).includes('reply'));
+});
+
+test('черновик виден в подсказке кадра работающей сессии', () => {
+  assert.ok(render(restoreDraft(initialState(working()), undefined, 'шли')).includes('Enter or r reply (draft)'));
+});
+
+test('queued: подсказка кадра, переход по answersAfterSend', () => {
+  const st = initialState(working());
+  const answer = { result: 'sent', queued: true, frame: working() };
+  assert.strictEqual(PickerAnswers.onResult(st, answer, 'stay').state.hint, 'queued');
+  assert.strictEqual(PickerAnswers.onResult(st, answer, 'next').go, 'next');
+  assert.strictEqual(PickerAnswers.onResult(st, answer, 'close').go, 'close');
+  assert.strictEqual(PickerAnswers.onResult(st, { ...answer, queued: undefined }, 'stay').state.hint, '');
+});
+
+test('на «Loading…» сохранённое не мелькает', () => {
+  const p = page();
+  p.ctx.answersNotes.set('s2', [{ quote: '', comment: 'чужое', at: 0 }]);
+  p.ctx.answersState = loadingState(choices(), 's2');
+  assert.deepStrictEqual(plain(p.ctx.notesShown()), []);
+});
+
+/** Отправка повисла: вернуть функции, которыми она кончится. */
+function hang(p) {
+  const out = {};
+  const invoke = p.ctx.invoke;
+  p.ctx.invoke = (cmd, args) => (cmd === 'answers_press'
+    ? new Promise((resolve, reject) => Object.assign(out, { resolve, reject })) : invoke(cmd, args));
+  p.press('Enter', 'Enter');
+  p.ctx.invoke = invoke;
+  return out;
+}
+
+test('readOnly без ответа: ждущий текст виден строками и после возврата на прежний пункт', async () => {
+  for (const make of [item, id => review('s1', 'r', { history: { id } })]) {
+    const p = page({ s1: make('a1'), s2: review() });
+    p.press('KeyR', 'r');
+    if (make === item) p.write('не теряй'); else p.type('не теряй');
+    if (make === item) p.press('Enter', 'Enter');
+    await send(p, { result: 'refused', reason: 'окна нет', frame: working({ notesOk: false }) });
+    p.ctx.frames.s1 = { ...make('a1'), readOnly: true, reason: 'окна нет' };
+    await p.load('s1');
+    assert.ok(shown(p).includes('не теряй'), shown(p));
+  }
+});
+
+test('свой ответ, ждущий под другим ключом, на readOnly стоит строкой, а не под чужим вопросом', async () => {
+  const p = page({ s1: item('a1', { readOnly: true }), s2: review() });
+  p.ctx.answersNotes.set('s1', [{ ...PickerAnswers.ownDraft(item('a1'), 1), comment: 'ждёт' }]);
+  p.ctx.answersCarry.add('s1');
+  await p.load('s1');
+  const html = shown(p);
+  assert.ok(html.includes('1 - ждёт') && !html.includes('ans-ownrow') && !html.includes('ans-del'), html);
+});
+
+test('поздний отказ при открытом поле той же сессии: прежний текст — в поле, а не под ним', async () => {
+  const p = page({ s1: review('s1', 'r1', { history: { id: 'a1' } }), s2: review() });
+  p.press('KeyR', 'r');
+  p.type('первый');
+  const pending = hang(p);
+  p.ctx.frames.s1 = working();
+  await p.load('s2');
+  await p.load('s1');
+  p.press('KeyR', 'r');
+  p.type('второй');
+  pending.resolve({ result: 'unclear', reason: 'x', frame: working() });
+  await flush();
+  assert.strictEqual(p.ctx.answersReply.value, 'второй\n\nпервый');
+  assert.deepStrictEqual(plain(p.ctx.answersState.reply), { text: 'второй\n\nпервый' });
+});
+
+test('неотказанное на live без пункта не уезжает на другой пункт', async () => {
+  const live = review('s1', 'r1', { entry: 'live' });
+  const p = page({ s1: item('a1'), s2: review() });
+  p.ctx.answersState = initialState(live);
+  p.ctx.answersNotes.set('s1', [{ quote: 'Готово', comment: 'к этому', at: 0 }]);
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a1'), []);
+  assert.deepStrictEqual(p.notes(), [['Готово', 'к этому']]);
+});
+
+test('таймаут после ухода: текст сразу на кадре, а второй отказ не бросает первый', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'первый');
+  const pending = hang(p);
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  pending.reject(new Error('timeout'));
+  await flush();
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'первый']]);
+  reply(p, 'второй');
+  await send(p, { result: 'refused', reason: 'x', frame: item('a2') });
+  p.ctx.frames.s1 = item('a3');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a3'), [['', 'первый'], ['', 'второй']]);
+});
+
+test('выбор пункта диалога не отвязывает ждущий текст от сессии', async () => {
+  const dialog = { kind: 'dialog', id: 's1', version: 'd', dialog: { options: [{ n: 1, text: 'x' }] }, waiting: [{ id: 's1' }] };
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  await send(p, { result: 'refused', reason: 'x', frame: dialog });
+  p.ctx.press = { result: 'sent', frame: working({ notesOk: false }) };
+  p.press('Digit1', '1');
+  await flush();
+  assert.strictEqual(p.sent.length, 2);
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'раз']]);
+});
+
+/** Что страница подтянула в окно панели, по порядку. */
+function watchScroll(p) {
+  const seen = [];
+  const at = name => ({ scrollIntoView: o => seen.push([name, o.block]) });
+  p.ctx.answersReply.scrollIntoView = at('field').scrollIntoView;
+  p.ctx.answersBody.querySelector = sel => (sel === '.ans-hint' ? at('hint') : null);
+  return seen;
+}
+
+test('отказ при открытом поле подтягивает поле, затем подсказку: она важнее', async () => {
+  const next = review('s1', 'r2', { history: { id: 'a2' } });
+  for (const answer of [
+    { error: 'stale', frame: next },
+    { result: 'refused', reason: 'x', frame: next },
+    { result: 'unclear', reason: 'x', frame: next },
+    { error: 'stale', frame: working() },
+    { result: 'refused', reason: 'поле ввода не пустое' },
+  ]) {
+    const p = page({ s1: review('s1', 'r1', { history: { id: 'a1' } }), s2: review() });
+    p.press('KeyR', 'r');
+    p.type('шли');
+    const seen = watchScroll(p);
+    await send(p, answer);
+    assert.deepStrictEqual(seen, [['field', 'nearest'], ['hint', 'nearest']], JSON.stringify(answer));
+  }
+});
+
+test('поздний отказ и отправленное прокрутку не трогают', async () => {
+  const p = page({ s1: review('s1'), s2: review() });
+  p.press('KeyR', 'r');
+  p.type('шли');
+  const pending = hang(p);
+  await p.load('s2');
+  p.press('KeyR', 'r');
+  const seen = watchScroll(p);
+  pending.resolve({ result: 'refused', reason: 'x' });
+  await flush();
+  assert.deepStrictEqual(seen, []);
+  p.type('дошло');
+  await send(p, { result: 'sent', frame: working({ id: 's2' }) });
+  assert.deepStrictEqual(seen, []);
 });

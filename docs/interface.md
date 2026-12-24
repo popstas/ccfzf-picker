@@ -270,6 +270,16 @@ questions and the summaries the agent marked — and the header then says
 newest unanswered one if there is any. Unanswered questions can be answered from
 an older message too; answered or superseded ones are read only, and the panel
 says why. Picks and typed text stay with their own message.
+A working Claude Code session takes a reply too: on the `the agent is working`
+panel press `r` or `Enter`, and the text is typed into the session, where Claude
+Code queues it (`queued`). Codex and agy do not. When an answer is not sent —
+refused, unclear, or the questions changed — the comments and reply text are no
+longer tied to their message: they move to the panel you see next, and to the
+session's following messages, until you send or delete them; so does text
+typed on the `the agent is working` panel and not sent. A reply field left open
+by such a refusal is scrolled into view together with the reason. On a panel that
+cannot take them they are listed as lines. Picks stay with their questions. This
+needs a matching windows11-manager; with an older one the panel takes no reply.
 Any question can also be answered in your own words: press `Alt+Q` (the key from
 Settings) with nothing selected for the current question, or click `✎` at the end
 of a question. The field opens under that question; Enter saves and moves on to

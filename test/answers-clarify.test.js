@@ -147,7 +147,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     answersState: initialState(frames.s1),
     answersByHotkey: false, answersSeq: 0, answersBusy: false, answersEnding: false,
     answersDone: new Set(),
-    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersAsks: new Map(),
+    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(),
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0,
     answersHtml: '',
     setTimeout: fn => timers.push(fn),
@@ -191,9 +191,9 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'openOwn', 'closeDraft', 'draftKeydown',
-    'guardFieldKeys', 'replyKeydown', 'dropNote', 'withDrafts', 'loadAnswers', 'sendAnswers', 'applyAnswers',
+    'guardFieldKeys', 'replyKeydown', 'dropNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
     'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'flushAnswersDrafts',
-    'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'renderAnswers',
+    'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers',
     'clarifyRefusal', 'askable', 'openClarify', 'askDetails', 'settleAsk', 'retryAsk', 'dropAsk', 'renderKeeping'].map(sourceOf).join('\n')
     + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   if (ui) ctx.restoreAnswersDrafts(UiState.normalizeUiState(ui).answersDrafts);

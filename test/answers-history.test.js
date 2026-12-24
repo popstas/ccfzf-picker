@@ -108,11 +108,11 @@ test('выборы переезжают с live на пункт по самим 
   assert.deepStrictEqual(restored(itemOf({ history: undefined })), []);
 });
 
-test('409 с другим сообщением того же entry не переносит набранный ответ', () => {
+test('409 с другим сообщением того же entry: набранный ответ остаётся в открытом поле', () => {
   const on = (id, version) => review({ entry: 'live', version, history: history({ id }) });
   const st = A.setReply(A.initialState(on('a1', 'r1')), 'typed');
   const out = A.onResult(st, { error: 'stale', frame: on('b2', 'r2') }, 'close', { id: 's1', version: 'r1', entry: 'live' });
-  assert.strictEqual(out.state.reply, null);
+  assert.deepStrictEqual(out.state.reply, { text: 'typed' });
 });
 
 test('readOnly: выбор и отправка не работают, подсказка называет причину', () => {
@@ -190,11 +190,12 @@ test('ответ по другому entry текущий кадр не трог
   assert.strictEqual(A.onResult(st, { result: 'sent' }, 'close', { ...sent, entry: 'a1' }).late, undefined);
 });
 
-test('409 с кадром другого пункта не переносит набранный ответ в его поле', () => {
+test('409: поле ответа идёт за кадром, на котором можно ответить, и закрывается на readOnly и choices', () => {
   const st = A.setReply(A.initialState(review()), 'typed');
   const sent = { id: 's1', version: 'r1', entry: 'a1' };
-  const other = A.onResult(st, { error: 'stale', frame: review({ entry: 'b2', version: 'r2' }) }, 'close', sent);
-  assert.strictEqual(other.state.reply, null);
+  for (const frame of [review({ entry: 'b2', version: 'r2', readOnly: true }), frameOf({ version: 'r2' })]) {
+    assert.strictEqual(A.onResult(st, { error: 'stale', frame }, 'close', sent).state.reply, null, frame.kind);
+  }
   const same = A.onResult(st, { error: 'stale', frame: review({ version: 'r2' }) }, 'close', sent);
   assert.deepStrictEqual(same.state.reply, { text: 'typed' });
 });
@@ -215,7 +216,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
-    answersReplies: new Map(),
+    answersReplies: new Map(), answersCarry: new Set(),
     answersAsks: new Map(),
     keepDraft: () => {},
     answersPanel: { scrollTop: 0 },
@@ -234,7 +235,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
     shownQuestions: () => ({ querySelector: () => null }),
   };
   vm.createContext(ctx);
-  vm.runInContext(['withDrafts', 'loadAnswers', 'refreshAnswers', 'sendAnswers', 'notesNow', 'sendingThis',
+  vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'refreshAnswers', 'revealReply', 'sendAnswers', 'notesNow', 'sendingThis',
     'withOpenNote', 'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers']
     .map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = async (code, key, over = {}) => {

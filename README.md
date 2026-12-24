@@ -126,7 +126,9 @@ and a session opens in the terminal of your choice.
   a click brings its window forward and leaves the answers open behind it (pinned
   until closed), and a click on the rest of an option picks it.
   Whatever you picked or typed stays until it is sent,
-  even if you switch away or restart the picker. The answers open in a window
+  even if you switch away or restart the picker. A working Claude Code session
+  takes a reply too (`r`; it joins the session's queue), and the text of an answer
+  that did not go through follows you to the panel shown next. The answers open in a window
   of their own, next to the list and the task window: `Esc` closes it, and the
   list hotkey leaves it open. `Ctrl+=` / `Ctrl+-` change the text size of this
   panel. Needs windows11-manager on the same machine.

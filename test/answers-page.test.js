@@ -40,7 +40,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
-    answersReplies: new Map(),
+    answersReplies: new Map(), answersCarry: new Set(),
     answersAsks: new Map(),
     keepDraft: () => {},
     answersDraft: null,
@@ -293,7 +293,7 @@ test('тик с той же разметкой не пишет панель за
   let writes = 0;
   let head = '<div class="dot idle"></div>';
   const ctx = {
-    window: { PickerAnswers: { draftKey: PickerAnswers.draftKey, render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) } },
+    window: { PickerAnswers: { draftKey: PickerAnswers.draftKey, takesText: () => true, render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) } },
     answersState: {},
     answersHtml: '',
     answersPanel: { style: {}, querySelector: () => null },
@@ -315,7 +315,7 @@ test('тик с той же разметкой не пишет панель за
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(sourceOf('renderAnswers') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesShown', 'renderAnswers'].map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.renderAnswers();
   ctx.renderAnswers();
   assert.strictEqual(writes, 1);
@@ -342,7 +342,7 @@ function notePage(reply) {
     answersDone: new Set(),
     answersNotes: new Map([['s1', [NOTE]], ['s2', [NOTE]]]),
     answersPicks: new Map(),
-    answersReplies: new Map(),
+    answersReplies: new Map(), answersCarry: new Set(),
     answersAsks: new Map(),
     keepDraft: () => {},
     answersDraft: null,
@@ -362,7 +362,7 @@ function notePage(reply) {
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'dropNote',
-    'withDrafts', 'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
+    'carriedKeys', 'moveDraftText', 'withDrafts', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() { annotated++; }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, sent };
 }
@@ -585,7 +585,7 @@ test('renderAnswers переводит путь по строке кадра и 
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(sourceOf('renderAnswers') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesShown', 'renderAnswers'].map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.renderAnswers();
   assert.ok(html.includes('data-path="/Volumes/r/x/docs/a.md"'), html);
   assert.ok(html.includes('data-session="s2"'), html);

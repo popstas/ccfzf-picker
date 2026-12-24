@@ -37,7 +37,9 @@ async function run(call, answersIncludeSeen, answersAllowCommands) {
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
-    answersReplies: new Map(),
+    answersReplies: new Map(), answersCarry: new Set(),
+    answersAsks: new Map(),
+    keepDraft: () => {},
     syncReplyBox: () => {},
     closeDraft: () => {},
     // Объект из vm чужой по прототипу — deepStrictEqual нужен свой.
@@ -50,7 +52,7 @@ async function run(call, answersIncludeSeen, answersAllowCommands) {
     SEND,
   };
   vm.createContext(ctx);
-  vm.runInContext(['loadAnswers', 'withDrafts', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['loadAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'revealReply', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   await vm.runInContext(call, ctx);
   return calls;
 }
