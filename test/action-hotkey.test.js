@@ -143,9 +143,9 @@ test('^S — Snooze…, своей клавиши у снимков нет', () 
   assert.deepStrictEqual(menuKeys([{ id: 'snooze', label: 'Snooze…' }]), ['s']);
 });
 
-test('^B — To background, в меню буква b', () => {
+test('^B — To / from background, в меню буква b', () => {
   assert.deepStrictEqual(BUILTIN_SHORTCUTS.filter(e => e.code === 'KeyB'),
-    [{ code: 'KeyB', label: 'To background', action: 'background', needsAnswers: true }]);
+    [{ code: 'KeyB', label: 'To / from background', action: 'background', needsAnswers: true }]);
   assert.deepStrictEqual(menuKeys([{ id: 'background', label: 'To background' }]), ['b']);
 });
 

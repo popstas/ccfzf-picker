@@ -141,6 +141,17 @@
   }
 
   /**
+   * В фоне ли окно строки на **этой** машине — поле `background` записи окна
+   * (отметка стоит и окно свёрнуто). `minimized` о таком молчит намеренно.
+   * Старые менеджер и агрегатор поля не пишут — `false`.
+   */
+  function backgroundHere(row, state, configHost) {
+    const mine = normHost(configHost);
+    return Boolean(mine) && windowsOf(row, state)
+      .some(w => w && normHost(w.host) === mine && w.background === true);
+  }
+
+  /**
    * Порядок сессий для просьбы о раскладке.
    *
    * Список строк — тот, что человек видит сейчас: отфильтровал `/l foo` —
@@ -338,6 +349,6 @@
   return {
     trackerIcons,
     windowOf, windowsOf, normHost, canFocusRow, focusWindowOf, trackerHere, trackerHosts, focusPid,
-    mqttBaseFor, httpFor, httpForHost, managerHttp, openManager, unreadTargets, placeIds, minimizedHere,
+    mqttBaseFor, httpFor, httpForHost, managerHttp, openManager, unreadTargets, placeIds, minimizedHere, backgroundHere,
   };
 });

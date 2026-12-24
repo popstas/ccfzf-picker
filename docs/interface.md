@@ -213,6 +213,15 @@ off the taskbar until the session has something to ask — the same as
 session with a window on this machine (windows11-manager does the work). The
 picker stays open; the key does nothing in answers mode.
 
+While that window is in the background, the same place in the menu reads
+**`From background`** and `Ctrl+B` / `b` do the reverse: the mark is removed
+(`claude-wt window taskbar <session> auto`), so the taskbar button returns, and
+the window is raised as on Enter — the picker hides. Pressing `Ctrl+B` twice in a
+row therefore sends the window away and brings it back, without waiting for the
+list to catch up. A window you raised from the background with Enter offers
+`To background` again. With an older windows11-manager or ccfzf that does not
+report the state, the item always reads `To background`.
+
 `Ctrl+B` belongs to this action now: a `hotkey: Ctrl+B` of your own action in
 `config.yaml` is ignored, give it another combination.
 

@@ -84,7 +84,7 @@
     unread: 'Mark unread',
     seen: 'Mark seen',
     snooze: 'Snooze…',
-    background: 'To background',
+    background: 'To / from background',
     info: 'Session info',
     comment: 'Edit comment',
     editor: 'Open in editor',

@@ -401,6 +401,16 @@ test('placeIds без имени своей машины отдаёт пусто
   assert.deepStrictEqual(SessionWindows.placeIds(rows, STATE, ''), []);
 });
 
+test('backgroundHere: только своё окно и только настоящий true; без поля — false', () => {
+  const row = (host, background) => ({ windows: [{ host, pid: 1, background }] });
+  assert.strictEqual(SessionWindows.backgroundHere(row('desktop-box', true), STATE, 'desktop-box'), true);
+  assert.strictEqual(SessionWindows.backgroundHere(row('other-box', true), STATE, 'desktop-box'), false);
+  assert.strictEqual(SessionWindows.backgroundHere(row('desktop-box', 'true'), STATE, 'desktop-box'), false);
+  assert.strictEqual(SessionWindows.backgroundHere(row('desktop-box', undefined), STATE, 'desktop-box'), false);
+  assert.strictEqual(SessionWindows.backgroundHere(row('desktop-box', true), STATE, ''), false);
+  assert.strictEqual(SessionWindows.backgroundHere({ id: 's' }, STATE, 'desktop-box'), false);
+});
+
 // ---- minimizedHere и отсев stale из раскладки ------------------------------
 
 const NOW = 2_000_000;

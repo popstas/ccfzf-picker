@@ -1055,6 +1055,16 @@ test('To background — сразу под Snooze…, только на Windows �
   assert.ok(!ids({ os: 'windows', windowHere: true }, { kind: 'project', id: '/p', cwd: '/p' }).includes('background'));
 });
 
+test('окно в фоне — на месте To background стоит From background', () => {
+  const row = { id: 's1', live: true, agentUpdated: 5, agentSeen: true };
+  const opts = { os: 'windows', windowHere: true, inBackground: true };
+  const actions = availableActions(row, {}, opts);
+  const at = actions.findIndex(a => a.id === 'background');
+  assert.strictEqual(actions[at - 1].id, 'snooze');
+  assert.deepStrictEqual(actions[at], { id: 'background', label: 'From background', restore: true });
+  assert.ok(!availableActions(row, {}, { ...opts, windowHere: false }).some(a => a.id === 'background'));
+});
+
 test('Snooze… и Unsnooze — только у живой локальной сессии сразу после Mark unread / Mark seen', () => {
   const localLive = { id: 's1', live: true, agentUpdated: 5, agentSeen: true };
   const plain = availableActions(localLive).map(a => a.id);
