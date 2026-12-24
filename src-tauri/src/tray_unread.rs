@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use tauri::image::Image;
-use tauri::tray::TrayIcon;
+use tauri::tray::TrayIconId;
 use tauri::Manager;
 
 use crate::mqtt_status::{self, Link};
@@ -103,17 +103,20 @@ pub fn tooltip(count: usize, link: &Link) -> String {
 /// Вид иконки трея. Обе половины под одним замком, и перерисовка идёт под ним
 /// же: иначе такт одного потока мог бы поставить картинку без метки другого.
 ///
-/// Звать только из фоновых потоков: перерисовка ждёт главный, и главный,
-/// вставший на этом замке, её бы не дождался.
+/// Самого значка тут нет, только id: `app.exit` роняет лишь ссылку из
+/// `resources_table`, и копия в состоянии оставила бы мёртвый значок в трее
+/// Windows. Значок берётся на главном потоке, чтобы и временная копия не жила
+/// на фоновом в момент выхода.
 pub struct TrayLook {
-    tray: TrayIcon,
+    app: tauri::AppHandle,
+    id: TrayIconId,
     plain: Image<'static>,
     state: Mutex<(usize, Link)>,
 }
 
 impl TrayLook {
-    pub fn new(tray: TrayIcon, plain: Image<'static>) -> Self {
-        TrayLook { tray, plain, state: Mutex::new((0, Link::Connecting)) }
+    pub fn new(app: tauri::AppHandle, id: TrayIconId, plain: Image<'static>) -> Self {
+        TrayLook { app, id, plain, state: Mutex::new((0, Link::Connecting)) }
     }
 
     pub fn set_link(&self, link: Link) {
@@ -131,10 +134,15 @@ impl TrayLook {
     fn draw(&self, (count, link): &(usize, Link)) {
         let (width, height) = (self.plain.width(), self.plain.height());
         let rgba = compose(self.plain.rgba(), width, height, *count, link);
-        let _ = self.tray.set_tooltip(Some(tooltip(*count, link)));
-        // Шаблонность заново вместе с картинкой: на маке новая картинка иначе
-        // пришла бы цветной, и белый глиф пропал бы на светлой строке меню.
-        let _ = self.tray.set_icon_with_as_template(Some(Image::new_owned(rgba, width, height)), true);
+        let tip = tooltip(*count, link);
+        let (app, id) = (self.app.clone(), self.id.clone());
+        let _ = self.app.run_on_main_thread(move || {
+            let Some(tray) = app.tray_by_id(&id) else { return };
+            let _ = tray.set_tooltip(Some(tip));
+            // Шаблонность заново вместе с картинкой: на маке новая картинка иначе
+            // пришла бы цветной, и белый глиф пропал бы на светлой строке меню.
+            let _ = tray.set_icon_with_as_template(Some(Image::new_owned(rgba, width, height)), true);
+        });
     }
 }
 
@@ -235,6 +243,17 @@ mod tests {
     fn pixel(rgba: &[u8], side: u32, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * side + x) * 4) as usize;
         [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+    }
+
+    /// `app.exit` роняет только ссылку из `resources_table`: копия `TrayIcon` в
+    /// состоянии оставила бы мёртвый значок в трее Windows. Сторож текстовый:
+    /// значок без настоящего приложения не построить.
+    #[test]
+    fn tray_look_keeps_no_icon_handle() {
+        let src = include_str!("tray_unread.rs");
+        let body = src.split_once("pub struct TrayLook {").expect("TrayLook пропал").1;
+        let body = body.split_once('}').expect("поля не закрыты").0;
+        assert!(!body.replace("TrayIconId", "").contains("TrayIcon"), "TrayLook держит значок");
     }
 
     #[test]

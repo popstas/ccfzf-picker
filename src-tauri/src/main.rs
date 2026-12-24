@@ -5083,7 +5083,7 @@ fn main() {
                     }
                 })
                 .build(app)?;
-            app.manage(tray_unread::TrayLook::new(tray, tray_icon()));
+            app.manage(tray_unread::TrayLook::new(app.handle().clone(), tray.id().clone(), tray_icon()));
             spawn_mqtt_watch(app.handle().clone(), mqtt_item);
             app.manage(tray_unread::Unread::default());
             // Менеджер с режимом ответов есть только на Windows. Проверка в
