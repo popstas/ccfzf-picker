@@ -40,7 +40,7 @@ function page({ first = frame({ active: true }), rows = [SEEN], unreadError = nu
     answersEnding: false,
     answersDraft: null,
     answersPicks: new Map(),
-    answersReplies: new Map(), answersCarry: new Map(),
+    answersReplies: new Map(), answersCarry: new Set(),
     answersPanel: { scrollTop: 0 },
     lastState: { sessions: [] },
     rowsOf: () => rows,
@@ -64,7 +64,7 @@ function page({ first = frame({ active: true }), rows = [SEEN], unreadError = nu
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(['loadAnswers', 'unreadActive', 'refreshAnswers', 'carriedKey', 'moveDraftText', 'withDrafts', 'markUnread', 'answersRow']
+  vm.runInContext(['loadAnswers', 'unreadActive', 'refreshAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'markUnread', 'answersRow']
     .map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   const commands = () => log.calls.map(([cmd]) => cmd);
   return { ctx, log, commands };

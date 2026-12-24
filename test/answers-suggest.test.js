@@ -33,7 +33,7 @@ const FUNCTIONS = [
   'suggestField', 'suggestTyped', 'suggestFor', 'paintSuggest', 'insertSuggest', 'suggestKeydown', 'clickSuggest',
   'loadSkills', 'answersSkillsAt', 'openAnswersSuggest', 'paintAnswersSuggest', 'askLiveRows', 'rowsOf',
   'requestWindowIcons', 'notesNow', 'sendingThis', 'withOpenNote', 'openDraft', 'placeBox', 'writeReply', 'editNote',
-  'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown', 'typeReply', 'typeNote', 'carriedKey', 'moveDraftText', 'withDrafts',
+  'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown', 'typeReply', 'typeNote', 'carriedKeys', 'moveDraftText', 'withDrafts',
   'loadAnswers', 'sendAnswers', 'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
   'notesShown', 'renderAnswers', 'answersRow', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'openAnswers',
 ];
@@ -117,7 +117,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
-    answersReplies: new Map(), answersCarry: new Map(),
+    answersReplies: new Map(), answersCarry: new Set(),
     answersAsks: new Map(),
     answersDrafts: [],
     answersDirty: new Set(),

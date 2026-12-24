@@ -1525,8 +1525,8 @@
   const answersNotes = new Map();
   const answersPicks = new Map();
   const answersReplies = new Map();
-  // Набранное, что идёт за сессией, а не за сообщением (после отказа): id → ключ, под которым лежит.
-  const answersCarry = new Map();
+  // Ключи черновиков, что идут за сессией, а не за сообщением: после отказа и с кадра работающей.
+  const answersCarry = new Set();
   // Уточнения вопросов (`?`): с ответом, ожидающие и с ошибкой; на диск идут первые.
   const answersAsks = new Map();
   // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
@@ -4329,7 +4329,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const f = state.frame || {};
     const key = window.PickerAnswers.draftKey(f);
     // Пока ответ этой сессии уходит, текст не переезжает: `sent` снимает его по ключу отправки.
-    if (window.PickerAnswers.takesText(f) && answersBusy?.id !== f.id) moveDraftText(f.id, carriedKey(f.id), key, f);
+    if (window.PickerAnswers.takesText(f) && answersBusy?.id !== f.id) {
+      for (const from of new Set([...carriedKeys(f.id), key])) moveDraftText(from, key, f);
+    }
     const text = answersReplies.get(key);
     // Открытое после отказа поле показывает и то, что ждало под ключом этого кадра.
     if (state.reply && text && text !== state.reply.text) {
@@ -4339,17 +4341,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return window.PickerAnswers.restoreDraft(state, answersPicks.get(key), text);
   }
 
-  /** Где лежит несданный текст сессии: под ключом, куда его увели, иначе под её id. */
-  function carriedKey(id) {
-    const key = answersCarry.get(id);
-    return key && (answersNotes.get(key)?.length || answersReplies.get(key)) ? key : id;
+  /** Ключи сессии `id`, под которыми лежит несданный текст. */
+  function carriedKeys(id) {
+    return [...answersCarry].filter(k => k === id || k.startsWith(`${id} `));
   }
 
   /**
-   * Переложить несданный текст сессии `id` из-под `from` под `to` (на диске — оба
-   * ключа); без кадра `frame` — как есть, поле остаётся полем.
+   * Переложить несданный текст из-под `from` под `to` (на диске — оба ключа); без
+   * кадра `frame` — как есть, поле остаётся полем. `from === to` — только поле
+   * ответа в комментарий на `choices`.
    */
-  function moveDraftText(id, from, to, frame) {
+  function moveDraftText(from, to, frame) {
     const at = key => ({ notes: answersNotes.get(key), reply: answersReplies.get(key) });
     const src = from === to ? {} : at(from);
     const moving = !!(src.notes?.length || src.reply);
@@ -4358,11 +4360,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (from !== to) {
       answersNotes.delete(from);
       answersReplies.delete(from);
+      answersCarry.delete(from);
     }
     answersNotes.set(to, out.notes);
     if (out.reply) answersReplies.set(to, out.reply);
     else answersReplies.delete(to);
-    answersCarry.set(id, to);
+    answersCarry.add(to);
+    // Открытое поле под тем же ключом показывает слитое: иначе следующая буква стёрла бы перенесённое.
+    if (out.reply && answersState?.reply && window.PickerAnswers.draftKey(answersState.frame) === to) {
+      answersReply.value = out.reply;
+      answersState = window.PickerAnswers.setReply(answersState, out.reply);
+    }
     keepDraft(from);
     keepDraft(to);
   }
@@ -4372,13 +4380,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const f = answersState?.frame || {};
     if (f.loading) return [];
     if (window.PickerAnswers.takesText(f)) return notesNow();
-    const key = f.readOnly ? window.PickerAnswers.draftKey(f) : carriedKey(f.id);
-    const text = answersReplies.get(key);
+    const own = window.PickerAnswers.draftKey(f);
     const line = note => ({ ...note, saved: true });
-    return [
-      ...(f.readOnly ? notesNow() : (answersNotes.get(key) || []).map(line)),
-      ...(text ? [line({ quote: '', comment: text })] : []),
-    ];
+    // Свой ключ первым: у `readOnly` комментарии остаются с кнопками, их номера — как в `notesNow`.
+    return [...new Set([own, ...carriedKeys(f.id)])].flatMap(key => {
+      const notes = answersNotes.get(key) || [];
+      const text = answersReplies.get(key);
+      return [
+        ...(key === own && f.readOnly ? notes : notes.map(line)),
+        ...(text ? [line({ quote: '', comment: text })] : []),
+      ];
+    });
   }
 
   /**
@@ -4500,7 +4512,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const sentNotes = body.notes ? answersNotes.get(key) || [] : [];
     // Не ушло: набранное дальше идёт за сессией, а не за сообщением.
     const carry = () => {
-      if (answersNotes.get(key)?.length || answersReplies.get(key)) answersCarry.set(body.id, key);
+      if (answersNotes.get(key)?.length || answersReplies.get(key)) answersCarry.add(key);
+    };
+    // Уже вернулись на эту сессию — ждущий текст на её кадр; открытое поле не трогаем.
+    const adopt = () => {
+      if (answersState?.frame?.id === body.id && !answersState.reply && !answersDraft) answersState = withDrafts(answersState);
     };
     render();
     try {
@@ -4512,18 +4528,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // До проверок ниже: напечатанное убирается и тогда, когда с кадра ушли.
       if (reply && reply.result === 'sent') {
         answersNotes.set(key, (answersNotes.get(key) || []).filter(n => !sentNotes.includes(n)));
-        // Поле уходит только в `notes`: выбор пункта диалога его не отправлял.
-        if (body.notes) answersReplies.delete(key);
-        if (answersCarry.get(body.id) === key) answersCarry.delete(body.id);
+        // Текст уходит только в `notes`: выбор пункта диалога ждущее не отправлял.
+        if (body.notes) {
+          answersReplies.delete(key);
+          answersCarry.delete(key);
+        }
         // Кадр ушёл: уточнения ему больше не нужны, а пришедшее позже некуда класть.
         answersAsks.delete(key);
       }
       if (reply && (reply.result === 'refused' || reply.result === 'unclear' || reply.error === 'stale')) {
         carry();
         // Показан уже другой кадр — текст из-под старого ключа уходит под id, откуда его заберут.
-        if (reply.frame && window.PickerAnswers.draftKey(reply.frame) !== key && answersCarry.get(body.id) === key) {
-          moveDraftText(body.id, key, body.id);
-        }
+        // Открытое поле этого ключа оставляем: оно переедет вместе с кадром.
+        const typing = answersState?.reply && window.PickerAnswers.draftKey(answersState.frame) === key;
+        const moved = reply.frame && window.PickerAnswers.draftKey(reply.frame) !== key;
+        if (moved && !typing && answersCarry.has(key)) moveDraftText(key, body.id);
       }
       // Отказ и `unclear` выборы не трогают; `stale` — вопросы уже другие.
       if (reply && (reply.result === 'sent' || reply.error === 'stale')) answersPicks.delete(key);
@@ -4536,8 +4555,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         if (reply && (reply.result === 'refused' || reply.result === 'unclear')) {
           showNotice(window.PickerAnswers.reasonText(reply.reason));
         }
-        // Уже вернулись на эту сессию — текст на её кадр; открытое поле не трогаем.
-        if (answersState.frame?.id === body.id && !answersState.reply && !answersDraft) answersState = withDrafts(answersState);
+        adopt();
         return;
       }
       answersState = withDrafts(out.state);
@@ -4549,8 +4567,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
         goToNeighbour(out.state.frame, body.id, 1);
       }
     } catch (e) {
+      answersBusy = false;
       carry();
       keepDraft(key);
+      adopt();
       // Отказ транспорта по кадру, с которого уже ушли, — только в статуслайн,
       // с именем той сессии; подсказку чужого кадра он не трогает.
       const f = (answersState || {}).frame || {};
@@ -4869,7 +4889,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (answersDraft?.key === key && !answersDraft.clarify && answersBox.value.trim()) notes = withOpenNote(notes);
       next = window.UiState.keepAnswersDraft(next, {
         key, notes, picks: answersPicks.get(key), reply: answersReplies.get(key), asks: answersAsks.get(key),
-        carry: [...answersCarry.values()].includes(key),
+        carry: answersCarry.has(key),
       });
     }
     answersDirty.clear();
@@ -4898,7 +4918,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function restoreAnswersDrafts(list) {
     answersDrafts = list;
     for (const { key, notes, picks, reply, asks, carry } of list) {
-      if (carry) answersCarry.set(key.split(' ')[0], key);
+      if (carry) answersCarry.add(key);
       if (asks) answersAsks.set(key, asks);
       if (notes) answersNotes.set(key, notes);
       if (picks) answersPicks.set(key, picks);
@@ -5265,6 +5285,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersState = window.PickerAnswers.setReply(answersState, answersReply.value);
     const key = window.PickerAnswers.draftKey(answersState.frame);
     answersReplies.set(key, answersReply.value);
+    // На кадре работающей сессии вопросов нет: набранное — ей, а не этому сообщению.
+    if (answersState.frame.kind === 'none') answersCarry.add(key);
     keepDraftSoon(key);
   }
 

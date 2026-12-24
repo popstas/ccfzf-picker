@@ -992,7 +992,7 @@
    */
   function notesHtml(notes, asked = new Set()) {
     const items = notes.map((n, i) => {
-      if (isOwn(n) && asked.has(n.q)) return '';
+      if (!n.saved && isOwn(n) && asked.has(n.q)) return '';
       const quote = String(n.quote).replace(/\s+/g, ' ');
       const short = quote.length > 60 ? `${quote.slice(0, 60)}…` : quote;
       const cited = quote ? `<span class="ans-quote">${esc(short)}</span> - ` : isOwn(n) ? `${n.q} - ` : '';
@@ -1048,7 +1048,7 @@
       const answered = dimAnswered ? answeredSet(state.picks, notes) : new Set();
       for (const q of questionsOf(f)) {
         const cls = `ans-q${q.n === state.current ? ' current' : ''}${answered.has(q.n) ? ' answered' : ''}`;
-        const at = notes.findIndex(x => x.q === q.n);
+        const at = notes.findIndex(x => x.q === q.n && !x.saved);
         const ownButton = at < 0 && f.notesOk === true && !f.readOnly
           ? `<button type="button" class="ans-own" data-q="${esc(q.n)}" title="${ownTitle}" aria-label="Own answer"></button>` : '';
         const askButton = clarify && q.text != null

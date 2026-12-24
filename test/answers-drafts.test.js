@@ -147,7 +147,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
-    answersCarry: new Map(),
+    answersCarry: new Set(),
     answersAsks: new Map(),
     answersDrafts: [],
     answersDirty: new Set(),
@@ -185,7 +185,7 @@ function page(frames = { s1: choices(), s2: review() }) {
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'writeReply', 'editNote', 'closeDraft', 'draftKeydown',
     'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'sendAnswers',
     'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
-    'withOpenNote', 'carriedKey', 'moveDraftText', 'notesShown', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
+    'withOpenNote', 'carriedKeys', 'moveDraftText', 'notesShown', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
     + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));
   const load = async id => { await ctx.loadAnswers(id); };
@@ -801,7 +801,7 @@ test('пока ответ уходит, вернувшийся на сессию
   const invoke = p.ctx.invoke;
   p.ctx.invoke = (cmd, args) => (cmd === 'answers_press' ? new Promise(r => { done = r; }) : invoke(cmd, args));
   p.press('Enter', 'Enter');
-  p.ctx.answersCarry.set('s1', 's1 a1');
+  p.ctx.answersCarry.add('s1 a1');
   p.ctx.frames.s1 = item('a2');
   await p.load('s1');
   assert.deepStrictEqual(p.notes('s1 a2'), []);
@@ -878,4 +878,93 @@ test('на «Loading…» сохранённое не мелькает', () => {
   p.ctx.answersNotes.set('s2', [{ quote: '', comment: 'чужое', at: 0 }]);
   p.ctx.answersState = loadingState(choices(), 's2');
   assert.deepStrictEqual(plain(p.ctx.notesShown()), []);
+});
+
+/** Отправка повисла: вернуть функции, которыми она кончится. */
+function hang(p) {
+  const out = {};
+  const invoke = p.ctx.invoke;
+  p.ctx.invoke = (cmd, args) => (cmd === 'answers_press'
+    ? new Promise((resolve, reject) => Object.assign(out, { resolve, reject })) : invoke(cmd, args));
+  p.press('Enter', 'Enter');
+  p.ctx.invoke = invoke;
+  return out;
+}
+
+test('readOnly без ответа: ждущий текст виден строками и после возврата на прежний пункт', async () => {
+  for (const make of [item, id => review('s1', 'r', { history: { id } })]) {
+    const p = page({ s1: make('a1'), s2: review() });
+    p.press('KeyR', 'r');
+    if (make === item) p.write('не теряй'); else p.type('не теряй');
+    if (make === item) p.press('Enter', 'Enter');
+    await send(p, { result: 'refused', reason: 'окна нет', frame: working({ notesOk: false }) });
+    p.ctx.frames.s1 = { ...make('a1'), readOnly: true, reason: 'окна нет' };
+    await p.load('s1');
+    assert.ok(shown(p).includes('не теряй'), shown(p));
+  }
+});
+
+test('свой ответ, ждущий под другим ключом, на readOnly стоит строкой, а не под чужим вопросом', async () => {
+  const p = page({ s1: item('a1', { readOnly: true }), s2: review() });
+  p.ctx.answersNotes.set('s1', [{ ...PickerAnswers.ownDraft(item('a1'), 1), comment: 'ждёт' }]);
+  p.ctx.answersCarry.add('s1');
+  await p.load('s1');
+  const html = shown(p);
+  assert.ok(html.includes('1 - ждёт') && !html.includes('ans-ownrow') && !html.includes('ans-del'), html);
+});
+
+test('поздний отказ при открытом поле той же сессии: прежний текст — в поле, а не под ним', async () => {
+  const p = page({ s1: review('s1', 'r1', { history: { id: 'a1' } }), s2: review() });
+  p.press('KeyR', 'r');
+  p.type('первый');
+  const pending = hang(p);
+  p.ctx.frames.s1 = working();
+  await p.load('s2');
+  await p.load('s1');
+  p.press('KeyR', 'r');
+  p.type('второй');
+  pending.resolve({ result: 'unclear', reason: 'x', frame: working() });
+  await flush();
+  assert.strictEqual(p.ctx.answersReply.value, 'второй\n\nпервый');
+  assert.deepStrictEqual(plain(p.ctx.answersState.reply), { text: 'второй\n\nпервый' });
+});
+
+test('неотказанное на live без пункта не уезжает на другой пункт', async () => {
+  const live = review('s1', 'r1', { entry: 'live' });
+  const p = page({ s1: item('a1'), s2: review() });
+  p.ctx.answersState = initialState(live);
+  p.ctx.answersNotes.set('s1', [{ quote: 'Готово', comment: 'к этому', at: 0 }]);
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a1'), []);
+  assert.deepStrictEqual(p.notes(), [['Готово', 'к этому']]);
+});
+
+test('таймаут после ухода: текст сразу на кадре, а второй отказ не бросает первый', async () => {
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'первый');
+  const pending = hang(p);
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  pending.reject(new Error('timeout'));
+  await flush();
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'первый']]);
+  reply(p, 'второй');
+  await send(p, { result: 'refused', reason: 'x', frame: item('a2') });
+  p.ctx.frames.s1 = item('a3');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a3'), [['', 'первый'], ['', 'второй']]);
+});
+
+test('выбор пункта диалога не отвязывает ждущий текст от сессии', async () => {
+  const dialog = { kind: 'dialog', id: 's1', version: 'd', dialog: { options: [{ n: 1, text: 'x' }] }, waiting: [{ id: 's1' }] };
+  const p = page({ s1: item('a1'), s2: review() });
+  reply(p, 'раз');
+  await send(p, { result: 'refused', reason: 'x', frame: dialog });
+  p.ctx.press = { result: 'sent', frame: working({ notesOk: false }) };
+  p.press('Digit1', '1');
+  await flush();
+  assert.strictEqual(p.sent.length, 2);
+  p.ctx.frames.s1 = item('a2');
+  await p.load('s1');
+  assert.deepStrictEqual(p.notes('s1 a2'), [['', 'раз']]);
 });

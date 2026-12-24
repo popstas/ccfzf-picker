@@ -216,7 +216,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
-    answersReplies: new Map(), answersCarry: new Map(),
+    answersReplies: new Map(), answersCarry: new Set(),
     answersAsks: new Map(),
     keepDraft: () => {},
     answersPanel: { scrollTop: 0 },
@@ -235,7 +235,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
     shownQuestions: () => ({ querySelector: () => null }),
   };
   vm.createContext(ctx);
-  vm.runInContext(['carriedKey', 'moveDraftText', 'withDrafts', 'loadAnswers', 'refreshAnswers', 'sendAnswers', 'notesNow', 'sendingThis',
+  vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'refreshAnswers', 'sendAnswers', 'notesNow', 'sendingThis',
     'withOpenNote', 'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers']
     .map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = async (code, key, over = {}) => {

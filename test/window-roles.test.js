@@ -92,11 +92,11 @@ test('answers-open по другой сессии грузит её, комме�
     ROLE: 'answers', CONFIG: { answersIncludeSeen: false }, window: { PickerAnswers, getSelection: () => ({ removeAllRanges() {} }) },
     answersState: PickerAnswers.initialState(review('s1')), answersSeq: 0, answersBusy: false, answersDone: new Set(),
     answersDraft: { key: 's1', note: null, quote: 'q', at: 0 }, answersBox: { value: 'мой', hidden: false },
-    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Map(),
+    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(),
     keepDraft: () => {}, focusSearch: () => {}, syncReplyBox: () => {}, render: () => {}, showMode: () => {},
     shownModeAndQuery: () => ({ mode: 'answers' }),
     invoke: (cmd, args) => { list.push([cmd, args.id, args.active]); return Promise.resolve(review(args.id)); },
-  }, 'onAnswersOpen', 'openAnswers', 'loadAnswers', 'carriedKey', 'moveDraftText', 'withDrafts', 'closeDraft', 'withOpenNote');
+  }, 'onAnswersOpen', 'openAnswers', 'loadAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'closeDraft', 'withOpenNote');
   ctx.onAnswersOpen({ id: 's2', byHotkey: false });
   await flush();
   assert.deepStrictEqual(list, [['answers_frame', 's2', false]]);
