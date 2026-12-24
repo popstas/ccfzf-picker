@@ -32,9 +32,12 @@
    *
    * Буква `snooze` — `s` (Стас 22.12): прежде `^S` открывал режим снимков, у
    * того своей клавиши больше нет — только `/s`.
+   *
+   * Буква `background` — `b` (Стас 24.12): `^B` забран у настроенного в конфиге
+   * «Open in VS Code».
    */
   const BUILTIN_ACTION_KEYS = {
-    new: 'n', terminal: 't', unread: 'u', seen: 'd', snooze: 's', info: 'i',
+    new: 'n', terminal: 't', unread: 'u', seen: 'd', snooze: 's', background: 'b', info: 'i',
     comment: 'm', editor: 'o',
   };
 
@@ -81,6 +84,7 @@
     unread: 'Mark unread',
     seen: 'Mark seen',
     snooze: 'Snooze…',
+    background: 'To background',
     info: 'Session info',
     comment: 'Edit comment',
     editor: 'Open in editor',
@@ -141,6 +145,8 @@
       code: `Key${key.toUpperCase()}`,
       label: ACTION_LABELS[id],
       action: id,
+      // Тот же признак «только Windows», что у `^R`: на маке пункта нет.
+      ...(id === 'background' && { needsAnswers: true }),
     })),
     ...BUILTIN_MODE_KEYS,
   ];

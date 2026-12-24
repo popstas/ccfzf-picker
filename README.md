@@ -181,6 +181,10 @@ and a session opens in the terminal of your choice.
   default, until the time is up or you pick **Unsnooze**. On waking, with
   windows11-manager on this machine, the taskbar button of its window blinks
   yellow; its HTML dashboard leaves snoozed sessions out.
+- **To background** — `Ctrl+B` on the highlighted row or `^K` / right-click →
+  **To background** (Windows) minimizes the session's window and takes its button
+  off the taskbar until the session has something to ask; windows11-manager does
+  it, and the item is there only for a session with a window on this machine.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll.
   `Alt+←/→` changes its width and `Alt+↑/↓` its height; the size is remembered.

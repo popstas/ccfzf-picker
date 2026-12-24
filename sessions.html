@@ -6425,6 +6425,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // без дороги до него выбора нет, и пункта тоже.
       projectTypes: managerReachable() ? window.SessionActions.projectTypeChoices(projectRows) : undefined,
       snoozedUntil: snoozeResolved.untilOf.get(row && row.id) || 0,
+      windowHere: rowCanFocus(row),
     });
     if (window.OpenTransport.canOpenRemote(row, openManagerHere(), CONFIG.windowHost, managerReachable())) {
       actions.push({
@@ -7022,6 +7023,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (id === 'unsnooze') {
       unsnoozeRow(row);
+      return;
+    }
+    if (id === 'background') {
+      // Менеджер машины окна сворачивает его и прячет кнопку, пока сессии нечего спросить.
+      invoke('window_background', { id: row.id, target: { base: focusBase(row), http: focusHttp(row) } })
+        .catch((e) => { error = String(e); render(); });
       return;
     }
     if (id === 'open-remote') {
@@ -7938,8 +7945,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const directActionId = CODE_TO_ACTION[e.code];
       if (directActionId) {
         e.preventDefault();
-        // ^S: зажатая клавиша экран заново не открывает, а в режиме ответов snooze — `s`.
-        if (directActionId !== 'snooze' || (!e.repeat && !answersState)) runAction(rows[active], directActionId);
+        // ^S и ^B: зажатая клавиша не повторяется, а в режиме ответов `rows[active]` — не
+        // показанная сессия (snooze там — `s`).
+        if (!['snooze', 'background'].includes(directActionId) || (!e.repeat && !answersState)) {
+          runAction(rows[active], directActionId);
+        }
         return;
       }
     }
