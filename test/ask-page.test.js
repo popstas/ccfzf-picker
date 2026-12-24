@@ -32,7 +32,8 @@ const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
-  'issueName', 'loadAskSkills', 'askTyped', 'askSuggest', 'paintAskSkills', 'insertAskSkill', 'askLiveRows', 'rowsOf', 'requestWindowIcons',
+  'issueName', 'loadSkills', 'loadAskSkills', 'suggestField', 'suggestTyped', 'suggestFor', 'paintSuggest', 'paintAskSkills',
+  'insertSuggest', 'suggestKeydown', 'askLiveRows', 'rowsOf', 'requestWindowIcons',
 ];
 
 const HOME = '/p/home';
@@ -74,9 +75,6 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     askSaveTimer: 0,
     askErrorCwd: '',
     askSkills: new Map(),
-    askSkillWord: '',
-    askSkillPick: '',
-    askSkillScrolled: '',
     askLive: { state: null, rows: [] },
     render: () => {},
     sortMode: 'name',
@@ -85,10 +83,6 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     windowIcons: new Map(),
     windowIconHtml: SessionGlyph.windowIconHtml,
     taskNameHtml: SessionGlyph.taskNameHtml,
-    askSkillMoved: false,
-    askSkillDismissed: -1,
-    askSkillTyped: -1,
-    askSkillsHtml: '',
     askSkillsEl: { hidden: true, innerHTML: '', querySelector: () => null },
     escapeHtml: v => String(v).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`),
     fitAsk: () => {},
@@ -123,13 +117,15 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     Date,
   };
   vm.createContext(ctx);
-  vm.runInContext(FUNCTIONS.map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  const field = SESSIONS_HTML.match(/\n {2}const askField = suggestField\([\s\S]*?\n {2}\}\);\n/);
+  assert.ok(field, 'askField не найдено в sessions.html');
+  vm.runInContext(FUNCTIONS.map(sourceOf).join('\n') + field[0], ctx, { filename: 'sessions.html' });
   return {
     ctx, box, invoked, classes,
     saved: () => saved,
     calls: name => invoked.filter(([cmd]) => cmd === name).map(([, args]) => args),
     // Набор: значение и то, что делает обработчик `input`.
-    type(text) { box.value = text; ctx.askTyped(); },
+    type(text) { box.value = text; vm.runInContext('suggestTyped(askField)', ctx); },
   };
 }
 

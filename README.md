@@ -113,7 +113,9 @@ and a session opens in the terminal of your choice.
   to `✎`) asks for details on a question: a background fork of the session explains
   it under that question, and the session itself sees none of it (Claude Code
   sessions on the ssh server, needs `claude-wt` from a recent ccfzf there; a fork
-  costs money, more when it misses the prompt cache). A reply starting with `/` is run by Claude Code as a
+  costs money, more when it misses the prompt cache). The reply and comment
+  fields suggest `/` commands of the session's project (Claude Code only) and
+  `@` sessions, as the task window does. A reply starting with `/` is run by Claude Code as a
   command only if you allow it on the Answers tab; `!` is always refused.
   `http://` and `https://` links in the agent's text (not in questions or
   options) open in your browser on click. A path to a file

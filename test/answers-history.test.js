@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const NO_SUGGEST = require('./no-suggest');
 
 const A = require('../frontend-src/picker-answers.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
@@ -235,7 +236,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
   vm.createContext(ctx);
   vm.runInContext(['withDrafts', 'loadAnswers', 'refreshAnswers', 'sendAnswers', 'notesNow', 'sendingThis',
     'withOpenNote', 'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers']
-    .map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+    .map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = async (code, key, over = {}) => {
     const e = { code, key, preventDefault: () => {}, ...over };
     const handled = ctx.answersKeydown(e);

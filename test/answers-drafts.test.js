@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const NO_SUGGEST = require('./no-suggest');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const UiState = require('../frontend-src/ui-state.js');
@@ -184,7 +185,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'sendAnswers',
     'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
     'withOpenNote', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
-    + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
+    + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));
   const load = async id => { await ctx.loadAnswers(id); };
   const type = text => { ctx.answersReply.value = text; ctx.typeReply(); };

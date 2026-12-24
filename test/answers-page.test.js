@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const NO_SUGGEST = require('./no-suggest');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 
@@ -314,7 +315,7 @@ test('тик с той же разметкой не пишет панель за
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(sourceOf('renderAnswers'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(sourceOf('renderAnswers') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.renderAnswers();
   ctx.renderAnswers();
   assert.strictEqual(writes, 1);
@@ -362,7 +363,7 @@ function notePage(reply) {
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'dropNote',
     'withDrafts', 'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
-    + '\nfunction annotateSelection() { annotated++; }', ctx, { filename: 'sessions.html' });
+    + '\nfunction annotateSelection() { annotated++; }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, sent };
 }
 
@@ -584,7 +585,7 @@ test('renderAnswers переводит путь по строке кадра и 
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(sourceOf('renderAnswers'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(sourceOf('renderAnswers') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.renderAnswers();
   assert.ok(html.includes('data-path="/Volumes/r/x/docs/a.md"'), html);
   assert.ok(html.includes('data-session="s2"'), html);
