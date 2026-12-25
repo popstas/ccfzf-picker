@@ -143,7 +143,7 @@ test('показ: список начинает с чистой строки, as
     const done = [];
     const noop = () => {};
     const ctx = run({
-      ROLE: role, search: { value: '/a ', focus: noop, select: noop }, rows: [1], error: '',
+      ROLE: role, openTails: new Set(), search: { value: '/a ', focus: noop, select: noop }, rows: [1], error: '',
       active: 5, selectionReset: false, activePanel: 'x', hoverProjectCwd: 'x', message: {},
       document: { body: { classList: { remove: noop } } },
       invoke: () => Promise.resolve(), applyUsage: noop, paintUsage: noop, closeMenu: noop, closeInfo: noop,

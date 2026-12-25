@@ -280,7 +280,19 @@
            колонки. Само по себе оно опускание не делает: в низ своей колонки
            свёрнутую секцию отправляет `buildSections`, потому что по тому же
            списку считается порядок блоков, по которому ходят `←/→`. */
-        #list.blocks .block.collapsed { flex: 0 0 auto; max-height: none; }
+        #list.blocks .block.collapsed { flex: 0 0 auto; max-height: none; min-height: 0; }
+        /* Свёрнутые стоят вплотную: отрицательный отступ гасит `gap` колонки
+           (и обёртки типов — он там тот же). */
+        #list.blocks .block.collapsed + .block.collapsed { margin-top: -8px; }
+        #list.blocks .block.collapsed .row.section { padding-top: 5px; }
+        /* Многоточие свёрнутых панелей (foldTails): одна строка в 22px, названия
+           набраны как заголовок секции и обрезаются, а не переносятся. */
+        #list.blocks .row.tail-row { height: 22px; padding: 0 18px; white-space: nowrap; }
+        #list.blocks .tail-mark { font-size: 18px; line-height: 22px; color: var(--fg-dim); }
+        #list.blocks .tail-names {
+            min-width: 0; overflow: hidden; text-overflow: ellipsis;
+            font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-dim);
+        }
         /* Подзаголовок машины внутри блока чужих сессий: та же подпись, что и
            заголовок группы в узком списке, но мельче — заголовок блока над ней
            уже сказал, что это чужие. */
@@ -1458,7 +1470,7 @@
   // заголовок дня у снимков — такая же строка и с той же ценой, и в режиме
   // `/s` он и есть первая строка списка. Enter сразу после `/s` сворачивал бы
   // сегодняшний день вместо того, чтобы поднять свежую раскладку.
-  const HEADER_KINDS = new Set(['section', 'snapshot-day', 'snoozed-group']);
+  const HEADER_KINDS = new Set(['section', 'snapshot-day', 'snoozed-group', 'tail']);
   // Число колонок широкой раскладки — оттуда же, откуда его берёт разбор
   // ui.json: два числа разъехались бы, и панель из пятой колонки читалась бы
   // из файла, но не рисовалась.
@@ -1522,6 +1534,9 @@
   // Развёрнутые строки детей режима `minimal` — по id head, тоже в памяти
   // страницы.
   const expandedChildren = new Set();
+  // Номера колонок с раскрытым многоточием свёрнутых панелей (foldTails). Только
+  // в памяти и до следующего показа окна: запомни насовсем — место не освободилось бы.
+  const openTails = new Set();
   // Текст отказа: не смогли спросить удалённый хост или ответ пришёл не той формы.
   // Держится до первого удачного опроса, а не до следующей отрисовки, — иначе
   // он мигал бы раз в секунду.
@@ -2855,6 +2870,23 @@ const infoBackdrop = document.getElementById('info-backdrop');
     };
   }
 
+  /**
+   * Строка `⋯`: свёрнутые панели низа колонки (foldTails). Класс не `section` —
+   * заголовок секции перетаскивают, а тащить здесь нечего.
+   */
+  function tailItem(section) {
+    const index = rows.length;
+    rows.push({ kind: 'tail', column: section.column });
+    const names = escapeHtml(section.label);
+    return {
+      key: section.key,
+      html: `<div class="row tail-row" data-index="${index}" title="${names}">` +
+        `<span class="tail-mark">⋯</span>` +
+        (section.open ? '' : `<span class="tail-names">${names}</span>`) +
+        `</div>`,
+    };
+  }
+
   // Что нарисовано в каждом блоке. Своё состояние на блок, а не одно на весь
   // список: planListSync сравнивает содержимое одного контейнера, и общая
   // память заставляла бы его пересобирать все блоки на каждое изменение
@@ -2886,7 +2918,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // блок обязан быть высотой в свой заголовок, где бы он ни стоял. Долю
     // колонки ему давать нельзя — она вся ушла бы в пустоту.
     const collapsedClass = section.collapsed ? ' collapsed' : '';
-    const kindClass = section.kind === 'waiting' ? ' waiting' : '';
+    const kindClass = section.kind === 'waiting' || section.kind === 'tail' ? ` ${section.kind}` : '';
     return `<div class="block${collapsedClass}${kindClass}" data-block="${escapeHtml(section.key)}">` +
       `<div class="block-rows"></div></div>`;
   }
@@ -3012,6 +3044,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function itemsOfSection(section, nowSec) {
     if (section.kind === 'waiting') return [waitingItem(section)];
+    // У многоточия заголовка нет, оно само одна строка.
+    if (section.kind === 'tail') return [tailItem(section)];
     const from = rows.length;
     const items = [sectionItem(section)];
     if (section.collapsed) return items;
@@ -3073,7 +3107,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const projects = hideStale
       ? projectRows.filter(p => !window.StaleItems.isStale(p, nowSec, staleSettings(), 'project'))
       : projectRows;
-    const sections = window.PickerSections.buildSections({
+    const built = window.PickerSections.buildSections({
       groups, projects, snapshots: snapshotItemsFor(query),
       mode, query, trackerHere: trackerIsHere(),
       found: mode === 'transcripts' ? transcriptRows() : [],
@@ -3086,6 +3120,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       order: order[layoutName()],
       hidden: hidden[layoutName()],
     });
+    const sections = fullscreen ? window.PickerSections.foldTails(built, openTails) : built;
     // Иерархия переставляет строки внутри секции, уже отобранные запросом:
     // ребёнок, чей родитель не прошёл фильтр, стоит как обычно, с подписью.
     // Делается до отрисовки, и потому стрелки ходят по видимому порядку —
@@ -6043,6 +6078,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return;
     }
+    // Многоточие свёрнутых панелей: раскрыть или спрятать обратно. В ui.json не идёт.
+    if (row.kind === 'tail') {
+      if (!openTails.delete(row.column)) openTails.add(row.column);
+      render();
+      return;
+    }
     // Дети head одной строкой: развернуть или свернуть.
     if (row.kind === 'child-strip') {
       if (!expandedChildren.delete(row.key)) expandedChildren.add(row.key);
@@ -6350,7 +6391,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     const found = col.className.match(/col-(\d)/);
     const column = found ? Number(found[1]) : 1;
-    const blocks = [...col.querySelectorAll('.block')];
+    // Блок `⋯` — не секция: ни места в порядке, ни позиции броска у него нет.
+    const blocks = [...col.querySelectorAll('.block:not(.tail)')];
     return { col, column, at: dropIndexOf(blocks, y), keys: blocks.map(b => b.dataset.block) };
   }
 
@@ -6389,7 +6431,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const target = wideDropTarget(x, y);
       if (!target) return;
       const colRect = target.col.getBoundingClientRect();
-      const blocks = [...target.col.querySelectorAll('.block')];
+      const blocks = [...target.col.querySelectorAll('.block:not(.tail)')];
       const above = blocks[target.at - 1];
       const below = blocks[target.at];
       const top = below ? below.getBoundingClientRect().top
@@ -6763,7 +6805,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // У заголовка секции нет ни id, ни имени: меню на нём вышло бы озаглавленным
     // словом «undefined» и без единого работающего пункта. Его действие одно —
     // Enter, он же клик.
-    if (session.kind === 'section' || session.kind === 'snoozed-group' || session.kind === 'child-strip') return;
+    if (session.kind === 'section' || session.kind === 'snoozed-group' || session.kind === 'child-strip' || session.kind === 'tail') return;
     // Меню считается здесь же, а не спрашивается у бэкенда: всё, из чего оно
     // складывается, уже лежит в строке.
     const actions = actionsFor(session);
@@ -7202,7 +7244,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function runAction(row, id) {
     // У строки детей есть cwd, и настроенные действия приняли бы её за сессию.
-    if (!row || row.kind === 'child-strip') return;
+    // Многоточию `Session info` открывать не о ком.
+    if (!row || row.kind === 'child-strip' || row.kind === 'tail') return;
     const action = actionsFor(row).find(a => a.id === id);
     if (!action) return;
     // Эти три запускают в каталоге мимо openSession.
@@ -8600,6 +8643,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Панель прошлого показа забывается: её может уже не быть на экране, а
       // умолчание «первая не-заголовок» для свежего окна и есть верное.
       activePanel = '';
+      openTails.clear();
       // Наведение прошлого показа — туда же: указатель остался стоять на
       // строке проекта, пикер скрылся, а следующий показ рисует старый список
       // первым кадром. Без сброса paintProjectDim гасит его по каталогу,
