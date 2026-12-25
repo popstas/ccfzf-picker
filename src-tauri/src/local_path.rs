@@ -106,15 +106,49 @@ fn vault_file(path: &str, vaults: &[String]) -> Option<(String, String)> {
     })
 }
 
-fn obsidian_uri(path: &str) -> String {
-    let encoded: String = path
-        .bytes()
+fn percent(text: &str) -> String {
+    text.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
             _ => format!("%{b:02X}"),
         })
-        .collect();
-    format!("obsidian://open?path={encoded}&paneType=tab")
+        .collect()
+}
+
+fn obsidian_uri(path: &str) -> String {
+    format!("obsidian://open?path={}&paneType=tab", percent(path))
+}
+
+/// Заметка по имени: файл в вольте ищет сам Obsidian.
+fn note_uri(vault: &str, note: &str) -> String {
+    format!("obsidian://open?vault={}&file={}&paneType=tab", percent(vault), percent(note))
+}
+
+/// Хвосты `<родитель>/<вольт>` — по ним страница узнаёт, что сессия в вольте.
+fn vault_tails(vaults: &[String]) -> Vec<String> {
+    vaults
+        .iter()
+        .filter_map(|vault| {
+            let dirs: Vec<&str> = vault.split(['\\', '/']).filter(|s| !s.is_empty()).collect();
+            Some(dirs.get(dirs.len().checked_sub(2)?..)?.join("/"))
+        })
+        .collect()
+}
+
+/// Вольты этой машины для страницы.
+pub fn tails() -> Vec<String> {
+    vault_tails(&vaults())
+}
+
+/// Открыть заметку вольта и поднять её окно. Блокирует до 3 с (`raise`).
+pub fn open_note(vault: &str, note: &str) -> Result<(), String> {
+    if !tails().iter().any(|t| t.rsplit('/').next() == Some(vault)) {
+        return Err(format!("not an Obsidian vault: {vault}"));
+    }
+    crate::open_http_url(&note_uri(vault, note))?;
+    // Заголовок окна — имя заметки без `#Заголовок`.
+    raise(note.split('#').next().unwrap_or(note).trim_end(), vault);
+    Ok(())
 }
 
 /// Окно этой заметки по заголовку `<имя> - <вольт> - Obsidian <версия>`. Имя —
@@ -123,7 +157,8 @@ fn obsidian_uri(path: &str) -> String {
 fn is_note_window(title: &str, file: &str, vault: &str) -> bool {
     let name = file.rsplit(['\\', '/']).next().unwrap_or(file);
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
-    [stem, name].iter().any(|n| title.starts_with(&format!("{n} - {vault} - Obsidian")))
+    let title = title.to_lowercase();
+    [stem, name].iter().any(|n| title.starts_with(&format!("{n} - {vault} - Obsidian").to_lowercase()))
 }
 
 /// Поднять окно заметки: сам Obsidian этого не делает даже с правом переднего
@@ -254,6 +289,16 @@ mod tests {
     }
 
     #[test]
+    fn хвосты_вольтов_и_адрес_заметки() {
+        let v = [r"Y:\p\obsidian\home".to_string(), "/Users/user/obsidian/work/".to_string()];
+        assert_eq!(vault_tails(&v), ["obsidian/home", "obsidian/work"]);
+        assert_eq!(
+            note_uri("home", "a b/я&#Итог"),
+            "obsidian://open?vault=home&file=a%20b%2F%D1%8F%26%23%D0%98%D1%82%D0%BE%D0%B3&paneType=tab"
+        );
+    }
+
+    #[test]
     fn окно_заметки_узнаётся_по_заголовку() {
         let note = r"Y:\p\home\N\Очередь выкаток - head.md";
         assert!(is_note_window("Очередь выкаток - head - home - Obsidian 1.15.1", note, "home"));
@@ -265,6 +310,8 @@ mod tests {
             "Очередь выкаток - head - home - Visual Studio Code", "head - home - Obsidian 1.15.1", ""] {
             assert!(!is_note_window(title, note, "home"), "{title}");
         }
+        // Имя из `[[…]]` пишет агент: регистр может не совпасть с файлом.
+        assert!(is_note_window("Стек - home - Obsidian 1.15.1", "стек", "home"));
     }
 
     #[test]
