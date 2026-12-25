@@ -41,6 +41,7 @@ mod state_source;
 mod tracker_signal;
 mod tray_unread;
 mod user_idle;
+mod webview_memory;
 mod wezterm_bell;
 // После `mod log`: макрос `ccfzf_log!` виден модулю только ниже своего объявления.
 mod auto_compact;
@@ -364,6 +365,7 @@ fn hide_window(app: &tauri::AppHandle, win: Win) {
         return;
     }
     let _ = window.hide();
+    webview_memory::set_low(&window, true);
     // `once` снимается здесь, на единственной дороге гашения, и **до**
     // `picker-hidden`: страница по нему перерисует кнопку, и Rust к этому
     // моменту уже обязан быть в `off`. Снимай его на показе — и показ на миг
@@ -647,6 +649,11 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
     // той ширины.
     if let Err(e) = apply_picker_size(app, &window, win, fullscreen) {
         ccfzf_log!("{e}");
+    }
+    webview_memory::set_low(&window, false);
+    // Свежий список — раньше показа и раньше событий, которые на него смотрят.
+    if let Some(poller) = app.try_state::<poller::Poller>() {
+        poller.send_snapshot(app, win);
     }
     let _ = window.show();
     // Подложка — после показа: монитор она берёт у самого окна пикера
@@ -4812,7 +4819,13 @@ fn main() {
             for win in Win::ALL {
                 let conf = app.config().app.windows.iter().find(|c| c.label == win.label()).cloned();
                 let Some(conf) = conf else { continue };
-                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?.build()?;
+                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?
+                    .on_page_load(|window, payload| {
+                        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                            webview_memory::low_after_load(window);
+                        }
+                    })
+                    .build()?;
                 let handle = app.handle().clone();
                 window.on_window_event(move |event| match event {
                     tauri::WindowEvent::Focused(focused) => {
@@ -5560,6 +5573,22 @@ mod tests {
             let at = setup.find(&format!("app.manage({state}")).unwrap_or_else(|| panic!("{state} не найден"));
             assert!(at < built, "{state} появляется после окон");
         }
+    }
+
+    /// Скрытое окно отдаёт память (`webview_memory`), видимое на Low не остаётся:
+    /// Normal — до `show()`, Low — после `hide()`, и других дорог у окон пикера нет.
+    #[test]
+    fn hidden_windows_give_memory_back() {
+        let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
+        let body = |head: &str| src.split_once(head).unwrap().1.split_once("\n}").unwrap().0;
+        let show = body("fn show_window(");
+        assert!(show.find("set_low(&window, false)").unwrap() < show.find("window.show()").unwrap());
+        let hide = body("fn hide_window(");
+        assert!(hide.find("window.hide()").unwrap() < hide.find("set_low(&window, true)").unwrap());
+        assert_eq!(src.matches("window.hide();").count(), 1, "гашение мимо hide_window");
+        // Второй `show()` — окна настроек, оно не из `Win`.
+        assert_eq!(src.matches("window.show();").count(), 2, "показ мимо show_window");
+        assert!(body(".setup(move |app| {").contains("webview_memory::low_after_load("), "скрытое с запуска окно");
     }
 
     /// Позиция pin приходит со страницы строкой; незнакомое слово — отказ,
