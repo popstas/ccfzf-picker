@@ -283,6 +283,36 @@ pub fn search_transcripts(source: &Source, query: &str, alt: &str) -> Result<ser
     serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --search: {e}"))
 }
 
+fn answers_args(source: &Source, id: &str) -> Vec<String> {
+    ccfzf_args(source, &["--answers", id])
+}
+
+/// Ошибка — любой ненулевой код и не JSON. Код 2 при проверенном id значит, что
+/// ccfzf прежней версии принял `--answers` за имя проекта и ушёл в fzf без tty.
+fn answers_outcome(code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> Result<serde_json::Value, String> {
+    match code {
+        Some(0) => serde_json::from_slice(stdout).map_err(|e| format!("bad json from ccfzf --answers: {e}")),
+        Some(2) => Err("update ccfzf".to_string()),
+        _ => {
+            let err = String::from_utf8_lossy(stderr);
+            Err(format!("ccfzf exited with {}: {}", code.map_or("signal".to_string(), |c| c.to_string()), err.trim()))
+        }
+    }
+}
+
+/// Прошлые ответы сессии из её лога (`ccfzf --answers`). Id едет аргументом в
+/// чужой шелл, поэтому только UUID.
+pub fn session_answers(source: &Source, id: &str) -> Result<serde_json::Value, String> {
+    if !looks_like_session_id(id) {
+        return Err("not a session id".to_string());
+    }
+    let out = command_for(source, false)?
+        .args(answers_args(source, id))
+        .output()
+        .map_err(|e| format!("failed to start: {e}"))?;
+    answers_outcome(out.status.code(), &out.stdout, &out.stderr)
+}
+
 fn skills_args(source: &Source) -> Vec<String> {
     ccfzf_args(source, &["--skills"])
 }
@@ -562,7 +592,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
+        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, answers_args, answers_outcome, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
     };
 
@@ -864,6 +894,31 @@ mod tests {
             vec!["ccfzf".to_string(), "--search".to_string()]
         );
         assert_eq!(search_args(&Source::Local), vec!["--search".to_string()]);
+    }
+
+    #[test]
+    fn answers_args_differ_by_transport() {
+        let id = "b5a54ce3-a022-4c9a-aa91-e306d75bdc76";
+        assert_eq!(answers_args(&Source::Ssh("remote-host".into()), id), vec!["ccfzf", "--answers", id]);
+        assert_eq!(answers_args(&Source::Local, id), vec!["--answers", id]);
+    }
+
+    #[test]
+    fn answers_outcome_oshibka_na_lyuboy_kod_i_ne_json() {
+        assert_eq!(answers_outcome(Some(0), b"{\"items\":[]}", b"").unwrap()["items"], serde_json::json!([]));
+        // Id проверен заранее: код 2 — старый ccfzf (`--answers` для него имя проекта, fzf без tty).
+        assert_eq!(answers_outcome(Some(2), b"", b"/dev/tty: No such device"), Err("update ccfzf".to_string()));
+        let gone = answers_outcome(Some(1), b"", b"ccfzf: session x has no transcript\n").unwrap_err();
+        assert!(gone.ends_with("ccfzf: session x has no transcript"), "{gone}");
+        assert!(answers_outcome(None, b"", b"").is_err());
+        assert!(answers_outcome(Some(0), b"usage: ccfzf", b"").unwrap_err().starts_with("bad json"));
+    }
+
+    #[test]
+    fn answers_ne_prinimaet_chuzhoy_id() {
+        // Id уезжает аргументом в чужой шелл.
+        let v = session_answers(&Source::Ssh("h".into()), "x; rm -rf ~");
+        assert_eq!(v, Err("not a session id".to_string()));
     }
 
     #[test]

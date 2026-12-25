@@ -22,7 +22,7 @@ function page() {
   let node = null;
   let filled = 0;
   const ctx = {
-    window: { PickerAnswers, PathMap: { vaultOf: () => '' } },
+    window: { PickerAnswers, Vendors: require('../frontend-src/vendors.js'), PathMap: { vaultOf: () => '' } },
     answersState: PickerAnswers.initialState({
       kind: 'choices', id: 's1', version: 'v1', waiting: [],
       questions: [{ n: 1, text: 'Да?', options: [{ letter: 'a', text: 'да' }] }],
@@ -62,7 +62,7 @@ function page() {
     requestWindowIcons: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['sizeAgeHtml', 'renderAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['sizeAgeHtml', 'renderAnswers', 'hasLog'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, meta: () => node.html, writes: () => writes, filled: () => filled };
 }
 

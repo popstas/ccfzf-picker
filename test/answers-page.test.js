@@ -36,7 +36,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     window: { PickerAnswers, getSelection: () => selection },
     answersState: PickerAnswers.initialState(frame),
     answersByHotkey: false,
-    answersBusy: false,
+    answersLog: null, answersBusy: false,
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
@@ -355,7 +355,7 @@ test('тик с той же разметкой не пишет панель за
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesShown', 'renderAnswers'].map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesShown', 'renderAnswers', 'hasLog'].map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.renderAnswers();
   ctx.renderAnswers();
   assert.strictEqual(writes, 1);
@@ -378,7 +378,7 @@ function notePage(reply) {
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
     answersState: PickerAnswers.initialState(NOTED),
-    answersBusy: false,
+    answersLog: null, answersBusy: false,
     answersDone: new Set(),
     answersNotes: new Map([['s1', [NOTE]], ['s2', [NOTE]]]),
     answersPicks: new Map(),
@@ -402,7 +402,7 @@ function notePage(reply) {
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'dropNote',
-    'carriedKeys', 'moveDraftText', 'withDrafts', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
+    'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersClick', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() { annotated++; }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, sent };
 }
@@ -631,7 +631,7 @@ test('mousedown с Shift по пути не тянет выделение, бе�
 test('renderAnswers переводит путь по строке кадра и pathMap', () => {
   let html = '';
   const ctx = {
-    window: { PickerAnswers, PathMap: require('../frontend-src/path-map.js') },
+    window: { PickerAnswers, Vendors: require('../frontend-src/vendors.js'), PathMap: require('../frontend-src/path-map.js') },
     answersState: PickerAnswers.initialState({ ...CHOICES, message: 'см. `docs/a.md` у @co-x' }),
     obsidianVaults: [],
     answersSessionOf: name => (name === 'co-x' ? 's2' : null),
@@ -653,7 +653,7 @@ test('renderAnswers переводит путь по строке кадра и 
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesShown', 'renderAnswers'].map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesShown', 'renderAnswers', 'hasLog'].map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.renderAnswers();
   assert.ok(html.includes('data-path="/Volumes/r/x/docs/a.md"'), html);
   assert.ok(html.includes('data-session="s2"'), html);
@@ -662,7 +662,7 @@ test('renderAnswers переводит путь по строке кадра и 
 test('renderAnswers: вольт ссылок — по каталогу строки кадра', () => {
   let html = '';
   const ctx = {
-    window: { PickerAnswers, PathMap: require('../frontend-src/path-map.js') },
+    window: { PickerAnswers, PathMap: require('../frontend-src/path-map.js'), Vendors: require('../frontend-src/vendors.js') },
     obsidianVaults: ['obsidian/home'],
     answersState: PickerAnswers.initialState({ ...CHOICES, message: 'см. [[a]]' }),
     answersSessionOf: () => null,
@@ -684,7 +684,7 @@ test('renderAnswers: вольт ссылок — по каталогу стро�
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesShown', 'renderAnswers'].map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesShown', 'renderAnswers', 'hasLog'].map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.renderAnswers();
   assert.ok(html.includes('data-note="a" data-vault="home"'), html);
 });
