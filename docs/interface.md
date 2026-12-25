@@ -264,6 +264,11 @@ question, or moving to it, also scrolls **Send** into view (unless the current
 question would then be pushed off screen). In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
+The panel header is the session's list row: its name and marks, and on the right
+the context used, the prompt cache timer, the message count and the age, with the
+colours and the `context` / `cache` / `prompts` switches of the list (a session
+that is not in the list gets only its name and state). In a narrow window the
+name is cut, not these figures.
 `Ctrl+↑` / `Ctrl+↓` page through the session's recent significant answers —
 questions and the summaries the agent marked — and the header then says
 `answer 2 of 3 · 00:19` (`· summary` for a marked one). The mode opens on the

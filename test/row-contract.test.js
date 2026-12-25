@@ -2107,7 +2107,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   const source = pageFunctions(
     'markToggleId(row)', 'rowKey(session)', 'snoozeOptsFor(row)', 'snoozeBadgeHtml(session, nowSec)',
     'nameTagsHtml(session, depth)', "sessionNameHtml(session, depth, tail = '', title = '')",
-    'sessionItem(session, nowSec)', 'subheadItem(row)',
+    'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec)', 'subheadItem(row)',
     'snoozedGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()', 'childStripItem(row, nowSec)');

@@ -159,7 +159,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     answersDraft: null, answersLastOpt: null, replyShown: false,
     answersBox: box(),
     answersReply: box(),
-    answersBody: { innerHTML: '', querySelector: () => rectAt(() => 10), querySelectorAll: () => [node(0), node(100 + 50 * blocks(9)), ...hidden] },
+    answersBody: { innerHTML: '', querySelector: sel => (sel === '.ans-head .meta' ? null : rectAt(() => 10)), querySelectorAll: () => [node(0), node(100 + 50 * blocks(9)), ...hidden] },
     answersPanel: { querySelector: () => null, ...rectAt(() => 10), scrollTop: 0, clientHeight: 600, style: {} },
     shownQuestions: () => ({
       querySelector: sel => {
