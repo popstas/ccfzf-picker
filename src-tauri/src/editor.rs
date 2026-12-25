@@ -120,33 +120,33 @@ fn known(setting: &str) -> Option<&'static Known> {
 }
 
 fn candidates(k: &Known, env: &Env) -> Vec<PathBuf> {
+    // Строкой, а не `Path::join`: тот клеит разделителем машины сборки, а не той
+    // системы, под которую ищем, — и тесты всех трёх идут на любой машине.
+    let under = |root: &Path, sep: char, rel: &str| {
+        PathBuf::from(format!("{}{sep}{rel}", root.display().to_string().trim_end_matches(sep)))
+    };
     match env.os {
         Os::Mac => {
-            let mut out = vec![Path::new("/Applications").join(k.mac_app)];
+            let mut out = vec![under(Path::new("/Applications"), '/', k.mac_app)];
             if let Some(home) = &env.home {
-                out.push(home.join("Applications").join(k.mac_app));
+                out.push(under(home, '/', &format!("Applications/{}", k.mac_app)));
             }
             out
         }
         Os::Windows => {
-            // Строкой, а не `Path::join`: тесты идут и на Linux, где `\` не
-            // разделитель, а склеивать надо по-windows-ски.
-            let under = |root: &Path, rel: &str| {
-                PathBuf::from(format!("{}\\{}", root.display().to_string().trim_end_matches('\\'), rel))
-            };
             let mut out = Vec::new();
             if let Some(local) = &env.local_app_data {
-                out.push(under(local, &format!(r"Programs\{}", k.win_exe)));
+                out.push(under(local, '\\', &format!(r"Programs\{}", k.win_exe)));
             }
             if let Some(pf) = &env.program_files {
-                out.push(under(pf, k.win_exe));
+                out.push(under(pf, '\\', k.win_exe));
             }
             out
         }
         Os::Other => env
             .path
             .iter()
-            .flat_map(|dir| k.unix_bins.iter().map(move |bin| dir.join(bin)))
+            .flat_map(|dir| k.unix_bins.iter().map(move |bin| under(dir, '/', bin)))
             .collect(),
     }
 }

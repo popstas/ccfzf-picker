@@ -1011,3 +1011,27 @@ test('поздний отказ и отправленное прокрутку �
   await send(p, { result: 'sent', frame: working({ id: 's2' }) });
   assert.deepStrictEqual(seen, []);
 });
+
+// ── фокус на Send (Стас 25.12) ──────────────────────────────────────────────
+
+test('onSend едет с выборами черновика, без поля — false', () => {
+  const draft = { version: 'v1', picks: [{ n: 1, letter: 'b' }], current: 2 };
+  assert.strictEqual(restoreDraft(initialState(choices()), { ...draft, onSend: true }).onSend, true);
+  assert.strictEqual(restoreDraft(initialState(choices()), draft).onSend, false);
+});
+
+test('фокус на Send переживает перезапуск и тянет строку Send в вид с вопроса из середины', async () => {
+  const p = page();
+  const seen = [];
+  p.ctx.shownQuestions = () => ({ querySelector: sel => ({ scrollIntoView: () => seen.push(sel) }) });
+  p.press('ArrowDown', 'ArrowDown');
+  p.press('KeyA', 'a'); // вопрос 2
+  seen.length = 0;
+  p.press('KeyA', 'a'); // вопрос 1 — последним по счёту
+  assert.strictEqual(p.ctx.answersState.onSend, true);
+  assert.ok(seen.includes('.ans-line'), String(seen));
+  const q = page();
+  q.ctx.restoreAnswersDrafts(UiState.normalizeUiState(p.ctx.disk, {}).answersDrafts);
+  await q.load('s1');
+  assert.strictEqual(q.ctx.answersState.onSend, true);
+});

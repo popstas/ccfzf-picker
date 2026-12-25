@@ -122,7 +122,8 @@ a Mac). Tabs on the left, the page on the right.
   already seen sessions** (on by default): answers mode also offers sessions
   whose questions you have already looked at. **Dim answered questions**
   (`answersDimAnswered`, on by default): questions you have answered fade, except
-  the current one, so the ones left stand out. **Allow replies starting with /** (`answersAllowCommands`,
+  the current one, so the ones left stand out; once all are answered, the focus is
+  on **Send** and all of them fade. **Allow replies starting with /** (`answersAllowCommands`,
   off by default): a reply you type that starts with `/`, with no option picked,
   is sent, and Claude Code runs it as a command — `/context`, `/compact`, a
   skill. An unfinished name is completed by Claude Code's own command menu, as

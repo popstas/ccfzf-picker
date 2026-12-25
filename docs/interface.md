@@ -46,6 +46,9 @@ The picker has up to three windows, and all of them can be open at once: the
   The number appears after the first poll of the list: with `backgroundRefresh:
   false`, once a picker window has been opened. A lost MQTT broker is a red dot in the upper right
   corner. The middle click does only what it is set to.
+- On Windows only one picker runs per user session: a second start exits at once,
+  adding no tray icon and no hotkeys, and the running one is left as it is. To
+  start another copy, quit the running one from the tray menu first.
 - **`Esc`** closes only the window it is pressed in (in the list the first `Esc`
   still clears the search). Closing after a sent answer, a started task or an
   opened session, and `Alt+F4`, also close that window alone.
@@ -299,6 +302,13 @@ Questions already answered, by an option or in your own words, fade, so the ones
 left stand out. The current question never fades: move to an answered one or click
 it to read it at full strength. **Dim answered questions** on the Answers settings
 tab (`answersDimAnswered`) turns this off.
+Once every question is answered, the focus moves to **Send**: a bar marks the
+`answer:` line, the button gets a frame, and no question is current, so all of
+them fade. `Enter` sends and the last letter again still does; another letter
+changes the last answer and leaves the focus where it is. `↑` goes back to the
+last question, `↓` to the first, `Backspace` takes the last pick back, a click on
+a question moves to it; while everything is answered, **Send** is one more stop
+of `↑` / `↓` after the last question.
 When a question lacks context, press `?` (in any layout) for the current question,
 or click the `?` button next to `✎`: type what is unclear — or nothing, meaning
 "explain in more detail" — and press Enter. `asking…` appears under the question

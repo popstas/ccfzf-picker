@@ -451,6 +451,12 @@ test('@: иконки сессий просятся и в окне Answer', asyn
   assert.deepStrictEqual(p.calls('window_icons'), [{ paths: ['w.ico'] }]);
 });
 
+test('значок сессии кадра просится без списка и без открытого поля', async () => {
+  const sessions = [{ id: 's1', title: 'with-icon', live: true, source: 'host', window: { host: 'pc', icon: 'w.ico' } }];
+  const p = page({ sessions });
+  assert.deepStrictEqual(p.calls('window_icons'), [{ paths: ['w.ico'] }]);
+});
+
 test('разметка и стили: список под каждым полем, гаснет с ним, у #ans-box привязан к полю', () => {
   assert.match(SESSIONS_HTML, /<textarea id="ans-box"[^>]*><\/textarea><div id="ans-box-skills" class="ans-skills" hidden><\/div>/);
   assert.match(SESSIONS_HTML, /<textarea id="ans-reply"[^>]*><\/textarea><div id="ans-reply-skills" class="ans-skills" hidden><\/div>/);

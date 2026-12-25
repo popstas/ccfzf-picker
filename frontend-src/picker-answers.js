@@ -138,7 +138,7 @@
   function initialState(frame) {
     const qs = questionsOf(frame);
     // `reply` — поле ответа кадра `review`: null закрыто, `{ text }` открыто.
-    return { frame: frame || null, picks: [], current: qs.length ? qs[0].n : null, hint: '', reply: null };
+    return { frame: frame || null, picks: [], current: qs.length ? qs[0].n : null, onSend: false, hint: '', reply: null };
   }
 
   /** Текст поля ответа в состояние: поле — узел страницы, набор там. */
@@ -189,7 +189,7 @@
     const f = state.frame || {};
     if (f.kind === 'choices' && picked
       && (picked.version === f.version || (f.history?.id && asked(picked.questions) === asked(f.questions)))) {
-      return { ...state, picks: picked.picks, current: picked.current };
+      return { ...state, picks: picked.picks, current: picked.current, onSend: picked.onSend === true };
     }
     if (takesReply(f) && replyText && !annotateRefusal(f)) return { ...state, draft: replyText };
     return state;
@@ -315,6 +315,21 @@
 
   /** Номера отвеченных вопросов: выбран вариант или написан свой ответ. */
   const answeredSet = (picks, notes) => new Set([...picks.map(p => p.n), ...(notes || []).filter(isOwn).map(x => x.q)]);
+
+  const allAnswered = (qs, picks, notes) => {
+    const answered = answeredSet(picks, notes);
+    return qs.every(q => answered.has(q.n));
+  };
+
+  /**
+   * Фокус на кнопке Send (Стас 25.12). Флаг `onSend` живёт, только пока отвечены
+   * все: крестик у своего ответа состояние не трогает, поэтому спрашивают это, а
+   * не поле. `notes` — уже после `notesFor`.
+   */
+  function sendFocused(state, notes) {
+    const f = state.frame || {};
+    return state.onSend === true && f.kind === 'choices' && !f.readOnly && allAnswered(questionsOf(f), state.picks, notes);
+  }
 
   /**
    * Следующий вопрос без ответа после `n`, по кругу; все отвечены — `n`.
@@ -456,12 +471,11 @@
     }
     // Повтор последнего выбора, когда отвечено всё, — отправка, как на доске.
     const last = state.picks[state.picks.length - 1];
-    const answered = answeredSet(state.picks, notes);
-    if (last && last.n === q.n && last.letter === letter && qs.every(x => answered.has(x.n))) {
+    if (last && last.n === q.n && last.letter === letter && allAnswered(qs, state.picks, notes)) {
       return onKey(state, 'Enter', notes);
     }
     const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
-    return { state: { ...state, picks, current: nextOpen(qs, picks, q.n, notes), hint: '' }, handled: true };
+    return { state: { ...state, picks, current: nextOpen(qs, picks, q.n, notes), onSend: allAnswered(qs, picks, notes), hint: '' }, handled: true };
   }
 
   /** Свой ответ на вопрос `n` сохранён: дальше к неотвеченному, как после буквы. */
@@ -469,8 +483,8 @@
     const notes = notesFor(raw, state.frame);
     const qs = questionsOf(state.frame);
     // Ответ на вопрос не из кадра (правка в списке внизу) текущий не уводит.
-    const current = qs.some(q => q.n === n) ? nextOpen(qs, state.picks, n, notes) : state.current;
-    return { state: { ...state, current, hint: '' }, handled: true };
+    const move = qs.some(q => q.n === n) && { current: nextOpen(qs, state.picks, n, notes), onSend: allAnswered(qs, state.picks, notes) };
+    return { state: { ...state, ...move, hint: '' }, handled: true };
   }
 
   /** `Ctrl+↑/↓`: к соседнему значимому ответу сессии (`history` кадра менеджера). */
@@ -545,9 +559,11 @@
     const qs = questionsOf(frame);
     if (arrow) {
       if (!qs.length) return same;
-      const i = qs.findIndex(q => q.n === state.current);
-      const q = qs[(i + (key === 'ArrowUp' ? -1 : 1) + qs.length) % qs.length];
-      return { state: { ...state, current: q.n, hint: '' }, handled: true };
+      // Все отвечены — Send ещё одна остановка круга, после последнего вопроса.
+      const stops = qs.length + (!frame.readOnly && allAnswered(qs, state.picks, notes) ? 1 : 0);
+      const i = sendFocused(state, notes) ? qs.length : qs.findIndex(q => q.n === state.current);
+      const at = (i + (key === 'ArrowUp' ? -1 : 1) + stops) % stops;
+      return { state: { ...state, current: qs[at]?.n ?? state.current, onSend: at === qs.length, hint: '' }, handled: true };
     }
     // Цифра — тот же вариант, что и буква: 1–9 это a–i (Стас 09.12).
     if (/^([a-z]|[1-9])$/i.test(key)) {
@@ -557,7 +573,7 @@
     if (key === 'Backspace') {
       if (!state.picks.length) return same;
       const last = state.picks[state.picks.length - 1];
-      return { state: { ...state, picks: state.picks.slice(0, -1), current: last.n, hint: '' }, handled: true };
+      return { state: { ...state, picks: state.picks.slice(0, -1), current: last.n, onSend: false, hint: '' }, handled: true };
     }
     if (key === 'Enter') {
       const text = notesText(notes);
@@ -583,7 +599,8 @@
     if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
     const at = { ...state, current: target.q, hint: '' };
-    return target.letter ? choose(at, String(target.letter).toLowerCase(), notesFor(notes, state.frame)) : { state: at, handled: true };
+    return target.letter ? choose(at, String(target.letter).toLowerCase(), notesFor(notes, state.frame))
+      : { state: { ...at, onSend: false }, handled: true };
   }
 
   /**
@@ -1046,8 +1063,9 @@
       const clarify = canClarify && !f.readOnly;
       const details = asksFor(asks, f);
       const answered = dimAnswered ? answeredSet(state.picks, notes) : new Set();
+      const onSend = sendFocused(state, notes);
       for (const q of questionsOf(f)) {
-        const cls = `ans-q${q.n === state.current ? ' current' : ''}${answered.has(q.n) ? ' answered' : ''}`;
+        const cls = `ans-q${!onSend && q.n === state.current ? ' current' : ''}${answered.has(q.n) ? ' answered' : ''}`;
         const at = notes.findIndex(x => x.q === q.n && !x.saved);
         const ownButton = at < 0 && f.notesOk === true && !f.readOnly
           ? `<button type="button" class="ans-own" data-q="${esc(q.n)}" title="${ownTitle}" aria-label="Own answer"></button>` : '';
@@ -1074,7 +1092,7 @@
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден. Свои ответы видны в строке `answer:`.
       const comments = notes.length - notes.filter(isOwn).length;
       const count = comments ? ` + ${comments} comment${comments > 1 ? 's' : ''}` : '';
-      if (!f.readOnly) parts.push(`<div class="ans-line">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
+      if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
       ask = parts.join('');
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${esc(noteKey)} own answer` : ''}` : '';
@@ -1118,6 +1136,6 @@
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
+  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
     NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey, takesText, moveText };
 });

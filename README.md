@@ -103,7 +103,9 @@ and a session opens in the terminal of your choice.
   the usual one. Pick options with digits, letters or the mouse (`↑↓` moves
   between questions); Enter or **Send** types the answer into its WezTerm
   window. Answered questions fade except the current one, so the ones left stand
-  out (**Dim answered questions** on the Answers settings tab, on by default). A digit or a click answers an AskUserQuestion dialog, Tab walks the
+  out (**Dim answered questions** on the Answers settings tab, on by default);
+  after the last answer the focus moves to **Send** and every question fades. A
+  digit or a click answers an AskUserQuestion dialog, Tab walks the
   waiting sessions, `Ctrl+↑` / `Ctrl+↓` go back and forth through the session's
   earlier questions and marked summaries (answered ones are read only).
   Any question can be answered in your own words: `Alt+Q` with nothing selected
