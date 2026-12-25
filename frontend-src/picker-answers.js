@@ -822,7 +822,8 @@
       if (names.size) asking.push({ n: q.n, a, names: [...names] });
     }
     // Блоки — из готовой разметки: уходит то, что показано.
-    const commands = [...markdown(message).matchAll(/<code>([^<]*)<\/code><\/pre>/g)].map(m => unesc(m[1]).trim());
+    // Срезаются пустые строки по краям, но не отступ первой строки команды.
+    const commands = [...markdown(message).matchAll(/<code>([^<]*)<\/code><\/pre>/g)].map(m => unesc(m[1]).replace(/^(?:\s*\n)+|\s+$/g, ''));
     if (commands.length !== asking.length) return [];
     return asking.flatMap(({ n, a, names }, i) => {
       const target = a && names.length === 1 && sessionOf(names[0]);

@@ -4577,6 +4577,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
         }
         // Кадр ушёл: уточнения ему больше не нужны, а пришедшее позже некуда класть.
         answersAsks.delete(key);
+        // Ключ без сообщения (Codex, live без истории): следующий такой же вопрос — новый.
+        if (key === body.id) for (const k of answersAllowed.keys()) if (JSON.parse(k)[0] === key) answersAllowed.delete(k);
       }
       if (reply && (reply.result === 'refused' || reply.result === 'unclear' || reply.error === 'stale')) {
         carry();
@@ -4631,9 +4633,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
-  /** Щит помнится по сообщению, вопросу, цели и команде, а не по узлу: перерисовка его не сбрасывает. */
-  function allowStateKey(key, { n, target, command }) {
-    return JSON.stringify([key, n, target, command]);
+  /**
+   * Щит помнится по сообщению, вопросу, цели и команде, а не по узлу: перерисовка
+   * его не сбрасывает. Без `history` ключ черновика — id сессии, а номера вопросов
+   * начинаются заново: сообщение тогда отличает его текст (не `version` — отказ на
+   * `a` её меняет).
+   */
+  function allowStateKey(frame, { n, target, command }) {
+    const key = window.PickerAnswers.draftKey(frame);
+    return JSON.stringify([key, n, target, command, key === frame.id ? frame.message : '']);
   }
 
   /** Напечатать команду в сессию: `done`, `fail` (ничего не ушло, `why`) или `unclear`. */
@@ -4671,7 +4679,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const frame = answersState.frame || {};
     const allow = window.PickerAnswers.allowsOf(frame, answersSessionOf).find(a => a.n === n);
     if (!allow) return;
-    const id = allowStateKey(window.PickerAnswers.draftKey(frame), allow);
+    const id = allowStateKey(frame, allow);
     const unclear = `@${allow.name}: check its window - the command may have been sent`;
     const say = hint => { answersState = { ...answersState, hint }; render(); };
     if (answersAllowed.get(id) === 'unclear') return say(unclear);
@@ -5470,13 +5478,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersPanel.style.display = '';
     // Строка кадра — ради путей в тексте хода: относительные считаются от её каталога.
     const row = answersRow(answersState.frame?.id);
-    const key = window.PickerAnswers.draftKey(answersState.frame);
     const html = window.PickerAnswers.render(answersState, Date.now(), {
       notes: notesShown(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
       pathOf: raw => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap),
       sessionOf: answersSessionOf,
-      asks: answersAsks.get(key),
-      allowed: allow => answersAllowed.get(allowStateKey(key, allow)) || '',
+      asks: answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)),
+      allowed: allow => answersAllowed.get(allowStateKey(answersState.frame, allow)) || '',
       canClarify: !clarifyRefusal(answersState.frame),
       dimAnswered: CONFIG.answersDimAnswered,
     });

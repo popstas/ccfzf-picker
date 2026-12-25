@@ -147,7 +147,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     answersState: initialState(frames.s1),
     answersByHotkey: false, answersSeq: 0, answersBusy: false, answersEnding: false,
     answersDone: new Set(),
-    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(),
+    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(),
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0,
     answersHtml: '',
     setTimeout: fn => timers.push(fn),

@@ -41,6 +41,11 @@ test('слово - в варианте a; имя в кавычках кода и
   assert.deepStrictEqual(via({ text: 'Paste into **@x**? (OK)' }), ['x']);
 });
 
+test('отступ первой строки команды сохраняется, пустые строки по краям - нет', () => {
+  const cmd = '   if a; then\n     b\n   fi';
+  assert.strictEqual(allowsOf(frame([q(1, 'x')], block(`\n  \n${cmd}\n\n`)), sessionOf)[0].command, cmd);
+});
+
 test('кнопки нет', () => {
   const none = (qs, msg = block('cmd'), over) => assert.deepStrictEqual(allowsOf(frame(qs, msg, over), sessionOf), [], JSON.stringify([qs[0].text, msg, over]));
   none([q(1, 'x', { text: 'Вставить в @x?' })]);                       // нет (ок)
@@ -323,4 +328,35 @@ test('поле комментария: открытое до клика держ
   assert.strictEqual(p.presses().length, 1);
   assert.deepStrictEqual(p.notices, ['sent to @x; 248a is not answered']);
   assert.strictEqual(p.hint(), '');
+});
+
+test('без истории: новый такой же вопрос - новый щит, после отказа на a - прежний', async () => {
+  // Ответ ушёл из пикера: тот же вопрос той же сессии с тем же текстом - уже другой.
+  const answered = page();
+  await answered.click();
+  answered.ctx.frames.s1 = source(undefined, { version: 'v2' });
+  await answered.ctx.loadAnswers('s1');
+  assert.strictEqual(answered.state(), '');
+  await answered.click();
+  assert.strictEqual(answered.typed().length, 2);
+
+  // Ответили руками в окне: сообщение другое - щит новый.
+  const byHand = page({ press: body => (body.notes ? { result: 'unclear' } : { result: 'sent' }) });
+  await byHand.click();
+  byHand.ctx.frames.s1 = source(undefined, { version: 'v2', message: `ещё раз\n${block('cmd 1')}` });
+  await byHand.ctx.loadAnswers('s1');
+  assert.strictEqual(byHand.state(), '');
+
+  // Отказ на `a` меняет версию, а сообщение то же: команда не печатается снова.
+  const refused = page({ press: body => (body.notes ? { result: 'sent' } : { result: 'refused', reason: 'занято' }) });
+  await refused.click();
+  refused.ctx.frames.s1 = source(undefined, { version: 'v2' });
+  await refused.ctx.loadAnswers('s1');
+  assert.strictEqual(refused.state(), 'done');
+
+  // С историей сообщение называет `history.id`: `sent` щит не забывает.
+  const paged = page({ s1: source(undefined, { history: { id: 'h1', index: 1, total: 1 } }) });
+  await paged.click();
+  await paged.ctx.loadAnswers('s1');
+  assert.strictEqual(paged.state(), 'done');
 });
