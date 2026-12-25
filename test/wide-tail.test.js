@@ -164,3 +164,32 @@ test('строка ⋯ — заголовок: выбор на неё не вс�
   ctx.runAction(ctx.rows[0], 'info');
   assert.deepStrictEqual(calls, []);
 });
+
+test('второй клик двойного нажатия по ⋯ не попадает в строку, приехавшую под курсор', () => {
+  const handler = SESSIONS_HTML.match(/\n {2}list\.addEventListener\('click', (\(e\) => \{[\s\S]*?\n {2}\})\);\n/);
+  assert.ok(handler, 'обработчик клика списка не найден — тест сторожит не то');
+  const chosen = [];
+  const ctx = {
+    menuOpen: false, suppressClick: false, tailClicked: false, active: 0,
+    rows: [{ kind: 'tail' }, { kind: 'section' }, { kind: 'session' }],
+    window: { OpenTransport: { noAutoplaceWanted: () => false } },
+    openAnswers: () => {}, runAction: () => {}, choose: () => chosen.push(ctx.rows[ctx.active].kind),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`var onClick = ${handler[1]};`, ctx, { filename: 'sessions.html' });
+  const click = (index, detail) => ctx.onClick({
+    detail, shiftKey: false,
+    target: {
+      closest: (sel) => {
+        if (sel === '.row, .subagent-row') return { dataset: { index: String(index) } };
+        return sel === '.tail-row' && ctx.rows[index].kind === 'tail' ? {} : null;
+      },
+    },
+  });
+  // Двойное и тройное нажатие по ⋯: переключение одно, остальное глохнет.
+  click(0, 1); click(1, 2); click(2, 3);
+  assert.deepStrictEqual(chosen, ['tail']);
+  // Отдельный клик следом и двойные по прочим строкам работают как прежде.
+  click(1, 1); click(2, 1); click(2, 2);
+  assert.deepStrictEqual(chosen, ['tail', 'section', 'session', 'session']);
+});
