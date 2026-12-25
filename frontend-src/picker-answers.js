@@ -707,6 +707,9 @@
     return id ? `<span class="md-link" data-session="${esc(id)}" title="focus ${esc(name)}">${label}</span>` : null;
   }
 
+  /** Имя заметки без подписи: `#` перед заголовком — серым; `#` из `&#39;` — не он. */
+  const noteLabel = note => note.replace(/(?<!&)#/g, '<span class="md-hash">#</span>');
+
   /** Ссылка на заметку вольта (`open_note`); `note` уже экранирован. */
   const wikiHtml = (note, label, vault) => `<span class="md-link" data-note="${note}" data-vault="${esc(vault)}" title="${note}">${label}</span>`;
 
@@ -885,14 +888,14 @@
       // Перехода внутри webview нет намеренно: http(s) открывает оболочка по `data-url`.
       .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(linkHtml(text, url, pathOf)))
       // После ссылок: заметка из адреса `[…](…)` развернулась бы внутрь атрибута.
-      .replace(WIKI_RE, (match, note, label) => (vault ? keep(wikiHtml(note, label || note, vault)) : match))
+      .replace(WIKI_RE, (match, note, label) => (vault ? keep(wikiHtml(note, label || noteLabel(note), vault)) : match))
       // Код-заметка, код-путь и код-имя сессии оборачиваются после ссылок: код из подписи `[…](url)`
       // к этому месту уже внутри неё и своей ссылки не получает.
       .replace(/\u0000(\d+)\u0000/g, (slot, i) => {
         const code = /^<code>(.*)<\/code>$/.exec(kept[i]);
         if (!code) return slot;
         const wiki = vault && WIKI_CODE_RE.exec(code[1]);
-        kept[i] = wiki ? wikiHtml(wiki[1], `<code>${wiki[2] || wiki[1]}</code>`, vault)
+        kept[i] = wiki ? wikiHtml(wiki[1], `<code>${wiki[2] || noteLabel(wiki[1])}</code>`, vault)
           : pathHtml(code[1], kept[i], pathOf) || sessionHtml(code[1], kept[i], sessionOf) || kept[i];
         return slot;
       })
