@@ -1557,6 +1557,8 @@
   const answersCarry = new Set();
   // Уточнения вопросов (`?`): с ответом, ожидающие и с ошибкой; на диск идут первые.
   const answersAsks = new Map();
+  // Щиты «разрешить»: ключ `allowStateKey` → `busy`, `done`, `fail`, `unclear`.
+  const answersAllowed = new Map();
   // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
   // ключи, чьи изменения туда ещё не переложены.
   let answersDrafts = [];
@@ -4629,6 +4631,69 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /** Щит помнится по сообщению, вопросу, цели и команде, а не по узлу: перерисовка его не сбрасывает. */
+  function allowStateKey(key, { n, target, command }) {
+    return JSON.stringify([key, n, target, command]);
+  }
+
+  /** Напечатать команду в сессию: `done`, `fail` (ничего не ушло, `why`) или `unclear`. */
+  async function typeAllowed({ target, command }) {
+    const A = window.PickerAnswers;
+    let frame;
+    try {
+      frame = await invoke('answers_frame', A.frameArgs(target, CONFIG.answersIncludeSeen));
+    } catch (e) {
+      return { state: 'fail', why: String(e) };
+    }
+    const why = A.allowRefusal(frame, target);
+    if (why) return { state: 'fail', why };
+    try {
+      const reply = await invoke('answers_press', {
+        body: A.pressBody({ ...A.sendOf(frame), picks: [], notes: command }, CONFIG.answersIncludeSeen, CONFIG.answersAllowCommands),
+      });
+      if (reply?.result === 'sent') return { state: 'done' };
+      if (reply?.result === 'refused') return { state: 'fail', why: A.reasonText(reply.reason) || 'refused' };
+      if (reply?.error === 'stale') return { state: 'fail', why: 'the session changed' };
+      return { state: 'unclear' };
+    } catch (e) {
+      // 4xx менеджер отвечает до печати; 5xx бывает и после неё (кадр после нажатия).
+      return /status 4\d\d/.test(String(e)) ? { state: 'fail', why: String(e) } : { state: 'unclear' };
+    }
+  }
+
+  /**
+   * Щит вопроса `n` (Стас 25.12): команда — в названную сессию, и только после
+   * `sent` выбирается `a`. Напечатанное не повторяется: после `sent` клик лишь
+   * отвечает, после неясного исхода — лишь просит посмотреть окно.
+   */
+  async function allowFromAnswers(n) {
+    if (answersBusy || answersEnding) return;
+    const frame = answersState.frame || {};
+    const allow = window.PickerAnswers.allowsOf(frame, answersSessionOf).find(a => a.n === n);
+    if (!allow) return;
+    const id = allowStateKey(window.PickerAnswers.draftKey(frame), allow);
+    const unclear = `@${allow.name}: check its window - the command may have been sent`;
+    const say = hint => { answersState = { ...answersState, hint }; render(); };
+    if (answersAllowed.get(id) === 'unclear') return say(unclear);
+    if (answersAllowed.get(id) !== 'done') {
+      // Держит выборы этого кадра и `sendAnswers`, пока команда уходит.
+      answersBusy = { id: frame.id, version: frame.version, entry: frame.entry };
+      answersAllowed.set(id, 'busy');
+      say(`sending to @${allow.name}…`);
+      const { state, why } = await typeAllowed(allow);
+      answersBusy = false;
+      answersAllowed.set(id, state);
+      const trouble = state === 'done' ? '' : state === 'unclear' ? unclear : `@${allow.name}: ${why} - nothing sent`;
+      const now = answersState?.frame || {};
+      const here = now.id === frame.id && now.version === frame.version && now.entry === frame.entry;
+      if (here) say(trouble);
+      // Чужой кадр не отвечаем; с открытым полем ответ ушёл бы без набираемого.
+      if (!here || (!trouble && answersDraft)) showNotice(trouble || `sent to @${allow.name}; ${n}a is not answered`);
+      if (!here || trouble || answersDraft) return;
+    }
+    applyAnswers(window.PickerAnswers.allowAnswered(answersState, n, notesNow()));
+  }
+
   /**
    * Открытое поле пережило отказ, а новый кадр мог увести его за край: второй
    * Enter отправил бы невидимое. Подсказка последней — не влезают оба, важнее она;
@@ -5286,7 +5351,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q');
+    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session } = el.dataset;
@@ -5320,8 +5385,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       dropNote(Number(el.dataset.note));
       return;
     }
-    // Клик по тексту уточнения ничего не выбирает и вопрос текущим не делает.
-    if (el.classList.contains('ans-detail')) return;
+    // Клик по тексту уточнения или по подсказке щита ничего не выбирает и вопрос текущим не делает.
+    if (el.classList.contains('ans-detail') || el.classList.contains('ans-tip')) return;
+    if (el.classList.contains('ans-allow')) {
+      allowFromAnswers(Number(el.dataset.q));
+      return;
+    }
     if (el.classList.contains('ans-ask')) {
       openClarify(Number(el.dataset.q));
       return;
@@ -5401,11 +5470,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersPanel.style.display = '';
     // Строка кадра — ради путей в тексте хода: относительные считаются от её каталога.
     const row = answersRow(answersState.frame?.id);
+    const key = window.PickerAnswers.draftKey(answersState.frame);
     const html = window.PickerAnswers.render(answersState, Date.now(), {
       notes: notesShown(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
       pathOf: raw => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap),
       sessionOf: answersSessionOf,
-      asks: answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)),
+      asks: answersAsks.get(key),
+      allowed: allow => answersAllowed.get(allowStateKey(key, allow)) || '',
       canClarify: !clarifyRefusal(answersState.frame),
       dimAnswered: CONFIG.answersDimAnswered,
     });

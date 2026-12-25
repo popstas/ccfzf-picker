@@ -298,6 +298,23 @@ unsent answer's number now belongs to a different question, the text moves to th
 comment list quoting the old question and the new one counts as unanswered. With a
 selection `Alt+Q` still comments on it, and `r` still writes a general reply. This needs a
 windows11-manager that keeps the history; with an older one nothing changes.
+
+**Allow button** (shield icon at the end of a question, before `✎` and `?`): one
+click types the question's command into another session and answers `a`. It is
+there when all of this holds: the question says `(ок)` or `(ok)`, names exactly one
+open session as `@name` (not the one asking), has `insert`, `paste` or `встав…` in
+its text or in option `a`, and the message holds exactly as many code blocks as
+there are such questions — they pair up in order. A read-only item and a message
+cut short (it ends with `…`) get no button. Hover or focus shows
+`Send to @name, then answer 248a` and the whole command. The click types the
+command and Enter into `@name` (a working Claude Code session queues it); `a` is
+picked only after it was sent, and the answer goes out at once when nothing else is
+unanswered. The command is never typed twice: after it was sent the button only
+picks `a`, and after an unclear outcome it only asks you to check that window. A
+refusal (a dialog there, a non-empty input box, no window) sends nothing, shows the
+reason under the questions and can be retried. If you leave the question while
+the command is going out, it is still sent but the question stays unanswered.
+
 Questions already answered, by an option or in your own words, fade, so the ones
 left stand out. The current question never fades: move to an answered one or click
 it to read it at full strength. **Dim answered questions** on the Answers settings
