@@ -186,7 +186,8 @@ and a session opens in the terminal of your choice.
   Hotkeys**, `none` disables) or `^K` / right-click → **Close session** ends
   the highlighted live SSH session (Claude Code, Codex or `agy`) right away
   without closing the picker; moving the mouse highlights the row under the
-  pointer, while arrow keys take selection back. Running (`active`) sessions are
+  pointer, while arrow keys take selection back. A group header loses the
+  highlight as soon as the mouse leaves it. Running (`active`) sessions are
   skipped with a statusline notice.
 - **Snooze a session** — `Ctrl+S` on the highlighted row, `^K` / right-click →
   **Snooze…**, or `s` in answers mode puts a live session of this machine aside

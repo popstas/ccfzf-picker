@@ -38,6 +38,15 @@ function mousemoveSource() {
   return found[0];
 }
 
+function mouseleaveSource() {
+  const re = /\n {2}list\.addEventListener\('mouseleave', \(\) => \{[\s\S]*?\n {2}\}\);\n/;
+  const found = SESSIONS_HTML.match(re);
+  assert.ok(found, 'обработчик list.addEventListener(mouseleave) не найден в sessions.html');
+  return found[0];
+}
+
+const HEADER_KINDS_SOURCE = SESSIONS_HTML.match(/const HEADER_KINDS = new Set\(\[[^\]]*\]\);/)[0];
+
 function makeHoverPage(overrides = {}) {
   const listeners = {};
   const log = { paints: 0, renders: 0, scrolls: 0 };
@@ -60,13 +69,16 @@ function makeHoverPage(overrides = {}) {
     commentOpen: false,
     answersState: null,
     drag: null,
+    hoverProjectCwd: '',
+    paintProjectDim: () => {},
     paint: () => { log.paints++; },
     render: () => { log.renders++; },
     scrollActiveIntoView: () => { log.scrolls++; },
     ...overrides,
   };
   vm.createContext(ctx);
-  vm.runInContext(mousemoveSource(), ctx, { filename: 'sessions.html' });
+  vm.runInContext(HEADER_KINDS_SOURCE + functionSource('dropHeaderSelection')
+    + mousemoveSource() + mouseleaveSource(), ctx, { filename: 'sessions.html' });
   const rowNode = (index) => ({ dataset: { index: String(index) } });
   const move = (x, y, selectorMap = {}) => {
     listeners.mousemove({
@@ -75,7 +87,8 @@ function makeHoverPage(overrides = {}) {
       target: { closest: (sel) => selectorMap[sel] || null },
     });
   };
-  return { ctx, log, rowNode, move };
+  const leave = () => listeners.mouseleave();
+  return { ctx, log, rowNode, move, leave };
 }
 
 test('mousemove переносит active на .row при смене координат, сбрасывает selectionReset и зовёт только paint', () => {
@@ -130,6 +143,71 @@ test('mousemove не трогает выделение при открытых �
     assert.strictEqual(ctx.lastMouseX, 200);
     assert.strictEqual(ctx.lastMouseY, 90);
   }
+});
+
+// ── уход мыши с заголовка группы снимает выделение ────────────────────────────
+
+const headerRows = (kind) => [{ id: 's0', kind: 'interactive' }, { kind }];
+const LEAVES = {
+  'на пустое место': (page) => page.move(10, 500),
+  'из списка': (page) => page.leave(),
+};
+
+test('уход мыши с заголовка группы снимает выделение', () => {
+  for (const kind of ['section', 'snapshot-day', 'snoozed-group']) {
+    for (const [where, go] of Object.entries(LEAVES)) {
+      const page = makeHoverPage({ rows: headerRows(kind), active: 1 });
+      go(page);
+      assert.strictEqual(page.ctx.active, -1, `${kind}, ${where}`);
+      assert.strictEqual(page.log.paints, 1, `${kind}, ${where}`);
+    }
+  }
+});
+
+test('уход мыши со строки сессии выделение не трогает', () => {
+  for (const [where, go] of Object.entries(LEAVES)) {
+    const page = makeHoverPage({ rows: headerRows('section'), active: 0 });
+    go(page);
+    assert.strictEqual(page.ctx.active, 0, where);
+    assert.strictEqual(page.log.paints, 0, where);
+  }
+});
+
+test('уход мыши с заголовка при открытых оверлеях и перетаскивании ничего не снимает', () => {
+  for (const blocker of [{ menuOpen: true }, { infoOpen: true }, { keysOpen: true },
+    { commentOpen: true }, { answersState: { frame: {} } }, { drag: { key: 'live' } }]) {
+    for (const [where, go] of Object.entries(LEAVES)) {
+      const page = makeHoverPage({ rows: headerRows('section'), active: 1, ...blocker });
+      go(page);
+      assert.strictEqual(page.ctx.active, 1, `${JSON.stringify(blocker)}, ${where}`);
+    }
+  }
+});
+
+test('без выделения ↓ ведёт на первую строку, ↑ — на последнюю', () => {
+  for (const [delta, want] of [[1, 0], [-1, 2]]) {
+    const ctx = {
+      rows: [{}, {}, {}], active: -1, fullscreen: false,
+      paint: () => {}, scrollActiveIntoView: () => {},
+    };
+    vm.createContext(ctx);
+    vm.runInContext(functionSource('move') + `\nmove(${delta});`, ctx);
+    assert.strictEqual(ctx.active, want, `delta ${delta}`);
+  }
+});
+
+test('снятое выделение не забывает панель: paint не затирает activePanel', () => {
+  const synced = [];
+  const ctx = {
+    list: { querySelectorAll: () => [] },
+    rows: [{ id: 's0', panel: 'live' }], active: -1, activePanel: 'history',
+    selectionSync: { sync: (id) => synced.push(id) },
+    paintProjectDim: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(functionSource('paint') + '\npaint();', ctx);
+  assert.strictEqual(ctx.activePanel, 'history');
+  assert.deepStrictEqual(synced, [undefined]);
 });
 
 // ── endSession и closeFromList ───────────────────────────────────────────────

@@ -21,6 +21,11 @@ survives a restart. Wide mode has three columns by default, and up to five by
 dragging. Columns share the width equally; the Layout panels tab in settings
 can give the first column two thirds when only columns 1 and 3 are on screen.
 
+A group header (a panel title, a snapshot day, `Snoozed`) is highlighted only
+while the mouse is on it: move to empty space or out of the list and nothing is
+selected until you move onto a row, press `↓` / `↑` or type. Session and project
+rows keep the highlight.
+
 **Hovering or selecting a project row dims the rows that do not belong to it** —
 across every panel at once, so what belongs to the project and what does not is
 visible. It does not engage in a list of projects alone: there is nothing to

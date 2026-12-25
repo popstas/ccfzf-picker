@@ -4024,7 +4024,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // клика, и сам render. Пять обработчиков, помнящих панель каждый за
     // себя, разошлись бы, а забытый шестой дал бы прыжок через экран — ровно
     // тот, ради которого всё затевалось.
-    activePanel = (rows[active] || {}).panel || '';
+    // Снятое выделение (-1) панель не забывает — иначе сброс выбора ушёл бы в первую.
+    if (active >= 0) activePanel = (rows[active] || {}).panel || '';
     // Выбор нужен Rust: хоткей раскладки группы при открытом пикере берёт
     // подсвеченную строку, а спросить страницу из обработчика клавиши нельзя.
     selectionSync.sync((rows[active] || {}).id);
@@ -4063,7 +4064,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // кругу, как было: там список один, и круг возвращает к его началу.
     active = fullscreen
       ? window.PickerSections.moveInBlocks(rows, active, delta)
-      : (active + delta + rows.length) % rows.length;
+      // Без выделения (-1) ↑ идёт с нуля по кругу на последнюю строку.
+      : ((active < 0 && delta < 0 ? 0 : active) + delta + rows.length) % rows.length;
     paint();
     scrollActiveIntoView();
   }
@@ -8426,13 +8428,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
     lastMouseY = e.clientY;
     if (menuOpen || infoOpen || keysOpen || commentOpen || answersState || drag) return;
     const node = e.target.closest('.row');
-    if (!node) return;
+    if (!node) { dropHeaderSelection(); return; }
     const idx = Number(node.dataset.index);
     if (!Number.isInteger(idx) || idx < 0 || idx >= rows.length || idx === active) return;
     active = idx;
     selectionReset = false;
     paint();
   });
+
+  // Заголовок группы выделен, пока мышь на нём: ушла на пустое место или из
+  // списка — выделения нет. Строки сессий и проектов свой выбор держат.
+  function dropHeaderSelection() {
+    if (menuOpen || infoOpen || keysOpen || commentOpen || answersState || drag) return;
+    if (!HEADER_KINDS.has(rows[active]?.kind)) return;
+    active = -1;
+    paint();
+  }
 
   // Наведение на строку проекта гасит строки с другим каталогом во всех
   // панелях. mouseover, а не mouseenter: первый всплывает, и один обработчик
@@ -8449,6 +8460,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   // Уход мыши из списка целиком: mouseover там уже не придёт.
   list.addEventListener('mouseleave', () => {
+    dropHeaderSelection();
     if (!hoverProjectCwd) return;
     hoverProjectCwd = '';
     paintProjectDim();
