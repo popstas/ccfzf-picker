@@ -1281,7 +1281,12 @@ test('ссылки Obsidian: только в сессии вольта', () => {
   const link = (note, label) => `<span class="md-link" data-note="${note}" data-vault="home" title="${note}">${label}</span>`;
   assert.strictEqual(md('см. [[Стек - head]].'), `<p>см. ${link('Стек - head', 'Стек - head')}.</p>`);
   assert.ok(md('[[a|b]]').includes(link('a', 'b')));
-  assert.ok(md('[[a#Итог]]').includes(link('a#Итог', 'a#Итог')));
+  const hash = '<span class="md-hash">#</span>';
+  assert.ok(md('[[a#Итог]]').includes(link('a#Итог', `a${hash}Итог`)));
+  assert.ok(md('`[[a#Итог]]`').includes(link('a#Итог', `<code>a${hash}Итог</code>`)));
+  assert.ok(md('[[a#Итог|b#c]]').includes(link('a#Итог', 'b#c')));
+  // `#` из экранированного апострофа (`&#39;`) — не граница.
+  assert.ok(md("[[it's#Итог]]").includes(link('it&#39;s#Итог', `it&#39;s${hash}Итог`)));
   assert.ok(md('**[[a]]**').includes(`<strong>${link('a', 'a')}</strong>`));
   assert.ok(md('[[a_b_c]]').includes(link('a_b_c', 'a_b_c')));
   assert.ok(md('`[[a|b]]`').includes(link('a', '<code>b</code>')));
