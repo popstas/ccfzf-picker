@@ -2876,7 +2876,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function tailItem(section) {
     const index = rows.length;
-    rows.push({ kind: 'tail', column: section.column });
+    rows.push({ kind: 'tail', column: section.column, folded: section.folded });
     const names = escapeHtml(section.label);
     return {
       key: section.key,
@@ -6393,7 +6393,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const column = found ? Number(found[1]) : 1;
     // Блок `⋯` — не секция: ни места в порядке, ни позиции броска у него нет.
     const blocks = [...col.querySelectorAll('.block:not(.tail)')];
-    return { col, column, at: dropIndexOf(blocks, y), keys: blocks.map(b => b.dataset.block) };
+    // Спрятанные под `⋯` стоят в конце колонки и в порядке участвуют: без них
+    // mergeOrder поставил бы их перед брошенной панелью.
+    const folded = rows.find(r => r.kind === 'tail' && r.column === column)?.folded || [];
+    return { col, column, at: dropIndexOf(blocks, y), keys: [...blocks.map(b => b.dataset.block), ...folded] };
   }
 
   /**

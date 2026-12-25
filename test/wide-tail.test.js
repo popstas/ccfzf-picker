@@ -42,6 +42,9 @@ test('tailItem: закрытый даёт ⋯ и названия, открыт�
   assert.doesNotMatch(open.html, /tail-names/);
   assert.match(open.html, /title="Zellij 2 · Projects 83"/);
   assert.deepStrictEqual(own(ctx.rows), [{ kind: 'tail', column: 1 }, { kind: 'tail', column: 1 }]);
+  // Ключи спрятанных едут на строке: по ним перетаскивание держит их места.
+  ctx.tailItem(tail({ folded: ['past'] }));
+  assert.deepStrictEqual(own(ctx.rows[2].folded), ['past']);
 });
 
 test('tailItem: название панели не попадает в разметку тегом и не рвёт title', () => {
@@ -64,8 +67,8 @@ test('choose на строке ⋯ открывает и закрывает ко
   assert.deepStrictEqual(calls, ['render', 'render']);
 });
 
-test('перетаскивание не считает блок ⋯: спрятанные панели остаются в order на местах', () => {
-  // Колонка с закрытым многоточием: live, waiting-подобный сосед past и блок ⋯.
+test('перетаскивание при закрытом ⋯: спрятанные панели остаются на своих местах в order', () => {
+  // Колонка: live и past раскрыты, projects и snapshots — под многоточием.
   const block = (key, top, extra = '') => ({
     dataset: { block: key }, className: `block${extra}`,
     getBoundingClientRect: () => ({ top, bottom: top + 20, height: 20 }),
@@ -77,21 +80,22 @@ test('перетаскивание не считает блок ⋯: спрят�
     querySelectorAll: sel => (sel === '.block:not(.tail)'
       ? blocks.filter(b => !b.className.includes('tail')) : blocks),
   };
-  const saved = [['live', 'past', 'projects', 'snapshots'], [], []];
-  let written = null;
-  const ctx = load(['dropIndexOf', 'wideDropTarget', 'commitDrag'], {
-    list: { querySelectorAll: () => [col] },
-    window: { PickerSections: require('../frontend-src/picker-sections') },
-    fullscreen: true, order: { wide: saved, narrow: [], types: [] }, drag: { key: 'past' },
-    saveUi: () => { written = ctx.order.wide; },
-  });
-  // Бросили ниже строки ⋯: в позицию и в порядок она не входит.
-  assert.deepStrictEqual(own(ctx.wideDropTarget(10, 200)).keys, ['live', 'past']);
-  assert.strictEqual(ctx.wideDropTarget(10, 200).at, 2);
-  ctx.commitDrag(10, 200);
-  const column = [...written[0]];
-  assert.deepStrictEqual(column.slice().sort(), ['live', 'past', 'projects', 'snapshots']);
-  assert.ok(!column.some(k => k.startsWith('tail:')), column.join());
+  const drop = (key) => {
+    const ctx = load(['dropIndexOf', 'wideDropTarget', 'commitDrag'], {
+      list: { querySelectorAll: () => [col] },
+      window: { PickerSections: require('../frontend-src/picker-sections') },
+      rows: [{ kind: 'tail', column: 1, folded: ['projects', 'snapshots'] }],
+      fullscreen: true, drag: { key }, saveUi: () => {},
+      order: { wide: [['live', 'past', 'projects', 'snapshots'], [], []], narrow: [], types: [] },
+    });
+    // Бросили ниже строки ⋯: позиция считается по видимым блокам.
+    assert.strictEqual(ctx.wideDropTarget(10, 200).at, 2);
+    ctx.commitDrag(10, 200);
+    return [...ctx.order.wide[0]];
+  };
+  assert.deepStrictEqual(drop('live'), ['past', 'live', 'projects', 'snapshots']);
+  // Брошенная на своё же место ничего не меняет.
+  assert.deepStrictEqual(drop('past'), ['live', 'past', 'projects', 'snapshots']);
 });
 
 test('линия вставки считает те же блоки, что и бросок', () => {

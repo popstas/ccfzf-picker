@@ -741,8 +741,9 @@
       const head = {
         key: `tail:${column}`, kind: 'tail', column,
         label: tail.map(s => `${s.label} ${s.count}`).join(' · '),
-        // `collapsed` и `foldable` — для разметки блока и строки, как у свёрнутой панели.
-        open, rows: [], count: 0, collapsed: true, foldable: true,
+        // `folded` — ключи, которых сейчас нет на экране: перетаскиванию без них
+        // не удержать их места. `collapsed` и `foldable` — как у свёрнутой панели.
+        open, folded: open ? [] : tail.map(s => s.key), rows: [], count: 0, collapsed: true, foldable: true,
       };
       return [...(section === tail[0] ? [head] : []), ...(open ? [section] : [])];
     });

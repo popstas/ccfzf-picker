@@ -1063,7 +1063,8 @@ test('foldTails: две и больше свёрнутых внизу колон
   assert.deepStrictEqual(got.map(s => s.key), ['live', 'tail:1']);
   assert.deepStrictEqual(got[1], {
     key: 'tail:1', kind: 'tail', column: 1, label: 'Projects 1 · History 1 · Snapshots 1',
-    open: false, rows: [], count: 0, collapsed: true, foldable: true,
+    open: false, folded: ['projects', 'past', 'snapshots'],
+    rows: [], count: 0, collapsed: true, foldable: true,
   });
 });
 
@@ -1071,6 +1072,7 @@ test('foldTails: раскрытое многоточие остаётся пер
   const got = tailed({ order: ONE, collapsed: SHUT }, [1]);
   assert.deepStrictEqual(got.map(s => s.key), ['live', 'tail:1', 'projects', 'past', 'snapshots']);
   assert.strictEqual(got[1].open, true);
+  assert.deepStrictEqual(got[1].folded, [], 'раскрытые видны сами, прятать нечего');
 });
 
 test('foldTails: одна свёрнутая панель остаётся заголовком', () => {
