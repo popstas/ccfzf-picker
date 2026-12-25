@@ -33,9 +33,9 @@ const FUNCTIONS = [
   'suggestField', 'suggestTyped', 'suggestFor', 'paintSuggest', 'insertSuggest', 'suggestKeydown', 'clickSuggest',
   'loadSkills', 'answersSkillsAt', 'openAnswersSuggest', 'paintAnswersSuggest', 'askLiveRows', 'rowsOf',
   'requestWindowIcons', 'notesNow', 'sendingThis', 'withOpenNote', 'openDraft', 'placeBox', 'writeReply', 'editNote',
-  'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown', 'typeReply', 'typeNote', 'carriedKeys', 'moveDraftText', 'withDrafts',
+  'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown', 'typeReply', 'typeNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged',
   'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
-  'notesShown', 'renderAnswers', 'answersRow', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'openAnswers',
+  'notesShown', 'renderAnswers', 'hasLog', 'answersRow', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'openAnswers',
 ];
 
 const review = (id, version = `r-${id}`) => ({
@@ -88,7 +88,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
   const ctx = {
     window: {
       PickerAnswers, PickerAsk, PickerFilter, SessionList, SessionGroups, Vendors, UiState, ActionHotkey,
-      PathMap: { mapTextPath: () => '' },
+      PathMap: { mapTextPath: () => '', vaultOf: () => '' },
       OpenTransport: { rowProjectDir: row => row.cwd || '' },
       getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }),
     },
@@ -112,13 +112,13 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     escapeHtml: v => String(v).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`),
     answersState: PickerAnswers.initialState(all.first),
     answersSeq: 0,
-    answersBusy: false,
+    answersLog: null, answersBusy: false,
     answersEnding: false,
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(), answersCarry: new Set(),
-    answersAsks: new Map(), answersAllowed: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     answersDrafts: [],
     answersDirty: new Set(),
     answersSaveTimer: 0,

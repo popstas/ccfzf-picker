@@ -487,14 +487,17 @@
     return { state: { ...state, ...move, hint: '' }, handled: true };
   }
 
-  /** `Ctrl+↑/↓`: к соседнему значимому ответу сессии (`history` кадра менеджера). */
+  /**
+   * `Ctrl+↑/↓`: к соседнему значимому ответу сессии (`history` кадра). `older`
+   * нужен странице: первое листание идёт за логом сессии.
+   */
   function turnPage(state, older) {
     // На «Loading…» истории ещё нет: «no older answers» соврало бы.
     if (state.frame?.loading) return { state, handled: true };
     const entry = state.frame?.history?.[older ? 'prev' : 'next'];
     // `still` — только подсказка: читаемое не прокручивать к вопросу.
-    if (!entry) return { state: { ...state, hint: `no ${older ? 'older' : 'newer'} answers` }, handled: true, still: true };
-    return { state, handled: true, go: 'page', entry };
+    if (!entry) return { state: { ...state, hint: `no ${older ? 'older' : 'newer'} answers` }, handled: true, still: true, older };
+    return { state, handled: true, go: 'page', entry, older };
   }
 
   function onKey(state, raw, all = []) {
@@ -707,6 +710,12 @@
     return id ? `<span class="md-link" data-session="${esc(id)}" title="focus ${esc(name)}">${label}</span>` : null;
   }
 
+  /** Имя заметки без подписи: `#` перед заголовком — серым; `#` из `&#39;` — не он. */
+  const noteLabel = note => note.replace(/(?<!&)#/g, '<span class="md-hash">#</span>');
+
+  /** Ссылка на заметку вольта (`open_note`); `note` уже экранирован. */
+  const wikiHtml = (note, label, vault) => `<span class="md-link" data-note="${note}" data-vault="${esc(vault)}" title="${note}">${label}</span>`;
+
   /**
    * Разметка ссылки без `<a>`: переход возможен лишь через `data-url` для http(s)
    * и `data-path` для пути.
@@ -861,12 +870,19 @@
       + `<span class="ans-tip" data-to="Send to @${esc(name)}, then answer ${esc(n)}a" data-command="${esc(command)}"></span>`;
   }
 
+  // `[[Имя]]`, `[[Имя|подпись]]`, `[[Имя#Заголовок]]`. Пробел по краям имени — это bash
+  // `[[ -f a ]]`, двоеточие в начале — класс `[[:space:]]`.
+  const WIKI = String.raw`\[\[(?![\s#|:])([^[\]|\\\u0000]+)(?<!\s)(?:\\?\|([^[\]]+))?\]\]`;
+  const WIKI_RE = new RegExp(WIKI, 'g');
+  const WIKI_CODE_RE = new RegExp(`^${WIKI}$`);
+
   /**
    * Строка внутри блока: `код`, ссылка, голый URL, путь или `@имя` сессии, жирный, курсив.
    * Получает уже экранированный текст. Код и ссылки прячутся в заглушки, чтобы
-   * звёздочки и подчёркивания в них не разбирались.
+   * звёздочки и подчёркивания в них не разбирались. `vault` — вольт сессии, пусто —
+   * `[[…]]` остаётся текстом.
    */
-  function inline(escaped, pathOf, sessionOf) {
+  function inline(escaped, pathOf, sessionOf, vault) {
     const kept = [];
     const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
     const back = s => s.replace(/\u0000(\d+)\u0000/g, (_, i) => back(kept[i]));
@@ -874,11 +890,16 @@
       .replace(CODE_RE, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
       // Перехода внутри webview нет намеренно: http(s) открывает оболочка по `data-url`.
       .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(linkHtml(text, url, pathOf)))
-      // Код-путь и код-имя сессии оборачиваются после ссылок: код из подписи `[…](url)`
+      // После ссылок: заметка из адреса `[…](…)` развернулась бы внутрь атрибута.
+      .replace(WIKI_RE, (match, note, label) => (vault ? keep(wikiHtml(note, label || noteLabel(note), vault)) : match))
+      // Код-заметка, код-путь и код-имя сессии оборачиваются после ссылок: код из подписи `[…](url)`
       // к этому месту уже внутри неё и своей ссылки не получает.
       .replace(/\u0000(\d+)\u0000/g, (slot, i) => {
         const code = /^<code>(.*)<\/code>$/.exec(kept[i]);
-        if (code) kept[i] = pathHtml(code[1], kept[i], pathOf) || sessionHtml(code[1], kept[i], sessionOf) || kept[i];
+        if (!code) return slot;
+        const wiki = vault && WIKI_CODE_RE.exec(code[1]);
+        kept[i] = wiki ? wikiHtml(wiki[1], `<code>${wiki[2] || noteLabel(wiki[1])}</code>`, vault)
+          : pathHtml(code[1], kept[i], pathOf) || sessionHtml(code[1], kept[i], sessionOf) || kept[i];
         return slot;
       })
       // Голые URL — до жирного и курсива, чтобы `_` и `*` в адресе не стали `<em>`.
@@ -948,7 +969,7 @@
    * колонок, `|` в обеих строках), дальше тело до пустой строки или строки без
    * `|`. Не таблица — null, и строка остаётся абзацем.
    */
-  function table(lines, i, pathOf, sessionOf) {
+  function table(lines, i, pathOf, sessionOf, vault) {
     const head = lines[i];
     const sep = lines[i + 1];
     if (sep == null || !head.includes('|') || !sep.includes('|')) return null;
@@ -956,7 +977,7 @@
     const seps = splitRow(sep);
     if (!heads.length || heads.length !== seps.length || !seps.every(c => /^:?-+:?$/.test(c))) return null;
     const align = seps.map(c => (c.startsWith(':') ? (c.endsWith(':') ? 'center' : 'left') : (c.endsWith(':') ? 'right' : '')));
-    const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text, pathOf, sessionOf)}</${tag}>`;
+    const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text, pathOf, sessionOf, vault)}</${tag}>`;
     const rows = [];
     let next = i + 2;
     while (next < lines.length && lines[next].trim() && lines[next].includes('|') && !QUOTE.test(lines[next])) {
@@ -984,12 +1005,12 @@
    * списки, цитаты, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
    * CSP у окна выключен, и тег из сообщения выполнился бы.
    */
-  function markdown(text, pathOf, sessionOf) {
-    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, sessionOf, 0);
+  function markdown(text, pathOf, sessionOf, vault) {
+    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, sessionOf, 0, vault);
   }
 
   /** Блоки уже экранированных строк; `depth` — сколько цитат вокруг них. */
-  function blocks(lines, pathOf, sessionOf, depth) {
+  function blocks(lines, pathOf, sessionOf, depth, vault) {
     const out = [];
     let para = [];
     let item = null;
@@ -998,8 +1019,8 @@
     // два нельзя, у вложенного под `9.` и под `10.` их разное число.
     let indents = [];
     const flush = () => {
-      if (para.length) out.push(`<p>${para.map(line => inline(line, pathOf, sessionOf)).join('<br>')}</p>`);
-      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '), pathOf, sessionOf)}</span></div>`);
+      if (para.length) out.push(`<p>${para.map(line => inline(line, pathOf, sessionOf, vault)).join('<br>')}</p>`);
+      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '), pathOf, sessionOf, vault)}</span></div>`);
       para = [];
       item = null;
     };
@@ -1022,7 +1043,7 @@
         const inner = [];
         while (i < lines.length && QUOTE.test(lines[i])) inner.push(lines[i++].replace(QUOTE, ''));
         i--;
-        out.push(`<blockquote>${blocks(inner, pathOf, sessionOf, depth + 1)}</blockquote>`);
+        out.push(`<blockquote>${blocks(inner, pathOf, sessionOf, depth + 1, vault)}</blockquote>`);
         continue;
       }
       const fence = line.match(/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/);
@@ -1030,15 +1051,15 @@
       const li = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/);
       if (fence) { flush(); code = { fence: fence[1] || fence[2], indent: line.search(/\S/), lines: [] }; }
       else if (!line.trim()) flush();
-      else if (head) { flush(); indents = []; out.push(`<div class="md-h">${inline(head[1], pathOf, sessionOf)}</div>`); }
+      else if (head) { flush(); indents = []; out.push(`<div class="md-h">${inline(head[1], pathOf, sessionOf, vault)}</div>`); }
       else if (li) {
         flush();
         while (indents.length && indents[indents.length - 1] >= li[1].length) indents.pop();
         item = { depth: Math.min(3, indents.push(li[1].length) - 1), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
       } else if (item && /^\s/.test(line)) item.text.push(line.trim());
-      else if (table(lines, i, pathOf, sessionOf)) {
+      else if (table(lines, i, pathOf, sessionOf, vault)) {
         // Таблица прерывает абзац; в пункте (с отступом) её нет — выше.
-        const t = table(lines, i, pathOf, sessionOf);
+        const t = table(lines, i, pathOf, sessionOf, vault);
         flush();
         indents = [];
         out.push(t.html);
@@ -1100,8 +1121,8 @@
   }
 
   /** Блок уточнения под вопросом: пока ответа нет — `asking…`, не вышло — причина и `retry`. */
-  function detailHtml(a, pathOf, sessionOf) {
-    const body = a.text ? `<div class="ans-msg">${markdown(a.text, pathOf, sessionOf)}</div>`
+  function detailHtml(a, pathOf, sessionOf, vault) {
+    const body = a.text ? `<div class="ans-msg">${markdown(a.text, pathOf, sessionOf, vault)}</div>`
       : a.error ? `<div class="ans-err">${esc(a.error)} <button type="button" class="ans-retry" data-at="${esc(a.at)}">retry</button></div>`
         : '<div class="ans-note">asking…</div>';
     return `<div class="ans-detail"><div class="ans-dhead"><span>${a.ask ? `Details: ${esc(a.ask)}` : 'Details'}</span>`
@@ -1116,7 +1137,7 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, asks = [], canClarify = false, dimAnswered = false, allowed = () => '' } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1127,10 +1148,11 @@
     }
     const h = f.history && f.history.total > 1 ? f.history : null;
     if (h) {
-      const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'marked' ? 'summary' : ''];
+      const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'marked' ? 'summary' : h.kind === 'log' ? 'log' : ''];
       head.push(`<span class="ans-waiting ans-history">${esc(about.filter(Boolean).join(' · '))}</span>`);
     }
-    const pages = h ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
+    // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
+    const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
     const out = [`<div class="ans-head">${head.join('')}</div>`];
@@ -1173,7 +1195,7 @@
           parts.push(`<div class="ans-opt${isPick ? ' picked' : ''}" data-q="${esc(q.n)}" data-letter="${esc(o.letter)}">${esc(o.letter)}) ${o.text == null ? '' : namesHtml(o.text, sessionOf)}${rec}</div>`);
         }
         if (at >= 0) parts.push(`<div class="ans-ownrow"><span class="ans-own" data-q="${esc(q.n)}">${esc(notes[at].comment)}</span>${noteButtons(at)}</div>`);
-        for (const a of details) if (a.q === q.n) parts.push(detailHtml(a, pathOf, sessionOf));
+        for (const a of details) if (a.q === q.n) parts.push(detailHtml(a, pathOf, sessionOf, vault));
         parts.push('</div>');
       }
       const written = new Set(notes.filter(isOwn).map(x => x.q));
@@ -1197,7 +1219,7 @@
       // Текст — содержимое кадра, а не хвост под вопросами: сверху, до подсказки.
       if (f.textFrom === 'summary') out.push('<div class="ans-note">summary only - the full answer was not saved</div>');
       out.push(typeof f.text === 'string' && f.text.trim()
-        ? `<div class="ans-msg ans-review">${markdown(f.text, pathOf, sessionOf)}</div>`
+        ? `<div class="ans-msg ans-review">${markdown(f.text, pathOf, sessionOf, vault)}</div>`
         : '<div class="ans-note">no text</div>');
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
@@ -1215,7 +1237,7 @@
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
     // вытолкнул бы вопросы и подсказку из окна.
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
-      out.push(`<div class="ans-msg">${markdown(f.message, pathOf, sessionOf)}</div>`);
+      out.push(`<div class="ans-msg">${markdown(f.message, pathOf, sessionOf, vault)}</div>`);
     }
     // У диалога комментариев нет — только то, что ждёт кадра с ответом.
     const listed = f.kind === 'dialog' ? notes.filter(n => n.saved) : notes;

@@ -294,6 +294,16 @@ questions and the summaries the agent marked — and the header then says
 newest unanswered one if there is any. Unanswered questions can be answered from
 an older message too; answered or superseded ones are read only, and the panel
 says why. Picks and typed text stay with their own message.
+
+For a Claude Code session the first `Ctrl+↑` also reads the session log
+(`ccfzf --answers`, up to 50 earlier answers; turns that only went to wait for
+something are skipped), so the answers the picker never saved are in the same
+row: `answer 7 of 23 · 19:04 · log`. Such an answer is read only
+(`read only: from the session log`). The list is read again for another session,
+after a sent answer, after `Ctrl+R` and when Answer is opened anew; `Ctrl+R` on
+an answer from the log keeps it on screen. If the log cannot be read (an older
+`ccfzf`, ssh is down), only the saved answers are paged and the panel says
+`session log unavailable: …`. Codex and agy page the saved answers only.
 A working Claude Code session takes a reply too: on the `the agent is working`
 panel press `r` or `Enter`, and the text is typed into the session, where Claude
 Code queues it (`queued`). Codex and agy do not. When an answer is not sent —
@@ -397,6 +407,16 @@ vault says so too. Without PowerToys the file's folder opens instead — the fil
 is never handed to its default program, because the path comes from the agent's
 text. Masks (`*.png`), paths with `..`, a bare file name, code blocks and the
 text of questions and options are not links.
+
+In a session whose folder is inside an Obsidian vault of this machine,
+`[[Note]]` in the agent's text (`Details` too) is a link as well, shown without
+the brackets: `[[Note|label]]` shows the label, `[[Note#Heading]]` goes to the
+heading and shows its `#` in gray. Inline code that is exactly such a link counts; code blocks and the
+text of questions and options do not. The vaults come from `obsidian.json`, and
+a folder is matched by the last two folders of the vault's path. A click, with
+or without `Shift`, opens the note in Obsidian in a new tab and brings its
+window forward. Obsidian finds the file by name; the picker does not check that
+the note exists. In other projects `[[ … ]]` stays text.
 
 The name of an open session is a link too, in that text, in the text of a
 question and in its options: `@name` anywhere, or inline code that is exactly

@@ -28,7 +28,7 @@ function page(frame = frameOf()) {
   const ctx = {
     window: { PickerAnswers, ActionHotkey },
     answersState: PickerAnswers.initialState(frame),
-    answersBusy: false,
+    answersLog: null, answersBusy: false,
     answersEnding: false,
     answersSeq: 0,
     answersDraft: null,
@@ -45,7 +45,7 @@ function page(frame = frameOf()) {
     render: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'refreshAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'refreshAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, calls, pending };
 }
 

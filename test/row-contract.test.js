@@ -1534,6 +1534,7 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
     'refreshSnoozeResolved(nowSec, sourceRows)', 'snoozeOptsFor(row)');
   let opts = null;
   const ctx = {
+    ROLE: 'picker',
     window: {
       StaleItems,
       SessionSnooze,

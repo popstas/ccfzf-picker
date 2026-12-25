@@ -9,6 +9,8 @@ const vm = require('node:vm');
 const NO_SUGGEST = require('./no-suggest');
 
 const A = require('../frontend-src/picker-answers.js');
+const AnswersLog = require('../frontend-src/answers-log.js');
+const Vendors = require('../frontend-src/vendors.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
@@ -200,13 +202,28 @@ test('409: поле ответа идёт за кадром, на котором
   assert.deepStrictEqual(same.state.reply, { text: 'typed' });
 });
 
-/** Страница: `invoke` отдаёт кадр по `entry` из `frames`. */
-function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
+/** Ответ `ccfzf --answers`: два ответа из лога вокруг запомненного `a1`. */
+const LOG = [
+  { id: 'log-1', at: 1797890000, text: 'first answer' },
+  { id: 'a1', at: 1797895000, stored: true },
+  { id: 'log-2', at: 1797899000, text: 'second answer' },
+];
+
+/** Лог, в котором только запомненные пункты стенда. */
+const STORED = () => ({ id: 's1', items: [{ id: '9f', stored: true }, { id: 'a1', stored: true }] });
+
+/**
+ * Страница: `invoke` отдаёт кадр по `entry` из `frames`, лог — из `log` (функция
+ * зовётся на каждый запрос), строка сессии списка — `row`.
+ */
+function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }, { log = STORED, row } = {}) {
   const calls = [];
   const list = { '9f': frameOf({ entry: '9f', version: 'v0', history: history({ index: 1, prev: null, next: 'a1' }) }), a1: first, ...frames };
   const box = { value: '', hidden: true };
   const ctx = {
-    window: { PickerAnswers: A, ActionHotkey, getSelection: () => ({ removeAllRanges: () => {} }) },
+    window: { PickerAnswers: A, AnswersLog, ActionHotkey, Vendors, getSelection: () => ({ removeAllRanges: () => {} }) },
+    answersLog: null,
+    answersRow: () => row,
     answersState: A.initialState(first),
     answersBusy: false,
     answersEnding: false,
@@ -222,9 +239,10 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
     answersPanel: { scrollTop: 0 },
     answersByHotkey: false,
     answersZoom: 100,
-    CONFIG: { answersIncludeSeen: false, annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
+    CONFIG: { answersIncludeSeen: false, annotateKey: 'Alt+Q', answersAfterSend: 'stay', sshHost: 'far' },
     invoke: async (cmd, args) => {
       calls.push({ cmd, args });
+      if (cmd === 'session_answers') return log();
       return cmd === 'answers_press' ? pressed : list[args.entry || 'a1'];
     },
     render: () => {},
@@ -236,7 +254,8 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
   };
   vm.createContext(ctx);
   vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'refreshAnswers', 'revealReply', 'sendAnswers', 'notesNow', 'sendingThis',
-    'withOpenNote', 'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers']
+    'withOpenNote', 'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers',
+    'hasLog', 'askLog', 'loadLog', 'showPage', 'answersPages', 'answersPaged']
     .map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = async (code, key, over = {}) => {
     const e = { code, key, preventDefault: () => {}, ...over };
@@ -253,7 +272,8 @@ test('Ctrl+↑ просит кадр пункта prev; выборы у кажд
   const { ctx, calls, press, older, newer } = page();
   await press('KeyB', 'b');
   await older();
-  assert.deepStrictEqual(calls, [{ cmd: 'answers_frame', args: { id: 's1', includeSeen: false, active: false, entry: '9f' } }]);
+  assert.deepStrictEqual(cmds(calls), ['session_answers', 'frame 9f']);
+  assert.deepStrictEqual(calls[1].args, { id: 's1', includeSeen: false, active: false, entry: '9f' });
   assert.strictEqual(ctx.answersState.frame.entry, '9f');
   assert.deepStrictEqual(ctx.answersState.picks, []);
   await newer();
@@ -353,4 +373,196 @@ test('причины readOnly и отказов пункта переведен�
     'окно сессии сменилось', 'состояние сессии не прочитано', 'окна не сверены, окно не однозначно', 'экран не прочитан',
     'в окне не та панель или их несколько', 'на экране нет поля ввода', 'поле ввода не пустое',
   ]) assert.doesNotMatch(A.reasonText(reason), /[а-яё]/i, reason);
+});
+
+// Прошлые ответы из лога сессии (`ccfzf --answers`).
+const liveFrame = (over = {}) => frameOf({ entry: 'live', version: 'live1', history: history({ index: 2, total: 2, prev: 'a1', next: null, id: null }), ...over });
+/** Открытый на `live` Answer: у менеджера есть кадры `a1` и `live`. */
+const logPage = (opts, pressed, live = liveFrame()) =>
+  page({ live, a1: frameOf() }, live, pressed, { log: () => ({ id: 's1', items: LOG }), ...opts });
+const cmds = calls => calls.map(c => c.cmd === 'answers_frame' ? `frame ${c.args.entry}` : c.cmd);
+
+test('первый Ctrl+↑ просит лог один раз, дальше ответы из лога — без запросов', async () => {
+  const { ctx, calls, older, newer } = logPage();
+  await older();
+  assert.strictEqual(JSON.stringify(calls), '[{"cmd":"session_answers","args":{"source":"far","id":"s1"}}]');
+  const f = ctx.answersState.frame;
+  assert.deepStrictEqual([f.entry, f.kind, f.text, f.readOnly], ['log-2', 'review', 'second answer', true]);
+  assert.deepStrictEqual(f.history, { at: 1797899000, kind: 'log', index: 3, total: 4, prev: 'a1', next: 'live' });
+  await newer();
+  assert.strictEqual(ctx.answersState.frame.entry, 'live');
+  assert.deepStrictEqual(ctx.answersState.frame.history.index, 4);
+  await older();
+  assert.deepStrictEqual(cmds(calls), ['session_answers', 'frame live']);
+  assert.strictEqual(ctx.answersState.frame.entry, 'log-2');
+});
+
+test('источник запроса — у строки сессии', async () => {
+  const { calls, older } = logPage({ row: { id: 's1', source: 'near' } });
+  await older();
+  assert.strictEqual(calls[0].args.source, 'near');
+});
+
+test('запомненная страница просит entry у менеджера, и на неё можно ответить', async () => {
+  const { ctx, calls, press, older } = logPage();
+  await older();
+  await older();
+  assert.deepStrictEqual(cmds(calls), ['session_answers', 'frame a1']);
+  assert.deepStrictEqual(ctx.answersState.frame.history, { index: 2, total: 4, prev: 'log-1', next: 'log-2', at: 1797895160, kind: 'choices' });
+  await press('KeyA', 'a');
+  await press('KeyA', 'a');
+  await press('Enter', 'Enter');
+  assert.strictEqual(calls.at(-1).args.body.entry, 'a1');
+});
+
+test('пункт, повторяющий live, отдельной страницей не идёт', async () => {
+  const live = liveFrame({ history: history({ index: 1, total: 1, prev: null, next: null, id: 'log-2' }) });
+  const { ctx, older } = logPage({}, undefined, live);
+  await older();
+  assert.deepStrictEqual([ctx.answersState.frame.entry, ctx.answersState.frame.history.total], ['a1', 3]);
+});
+
+test('ответ из лога только читают: a, Enter и r называют причину', async () => {
+  const { ctx, calls, press, older } = logPage();
+  await older();
+  for (const [code, key] of [['KeyA', 'a'], ['Enter', 'Enter'], ['KeyR', 'r']]) {
+    ctx.answersState = { ...ctx.answersState, hint: '' };
+    await press(code, key);
+    assert.deepStrictEqual([ctx.answersState.hint, ctx.answersState.reply], ['read only: from the session log', null], key);
+  }
+  assert.deepStrictEqual(cmds(calls), ['session_answers']);
+});
+
+test('лог не прочитан: листаются запомненные, подсказка называет причину', async () => {
+  const { ctx, calls, older, newer } = logPage({ log: () => Promise.reject(new Error('update ccfzf')) });
+  await older();
+  assert.strictEqual(ctx.answersState.frame.entry, 'a1');
+  assert.strictEqual(ctx.answersState.hint, 'session log unavailable: Error: update ccfzf');
+  await newer();
+  await older();
+  assert.deepStrictEqual(cmds(calls), ['session_answers', 'frame a1', 'frame live', 'frame a1']);
+});
+
+test('не список вместо ответа — тоже ошибка лога', async () => {
+  const { ctx, older } = logPage({ log: () => ({ ok: true }) });
+  await older();
+  assert.match(ctx.answersState.hint, /^session log unavailable: /);
+});
+
+/** Лог, который отдают по команде теста. */
+function held() {
+  let give;
+  const log = () => new Promise(resolve => { give = () => { resolve({ id: 's1', items: LOG }); return new Promise(setImmediate); }; });
+  return { log, give: () => give() };
+}
+
+test('пока лог грузится: повтор Ctrl+↑ не просит заново', async () => {
+  const h = held();
+  const { ctx, calls, older } = logPage({ log: h.log });
+  await older();
+  assert.strictEqual(ctx.answersState.hint, 'Loading…');
+  await older();
+  assert.deepStrictEqual(cmds(calls), ['session_answers']);
+  await h.give();
+  assert.strictEqual(ctx.answersState.frame.entry, 'log-2');
+});
+
+test('пока лог грузится: Tab или закрытие Answer — опоздавший ответ отброшен', async () => {
+  const other = frameOf({ id: 's2', entry: 'live', history: null });
+  const leaves = {
+    tab: ctx => ctx.loadAnswers('s2'),
+    close: ctx => { ctx.answersState = null; ctx.answersSeq++; },
+  };
+  for (const [name, leave] of Object.entries(leaves)) {
+    const h = held();
+    const p = page({ a1: other }, liveFrame(), undefined, { log: h.log });
+    await p.older();
+    await leave(p.ctx);
+    await h.give();
+    assert.strictEqual(p.ctx.answersState?.frame.id, name === 'tab' ? 's2' : undefined, name);
+    assert.strictEqual(p.ctx.answersLog, null, name);
+  }
+});
+
+test('пока лог грузится, открыли поле ответа — кадр не уводится', async () => {
+  const h = held();
+  const p = logPage({ log: h.log }, undefined, liveFrame({ kind: 'review', text: 'now' }));
+  await p.older();
+  p.ctx.answersReply = p.box;
+  p.ctx.answersState = A.setReply(p.ctx.answersState, 'typing');
+  await h.give();
+  assert.deepStrictEqual([p.ctx.answersState.frame.entry, p.ctx.answersState.reply.text], ['live', 'typing']);
+});
+
+test('^R на ответе из лога: кадр остаётся, следующее листание читает лог заново', async () => {
+  let items = LOG;
+  const { ctx, calls, press, older, newer } = logPage({ log: () => ({ id: 's1', items }) });
+  await older();
+  await press('KeyR', 'r', { ctrlKey: true });
+  assert.deepStrictEqual([cmds(calls), ctx.answersState.frame.entry], [['session_answers'], 'log-2']);
+  items = [...LOG, { id: 'log-3', at: 1797899500, text: 'third answer' }];
+  await newer();
+  assert.deepStrictEqual(cmds(calls), ['session_answers', 'session_answers']);
+  assert.deepStrictEqual([ctx.answersState.frame.entry, ctx.answersState.frame.history.total], ['log-3', 5]);
+});
+
+test('новый Answer читает лог заново, ^R на пункте — тоже', async () => {
+  for (const again of [p => p.ctx.loadAnswers('s1'), p => p.press('KeyR', 'r', { ctrlKey: true })]) {
+    const p = logPage();
+    await p.older();
+    await p.older();
+    await again(p);
+    await p.older();
+    assert.strictEqual(cmds(p.calls).filter(c => c === 'session_answers').length, 2);
+  }
+});
+
+test('ушедший ответ сбрасывает список', async () => {
+  const { ctx, press, older } = logPage();
+  await older();
+  await older();
+  await press('KeyA', 'a');
+  await press('KeyA', 'a');
+  await press('Enter', 'Enter');
+  assert.strictEqual(ctx.answersLog, null);
+});
+
+test('отказ на пункте: номера остаются по страницам лога', async () => {
+  const item = frameOf();
+  const { ctx, press, older } = logPage({}, { result: 'refused', reason: 'сессия не ждёт ответа', frame: item });
+  await older();
+  await older();
+  await press('KeyA', 'a');
+  await press('KeyA', 'a');
+  await press('Enter', 'Enter');
+  assert.deepStrictEqual([ctx.answersState.frame.history.index, ctx.answersState.frame.history.total], [2, 4]);
+});
+
+test('Codex и agy: лог не просится, листание прежнее', async () => {
+  for (const vendor of ['codex', 'agy']) {
+    const { calls, older } = logPage({ row: { id: 's1', vendor } });
+    await older();
+    assert.deepStrictEqual(cmds(calls), ['frame a1'], vendor);
+  }
+});
+
+test('шапка ответа из лога и строка клавиш без запомненных', () => {
+  const frame = AnswersLog.logFrame({ entry: 'log-2', at: 1797899000, text: 'x' }, { id: 's1' },
+    AnswersLog.pagesOf(LOG, null));
+  const html = A.render(A.initialState(frame), 0, { logKeys: true });
+  assert.ok(html.includes(`answer 3 of 4 · ${hhmm(1797899000)} · log</span>`), html);
+  assert.ok(html.includes('Ctrl+↑ older · Ctrl+↓ newer'));
+  for (const over of [{ history: null }, { kind: 'review', history: null }, { kind: 'dialog', history: null }, { kind: 'none', history: null }]) {
+    assert.ok(A.render(state(over), 0, { logKeys: true }).includes('Ctrl+↑ older'), over.kind);
+  }
+});
+
+test('обновление кадра не по ^R: ответ из лога менеджеру не уходит, номера — по списку', async () => {
+  const { ctx, calls, older, newer } = logPage();
+  await older();
+  await ctx.refreshAnswers();
+  assert.deepStrictEqual([cmds(calls), ctx.answersState.frame.entry], [['session_answers'], 'log-2']);
+  await newer();
+  await ctx.refreshAnswers();
+  assert.deepStrictEqual([ctx.answersState.frame.history.index, ctx.answersState.frame.history.total], [4, 4]);
 });

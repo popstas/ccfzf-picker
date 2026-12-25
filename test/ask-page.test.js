@@ -798,6 +798,21 @@ test('@: имя, набранное целиком, первым; поиск п�
   assert.deepStrictEqual(names(withSessions('see @дщпшт')), ['k1']);
 });
 
+test('в Ask и Answer список не группируют: под `@` те же живые в том же порядке', () => {
+  for (const role of ['ask', 'answers']) {
+    const p = withSessions();
+    let painted = 0;
+    // Отсевов и buildSessionsPayload у стенда нет: пойди regroup дальше — упал бы.
+    Object.assign(p.ctx, { ROLE: role, paintSort: () => {}, paintToggles: () => {}, render: () => { painted++; } });
+    p.ctx.lastState = { ...p.ctx.lastState, sessions: [...SESSIONS, { id: 'h0', title: 'a-new', live: true }] };
+    vm.runInContext(sourceOf('regroup'), p.ctx);
+    p.ctx.regroup();
+    p.ctx.paintAskSkills();
+    assert.strictEqual(painted, 1, 'кадр Answer перерисовывает render внутри regroup');
+    assert.deepStrictEqual(names(p), ['h0', 'h1', 'p1', 's1', 'k1']);
+  }
+});
+
 test('@: опрос переставил список — выбранной остаётся та же сессия', () => {
   const p = withSessions();
   press(p, 'ArrowDown');

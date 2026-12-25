@@ -132,6 +132,18 @@
   }
 
   /**
+   * Имя вольта Obsidian, внутри которого каталог строки; `''` — не вольт.
+   *
+   * `tails` — хвосты `<родитель>/<вольт>` из `obsidian.json` этой машины: копия
+   * вольта лежит не там, где оригинал (то же правило, что `vault_file`).
+   */
+  function vaultOf(row, tails) {
+    const cwd = String((row || {}).cwd || '').split(/[\\/]+/).filter(Boolean).join('/');
+    const tail = (tails || []).find(t => `/${cwd}/`.includes(`/${t}/`));
+    return tail ? tail.slice(tail.indexOf('/') + 1) : '';
+  }
+
+  /**
    * Адрес `ssh://<хост>/<путь>`, которым Zed открывает папку или файл на
    * удалённой машине; `null` — хоста нет или путь не абсолютный.
    *
@@ -238,6 +250,6 @@
 
   return {
     separatorFor, mapPath, mapRowPath, mapRowDoc, mapTextPath, buildActionArgv,
-    sshRemoteUrl, editorFolderTarget, editorDocTarget,
+    sshRemoteUrl, editorFolderTarget, editorDocTarget, vaultOf,
   };
 });

@@ -41,6 +41,7 @@ mod state_source;
 mod tracker_signal;
 mod tray_unread;
 mod user_idle;
+mod webview_memory;
 mod wezterm_bell;
 // После `mod log`: макрос `ccfzf_log!` виден модулю только ниже своего объявления.
 mod auto_compact;
@@ -364,6 +365,7 @@ fn hide_window(app: &tauri::AppHandle, win: Win) {
         return;
     }
     let _ = window.hide();
+    webview_memory::set_low(&window, true);
     // `once` снимается здесь, на единственной дороге гашения, и **до**
     // `picker-hidden`: страница по нему перерисует кнопку, и Rust к этому
     // моменту уже обязан быть в `off`. Снимай его на показе — и показ на миг
@@ -647,6 +649,11 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
     // той ширины.
     if let Err(e) = apply_picker_size(app, &window, win, fullscreen) {
         ccfzf_log!("{e}");
+    }
+    webview_memory::set_low(&window, false);
+    // Свежий список — раньше показа и раньше событий, которые на него смотрят.
+    if let Some(poller) = app.try_state::<poller::Poller>() {
+        poller.send_snapshot(app, win);
     }
     let _ = window.show();
     // Подложка — после показа: монитор она берёт у самого окна пикера
@@ -1734,6 +1741,15 @@ async fn search_transcripts(source: String, query: String, alt: String) -> Resul
     tauri::async_runtime::spawn_blocking(move || state_source::search_transcripts(&source, &query, &alt))
         .await
         .map_err(|e| format!("search task failed: {e}"))?
+}
+
+/// Прошлые ответы из лога сессии для `Ctrl+↑` режима ответов. `async` — из-за ssh.
+#[tauri::command]
+async fn session_answers(source: String, id: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    tauri::async_runtime::spawn_blocking(move || state_source::session_answers(&source, &id))
+        .await
+        .map_err(|e| format!("answers task failed: {e}"))?
 }
 
 /// Скиллы проекта для подсказки `/` в окне ask. `async` — из-за ssh.
@@ -3495,6 +3511,19 @@ async fn open_local_path(path: String, app: String) -> Result<(), String> {
         .map_err(|e| format!("open_local_path task failed: {e}"))?
 }
 
+/// Вольты Obsidian этой машины (`local_path.rs`): ссылки `[[…]]` в тексте хода.
+#[tauri::command]
+async fn obsidian_vaults() -> Vec<String> {
+    local_path::tails()
+}
+
+#[tauri::command]
+async fn open_note(vault: String, note: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || local_path::open_note(&vault, &note))
+        .await
+        .map_err(|e| format!("open_note task failed: {e}"))?
+}
+
 /// Путь папки в том виде, в каком его понимает открывашка этой системы.
 ///
 /// На Windows папку открывают тем же `cmd /c start ""`, что и ссылку, а он
@@ -4716,13 +4745,13 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
             new_session_mqtt, vendor_new_mqtt,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
-            set_comment, set_auto_compact, search_transcripts, list_skills, suggest_session_name, answers_end, clarify_question, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
+            set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh
@@ -4799,7 +4828,13 @@ fn main() {
             for win in Win::ALL {
                 let conf = app.config().app.windows.iter().find(|c| c.label == win.label()).cloned();
                 let Some(conf) = conf else { continue };
-                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?.build()?;
+                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?
+                    .on_page_load(|window, payload| {
+                        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                            webview_memory::low_after_load(window);
+                        }
+                    })
+                    .build()?;
                 let handle = app.handle().clone();
                 window.on_window_event(move |event| match event {
                     tauri::WindowEvent::Focused(focused) => {
@@ -5547,6 +5582,22 @@ mod tests {
             let at = setup.find(&format!("app.manage({state}")).unwrap_or_else(|| panic!("{state} не найден"));
             assert!(at < built, "{state} появляется после окон");
         }
+    }
+
+    /// Скрытое окно отдаёт память (`webview_memory`), видимое на Low не остаётся:
+    /// Normal — до `show()`, Low — после `hide()`, и других дорог у окон пикера нет.
+    #[test]
+    fn hidden_windows_give_memory_back() {
+        let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
+        let body = |head: &str| src.split_once(head).unwrap().1.split_once("\n}").unwrap().0;
+        let show = body("fn show_window(");
+        assert!(show.find("set_low(&window, false)").unwrap() < show.find("window.show()").unwrap());
+        let hide = body("fn hide_window(");
+        assert!(hide.find("window.hide()").unwrap() < hide.find("set_low(&window, true)").unwrap());
+        assert_eq!(src.matches("window.hide();").count(), 1, "гашение мимо hide_window");
+        // Второй `show()` — окна настроек, оно не из `Win`.
+        assert_eq!(src.matches("window.show();").count(), 2, "показ мимо show_window");
+        assert!(body(".setup(move |app| {").contains("webview_memory::low_after_load("), "скрытое с запуска окно");
     }
 
     /// Позиция pin приходит со страницы строкой; незнакомое слово — отказ,

@@ -107,7 +107,9 @@ and a session opens in the terminal of your choice.
   after the last answer the focus moves to **Send** and every question fades. A
   digit or a click answers an AskUserQuestion dialog, Tab walks the
   waiting sessions, `Ctrl+↑` / `Ctrl+↓` go back and forth through the session's
-  earlier questions and marked summaries (answered ones are read only).
+  earlier questions and marked summaries (answered ones are read only). For a
+  Claude Code session the earlier answers come from its log too, so `Ctrl+↑`
+  reaches the ones the picker never saved (up to 50, marked `log`, read only).
   Any question can be answered in your own words: `Alt+Q` with nothing selected
   (or `✎` at the end of the question) writes an answer to the current one, with
   or without a picked option. Select any text and press `Alt+Q` to comment on it,
@@ -130,8 +132,9 @@ and a session opens in the terminal of your choice.
   options) open in your browser on click. A path to a file
   there (`~/tmp/shot.png`, `docs/notes.md`) that `pathMap` can reach from this
   machine opens in PowerToys Peek on click (a folder in Explorer) and in Obsidian
-  on `Shift`+click. The name of an open session in the same text, in a
-  question or in an option — `@name`, or `name` in inline code — is a link too:
+  on `Shift`+click. In a session of an Obsidian vault, `[[Note]]` in that text is
+  a link that opens the note in Obsidian. The name of an open session in the same
+  text, in a question or in an option — `@name`, or `name` in inline code — is a link too:
   a click brings its window forward and leaves the answers open behind it (pinned
   until closed), and a click on the rest of an option picks it.
   Whatever you picked or typed stays until it is sent,

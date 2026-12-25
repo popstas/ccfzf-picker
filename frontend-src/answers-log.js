@@ -1,0 +1,47 @@
+/**
+ * Прошлые ответы из лога сессии (`ccfzf --answers <sessionId>`): порядок страниц
+ * режима ответов и кадр ответа, которого у менеджера нет. Чистые функции:
+ * список просит и хранит sessions.html.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.AnswersLog = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  /**
+   * Страницы от старых к новым, последняя — `live`. `frame` — последний виденный
+   * кадр: пункт, который повторяет `live`, отдельной страницей не идёт.
+   */
+  function pagesOf(items, frame) {
+    const repeated = frame?.entry === 'live' ? frame.history?.id : null;
+    const pages = (items || []).filter(i => !repeated || i.id !== repeated)
+      .map(i => ({ entry: i.id, at: i.at, ...(i.text != null && { text: i.text }) }));
+    return [...pages, { entry: 'live' }];
+  }
+
+  /** Соседняя страница или null; незнакомый `entry` ведёт к концу списка. */
+  function stepOf(pages, entry, older) {
+    const at = pages.findIndex(p => p.entry === entry);
+    if (at < 0) return (older ? pages.at(-2) : pages.at(-1)) || null;
+    return pages[at + (older ? -1 : 1)] || null;
+  }
+
+  /** `history` кадра по страницам: `Ctrl+↑/↓` дальше идут по ним. */
+  function withPages(frame, pages) {
+    // Менеджер прежней версии не называет `entry` — это его `live`.
+    const at = pages.findIndex(p => p.entry === (frame.entry || 'live'));
+    if (at < 0) return frame;
+    const history = { ...frame.history, index: at + 1, total: pages.length, prev: pages[at - 1]?.entry || null, next: pages[at + 1]?.entry || null };
+    return { ...frame, history };
+  }
+
+  /** Кадр ответа из лога: только чтение, сессия и ждущие — от кадра `base`. */
+  function logFrame(page, base, pages) {
+    const { id, name, state, waiting } = base;
+    return withPages({
+      kind: 'review', id, name, state, waiting, text: page.text, notesOk: false, readOnly: true,
+      reason: 'from the session log', entry: page.entry, version: page.entry, history: { at: page.at, kind: 'log' },
+    }, pages);
+  }
+
+  return { pagesOf, stepOf, withPages, logFrame };
+});
