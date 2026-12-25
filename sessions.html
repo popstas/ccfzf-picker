@@ -4248,6 +4248,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       search.value = window.PickerMode.stripPrefix(search.value).replace(/^\s+/, '');
       showMode('answers');
     }
+    globalThis.benchReady?.('shown');
     // Кадр окна, из которого нажали, просит только хоткей.
     loadAnswers(id || null, { active: byHotkey });
   }
