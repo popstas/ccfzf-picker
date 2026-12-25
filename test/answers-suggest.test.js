@@ -88,7 +88,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
   const ctx = {
     window: {
       PickerAnswers, PickerAsk, PickerFilter, SessionList, SessionGroups, Vendors, UiState, ActionHotkey,
-      PathMap: { mapTextPath: () => '' },
+      PathMap: { mapTextPath: () => '', vaultOf: () => '' },
       OpenTransport: { rowProjectDir: row => row.cwd || '' },
       getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }),
     },
@@ -118,7 +118,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(), answersCarry: new Set(),
-    answersAsks: new Map(), answersAllowed: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     answersDrafts: [],
     answersDirty: new Set(),
     answersSaveTimer: 0,

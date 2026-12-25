@@ -3504,6 +3504,19 @@ async fn open_local_path(path: String, app: String) -> Result<(), String> {
         .map_err(|e| format!("open_local_path task failed: {e}"))?
 }
 
+/// Вольты Obsidian этой машины (`local_path.rs`): ссылки `[[…]]` в тексте хода.
+#[tauri::command]
+async fn obsidian_vaults() -> Vec<String> {
+    local_path::tails()
+}
+
+#[tauri::command]
+async fn open_note(vault: String, note: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || local_path::open_note(&vault, &note))
+        .await
+        .map_err(|e| format!("open_note task failed: {e}"))?
+}
+
 /// Путь папки в том виде, в каком его понимает открывашка этой системы.
 ///
 /// На Windows папку открывают тем же `cmd /c start ""`, что и ссылку, а он
@@ -4725,7 +4738,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,

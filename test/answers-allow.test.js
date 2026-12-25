@@ -145,12 +145,12 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
   const calls = [];
   const notices = [];
   const ctx = {
-    window: { PickerAnswers, ActionHotkey, UiState, Vendors, PathMap: { mapTextPath: () => null }, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
+    window: { PickerAnswers, ActionHotkey, UiState, Vendors, PathMap: { mapTextPath: () => null, vaultOf: () => '' }, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
     document: { activeElement: null },
     CONFIG: { answersAfterSend: 'stay' },
     answersState: initialState(s1),
     answersSeq: 0, answersLog: null, answersBusy: false, answersEnding: false, answersDone: new Set(),
-    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(),
+    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0, answersHtml: '',
     answersDraft: null, answersLastOpt: null, replyShown: false,
     setTimeout: () => 0, clearTimeout: () => {},

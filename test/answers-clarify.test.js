@@ -141,13 +141,13 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
   // Узлы текста для сторожа прокрутки: первый вопрос на месте, строка ответа ниже всех блоков.
   const node = offsetTop => ({ offsetTop, offsetHeight: 10, closest: () => null });
   const ctx = {
-    window: { PickerAnswers, ActionHotkey, UiState, Vendors, PathMap: { mapTextPath: () => null }, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
+    window: { PickerAnswers, ActionHotkey, UiState, Vendors, PathMap: { mapTextPath: () => null, vaultOf: () => '' }, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay', sshHost: 'agg' },
     answersState: initialState(frames.s1),
     answersByHotkey: false, answersSeq: 0, answersLog: null, answersBusy: false, answersEnding: false,
     answersDone: new Set(),
-    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(),
+    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0,
     answersHtml: '',
     setTimeout: fn => timers.push(fn),

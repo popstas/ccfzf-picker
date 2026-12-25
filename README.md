@@ -132,8 +132,9 @@ and a session opens in the terminal of your choice.
   options) open in your browser on click. A path to a file
   there (`~/tmp/shot.png`, `docs/notes.md`) that `pathMap` can reach from this
   machine opens in PowerToys Peek on click (a folder in Explorer) and in Obsidian
-  on `Shift`+click. The name of an open session in the same text, in a
-  question or in an option — `@name`, or `name` in inline code — is a link too:
+  on `Shift`+click. In a session of an Obsidian vault, `[[Note]]` in that text is
+  a link that opens the note in Obsidian. The name of an open session in the same
+  text, in a question or in an option — `@name`, or `name` in inline code — is a link too:
   a click brings its window forward and leaves the answers open behind it (pinned
   until closed), and a click on the rest of an option picks it.
   Whatever you picked or typed stays until it is sent,

@@ -333,7 +333,7 @@ test('тик с той же разметкой не пишет панель за
   let writes = 0;
   let head = '<div class="dot idle"></div>';
   const ctx = {
-    window: { PickerAnswers: { draftKey: PickerAnswers.draftKey, takesText: () => true, render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) } },
+    window: { PickerAnswers: { draftKey: PickerAnswers.draftKey, takesText: () => true, render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) }, PathMap: { vaultOf: () => '' } },
     answersState: {},
     answersHtml: '',
     answersPanel: { style: {}, querySelector: () => null },
@@ -350,7 +350,7 @@ test('тик с той же разметкой не пишет панель за
     message: { style: {} },
     notice: '',
     selectionSync: { sync: () => {} },
-    answersAsks: new Map(), answersAllowed: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     clarifyRefusal: () => '',
     syncReplyBox: () => {},
   };
@@ -588,17 +588,44 @@ test('отказ open_local_path уходит в showNotice', async () => {
   assert.deepStrictEqual(notices, ['not found: x:/a.md']);
 });
 
+/** Клик по ссылке на заметку вольта. */
+const onNote = (extra = {}) => ({ ...click('md-link', { note: 'a', vault: 'home' }), ...extra });
+const NOTE_CALL = ['open_note', { vault: 'home', note: 'a' }];
+
+test('клик и Shift+клик по ссылке Obsidian открывают заметку', () => {
+  const { ctx, invoked } = page(CHOICES);
+  ctx.answersClick(onNote());
+  ctx.answersClick(onNote({ shiftKey: true }));
+  assert.deepStrictEqual(invoked, [NOTE_CALL, NOTE_CALL]);
+});
+
+test('заметка при выделенном тексте: простой клик не открывает, Shift+клик открывает', () => {
+  const { ctx, invoked } = page(CHOICES, 'выделено раньше');
+  ctx.answersClick(onNote());
+  assert.deepStrictEqual(invoked, []);
+  ctx.answersClick(onNote({ shiftKey: true }));
+  assert.deepStrictEqual(invoked, [NOTE_CALL]);
+});
+
+test('отказ open_note уходит в showNotice', async () => {
+  const { ctx, notices } = page(CHOICES, '', async () => { throw 'not an Obsidian vault: home'; });
+  ctx.answersClick(onNote());
+  await flush();
+  assert.deepStrictEqual(notices, ['not an Obsidian vault: home']);
+});
+
 test('mousedown с Shift по пути не тянет выделение, без Shift и мимо пути — не трогается', () => {
   const { ctx } = page(CHOICES);
   let prevented = 0;
   const down = (shiftKey, sel) => ctx.answersMouseDown({
-    detail: 1, shiftKey, preventDefault: () => prevented++, target: { closest: s => (s === sel ? {} : null) },
+    detail: 1, shiftKey, preventDefault: () => prevented++, target: { closest: s => (s.split(', ').includes(sel) ? {} : null) },
   });
   down(false, '.md-link[data-path]');
   down(true, '.md-link');
   assert.strictEqual(prevented, 0);
   down(true, '.md-link[data-path]');
-  assert.strictEqual(prevented, 1);
+  down(true, '.md-link[data-note]');
+  assert.strictEqual(prevented, 2);
 });
 
 test('renderAnswers переводит путь по строке кадра и pathMap', () => {
@@ -606,6 +633,7 @@ test('renderAnswers переводит путь по строке кадра и 
   const ctx = {
     window: { PickerAnswers, Vendors: require('../frontend-src/vendors.js'), PathMap: require('../frontend-src/path-map.js') },
     answersState: PickerAnswers.initialState({ ...CHOICES, message: 'см. `docs/a.md` у @co-x' }),
+    obsidianVaults: [],
     answersSessionOf: name => (name === 'co-x' ? 's2' : null),
     answersHtml: '',
     answersPanel: { style: {}, querySelector: () => null },
@@ -629,6 +657,43 @@ test('renderAnswers переводит путь по строке кадра и 
   ctx.renderAnswers();
   assert.ok(html.includes('data-path="/Volumes/r/x/docs/a.md"'), html);
   assert.ok(html.includes('data-session="s2"'), html);
+});
+
+test('renderAnswers: вольт ссылок — по каталогу строки кадра', () => {
+  let html = '';
+  const ctx = {
+    window: { PickerAnswers, PathMap: require('../frontend-src/path-map.js'), Vendors: require('../frontend-src/vendors.js') },
+    obsidianVaults: ['obsidian/home'],
+    answersState: PickerAnswers.initialState({ ...CHOICES, message: 'см. [[a]]' }),
+    answersSessionOf: () => null,
+    answersHtml: '',
+    answersPanel: { style: {}, querySelector: () => null },
+    syncAgain: () => {},
+    answersBody: { set innerHTML(v) { html = v; }, querySelector: () => null },
+    answersHeadHtml: () => '',
+    answersRow: () => ({ cwd: '/home/user/obsidian/home', source: 'host' }),
+    notesNow: () => [],
+    paintNotes: () => {},
+    CONFIG: {},
+    list: { style: {} },
+    message: { style: {} },
+    notice: '',
+    selectionSync: { sync: () => {} },
+    answersAsks: new Map(), answersAllowed: new Map(),
+    clarifyRefusal: () => '',
+    syncReplyBox: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['notesShown', 'renderAnswers', 'hasLog'].map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
+  ctx.renderAnswers();
+  assert.ok(html.includes('data-note="a" data-vault="home"'), html);
+});
+
+test('CSS: ссылка Obsidian выглядит так же, как путь', () => {
+  for (const tail of ['', ':hover']) {
+    const re = new RegExp(`#answers \\.ans-msg \\.md-link\\[data-note\\]${tail},\\s*#answers \\.ans-msg \\.md-link\\[data-path\\]${tail},`);
+    assert.match(SESSIONS_HTML, re);
+  }
 });
 
 test('CSS: путь выглядит так же, как веб-ссылка', () => {

@@ -408,6 +408,16 @@ is never handed to its default program, because the path comes from the agent's
 text. Masks (`*.png`), paths with `..`, a bare file name, code blocks and the
 text of questions and options are not links.
 
+In a session whose folder is inside an Obsidian vault of this machine,
+`[[Note]]` in the agent's text (`Details` too) is a link as well, shown without
+the brackets: `[[Note|label]]` shows the label, `[[Note#Heading]]` goes to the
+heading. Inline code that is exactly such a link counts; code blocks and the
+text of questions and options do not. The vaults come from `obsidian.json`, and
+a folder is matched by the last two folders of the vault's path. A click, with
+or without `Shift`, opens the note in Obsidian in a new tab and brings its
+window forward. Obsidian finds the file by name; the picker does not check that
+the note exists. In other projects `[[ … ]]` stays text.
+
 The name of an open session is a link too, in that text, in the text of a
 question and in its options: `@name` anywhere, or inline code that is exactly
 `name` or `@name`. Questions and options are not rendered as markdown, so their
