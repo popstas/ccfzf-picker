@@ -147,7 +147,7 @@ pub fn open_note(vault: &str, note: &str) -> Result<(), String> {
     }
     crate::open_http_url(&note_uri(vault, note))?;
     // Заголовок окна — имя заметки без `#Заголовок`.
-    raise(note.split('#').next().unwrap_or(note), vault);
+    raise(note.split('#').next().unwrap_or(note).trim_end(), vault);
     Ok(())
 }
 
@@ -157,7 +157,8 @@ pub fn open_note(vault: &str, note: &str) -> Result<(), String> {
 fn is_note_window(title: &str, file: &str, vault: &str) -> bool {
     let name = file.rsplit(['\\', '/']).next().unwrap_or(file);
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
-    [stem, name].iter().any(|n| title.starts_with(&format!("{n} - {vault} - Obsidian")))
+    let title = title.to_lowercase();
+    [stem, name].iter().any(|n| title.starts_with(&format!("{n} - {vault} - Obsidian").to_lowercase()))
 }
 
 /// Поднять окно заметки: сам Obsidian этого не делает даже с правом переднего
@@ -309,6 +310,8 @@ mod tests {
             "Очередь выкаток - head - home - Visual Studio Code", "head - home - Obsidian 1.15.1", ""] {
             assert!(!is_note_window(title, note, "home"), "{title}");
         }
+        // Имя из `[[…]]` пишет агент: регистр может не совпасть с файлом.
+        assert!(is_note_window("Стек - home - Obsidian 1.15.1", "стек", "home"));
     }
 
     #[test]

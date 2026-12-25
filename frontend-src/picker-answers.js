@@ -866,7 +866,7 @@
 
   // `[[Имя]]`, `[[Имя|подпись]]`, `[[Имя#Заголовок]]`. Пробел по краям имени — это bash
   // `[[ -f a ]]`, двоеточие в начале — класс `[[:space:]]`.
-  const WIKI = String.raw`\[\[(?![\s#|:])([^[\]|\u0000]+)(?<!\s)(?:\|([^[\]]+))?\]\]`;
+  const WIKI = String.raw`\[\[(?![\s#|:])([^[\]|\\\u0000]+)(?<!\s)(?:\\?\|([^[\]]+))?\]\]`;
   const WIKI_RE = new RegExp(WIKI, 'g');
   const WIKI_CODE_RE = new RegExp(`^${WIKI}$`);
 
@@ -882,9 +882,10 @@
     const back = s => s.replace(/\u0000(\d+)\u0000/g, (_, i) => back(kept[i]));
     return back(escaped
       .replace(CODE_RE, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
-      .replace(WIKI_RE, (match, note, label) => (vault ? keep(wikiHtml(note, label || note, vault)) : match))
       // Перехода внутри webview нет намеренно: http(s) открывает оболочка по `data-url`.
       .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(linkHtml(text, url, pathOf)))
+      // После ссылок: заметка из адреса `[…](…)` развернулась бы внутрь атрибута.
+      .replace(WIKI_RE, (match, note, label) => (vault ? keep(wikiHtml(note, label || note, vault)) : match))
       // Код-заметка, код-путь и код-имя сессии оборачиваются после ссылок: код из подписи `[…](url)`
       // к этому месту уже внутри неё и своей ссылки не получает.
       .replace(/\u0000(\d+)\u0000/g, (slot, i) => {

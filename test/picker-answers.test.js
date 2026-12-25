@@ -1291,6 +1291,10 @@ test('ссылки Obsidian: только в сессии вольта', () => {
     assert.ok(!md(s).includes('data-note'), s);
   }
   assert.strictEqual(md('[[a]]', ''), '<p>[[a]]</p>');
+  // `\|` из таблицы, перенесённый в абзац, в имя не идёт.
+  assert.ok(md('[[a\\|b]]').includes(link('a', 'b')));
+  // В адресе ссылки заметка не разбирается: вложенный тег порвал бы атрибут.
+  for (const s of ['[x](http://e.com/[[b]])', '[x](docs/[[b]])']) assert.ok(!md(s).includes('data-note'), md(s));
 });
 
 test('render: ссылка Obsidian в message, review и details, в вопросе и варианте — нет', () => {
