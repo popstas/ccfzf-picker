@@ -128,7 +128,8 @@ a Mac). Tabs on the left, the page on the right.
   is sent, and Claude Code runs it as a command — `/context`, `/compact`, a
   skill. An unfinished name is completed by Claude Code's own command menu, as
   in the window. Claude Code sessions only; a reply starting with `!` is always
-  refused. Needs a windows11-manager that knows the setting. **Review text line height** (1.5;
+  refused. Needs a windows11-manager that knows the setting. It covers the
+  command the shield button of a question sends too. **Review text line height** (1.5;
   from 0.8 to 3) and **Paragraph spacing** (1.2; from 0 to 4, in em, twice as
   much above headings) — a comma works as the decimal point.
 - **MQTT** — the broker that carries window raising, layout snapshots and

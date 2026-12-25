@@ -217,7 +217,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(), answersCarry: new Set(),
-    answersAsks: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(),
     keepDraft: () => {},
     answersPanel: { scrollTop: 0 },
     answersByHotkey: false,

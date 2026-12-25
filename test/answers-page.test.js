@@ -41,7 +41,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(), answersCarry: new Set(),
-    answersAsks: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(),
     keepDraft: () => {},
     answersDraft: null,
     answersLastOpt: null,
@@ -350,7 +350,7 @@ test('тик с той же разметкой не пишет панель за
     message: { style: {} },
     notice: '',
     selectionSync: { sync: () => {} },
-    answersAsks: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(),
     clarifyRefusal: () => '',
     syncReplyBox: () => {},
   };
@@ -383,7 +383,7 @@ function notePage(reply) {
     answersNotes: new Map([['s1', [NOTE]], ['s2', [NOTE]]]),
     answersPicks: new Map(),
     answersReplies: new Map(), answersCarry: new Set(),
-    answersAsks: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(),
     keepDraft: () => {},
     answersDraft: null,
     answersLastOpt: null,
@@ -620,7 +620,7 @@ test('renderAnswers переводит путь по строке кадра и 
     message: { style: {} },
     notice: '',
     selectionSync: { sync: () => {} },
-    answersAsks: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(),
     clarifyRefusal: () => '',
     syncReplyBox: () => {},
   };
@@ -985,7 +985,7 @@ test('✎ в строке своего ответа сохраняет номе�
 test('CSS: кнопка ✎ видна у текущего вопроса, под мышью и в фокусе, место держит всегда', () => {
   assert.match(SESSIONS_HTML, /#answers button\.ans-own \{[^}]*opacity: 0;/);
   assert.match(SESSIONS_HTML, /#answers \.ans-q\.current button\.ans-own, #answers \.ans-q:hover button\.ans-own, #answers button\.ans-own:focus-visible \{ opacity: 1; \}/);
-  assert.match(SESSIONS_HTML, /#answers button\.ans-own::before \{ content: '✎'; \}/);
+  assert.ok(!/button\.ans-(own|ask)::before/.test(SESSIONS_HTML), 'значки — SVG в разметке');
 });
 
 

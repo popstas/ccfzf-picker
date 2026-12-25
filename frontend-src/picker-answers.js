@@ -775,18 +775,90 @@
   const QUESTION_RE = new RegExp([CODE_RE, URL_RE, MENTION_RE].map(r => r.source).join('|'), 'giu');
 
   /**
-   * Текст вопроса и варианта: только имена сессий, теми же правилами, что в тексте хода.
-   * Markdown тут нет — кавычки кода видны; URL разбирается лишь затем, чтобы
-   * `@` внутри него не стал упоминанием.
+   * Имена сессий в экранированном тексте вопроса и варианта: `onName(имя, подпись)`
+   * отдаёт разметку или null. Код и URL разбираются, чтобы `@` внутри них не стал
+   * упоминанием.
    */
-  function namesHtml(text, sessionOf) {
-    return esc(text).replace(QUESTION_RE, (match, ticks, code, at, line) => {
-      if (ticks) return sessionHtml(ticks.length > 1 ? code.trim() : code, match, sessionOf) || match;
+  function replaceNames(escaped, onName) {
+    return escaped.replace(QUESTION_RE, (match, ticks, code, at, line) => {
+      if (ticks) return onName(ticks.length > 1 ? code.trim() : code, match) || match;
       if (match[0] !== '@') return match;
       const [mention, tail] = splitTail(match, at, line);
-      const html = sessionHtml(mention, mention, sessionOf);
+      const html = onName(mention, mention);
       return html ? html + tail : match;
     });
+  }
+
+  /**
+   * Текст вопроса и варианта: только имена сессий, теми же правилами, что в тексте хода.
+   * Markdown тут нет — кавычки кода видны.
+   */
+  function namesHtml(text, sessionOf) {
+    return replaceNames(esc(text), (name, label) => sessionHtml(name, label, sessionOf));
+  }
+
+  // Щит «разрешить» (Стас 25.12): вопрос-разрешение о вставке строки в окно сессии.
+  const CONFIRM_RE = /\((?:ок|ok)\)/i;
+  const PASTE_RE = /(?<!\p{L})(?:встав|paste|insert)/iu;
+
+  /**
+   * Вопросы кадра, которым положен щит: `[{ n, name, target, command }]`, `target` —
+   * id сессии. Блоков кода в `message` ровно столько, сколько таких вопросов, и пары
+   * идут по порядку; не сошлось — щитов нет.
+   */
+  function allowsOf(frame, sessionOf) {
+    const message = typeof frame?.message === 'string' ? frame.message.trimEnd() : '';
+    // Хук режет `message` до 16 КБ и ставит `…`: обрезанную команду не шлём.
+    if (frame?.readOnly || !sessionOf || message.endsWith('…')) return [];
+    const asking = [];
+    for (const q of questionsOf(frame)) {
+      const a = (q.options || []).find(o => String(o.letter).toLowerCase() === 'a');
+      if (!CONFIRM_RE.test(q.text || '') || !PASTE_RE.test(`${q.text}\n${a?.text || ''}`)) continue;
+      const names = new Set();
+      replaceNames(esc(q.text), name => {
+        if (name.startsWith('@') && name.length > 1) names.add(unesc(name.slice(1)));
+        return null;
+      });
+      if (names.size) asking.push({ n: q.n, a, names: [...names] });
+    }
+    // Блоки — из готовой разметки: уходит то, что показано.
+    // Срезаются пустые строки по краям, но не отступ первой строки команды.
+    const commands = [...markdown(message).matchAll(/<code>([^<]*)<\/code><\/pre>/g)].map(m => unesc(m[1]).replace(/^(?:\s*\n)+|\s+$/g, ''));
+    if (commands.length !== asking.length) return [];
+    return asking.flatMap(({ n, a, names }, i) => {
+      const target = a && names.length === 1 && sessionOf(names[0]);
+      return target && target !== frame.id && commands[i] ? [{ n, name: names[0], target, command: commands[i] }] : [];
+    });
+  }
+
+  /** Пусто — в кадр сессии `target` можно печатать, иначе причина для подсказки. */
+  function allowRefusal(frame, target) {
+    const f = frame || {};
+    if (f.id !== target) return 'the manager returned another session';
+    if (f.kind === 'dialog') return 'a dialog is open';
+    if (f.notesOk === true && !f.readOnly) return '';
+    return reasonText(f.reason) || 'update windows11-manager';
+  }
+
+  /** Команда ушла: `a` на вопрос `n`; отвечены все — сразу отправка. */
+  function allowAnswered(state, n, notes = []) {
+    const seen = notesFor(notes, state.frame);
+    const out = choose({ ...state, current: n, hint: '' }, 'a', seen);
+    const picked = out.state.picks.some(p => p.n === n && p.letter === 'a');
+    return !out.send && picked && allAnswered(questionsOf(state.frame), out.state.picks, seen) ? onKey(out.state, 'Enter', notes) : out;
+  }
+
+  // Кнопки в конце вопроса (Стас 25.12): одна высота 1em и линия 1.5 — символы шрифта
+  // на Windows выходили разными. Ширина — по viewBox; текстовых узлов нет.
+  const icon = (x, width, ...paths) => `<svg style="width:${width / 16}em" viewBox="${x} 0 ${width} 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+  const ALLOW_ICON = icon(1.75, 12.5, 'M8 2 13.5 4V8c0 3.1-2.3 5.1-5.5 6C4.8 13.1 2.5 11.1 2.5 8V4Z', 'm5.6 8 1.7 1.7 3.1-3.3');
+  const OWN_ICON = icon(1.25, 13.5, 'M2 14l.9-3.7 7.8-7.8a1.7 1.7 0 0 1 2.4 0l.4.4a1.7 1.7 0 0 1 0 2.4L5.7 13.1Z', 'm9.5 3.7 2.8 2.8');
+  const ASK_ICON = icon(3.75, 8.5, 'M4.5 5.5a3.5 3.5 0 1 1 5.3 3C8.6 9.2 8 9.8 8 10.9', 'M8 14v0');
+
+  /** Щит и его подсказка; её текст — атрибутами, их выводит CSS. */
+  function allowHtml({ n, name, command }, state) {
+    return `<button type="button" class="ans-allow${state ? ` ${state}` : ''}" data-q="${esc(n)}" aria-label="Send the command to @${esc(name)} and answer ${esc(n)}a">${ALLOW_ICON}</button>`
+      + `<span class="ans-tip" data-to="Send to @${esc(name)}, then answer ${esc(n)}a" data-command="${esc(command)}"></span>`;
   }
 
   /**
@@ -1041,7 +1113,7 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, asks = [], canClarify = false, dimAnswered = false } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, asks = [], canClarify = false, dimAnswered = false, allowed = () => '' } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1067,7 +1139,8 @@
       const parts = [];
       const picked = new Map(state.picks.map(p => [p.n, p.letter]));
       if (f.textMissing) out.push('<div class="ans-note">text not parsed</div>');
-      // Кнопка своего ответа без текстового узла (значок — CSS): текст `.ans-qtext` читают цитаты.
+      // Кнопки в конце вопроса без текстовых узлов (значки — SVG): текст `.ans-qtext` читают цитаты.
+      const allows = new Map(allowsOf(f, sessionOf).map(a => [a.n, a]));
       const ownTitle = `Own answer${noteKey ? ` (${esc(noteKey)})` : ''}`;
       const clarify = canClarify && !f.readOnly;
       const details = asksFor(asks, f);
@@ -1077,10 +1150,12 @@
         const cls = `ans-q${!onSend && q.n === state.current ? ' current' : ''}${answered.has(q.n) ? ' answered' : ''}`;
         const at = notes.findIndex(x => x.q === q.n && !x.saved);
         const ownButton = at < 0 && f.notesOk === true && !f.readOnly
-          ? `<button type="button" class="ans-own" data-q="${esc(q.n)}" title="${ownTitle}" aria-label="Own answer"></button>` : '';
+          ? `<button type="button" class="ans-own" data-q="${esc(q.n)}" title="${ownTitle}" aria-label="Own answer">${OWN_ICON}</button>` : '';
         const askButton = clarify && q.text != null
-          ? `<button type="button" class="ans-ask" data-q="${esc(q.n)}" title="Ask for details (?)" aria-label="Ask for details"></button>` : '';
-        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : namesHtml(q.text, sessionOf)}${ownButton}${askButton}</div>`);
+          ? `<button type="button" class="ans-ask" data-q="${esc(q.n)}" title="Ask for details (?)" aria-label="Ask for details">${ASK_ICON}</button>` : '';
+        const allow = allows.get(q.n);
+        const acts = `${allow ? allowHtml(allow, allowed(allow)) : ''}${ownButton}${askButton}`;
+        parts.push(`<div class="${cls}" data-q="${esc(q.n)}"><div class="ans-qtext">${esc(q.n)}. ${q.text == null ? '<span class="ans-note">text not parsed</span>' : namesHtml(q.text, sessionOf)}${acts && `<span class="ans-acts">${acts}</span>`}</div>`);
         for (const o of q.options || []) {
           const isPick = picked.get(q.n) === String(o.letter).toLowerCase();
           // Агент часто сам пишет «(рекомендую)», «— рекомендую», «(recommended)»
@@ -1146,5 +1221,6 @@
   }
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
-    NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey, takesText, moveText };
+    NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey, takesText, moveText,
+    allowsOf, allowRefusal, allowAnswered, sendOf };
 });

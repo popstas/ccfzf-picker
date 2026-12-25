@@ -118,7 +118,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(), answersCarry: new Set(),
-    answersAsks: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(),
     answersDrafts: [],
     answersDirty: new Set(),
     answersSaveTimer: 0,

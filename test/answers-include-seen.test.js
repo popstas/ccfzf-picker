@@ -38,7 +38,7 @@ async function run(call, answersIncludeSeen, answersAllowCommands) {
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(), answersCarry: new Set(),
-    answersAsks: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(),
     keepDraft: () => {},
     syncReplyBox: () => {},
     closeDraft: () => {},

@@ -148,7 +148,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     answersPicks: new Map(),
     answersReplies: new Map(),
     answersCarry: new Set(),
-    answersAsks: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(),
     answersDrafts: [],
     answersDirty: new Set(),
     answersSaveTimer: 0,

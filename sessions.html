@@ -50,9 +50,27 @@
         /* Свой ответ на вопрос — строкой под вариантами; выделение её обходит, чтобы не ломать цитату. */
         #answers .ans-ownrow { display: flex; align-items: flex-start; gap: 8px; margin-left: 14px; color: var(--fg-strong); background: var(--row-active); user-select: none; }
         #answers .ans-ownrow span.ans-own { flex: 1 1 auto; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
-        /* Значок ✎ — из CSS: текст `.ans-qtext` читают цитаты. Не `visibility`: спрятанное фокуса не берёт. */
-        #answers button.ans-own { margin-left: 6px; padding: 0 4px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; opacity: 0; }
-        #answers button.ans-own::before { content: '✎'; }
+        /* Ряд кнопок в конце вопроса: щит, ✎ и `?` — SVG без текста, его читают цитаты. */
+        #answers .ans-qtext { position: relative; }
+        #answers .ans-acts { display: inline-flex; gap: .7em; align-items: center; margin-left: .6em; vertical-align: -.15em; line-height: 0; white-space: normal; }
+        #answers .ans-acts button { display: block; margin: 0; padding: 0; font: inherit; line-height: 0; cursor: pointer; background: none; border: 0; }
+        #answers .ans-acts svg { display: block; height: 1em; }
+        /* Щит виден всегда, и у нетекущего вопроса. */
+        #answers button.ans-allow { color: var(--fg-dim); }
+        #answers button.ans-allow:hover { color: var(--fg-strong); }
+        #answers button.ans-allow.busy { opacity: .45; }
+        #answers button.ans-allow.done { color: var(--ok); }
+        #answers button.ans-allow.fail, #answers button.ans-allow.unclear { color: var(--danger); }
+        /* Подсказка щита — своя, не `title`: команда целиком. Нахлёст .35em — чтобы мышь дошла до неё без разрыва. */
+        #answers .ans-tip { display: none; position: absolute; z-index: 5; left: 0; top: 100%; margin-top: -.35em; width: 620px; max-width: 100%; max-height: 50vh; overflow-y: auto; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(var(--ans-zoom, 1) * 13px); line-height: 1.45; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px var(--shadow); cursor: default; }
+        #answers .ans-tip::before { content: attr(data-to); display: block; margin-bottom: 4px; font-weight: 600; }
+        #answers .ans-tip::after { content: attr(data-command); display: block; color: var(--fg-muted); }
+        #answers .ans-allow:hover + .ans-tip, #answers .ans-allow:focus-visible + .ans-tip, #answers .ans-tip:hover { display: block; }
+        #answers .ans-again .ans-tip { top: auto; bottom: 100%; margin: 0; }
+        /* У отвеченного вопроса под подсказкой блок не бледный, иначе она просвечивает. */
+        #answers .ans-q.answered:has(.ans-allow:hover, .ans-allow:focus-visible, .ans-tip:hover) { opacity: 1; }
+        /* Не `visibility`: спрятанное фокуса не берёт. */
+        #answers button.ans-own { color: var(--fg-dim); opacity: 0; }
         #answers .ans-q.current button.ans-own, #answers .ans-q:hover button.ans-own, #answers button.ans-own:focus-visible { opacity: 1; }
         #answers button.ans-own:hover { color: var(--fg-strong); }
         #answers .ans-rec { color: var(--ok); }
@@ -130,8 +148,7 @@
         /* Текст кадра `review` — его содержимое, а не хвост под вопросами. */
         #answers .ans-msg.ans-review { margin-top: 4px; padding-top: 0; border-top: 0; color: var(--fg); }
         /* Уточнение вопроса (`?`): кнопка рядом с ✎ и блок под вопросом. */
-        #answers button.ans-ask { margin-left: 4px; padding: 0 4px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; opacity: 0; }
-        #answers button.ans-ask::before { content: '?'; }
+        #answers button.ans-ask { color: var(--fg-dim); opacity: 0; }
         #answers .ans-q.current button.ans-ask, #answers .ans-q:hover button.ans-ask, #answers button.ans-ask:focus-visible { opacity: 1; }
         #answers button.ans-ask:hover { color: var(--fg-strong); }
         #answers .ans-detail { margin: 6px 0 4px 14px; padding-left: 10px; border-left: 2px solid var(--border); cursor: auto; }
@@ -1540,6 +1557,8 @@
   const answersCarry = new Set();
   // Уточнения вопросов (`?`): с ответом, ожидающие и с ошибкой; на диск идут первые.
   const answersAsks = new Map();
+  // Щиты «разрешить»: ключ `allowStateKey` → `busy`, `done`, `fail`, `unclear`.
+  const answersAllowed = new Map();
   // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
   // ключи, чьи изменения туда ещё не переложены.
   let answersDrafts = [];
@@ -4558,6 +4577,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
         }
         // Кадр ушёл: уточнения ему больше не нужны, а пришедшее позже некуда класть.
         answersAsks.delete(key);
+        // Ключ без сообщения (Codex, live без истории): следующий такой же вопрос — новый.
+        if (key === body.id) for (const k of answersAllowed.keys()) if (JSON.parse(k)[0] === key) answersAllowed.delete(k);
       }
       if (reply && (reply.result === 'refused' || reply.result === 'unclear' || reply.error === 'stale')) {
         carry();
@@ -4610,6 +4631,75 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       if (stayed) revealReply();
     }
+  }
+
+  /**
+   * Щит помнится по сообщению, вопросу, цели и команде, а не по узлу: перерисовка
+   * его не сбрасывает. Без `history` ключ черновика — id сессии, а номера вопросов
+   * начинаются заново: сообщение тогда отличает его текст (не `version` — отказ на
+   * `a` её меняет).
+   */
+  function allowStateKey(frame, { n, target, command }) {
+    const key = window.PickerAnswers.draftKey(frame);
+    return JSON.stringify([key, n, target, command, key === frame.id ? frame.message : '']);
+  }
+
+  /** Напечатать команду в сессию: `done`, `fail` (ничего не ушло, `why`) или `unclear`. */
+  async function typeAllowed({ target, command }) {
+    const A = window.PickerAnswers;
+    let frame;
+    try {
+      frame = await invoke('answers_frame', A.frameArgs(target, CONFIG.answersIncludeSeen));
+    } catch (e) {
+      return { state: 'fail', why: String(e) };
+    }
+    const why = A.allowRefusal(frame, target);
+    if (why) return { state: 'fail', why };
+    try {
+      const reply = await invoke('answers_press', {
+        body: A.pressBody({ ...A.sendOf(frame), picks: [], notes: command }, CONFIG.answersIncludeSeen, CONFIG.answersAllowCommands),
+      });
+      if (reply?.result === 'sent') return { state: 'done' };
+      if (reply?.result === 'refused') return { state: 'fail', why: A.reasonText(reply.reason) || 'refused' };
+      if (reply?.error === 'stale') return { state: 'fail', why: 'the session changed' };
+      return { state: 'unclear' };
+    } catch (e) {
+      // 4xx менеджер отвечает до печати; 5xx бывает и после неё (кадр после нажатия).
+      return /status 4\d\d/.test(String(e)) ? { state: 'fail', why: String(e) } : { state: 'unclear' };
+    }
+  }
+
+  /**
+   * Щит вопроса `n` (Стас 25.12): команда — в названную сессию, и только после
+   * `sent` выбирается `a`. Напечатанное не повторяется: после `sent` клик лишь
+   * отвечает, после неясного исхода — лишь просит посмотреть окно.
+   */
+  async function allowFromAnswers(n) {
+    if (answersBusy || answersEnding) return;
+    const frame = answersState.frame || {};
+    const allow = window.PickerAnswers.allowsOf(frame, answersSessionOf).find(a => a.n === n);
+    if (!allow) return;
+    const id = allowStateKey(frame, allow);
+    const unclear = `@${allow.name}: check its window - the command may have been sent`;
+    const say = hint => { answersState = { ...answersState, hint }; render(); };
+    if (answersAllowed.get(id) === 'unclear') return say(unclear);
+    if (answersAllowed.get(id) !== 'done') {
+      // Держит выборы этого кадра и `sendAnswers`, пока команда уходит.
+      answersBusy = { id: frame.id, version: frame.version, entry: frame.entry };
+      answersAllowed.set(id, 'busy');
+      say(`sending to @${allow.name}…`);
+      const { state, why } = await typeAllowed(allow);
+      answersBusy = false;
+      answersAllowed.set(id, state);
+      const trouble = state === 'done' ? '' : state === 'unclear' ? unclear : `@${allow.name}: ${why} - nothing sent`;
+      const now = answersState?.frame || {};
+      const here = now.id === frame.id && now.version === frame.version && now.entry === frame.entry;
+      if (here) say(trouble);
+      // Чужой кадр не отвечаем; с открытым полем ответ ушёл бы без набираемого.
+      if (!here || (!trouble && answersDraft)) showNotice(trouble || `sent to @${allow.name}; ${n}a is not answered`);
+      if (!here || trouble || answersDraft) return;
+    }
+    applyAnswers(window.PickerAnswers.allowAnswered(answersState, n, notesNow()));
   }
 
   /**
@@ -5269,7 +5359,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q');
+    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session } = el.dataset;
@@ -5303,8 +5393,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       dropNote(Number(el.dataset.note));
       return;
     }
-    // Клик по тексту уточнения ничего не выбирает и вопрос текущим не делает.
-    if (el.classList.contains('ans-detail')) return;
+    // Клик по тексту уточнения или по подсказке щита ничего не выбирает и вопрос текущим не делает.
+    if (el.classList.contains('ans-detail') || el.classList.contains('ans-tip')) return;
+    if (el.classList.contains('ans-allow')) {
+      allowFromAnswers(Number(el.dataset.q));
+      return;
+    }
     if (el.classList.contains('ans-ask')) {
       openClarify(Number(el.dataset.q));
       return;
@@ -5389,6 +5483,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       pathOf: raw => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap),
       sessionOf: answersSessionOf,
       asks: answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)),
+      allowed: allow => answersAllowed.get(allowStateKey(answersState.frame, allow)) || '',
       canClarify: !clarifyRefusal(answersState.frame),
       dimAnswered: CONFIG.answersDimAnswered,
     });

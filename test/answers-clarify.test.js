@@ -56,9 +56,9 @@ test('чужой вопрос под тем же номером уточнени
 });
 
 test('кнопка ? — за ✎, без текстового узла, остаётся и при своём ответе; без canClarify и в readOnly её нет', () => {
-  const button = '<button type="button" class="ans-ask" data-q="1" title="Ask for details (?)" aria-label="Ask for details"></button>';
+  const button = '<button type="button" class="ans-ask" data-q="1" title="Ask for details (?)" aria-label="Ask for details">';
   const html = render(initialState(choices()), 0, { canClarify: true });
-  assert.ok(new RegExp(`class="ans-own"[^>]*></button>${button.replace(/[()?]/g, '\\$&')}`).test(html), html);
+  assert.ok(new RegExp(`class="ans-own"[^>]*><svg[^>]*>(<path[^>]*/>)+</svg></button>${button.replace(/[()?]/g, '\\$&')}`).test(html), html);
   assert.ok(html.includes('? details'), 'подсказка клавиш');
   const own = render(initialState(choices()), 0, { canClarify: true, notes: [{ quote: '', q: 1, qv: 'v1', comment: 'свой' }] });
   assert.ok(own.includes(button), own);
@@ -147,7 +147,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     answersState: initialState(frames.s1),
     answersByHotkey: false, answersSeq: 0, answersBusy: false, answersEnding: false,
     answersDone: new Set(),
-    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(),
+    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(),
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0,
     answersHtml: '',
     setTimeout: fn => timers.push(fn),

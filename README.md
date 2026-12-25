@@ -112,7 +112,11 @@ and a session opens in the terminal of your choice.
   (or `✎` at the end of the question) writes an answer to the current one, with
   or without a picked option. Select any text and press `Alt+Q` to comment on it,
   or `r` to write a general reply. All of them are sent along with the answer, or
-  on their own, and `✎` edits them. Short of context? `?` (or the `?` button next
+  on their own, and `✎` edits them. A question that asks you to paste a command
+  into another session (`(ок)` / `(ok)`, an `@name`, the command in a code block)
+  has a shield button before `✎`: one click types the command there, presses
+  Enter and, only if it was sent, picks `a`; hover it to read the command.
+  Short of context? `?` (or the `?` button next
   to `✎`) asks for details on a question: a background fork of the session explains
   it under that question, and the session itself sees none of it (Claude Code
   sessions on the ssh server, needs `claude-wt` from a recent ccfzf there; a fork

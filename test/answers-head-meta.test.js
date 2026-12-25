@@ -52,7 +52,7 @@ function page() {
     message: { style: {} },
     notice: '',
     selectionSync: { sync: () => {} },
-    answersAsks: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(),
     notesShown: () => [],
     clarifyRefusal: () => '',
     syncAgain: () => {},
