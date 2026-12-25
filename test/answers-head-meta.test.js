@@ -22,7 +22,7 @@ function page() {
   let node = null;
   let filled = 0;
   const ctx = {
-    window: { PickerAnswers },
+    window: { PickerAnswers, PathMap: { vaultOf: () => '' } },
     answersState: PickerAnswers.initialState({
       kind: 'choices', id: 's1', version: 'v1', waiting: [],
       questions: [{ n: 1, text: 'Да?', options: [{ letter: 'a', text: 'да' }] }],
@@ -52,7 +52,7 @@ function page() {
     message: { style: {} },
     notice: '',
     selectionSync: { sync: () => {} },
-    answersAsks: new Map(), answersAllowed: new Map(),
+    answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     notesShown: () => [],
     clarifyRefusal: () => '',
     syncAgain: () => {},
