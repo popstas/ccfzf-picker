@@ -88,6 +88,7 @@
         #answers .ans-opt.picked:hover { background: var(--row-active); }
         #answers .ans-send { margin-left: 10px; padding: 2px 12px; font: inherit; cursor: pointer; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
         #answers .ans-send:hover { background: var(--row-active); }
+        #answers .ans-sending { margin-left: 8px; color: var(--warn); }
         /* Последний комментарий агента под вопросами: markdown из picker-answers.js. */
         #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; overflow-wrap: anywhere; }
         /* Интервал всего читаемого текста панели — настройка `answersLineHeight`. */
@@ -4584,7 +4585,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersBusy) return;
     // Тело, а не `true`: по нему applyAnswers узнаёт кадр, который уходит.
     answersBusy = body;
-    answersState = { ...answersState, hint: 'sending…' };
+    answersState = { ...answersState, hint: window.PickerAnswers.SENDING };
     // Ровно те комментарии, что уходят: добавленные позже `sent` не тронет.
     // Ключ — с кадра, с которого шлют: в теле нет `history.id`.
     const key = window.PickerAnswers.draftKey(answersState.frame);

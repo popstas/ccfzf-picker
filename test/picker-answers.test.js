@@ -1275,3 +1275,23 @@ test('sendFocused: не на readOnly и не после удаления сво
   // Свой ответ удалён — круг стрелок без Send.
   assert.deepStrictEqual(where(press(st, 'ArrowDown').state), [1, false]);
 });
+
+// `sending…` стоит в строке ответа, а не блоком: текст под ней не сдвигается.
+test('render: sending… в .ans-line после Send, блока .ans-hint нет, в .ans-again то же', () => {
+  const html = A.render({ ...A.initialState(choicesFrame({ message: 'Текст' })), hint: A.SENDING }, 0);
+  const inLine = `>Send</button><span class="ans-sending">${A.SENDING}</span></div>`;
+  assert.strictEqual(html.split(inLine).length - 1, 2);
+  assert.ok(againOf(html).includes(inLine));
+  assert.ok(!html.includes('ans-hint'));
+});
+
+test('render: без кнопки Send sending… остаётся в .ans-hint, другая подсказка — тоже', () => {
+  const block = hint => `<div class="ans-hint">${hint}</div>`;
+  const review = { kind: 'review', id: 's1', version: 'r', text: 'x', waiting: [] };
+  for (const frame of [dialogFrame(), review, choicesFrame({ readOnly: true })]) {
+    const html = A.render({ ...A.initialState(frame), hint: A.SENDING }, 0);
+    assert.ok(html.includes(block(A.SENDING)) && !html.includes('ans-sending'), frame.kind);
+  }
+  const other = A.render({ ...A.initialState(choicesFrame()), hint: 'queued' }, 0);
+  assert.ok(other.includes(block('queued')) && !other.includes('ans-sending'));
+});

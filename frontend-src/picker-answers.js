@@ -1108,6 +1108,9 @@
       + `<button type="button" class="ans-drop" data-at="${esc(a.at)}" title="Remove details" aria-label="Remove details">×</button></div>${body}</div>`;
   }
 
+  /** Подсказка на время отправки: при кнопке Send рисуется в её строке. */
+  const SENDING = 'sending…';
+
   /**
    * `headHtml` — готовая шапка: первая строка списка, которую собирает страница
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
@@ -1134,6 +1137,8 @@
     // Вопросы и строка ответа одной строкой: она идёт на своё место и вторично
     // под текстом хода (`.ans-again`), чтобы длинный текст не заставлял листать вверх.
     let ask = '';
+    // Блоком под строкой клавиш `sending…` сдвигал бы текст ниже на время отправки.
+    const sending = state.hint === SENDING && f.kind === 'choices' && !f.readOnly;
 
     if (f.kind === 'choices') {
       const parts = [];
@@ -1176,7 +1181,7 @@
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден. Свои ответы видны в строке `answer:`.
       const comments = notes.length - notes.filter(isOwn).length;
       const count = comments ? ` + ${comments} comment${comments > 1 ? 's' : ''}` : '';
-      if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button></div>`);
+      if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button>${sending ? `<span class="ans-sending">${SENDING}</span>` : ''}</div>`);
       ask = parts.join('');
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${esc(noteKey)} own answer` : ''}` : '';
@@ -1205,7 +1210,7 @@
       if (takesReply(f)) keys = state.reply ? KEYS_REPLY + replyCount(notes) : keysReview(state.draft) + pages;
       out.push(`<div class="ans-keys">${keys}</div>`);
     }
-    const hint = state.hint ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
+    const hint = state.hint && !sending ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
     out.push(hint);
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
     // вытолкнул бы вопросы и подсказку из окна.
@@ -1221,6 +1226,6 @@
   }
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
-    NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey, takesText, moveText,
+    SENDING, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf };
 });
