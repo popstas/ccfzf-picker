@@ -487,14 +487,17 @@
     return { state: { ...state, ...move, hint: '' }, handled: true };
   }
 
-  /** `Ctrl+↑/↓`: к соседнему значимому ответу сессии (`history` кадра менеджера). */
+  /**
+   * `Ctrl+↑/↓`: к соседнему значимому ответу сессии (`history` кадра). `older`
+   * нужен странице: первое листание идёт за логом сессии.
+   */
   function turnPage(state, older) {
     // На «Loading…» истории ещё нет: «no older answers» соврало бы.
     if (state.frame?.loading) return { state, handled: true };
     const entry = state.frame?.history?.[older ? 'prev' : 'next'];
     // `still` — только подсказка: читаемое не прокручивать к вопросу.
-    if (!entry) return { state: { ...state, hint: `no ${older ? 'older' : 'newer'} answers` }, handled: true, still: true };
-    return { state, handled: true, go: 'page', entry };
+    if (!entry) return { state: { ...state, hint: `no ${older ? 'older' : 'newer'} answers` }, handled: true, still: true, older };
+    return { state, handled: true, go: 'page', entry, older };
   }
 
   function onKey(state, raw, all = []) {
@@ -1113,7 +1116,7 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, asks = [], canClarify = false, dimAnswered = false, allowed = () => '' } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1124,10 +1127,11 @@
     }
     const h = f.history && f.history.total > 1 ? f.history : null;
     if (h) {
-      const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'marked' ? 'summary' : ''];
+      const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'marked' ? 'summary' : h.kind === 'log' ? 'log' : ''];
       head.push(`<span class="ans-waiting ans-history">${esc(about.filter(Boolean).join(' · '))}</span>`);
     }
-    const pages = h ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
+    // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
+    const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
     const out = [`<div class="ans-head">${head.join('')}</div>`];

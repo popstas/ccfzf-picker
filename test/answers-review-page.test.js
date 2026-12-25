@@ -45,7 +45,7 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
     answersState: PickerAnswers.initialState(REVIEW),
-    answersBusy: false,
+    answersLog: null, answersBusy: false,
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
@@ -71,7 +71,7 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
-    'answersRow', 'seenFromAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
+    'answersRow', 'seenFromAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, seen, went, notices, sent };
 }

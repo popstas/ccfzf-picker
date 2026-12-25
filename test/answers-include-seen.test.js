@@ -33,7 +33,7 @@ async function run(call, answersIncludeSeen, answersAllowCommands) {
     CONFIG: { answersIncludeSeen, answersAllowCommands, answersAfterSend: 'stay' },
     answersState: PickerAnswers.initialState(FRAME),
     answersSeq: 0,
-    answersBusy: false,
+    answersLog: null, answersBusy: false,
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
@@ -52,7 +52,7 @@ async function run(call, answersIncludeSeen, answersAllowCommands) {
     SEND,
   };
   vm.createContext(ctx);
-  vm.runInContext(['loadAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'revealReply', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['loadAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'revealReply', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   await vm.runInContext(call, ctx);
   return calls;
 }

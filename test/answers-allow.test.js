@@ -149,7 +149,7 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
     document: { activeElement: null },
     CONFIG: { answersAfterSend: 'stay' },
     answersState: initialState(s1),
-    answersSeq: 0, answersBusy: false, answersEnding: false, answersDone: new Set(),
+    answersSeq: 0, answersLog: null, answersBusy: false, answersEnding: false, answersDone: new Set(),
     answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(),
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0, answersHtml: '',
     answersDraft: null, answersLastOpt: null, replyShown: false,
@@ -174,8 +174,8 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
-    'answersClick', 'syncReplyBox', 'goToNeighbour', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers',
+  vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
+    'answersClick', 'syncReplyBox', 'goToNeighbour', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers', 'hasLog',
     'clarifyRefusal', 'askable', 'allowStateKey', 'typeAllowed', 'allowFromAnswers'].map(sourceOf).join('\n')
     + '\nfunction render() { renderAnswers(); }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.render();

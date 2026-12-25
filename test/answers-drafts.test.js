@@ -142,7 +142,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     answersState: initialState(frames.s1),
     answersByHotkey: false,
     answersSeq: 0,
-    answersBusy: false,
+    answersLog: null, answersBusy: false,
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
@@ -183,7 +183,7 @@ function page(frames = { s1: choices(), s2: review() }) {
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'writeReply', 'editNote', 'closeDraft', 'draftKeydown',
-    'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'loadAnswers', 'revealReply', 'sendAnswers',
+    'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers',
     'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
     'withOpenNote', 'carriedKeys', 'moveDraftText', 'notesShown', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
     + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
