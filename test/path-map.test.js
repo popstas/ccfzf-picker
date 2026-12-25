@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   separatorFor, mapPath, mapRowPath, mapRowDoc, buildActionArgv,
-  sshRemoteUrl, editorFolderTarget, editorDocTarget, mapTextPath,
+  sshRemoteUrl, editorFolderTarget, editorDocTarget, mapTextPath, vaultOf,
 } = require('../frontend-src/path-map');
 
 // Корни сетевых дисков Windows пишутся здесь формой UNC, а не буквой диска:
@@ -330,4 +330,15 @@ test('mapTextPath: сегменты из точек отсекаются при 
     assert.strictEqual(mapTextPath(raw, HOST_ROW, DISK), null, raw);
   }
   assert.strictEqual(mapTextPath('~/.config/a..b.md', HOST_ROW, DISK), 'x:\\.config\\a..b.md');
+});
+
+test('vaultOf: сессия внутри вольта', () => {
+  const tails = ['obsidian/home', 'obsidian/work'];
+  assert.strictEqual(vaultOf({ cwd: '/home/user/obsidian/home' }, tails), 'home');
+  assert.strictEqual(vaultOf({ cwd: '/home/user/obsidian/work/Notes/x' }, tails), 'work');
+  assert.strictEqual(vaultOf({ cwd: 'x:\\p\\obsidian\\home', source: 'local' }, tails), 'home');
+  for (const row of [undefined, {}, { cwd: '' }, { cwd: '/home/user/obsidian/home2' }, { cwd: '/home/user/js/x' }]) {
+    assert.strictEqual(vaultOf(row, tails), '');
+  }
+  assert.strictEqual(vaultOf({ cwd: '/home/user/obsidian/home' }, []), '');
 });
