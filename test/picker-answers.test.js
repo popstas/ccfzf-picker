@@ -1275,3 +1275,38 @@ test('sendFocused: не на readOnly и не после удаления сво
   // Свой ответ удалён — круг стрелок без Send.
   assert.deepStrictEqual(where(press(st, 'ArrowDown').state), [1, false]);
 });
+
+test('ссылки Obsidian: только в сессии вольта', () => {
+  const md = (s, vault = 'home') => A.markdown(s, pathOf, sessionOf, vault);
+  const link = (note, label) => `<span class="md-link" data-note="${note}" data-vault="home" title="${note}">${label}</span>`;
+  assert.strictEqual(md('см. [[Стек - head]].'), `<p>см. ${link('Стек - head', 'Стек - head')}.</p>`);
+  assert.ok(md('[[a|b]]').includes(link('a', 'b')));
+  assert.ok(md('[[a#Итог]]').includes(link('a#Итог', 'a#Итог')));
+  assert.ok(md('**[[a]]**').includes(`<strong>${link('a', 'a')}</strong>`));
+  assert.ok(md('[[a_b_c]]').includes(link('a_b_c', 'a_b_c')));
+  assert.ok(md('`[[a|b]]`').includes(link('a', '<code>b</code>')));
+  assert.ok(md('| x |\n|---|\n| [[a\\|b]] |').includes(link('a', 'b')));
+  assert.ok(md('[[R&D "x" 24.12 - head]]').includes('data-note="R&amp;D &quot;x&quot; 24.12 - head"'));
+  for (const s of ['[[ -f a ]]', '`[[ -f a ]]`', '[[a ]]', '[[:space:]]', '`[[:alpha:]]`', '[[]]', '[[#Итог]]', '```\n[[a]]\n```']) {
+    assert.ok(!md(s).includes('data-note'), s);
+  }
+  assert.strictEqual(md('[[a]]', ''), '<p>[[a]]</p>');
+  // `\|` из таблицы, перенесённый в абзац, в имя не идёт.
+  assert.ok(md('[[a\\|b]]').includes(link('a', 'b')));
+  // В адресе ссылки заметка не разбирается: вложенный тег порвал бы атрибут.
+  for (const s of ['[x](http://e.com/[[b]])', '[x](docs/[[b]])']) assert.ok(!md(s).includes('data-note'), md(s));
+});
+
+test('render: ссылка Obsidian в message, review и details, в вопросе и варианте — нет', () => {
+  const choices = {
+    kind: 'choices', id: 's1', version: 'v', waiting: [], message: '> [[a]]',
+    questions: [{ n: 1, text: '[[b]]', options: [{ letter: 'a', text: '[[c]]' }] }],
+  };
+  const review = { kind: 'review', id: 's1', version: 'v', waiting: [], text: '[[a]]' };
+  const links = (frame, extra = {}) => A.render(A.initialState(frame), 0, { vault: 'home', ...extra }).split('data-note=').length - 1;
+  assert.strictEqual(links(choices), 1);
+  assert.strictEqual(links(review), 1);
+  // Вопросы под сообщением повторяются, и блок Details с ними: считать тут нечего.
+  const asked = A.render(A.initialState(choices), 0, { vault: 'home', asks: [{ q: 1, qv: 'v', at: 1, text: '[[d]]' }] });
+  assert.ok(asked.includes('data-note="d"'), asked);
+});

@@ -122,11 +122,13 @@
         #answers .ans-qtext .md-link[data-session],
         #answers .ans-opt .md-link[data-session],
         #answers .ans-msg .md-link[data-session],
+        #answers .ans-msg .md-link[data-note],
         #answers .ans-msg .md-link[data-path],
         #answers .ans-msg .md-link[data-url] { color: var(--link); cursor: pointer; }
         #answers .ans-qtext .md-link[data-session]:hover,
         #answers .ans-opt .md-link[data-session]:hover,
         #answers .ans-msg .md-link[data-session]:hover,
+        #answers .ans-msg .md-link[data-note]:hover,
         #answers .ans-msg .md-link[data-path]:hover,
         #answers .ans-msg .md-link[data-url]:hover { text-decoration-thickness: 2px; }
         /* Широкая таблица прокручивается вбок внутри обёртки; перенос в ячейках вернуть — только здесь. */
@@ -1930,6 +1932,8 @@
   // Редактор `^O`: `{ label, icon }` от Rust (`editor_info`) или null — не
   // найден либо ещё не спрошен. Обновляется там же, где иконки.
   let editorInfo = null;
+  // Хвосты вольтов Obsidian (`obsidian_vaults`): по ним `vaultOf` решает, ссылка ли `[[…]]`.
+  let obsidianVaults = [];
   let infoOpen = false;
 // Оверлей комментария. `commentRow` держит строку, к которой он открыт: список
 // тикает раз в секунду и к моменту сохранения успевает перерисоваться, а
@@ -5366,12 +5370,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Двойное нажатие по варианту слово под курсором не выделяет: выделение
    * нужно только для комментария, а двойной клик здесь — выбор и отправка.
    * Одиночное нажатие и протяжка не трогаются, текст вопроса и `message` — тоже.
-   * Shift по пути — это «открыть в Obsidian», а не продление выделения.
+   * Shift по пути и заметке — это «открыть», а не продление выделения.
    */
   function answersMouseDown(e) {
     if (e.target.closest('.ans-copy')
       || (e.detail > 1 && e.target.closest('.ans-opt'))
-      || (e.shiftKey && e.target.closest('.md-link[data-path]'))) e.preventDefault();
+      || (e.shiftKey && e.target.closest('.md-link[data-path], .md-link[data-note]'))) e.preventDefault();
   }
 
   /** Галочка ставится классом на живом узле: разметка `render()` та же, панель не переписывается. */
@@ -5410,10 +5414,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q');
     if (!el) return;
     if (el.classList.contains('md-link')) {
-      const { url, path, session } = el.dataset;
-      // Shift по пути выделения не тянет (mousedown погашен): выделенное здесь
+      const { url, path, session, note, vault } = el.dataset;
+      // Shift по пути и заметке выделения не тянет (mousedown погашен): выделенное здесь
       // прежнее и открытию не помеха.
-      if ((!url && !path && !session) || second || (!(path && e.shiftKey) && String(window.getSelection()))) return;
+      if ((!url && !path && !session && !note) || second || (!((path || note) && e.shiftKey) && String(window.getSelection()))) return;
       if (session) {
         // Не `openSession` и только поднять: по устаревшей ссылке оба открыли бы
         // терминал. Answer при этом остаётся открытым (см. `focusSession`).
@@ -5421,9 +5425,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
         focusSession(row || { id: session }, true);
         return;
       }
-      const opened = path
-        ? invoke('open_local_path', { path, app: e.shiftKey ? 'obsidian' : 'preview' })
-        : invoke('open_url', { url });
+      const opened = note ? invoke('open_note', { vault, note })
+        : path ? invoke('open_local_path', { path, app: e.shiftKey ? 'obsidian' : 'preview' })
+          : invoke('open_url', { url });
       opened.catch(err => showNotice(String(err)));
       return;
     }
@@ -5530,6 +5534,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       notes: notesShown(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
       pathOf: raw => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap),
       sessionOf: answersSessionOf,
+      vault: window.PathMap.vaultOf(row, obsidianVaults),
       asks: answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)),
       allowed: allow => answersAllowed.get(allowStateKey(answersState.frame, allow)) || '',
       canClarify: !clarifyRefusal(answersState.frame),
@@ -8713,6 +8718,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /** Вольты этой машины — ради ссылок `[[…]]` в тексте хода; отказ — ссылок нет. */
+  async function loadVaults() {
+    try {
+      obsidianVaults = await invoke('obsidian_vaults') || [];
+    } catch (e) {
+      obsidianVaults = [];
+    }
+  }
+
   /**
    * Иконки приложений для меню.
    *
@@ -8989,6 +9003,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // прежних приложений остались бы висеть у новых пунктов. Редактор —
       // первым: иконка его пункта берётся с найденного им файла.
       await loadEditorInfo();
+      await loadVaults();
       await loadActionIcons();
     });
 
@@ -9044,6 +9059,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // первого ^K, а до него заведомо больше времени, чем занимает поход за
     // парой иконок.
     await loadEditorInfo();
+    await loadVaults();
     await loadActionIcons();
   }
 
