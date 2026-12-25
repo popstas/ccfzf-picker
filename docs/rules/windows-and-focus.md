@@ -25,7 +25,8 @@
   получает и `emit_to`, посланный соседу (`match_any_or_filter` в tauri): Ask
   открывался бы по чужому `picker-ask`, а `picker-hidden` списка гасил бы кадр
   Answer. Подписка — `getCurrentWebviewWindow().listen`; общий `emit`
-  (`state`, `pin-changed`, `marks-changed`) до неё доходит. Наборы окон,
+  (`pin-changed`, `marks-changed`) и `emit_to` своей метки (`state`) до неё
+  доходят. Наборы окон,
   проектные хоткеи, выбор строки (`set_picker_selection`) и «Reopen
   disconnected» — только у `picker`: три страницы делали бы их трижды.
   Отметки, снятые или поставленные в одном окне, другие узнают по
