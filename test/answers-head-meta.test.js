@@ -59,6 +59,7 @@ function page() {
     paintNotes: () => {},
     syncReplyBox: () => {},
     paintAnswersSuggest: () => {},
+    requestWindowIcons: () => {},
   };
   vm.createContext(ctx);
   vm.runInContext(['sizeAgeHtml', 'renderAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
