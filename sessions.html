@@ -86,7 +86,14 @@
         #answers .ans-msg .md-d2 { margin-left: 32px; }
         #answers .ans-msg .md-d3 { margin-left: 48px; }
         #answers .ans-msg code { font-family: monospace; color: var(--fg-strong); background: var(--surface); }
-        #answers .ans-msg pre { margin: var(--ans-par-space) 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; }
+        #answers .ans-msg pre { margin: var(--ans-par-space) 0; padding: 6px 8px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; position: relative; }
+        /* Копирование блока кода: иконка поверх конца первой строки, высот не меняет. */
+        #answers .ans-copy { position: absolute; top: 4px; right: 4px; padding: 3px; color: var(--fg-dim); background: var(--row-active); border: 0; border-radius: 4px; cursor: pointer; opacity: 0; }
+        #answers .ans-msg pre:hover .ans-copy, #answers .ans-copy.done { opacity: 1; }
+        #answers .ans-copy:hover { color: var(--fg-strong); }
+        #answers .ans-copy.done { color: var(--ok); }
+        #answers .ans-copy svg { display: block; width: 14px; height: 14px; }
+        #answers .ans-copy:not(.done) svg + svg, #answers .ans-copy.done svg:first-child { display: none; }
         #answers .ans-msg blockquote { margin: var(--ans-par-space) 0; padding: 1px 0 1px 12px; border-left: 3px solid var(--fg-dimmer); }
         #answers .ans-msg blockquote > :first-child { margin-top: 0; }
         #answers .ans-msg blockquote > :last-child { margin-bottom: 0; }
@@ -5224,8 +5231,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Shift по пути — это «открыть в Obsidian», а не продление выделения.
    */
   function answersMouseDown(e) {
-    if ((e.detail > 1 && e.target.closest('.ans-opt'))
+    if (e.target.closest('.ans-copy')
+      || (e.detail > 1 && e.target.closest('.ans-opt'))
       || (e.shiftKey && e.target.closest('.md-link[data-path]'))) e.preventDefault();
+  }
+
+  /** Галочка ставится классом на живом узле: разметка `render()` та же, панель не переписывается. */
+  async function copyCode(button) {
+    try {
+      await navigator.clipboard.writeText(button.nextElementSibling.textContent);
+    } catch (err) {
+      showNotice(String(err));
+      return;
+    }
+    button.classList.add('done');
+    clearTimeout(button.doneTimer);
+    button.doneTimer = setTimeout(() => button.classList.remove('done'), 1500);
   }
 
   /** Клик по варианту, вопросу или кнопке Send (`PickerAnswers.onClick`). */
@@ -5237,6 +5258,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const second = e.detail === 2;
     const prev = answersLastOpt;
     answersLastOpt = null;
+    // Выше сторожа поля: копировать можно и пока набирается комментарий.
+    const copy = e.target.closest('.ans-copy');
+    if (copy) {
+      copyCode(copy);
+      return;
+    }
     // Пока открыто поле, мышь не отвечает: Send ушёл бы без набираемого.
     if (answersDraft) {
       answersBox.focus();
