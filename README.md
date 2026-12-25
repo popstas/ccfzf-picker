@@ -142,7 +142,8 @@ and a session opens in the terminal of your choice.
   `w` ends a session that is not working (`claude-wt session end` on the aggregator
   machine) and moves on the same way; `e` jumps to the session's window;
   `s` snoozes the session for a chosen time, marks it seen and moves on.
-  The panel header is the session's list row.
+  The panel header is the session's list row, with its context, cache timer,
+  message count and age on the right.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
   Tab moves on and keeps what you typed).
 - **Unread sessions on the tray icon** (Windows) — an orange disc in the lower

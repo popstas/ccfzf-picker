@@ -288,8 +288,8 @@ test('пока ответ уходит, выбор этого кадра не м
 
 test('тик с той же разметкой не пишет панель заново', () => {
   // Переписанная панель теряла бы клик, начатый на прежнем узле, и выделение
-  // в тексте комментария. Возраста в шапке больше нет, и тик меняет разметку
-  // только когда меняется сама шапка или кадр.
+  // в тексте комментария. Возраст и кеш в сравниваемую разметку не входят
+  // (answers-head-meta.test.js): тик меняет её только со сменой шапки или кадра.
   let writes = 0;
   let head = '<div class="dot idle"></div>';
   const ctx = {
@@ -570,7 +570,7 @@ test('renderAnswers переводит путь по строке кадра и 
     answersHtml: '',
     answersPanel: { style: {}, querySelector: () => null },
     syncAgain: () => {},
-    answersBody: { set innerHTML(v) { html = v; } },
+    answersBody: { set innerHTML(v) { html = v; }, querySelector: () => null },
     answersHeadHtml: () => '',
     answersRow: id => (id === 's1' ? { cwd: '/home/user/x', source: 'host' } : undefined),
     notesNow: () => [],
