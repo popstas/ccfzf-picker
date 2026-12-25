@@ -46,6 +46,9 @@ The picker has up to three windows, and all of them can be open at once: the
   The number appears after the first poll of the list: with `backgroundRefresh:
   false`, once a picker window has been opened. A lost MQTT broker is a red dot in the upper right
   corner. The middle click does only what it is set to.
+- On Windows only one picker runs per user session: a second start exits at once,
+  adding no tray icon and no hotkeys, and the running one is left as it is. To
+  start another copy, quit the running one from the tray menu first.
 - **`Esc`** closes only the window it is pressed in (in the list the first `Esc`
   still clears the search). Closing after a sent answer, a started task or an
   opened session, and `Alt+F4`, also close that window alone.
