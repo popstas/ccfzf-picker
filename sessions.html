@@ -3346,10 +3346,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function requestWindowIcons() {
     if (windowIconsPending) return;
-    // Значок проекта в окне ввода нужен и тогда, когда его строки в списке нет.
+    // Значок проекта в окне ввода и в шапке Answer нужен и тогда, когда его
+    // строки в списке нет (после перезапуска список ещё не показывали).
     // Сессии под `@` берутся мимо `rows`, и их иконки — тоже.
     const shown = askOpen ? rows.concat(askRow(askCwd), askLiveRows())
-      : answersDraft || answersState?.reply ? rows.concat(askLiveRows()) : rows;
+      : !answersState ? rows
+      : rows.concat(answersRow(answersState.frame?.id), answersDraft || answersState.reply ? askLiveRows() : []);
     const paths = [...new Set(shown.map(r => String((r || {}).windowIcon || '')).filter(Boolean))];
     if (!paths.length) return;
     const recheck = Date.now() - windowIconsCheckedAt > WINDOW_ICONS_RECHECK_MS;
@@ -5359,6 +5361,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintNotes();
     syncReplyBox();
     paintAnswersSuggest();
+    requestWindowIcons();
     message.style.display = notice ? 'block' : 'none';
     message.textContent = notice;
   }
