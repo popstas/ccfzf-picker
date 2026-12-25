@@ -16,6 +16,17 @@
 - **Snapshots** and **History** are collapsed by default (`Snapshots - 20`,
   `History - 92`) — the count is visible anyway.
 
+In wide mode, two or more collapsed panels at the bottom of a column share one
+line: `⋯ Zellij 2 · Projects 83 · History 577` (cut off if it does not fit; the
+tooltip has the full text). Click it or press `Enter` on it to show their
+headers below a bare `⋯`; do the same again to hide them. It stays open until
+then or until the window is shown again — nothing is saved. A panel you expand
+leaves the line, and a collapsed one returns to it. A single collapsed panel
+keeps its header, and so does every panel in a column with nothing expanded
+(the waiting line does not count). There is no `⋯` while searching or under a
+mode prefix, in the narrow list, or for the project-type sections. To drag a
+panel hidden in the line, open the line first.
+
 Panel headers can be dragged between columns with the mouse, and the order
 survives a restart. Wide mode has three columns by default, and up to five by
 dragging. Columns share the width equally; the Layout panels tab in settings

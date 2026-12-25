@@ -713,9 +713,45 @@
     return first === -1 ? 0 : first;
   }
 
+  /**
+   * Свёрнутые панели внизу колонки широкого списка — за одной строкой `⋯`.
+   *
+   * Перед ними встаёт псевдосекция `kind: 'tail'`, и пока колонка не в
+   * `openColumns`, сами панели из списка уходят. Зовётся поверх готового
+   * `buildSections`, где свёрнутые уже опущены в низ колонки (`sunk` в
+   * `applyWideOrder`). Типовые не в счёт — они не опускаются. Одну панель прятать
+   * незачем, а в колонке без раскрытой — экономить не для кого.
+   */
+  function foldTails(sections, openColumns) {
+    const folds = s => s.collapsed && s.foldable && s.typeBlock !== true;
+    const tails = new Map();
+    for (const section of sections) {
+      const { column } = section;
+      if (tails.has(column)) continue;
+      const inColumn = sections.filter(s => s.column === column);
+      const tail = inColumn.filter(folds);
+      if (tail.length < 2 || !inColumn.some(s => !s.collapsed && s.kind !== 'waiting')) continue;
+      tails.set(column, tail);
+    }
+    return sections.flatMap(section => {
+      const tail = tails.get(section.column);
+      if (!tail || !tail.includes(section)) return [section];
+      const { column } = section;
+      const open = openColumns.has(column);
+      const head = {
+        key: `tail:${column}`, kind: 'tail', column,
+        label: tail.map(s => `${s.label} ${s.count}`).join(' · '),
+        // `folded` — ключи, которых сейчас нет на экране: перетаскиванию без них
+        // не удержать их места. `collapsed` и `foldable` — как у свёрнутой панели.
+        open, folded: open ? [] : tail.map(s => s.key), rows: [], count: 0, collapsed: true, foldable: true,
+      };
+      return [...(section === tail[0] ? [head] : []), ...(open ? [section] : [])];
+    });
+  }
+
   return {
     buildSections, sectionHeaderText, moveInBlocks, moveBetweenBlocks, firstRowInPanel,
     orderKeyOf, moveBlockKey, typeDrop, mergeOrder,
-    wideColumnGrow,
+    wideColumnGrow, foldTails,
   };
 });
