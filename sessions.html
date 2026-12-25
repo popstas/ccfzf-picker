@@ -4271,6 +4271,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (seq !== answersSeq || !answersState) return;
     answersState = withDrafts(next);
     render();
+    globalThis.benchReady?.('frame');
     if (next.frame?.active) await unreadActive(next.frame);
   }
 
@@ -7648,6 +7649,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function onPickerAsk(payload) {
     const cwd = payload?.cwd;
     if (!cwd) return;
+    globalThis.benchReady?.('ask');
     if (!askOpen) {
       openAsk(cwd);
     } else if (cwd !== askCwd) {
@@ -8419,6 +8421,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // finished loading) and, once, directly from start() to cover the show
   // that raced ahead of this webview finishing DOMContentLoaded (see
   // start()).
+  // ПРОТОТИП замеров: «окно готово» — два кадра после отрисовки.
+  globalThis.benchReady = function (mark) {
+    requestAnimationFrame(() => requestAnimationFrame(() => invoke('bench_ready', { mark }).catch(() => {})));
+  };
+
   function beginShow() {
     closeMenu();
     closeInfo();
@@ -8470,6 +8477,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Первый показ за загрузку страницы: рисовать нечего, и «Loading…» стоит
     // вместо пустоты. Дальше сюда не попадаем — список уже есть.
     if (ROLE === 'picker' && !rows.length && !error) message.textContent = 'Loading…';
+    if (ROLE === 'picker') globalThis.benchReady?.('list');
     // Флаг звонка мог смениться, пока окно было скрыто: второй пикер, человек
     // в проводнике. Перечитывается на каждый показ — дёшево, это один stat.
     refreshBell();
@@ -8809,6 +8817,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // `answers-open` мог уйти раньше подписки: пустое окно хуже первой ждущей.
       if (ROLE === 'answers' && !answersState) openAnswers(null);
     }
+
+    // ПРОТОТИП замеров: после проверки видимости, иначе отложенный показ задвоился бы.
+    invoke('page_ready').catch(() => {});
 
     // Не раньше poll_now: список важнее — иначе окно ждало бы поход за
     // иконками, а их читает только renderMenu, никак не render(). Не раньше

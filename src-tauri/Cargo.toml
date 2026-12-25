@@ -61,6 +61,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 # подложки нужен `hInstance` текущего процесса, и передавать туда пустой
 # честнее не пытаться — он не всегда работает так же, как настоящий.
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.38"
 windows = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",

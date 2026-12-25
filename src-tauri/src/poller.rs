@@ -384,7 +384,7 @@ impl Poller {
                     if visible {
                         let body = payload(&cache);
                         drop(cache);
-                        let _ = app.emit("state", body);
+                        crate::proto_mem::emit_state(&app, body);
                     }
                 }
                 // Всплеск идёт только у скрытого окна: показанное опрашивает
@@ -446,7 +446,7 @@ impl Poller {
                             cache.error = error;
                             let body = payload(&cache);
                             drop(cache);
-                            let _ = app.emit("state", body);
+                            crate::proto_mem::emit_state(&app, body);
                             changed
                         }
                         None => {
@@ -457,7 +457,7 @@ impl Poller {
                             if visible {
                                 let body = payload(&cache);
                                 drop(cache);
-                                let _ = app.emit("state", body);
+                                crate::proto_mem::emit_state(&app, body);
                             }
                             // Отказ — это «не изменилось»: сеть, лежащая
                             // десять минут, не повод десять минут долбить ssh.
@@ -520,7 +520,7 @@ impl Poller {
                         let cache = thread_cache.lock().unwrap();
                         let body = payload(&cache);
                         drop(cache);
-                        let _ = app.emit("state", body);
+                        crate::proto_mem::emit_state(&app, body);
                     }
                     Woke::Got(Signal::Hidden) => {
                         visible = false;
@@ -535,7 +535,7 @@ impl Poller {
                         let cache = thread_cache.lock().unwrap();
                         let body = payload(&cache);
                         drop(cache);
-                        let _ = app.emit("state", body);
+                        crate::proto_mem::emit_state(&app, body);
                     }
                     Woke::Got(Signal::Snooze) => {}
                     // Трекер сказал, что состав окон изменился: опрос на

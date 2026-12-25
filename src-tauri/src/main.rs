@@ -32,6 +32,7 @@ mod mqtt_status;
 mod place_order;
 mod poller;
 mod proc;
+mod proto_mem;
 mod project_hotkeys;
 mod scrim;
 mod session_name;
@@ -346,6 +347,39 @@ fn blur_later(app: &tauri::AppHandle, win: Win) {
     });
 }
 
+/// Окно из `tauri.conf.json` со своими обработчиками.
+fn build_window(app: &tauri::AppHandle, win: Win) -> tauri::Result<()> {
+    let conf = app.config().app.windows.iter().find(|c| c.label == win.label()).cloned();
+    let Some(conf) = conf else { return Ok(()) };
+    let window = tauri::WebviewWindowBuilder::from_config(app, &conf)?.build()?;
+    let handle = app.clone();
+    window.on_window_event(move |event| match event {
+        tauri::WindowEvent::Focused(focused) => {
+            // Учёт фокуса для хоткея вызова — см. `PickerFocus`.
+            // Замок отпущен до гашения.
+            if let Some(state) = handle.try_state::<PickerFocus>() {
+                let mut all = state.0.lock().unwrap();
+                let f = &mut all[win as usize];
+                f.0 = *focused;
+                if !*focused {
+                    f.1 = Some(Instant::now());
+                }
+            }
+            if !*focused {
+                blur_later(&handle, win);
+            }
+        }
+        // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
+        // снова.
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            dismiss_window(&handle, win);
+        }
+        _ => {}
+    });
+    Ok(())
+}
+
 /// Окно скрыто — сказать об этом фронтенду.
 ///
 /// Опрос `ccfzf --state` идёт по ssh на другую машину и должен прекращаться
@@ -363,6 +397,9 @@ fn hide_window(app: &tauri::AppHandle, win: Win) {
         return;
     }
     let _ = window.hide();
+    if proto_mem::has('b') {
+        proto_mem::memory_level(&window, true);
+    }
     // `once` снимается здесь, на единственной дороге гашения, и **до**
     // `picker-hidden`: страница по нему перерисует кнопку, и Rust к этому
     // моменту уже обязан быть в `off`. Снимай его на показе — и показ на миг
@@ -483,6 +520,10 @@ const ANSWERS_MODE: &str = "answers";
 /// то нажатие, на котором страница вправе окно скрыть: видимое и в фокусе (то
 /// же правило, что у хоткея списка).
 pub(crate) fn show_ask(app: &tauri::AppHandle, cwd: &str) {
+    let owned = cwd.to_string();
+    if proto_mem::deferred(app, Win::Ask, move |app| show_ask(app, &owned)) {
+        return;
+    }
     let Some(window) = Win::Ask.window(app) else { return };
     let visible = window.is_visible().unwrap_or(false);
     let was_visible = visible && toggle_action(true, false, window_focused(app, Win::Ask)) == Toggle::Hide;
@@ -507,6 +548,10 @@ fn toggle_answers(app: &tauri::AppHandle) {
 /// окна после неудавшегося открытия сессии: список там ни при чём.
 #[tauri::command]
 fn open_answers(app: tauri::AppHandle, id: Option<String>, keep_list: Option<bool>) {
+    let later = id.clone();
+    if proto_mem::deferred(&app, Win::Answers, move |app| open_answers(app.clone(), later, keep_list)) {
+        return;
+    }
     show_window(&app, Win::Answers, None);
     emit_answers_open(&app, id, false);
     if keep_list != Some(true) {
@@ -593,6 +638,10 @@ fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
         last[win as usize] = Some(now);
     }
 
+    let owned = mode.map(str::to_owned);
+    if proto_mem::deferred(app, win, move |app| show_window(app, win, owned.as_deref())) {
+        return;
+    }
     let Some(window) = win.window(app) else { return };
     let action = toggle_action(window.is_visible().unwrap_or(false), just_hidden(app, win), window_focused(app, win));
     // Переднее окно читается до показа: после `show()` впереди уже сам пикер.
@@ -627,6 +676,10 @@ fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
 /// — поле ввода. Режим `answers` значит «по хоткею»: кадр просится с сессией
 /// переднего окна.
 fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
+    let owned = mode.map(str::to_owned);
+    if proto_mem::deferred(app, win, move |app| show_window(app, win, owned.as_deref())) {
+        return;
+    }
     let Some(window) = win.window(app) else { return };
     // Раскладка на момент показа — та, что запомнена с прошлого раза
     // (`SizeRequest.fullscreen`); просьба о размере со страницы может её
@@ -646,6 +699,9 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
     // той ширины.
     if let Err(e) = apply_picker_size(app, &window, win, fullscreen) {
         ccfzf_log!("{e}");
+    }
+    if proto_mem::has('b') {
+        proto_mem::memory_level(&window, false);
     }
     let _ = window.show();
     // Подложка — после показа: монитор она берёт у самого окна пикера
@@ -1799,9 +1855,9 @@ async fn clarify_question(source: String, id: String, body: String) -> Result<se
 /// ответить раньше, чем фронтенд успел подписаться, и без этого толчка первый
 /// кадр ждал бы целого такта.
 #[tauri::command]
-fn poll_now(poller: tauri::State<poller::Poller>) -> serde_json::Value {
+fn poll_now(window: tauri::WebviewWindow, poller: tauri::State<poller::Poller>) -> serde_json::Value {
     poller.nudge();
-    poller.snapshot()
+    proto_mem::trim(window.label(), poller.snapshot())
 }
 
 /// Отдать право занять передний план тому, кто выполнит просьбу.
@@ -4719,7 +4775,8 @@ fn main() {
             set_comment, set_auto_compact, search_transcripts, list_skills, suggest_session_name, answers_end, clarify_question, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press,
-            claude_usage::claude_usage, claude_usage::claude_usage_refresh
+            claude_usage::claude_usage, claude_usage::claude_usage_refresh,
+            proto_mem::page_ready, proto_mem::bench_ready
         ])
         .setup(move |app| {
             // Пикер живёт в строке меню, а не в Dock: его вызывают хоткеем из
@@ -4791,35 +4848,12 @@ fn main() {
             // следующее окно. Страница первого успевала прислать `set_pin` и
             // `set_picker_size` раньше `manage` выше, и просьбы молча пропадали.
             for win in Win::ALL {
-                let conf = app.config().app.windows.iter().find(|c| c.label == win.label()).cloned();
-                let Some(conf) = conf else { continue };
-                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?.build()?;
-                let handle = app.handle().clone();
-                window.on_window_event(move |event| match event {
-                    tauri::WindowEvent::Focused(focused) => {
-                        // Учёт фокуса для хоткея вызова — см. `PickerFocus`.
-                        // Замок отпущен до гашения.
-                        if let Some(state) = handle.try_state::<PickerFocus>() {
-                            let mut all = state.0.lock().unwrap();
-                            let f = &mut all[win as usize];
-                            f.0 = *focused;
-                            if !*focused {
-                                f.1 = Some(Instant::now());
-                            }
-                        }
-                        if !*focused {
-                            blur_later(&handle, win);
-                        }
-                    }
-                    // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
-                    // снова.
-                    tauri::WindowEvent::CloseRequested { api, .. } => {
-                        api.prevent_close();
-                        dismiss_window(&handle, win);
-                    }
-                    _ => {}
-                });
+                if win != Win::Picker && proto_mem::has('a') {
+                    continue;
+                }
+                build_window(app.handle(), win)?;
             }
+            proto_mem::watch_commands(app.handle().clone());
 
             // Хоткей пикера ставится общей с `apply_config` функцией: раньше
             // здесь была вторая копия того же кода со своей обработкой
