@@ -14,7 +14,7 @@ use tauri::{Emitter, Manager};
 use crate::Win;
 
 /// Ветки `proto/mem-*` отличаются только этой строкой.
-const DEFAULT: &str = "";
+const DEFAULT: &str = "b";
 
 pub(crate) fn has(flag: char) -> bool {
     static FLAGS: OnceLock<String> = OnceLock::new();
