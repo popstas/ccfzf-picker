@@ -1195,3 +1195,72 @@ test('пустые строки схлопываются только при о�
   assert.ok(ownRender(notes).includes('абзац\n\nвторой'));
   assert.strictEqual(notes[0].comment, 'абзац\n\nвторой');
 });
+
+// ── фокус на Send (Стас 25.12) ──────────────────────────────────────────────
+
+const threeQs = [1, 2, 3].map(n => ({ n, text: 'q', options: [{ letter: 'a', text: 'x' }, { letter: 'b', text: 'y' }] }));
+const three = () => A.initialState(choicesFrame({ notesOk: true, questions: threeQs }));
+const where = st => [st.current, st.onSend];
+
+test('последний ответ уводит фокус на Send, current остаётся отвеченным', () => {
+  assert.strictEqual(three().onSend, false);
+  const two = press(three(), 'a', 'a').state;
+  assert.deepStrictEqual(where(two), [3, false]);
+  assert.deepStrictEqual(where(press(two, 'a').state), [3, true]);
+  // Пропущен один — не на Send; он же, отвеченный последним, — на Send.
+  const skipped = press(three(), 'a', 'ArrowDown', 'a').state;
+  assert.deepStrictEqual(where(skipped), [2, false]);
+  assert.deepStrictEqual(where(press(skipped, 'a').state), [2, true]);
+  const one = A.initialState(choicesFrame({ questions: [threeQs[0]] }));
+  assert.deepStrictEqual(where(press(one, 'a').state), [1, true]);
+});
+
+test('свой ответ на последний вопрос — фокус на Send, ответ мимо кадра его не меняет', () => {
+  const notes = [own(3, 't')];
+  const st = press(three(), 'a', 'a').state;
+  const done = A.ownAnswered(st, 3, notes).state;
+  assert.deepStrictEqual(where(done), [3, true]);
+  assert.strictEqual(A.sendFocused(done, notes), true);
+  assert.strictEqual(A.ownAnswered(three(), 1, [own(1, 't')]).state.onSend, false);
+  assert.strictEqual(A.ownAnswered(done, 77, notes).state.onSend, true);
+});
+
+test('на Send: Enter и та же буква отправляют, другая меняет ответ и фокус остаётся', () => {
+  const st = press(three(), 'a', 'a', 'a').state;
+  for (const k of ['Enter', 'a']) assert.ok(press(st, k).send, k);
+  const other = press(st, 'b').state;
+  assert.deepStrictEqual(where(other), [3, true]);
+  assert.deepStrictEqual(other.picks.at(-1), { n: 3, letter: 'b' });
+});
+
+test('↑↓: когда отвечены все, Send — остановка круга после последнего вопроса', () => {
+  const st = press(three(), 'a', 'a', 'a').state;
+  const up = press(st, 'ArrowUp').state;
+  assert.deepStrictEqual(where(up), [3, false]);
+  assert.deepStrictEqual(where(press(st, 'ArrowDown').state), [1, false]);
+  assert.deepStrictEqual(where(press(up, 'ArrowDown').state), [3, true]);
+  assert.deepStrictEqual(where(press(st, 'ArrowDown', 'ArrowUp').state), [1, true]);
+  // Отвечены не все — круг прежний.
+  assert.deepStrictEqual(where(press(three(), 'ArrowUp').state), [3, false]);
+  assert.deepStrictEqual(where(press(three(), 'ArrowUp', 'ArrowDown').state), [1, false]);
+});
+
+test('Backspace и клик по вопросу уводят фокус с Send, клик по последнему выбору отправляет', () => {
+  const st = press(three(), 'a', 'a', 'a').state;
+  assert.deepStrictEqual(where(press(st, 'Backspace').state), [3, false]);
+  assert.deepStrictEqual(where(A.onClick(st, { q: 1 }).state), [1, false]);
+  const again = A.onClick(st, { q: 3, letter: 'a' });
+  assert.ok(again.send);
+  assert.strictEqual(again.state.onSend, true, 'после отказа фокус остаётся на Send');
+});
+
+test('sendFocused: не на readOnly и не после удаления своего ответа', () => {
+  const notes = [own(3, 't')];
+  const st = { ...press(three(), 'a', 'a').state, onSend: true };
+  assert.strictEqual(A.sendFocused(st, notes), true);
+  assert.strictEqual(A.sendFocused(st, []), false);
+  assert.strictEqual(A.sendFocused({ ...st, frame: { ...st.frame, readOnly: true } }, notes), false);
+  assert.strictEqual(A.sendFocused({ ...st, onSend: false }, notes), false);
+  // Свой ответ удалён — круг стрелок без Send.
+  assert.deepStrictEqual(where(press(st, 'ArrowDown').state), [1, false]);
+});

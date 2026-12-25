@@ -407,3 +407,12 @@ test('окно настроек чужих черновиков и pin не пи
   const keys = Object.keys(ownedUi('settings', uiStateToSave('name', {}, false)));
   assert.deepStrictEqual(keys.sort(), ['collapsed', 'hidden', 'order', 'toggles', 'wideSplit']);
 });
+
+test('черновик ответов: onSend переживает нормализацию, мусор в поле — нет', () => {
+  const read = picks => normalizeUiState({ answersDrafts: [{ key: 'k', reply: 'r', picks }] }, {}).answersDrafts[0].picks;
+  const picks = { version: 'v1', current: 2, picks: [{ n: 1, letter: 'b' }] };
+  assert.strictEqual(read({ ...picks, onSend: true }).onSend, true);
+  for (const junk of ['true', 1, false]) assert.strictEqual(read({ ...picks, onSend: junk }).onSend, undefined, String(junk));
+  // Все вопросы отвечены своим текстом: букв нет, а фокус есть.
+  assert.strictEqual(read({ ...picks, picks: [], onSend: true }).onSend, true);
+});

@@ -38,3 +38,15 @@ test('страница отдаёт настройку в render, а текущ�
   assert.match(SESSIONS_HTML, /dimAnswered: CONFIG\.answersDimAnswered/);
   assert.match(SESSIONS_HTML, /#answers \.ans-q\.answered:not\(\.current\) \{ opacity: \.45; \}/);
 });
+
+test('фокус на Send: текущего вопроса нет, строка ответа current — в обеих копиях', () => {
+  const picks = [1, 2, 3, 4].map(n => ({ n, letter: 'a' }));
+  const state = { ...initialState(frame({ message: 'Текст хода.' })), picks, current: 4, onSend: true };
+  const html = render(state, 0, { dimAnswered: true });
+  assert.deepStrictEqual(classes(html), [...'12341234'].map(n => `${n}:ans-q answered`));
+  assert.strictEqual(html.match(/<div class="ans-line current">/g).length, 2);
+  const plain = render(state, 0);
+  assert.ok(!plain.includes('ans-q current') && plain.includes('ans-line current'), plain);
+  // Без фокуса у строки класса нет.
+  assert.ok(render({ ...state, onSend: false }, 0).includes('<div class="ans-line">'));
+});
