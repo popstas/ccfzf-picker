@@ -1047,3 +1047,82 @@ test('отложенная сессия находится по словам з�
     live.rows.map(r => (r.kind === 'snoozed-group' ? r.kind : r.id)), ['snoozed-group', 'sn1'],
   );
 });
+
+// ── Многоточие свёрнутых панелей ───────────────────────────────────────────
+
+const { foldTails } = PickerSections;
+const ONE = [['live', 'projects', 'past', 'snapshots']];
+const SHUT = { projects: true, past: true, snapshots: true };
+// Счёт снимков берётся из заголовков дней, а не из длины списка.
+const DAYS = [{ key: 'day:1', kind: 'snapshot-day', snapshots: 1 }, ...SNAPSHOTS];
+const tailed = (extra, open = []) => foldTails(buildSections(base({ snapshots: DAYS, ...extra })), new Set(open));
+const keysOfTailed = (extra, open) => tailed(extra, open).map(s => s.key);
+
+test('foldTails: две и больше свёрнутых внизу колонки — одна псевдосекция', () => {
+  const got = tailed({ order: ONE, collapsed: SHUT });
+  assert.deepStrictEqual(got.map(s => s.key), ['live', 'tail:1']);
+  assert.deepStrictEqual(got[1], {
+    key: 'tail:1', kind: 'tail', column: 1, label: 'Projects 1 · History 1 · Snapshots 1',
+    open: false, folded: ['projects', 'past', 'snapshots'],
+    rows: [], count: 0, collapsed: true, foldable: true,
+  });
+});
+
+test('foldTails: раскрытое многоточие остаётся первой строкой, панели под ним', () => {
+  const got = tailed({ order: ONE, collapsed: SHUT }, [1]);
+  assert.deepStrictEqual(got.map(s => s.key), ['live', 'tail:1', 'projects', 'past', 'snapshots']);
+  assert.strictEqual(got[1].open, true);
+  assert.deepStrictEqual(got[1].folded, [], 'раскрытые видны сами, прятать нечего');
+});
+
+test('foldTails: одна свёрнутая панель остаётся заголовком', () => {
+  const sections = buildSections(base({ order: ONE, collapsed: { past: true } }));
+  assert.deepStrictEqual(foldTails(sections, new Set()), sections);
+});
+
+test('foldTails: раскрытая панель из многоточия уходит', () => {
+  assert.deepStrictEqual(keysOfTailed({ order: ONE, collapsed: { projects: true, snapshots: true } }),
+    ['live', 'past', 'tail:1']);
+});
+
+test('foldTails: в колонке без раскрытой панели многоточия нет, строка waiting не в счёт', () => {
+  for (const extra of [{}, { waitingCount: 2 }]) {
+    const got = keysOfTailed({ order: ONE, collapsed: { ...SHUT, live: true }, ...extra });
+    assert.ok(!got.some(k => k.startsWith('tail:')), got.join());
+    assert.strictEqual(got.length, extra.waitingCount ? 5 : 4);
+  }
+});
+
+test('foldTails: под запросом и под префиксом многоточия нет', () => {
+  for (const extra of [{ query: 'old' }, { mode: 'history' }]) {
+    const got = keysOfTailed({ order: ONE, collapsed: SHUT, ...extra });
+    assert.ok(got.length && !got.some(k => k.startsWith('tail:')), got.join());
+  }
+});
+
+test('foldTails: у каждой колонки свой хвост и своё раскрытие', () => {
+  const extra = {
+    groups: REMOTE_GROUPS,
+    order: [['live', 'projects', 'snapshots'], ['remote', 'past']],
+    collapsed: { projects: true, snapshots: true, past: true },
+  };
+  assert.deepStrictEqual(keysOfTailed(extra), ['live', 'tail:1', 'remote', 'past']);
+  const two = { ...extra, order: [['live', 'projects', 'snapshots'], ['remote', 'past', 'extra']] };
+  two.groups = [...REMOTE_GROUPS, { key: 'zellij', label: 'Zellij', sessions: [session('zj')] }];
+  two.order[1][2] = 'zellij';
+  two.collapsed = { ...extra.collapsed, zellij: true };
+  assert.deepStrictEqual(keysOfTailed(two), ['live', 'tail:1', 'remote', 'tail:2']);
+  assert.deepStrictEqual(keysOfTailed(two, [1]),
+    ['live', 'tail:1', 'projects', 'snapshots', 'remote', 'tail:2']);
+});
+
+test('foldTails: типовые секции в хвост не входят, входной список не меняется', () => {
+  const sections = buildSections(typed({
+    order: ONE, collapsed: { ...SHUT, 'type:home': true, 'type:untyped': true },
+  }));
+  const before = structuredClone(sections);
+  const got = foldTails(sections, new Set());
+  assert.deepStrictEqual(got.map(s => s.key),
+    ['type:work', 'type:home', 'type:untyped', 'nowindow', 'tail:1']);
+  assert.deepStrictEqual(sections, before);
+});

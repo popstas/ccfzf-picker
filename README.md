@@ -204,7 +204,8 @@ and a session opens in the terminal of your choice.
   **From background**: the button comes back and the window is raised, while the
   picker stays open.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
-  blocks of groups, projects and snapshots, each with its own scroll.
+  blocks of groups, projects and snapshots, each with its own scroll. Two or
+  more collapsed panels at the bottom of a column share one `⋯` line.
   `Alt+←/→` changes its width and `Alt+↑/↓` its height; the size is remembered.
   Answers mode keeps its own size, changed by the same keys.
 - **Configurable without editing files** — a settings window for hotkeys,

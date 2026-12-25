@@ -1884,6 +1884,7 @@ function sectionsForWith(projectRows, toggles, mode = 'sessions', query = '') {
     snapshotsUnavailableHere: () => null,
     waitingNow: () => 0,
     snoozedCollapsed: true,
+    openTails: new Set(),
     collapsed: { narrow: {}, wide: {} },
     order: { narrow: [], wide: [] },
     hidden: { narrow: {}, wide: {} },
@@ -2142,6 +2143,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     tree: Boolean(treeMode),
     childRows: extra.childRows || 'full',
     expandedChildren: extra.expandedChildren || new Set(),
+    openTails: new Set(),
     sessionName: Glyph.sessionName,
     fullscreen: Boolean(extra.fullscreen),
     // Режим звонка WezTerm страницы: им sessionItem красит кружки детей.
@@ -2886,7 +2888,7 @@ test('сброс выбора уводит его с заголовка, а на
   // память о панели, см. отдельный тест ниже.
   assert.ok(source.includes('window.PickerSections.firstRowInPanel(rows, activePanel, HEADER_KINDS)'),
     'сброс обязан искать первую строку, которая не заголовок, через firstRowInPanel');
-  assert.match(SESSIONS_HTML, /const HEADER_KINDS = new Set\(\['section', 'snapshot-day', 'snoozed-group'\]\)/,
+  assert.match(SESSIONS_HTML, /const HEADER_KINDS = new Set\(\['section', 'snapshot-day', 'snoozed-group', 'tail'\]\)/,
     'все виды заголовков-переключателей обязаны стоять в HEADER_KINDS');
   // Просят сброс ровно два места, и оба — начало нового отбора: новая строка
   // поиска и новый показ окна.
