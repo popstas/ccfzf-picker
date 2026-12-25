@@ -1029,7 +1029,7 @@ test('render: сессия кликается в тексте хода, вопр
   assert.ok(A.render(A.initialState(choices), 0, { sessionOf }).includes(`a) ${shown} <span class="ans-rec">(recommended)</span></div>`));
   assert.ok(A.render(A.initialState(dialog), 0, { sessionOf }).includes(`ждать ${coX('@co-x')}?</div>`));
   // ✎ своего ответа стоит в той же строке вопроса, после ссылки.
-  assert.ok(A.render(A.initialState({ ...choices, notesOk: true }), 0, { sessionOf }).includes(`1. ${coX('@co-x')}<button type="button" class="ans-own"`));
+  assert.ok(A.render(A.initialState({ ...choices, notesOk: true }), 0, { sessionOf }).includes(`1. ${coX('@co-x')}<span class="ans-acts"><button type="button" class="ans-own"`));
 });
 
 test('render: в тексте вопроса только имена сессий — без markdown, ссылок на пути и веб', () => {
@@ -1103,12 +1103,12 @@ test('строка answer: свой ответ «+», вместе с вариа
 
 test('у вопроса без своего ответа в конце текста — кнопка ✎ без текстового узла', () => {
   const html = ownRender([]);
-  const button = '<button type="button" class="ans-own" data-q="1" title="Own answer (Alt+Q)" aria-label="Own answer"></button></div>';
-  assert.ok(html.includes(`Поставить обход?${button}`), html);
+  const button = /<span class="ans-acts"><button type="button" class="ans-own" data-q="1" title="Own answer \(Alt\+Q\)" aria-label="Own answer"><svg[^>]*>(<path[^>]*\/>)+<\/svg><\/button><\/span><\/div>/;
+  assert.match(html, new RegExp(`Поставить обход\\?${button.source}`));
   assert.ok(html.includes(' · r reply · Alt+Q own answer'), html);
   // Без клавиши кнопка остаётся: это путь мышью.
   const bare = ownRender([], ownState(), '');
-  assert.ok(bare.includes('title="Own answer" aria-label="Own answer"></button>') && !bare.includes('own answer ·'), bare);
+  assert.ok(bare.includes('title="Own answer" aria-label="Own answer"><svg') && !bare.includes('own answer ·'), bare);
   for (const st of [A.initialState(choicesFrame()), ownState({ readOnly: true })]) {
     assert.ok(!ownRender([], st).includes('ans-own'), 'без notesOk и в «только чтение» кнопки нет');
   }

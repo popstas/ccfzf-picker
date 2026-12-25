@@ -985,7 +985,7 @@ test('✎ в строке своего ответа сохраняет номе�
 test('CSS: кнопка ✎ видна у текущего вопроса, под мышью и в фокусе, место держит всегда', () => {
   assert.match(SESSIONS_HTML, /#answers button\.ans-own \{[^}]*opacity: 0;/);
   assert.match(SESSIONS_HTML, /#answers \.ans-q\.current button\.ans-own, #answers \.ans-q:hover button\.ans-own, #answers button\.ans-own:focus-visible \{ opacity: 1; \}/);
-  assert.match(SESSIONS_HTML, /#answers button\.ans-own::before \{ content: '✎'; \}/);
+  assert.ok(!/button\.ans-(own|ask)::before/.test(SESSIONS_HTML), 'значки — SVG в разметке');
 });
 
 

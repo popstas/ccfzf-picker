@@ -50,9 +50,27 @@
         /* Свой ответ на вопрос — строкой под вариантами; выделение её обходит, чтобы не ломать цитату. */
         #answers .ans-ownrow { display: flex; align-items: flex-start; gap: 8px; margin-left: 14px; color: var(--fg-strong); background: var(--row-active); user-select: none; }
         #answers .ans-ownrow span.ans-own { flex: 1 1 auto; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
-        /* Значок ✎ — из CSS: текст `.ans-qtext` читают цитаты. Не `visibility`: спрятанное фокуса не берёт. */
-        #answers button.ans-own { margin-left: 6px; padding: 0 4px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; opacity: 0; }
-        #answers button.ans-own::before { content: '✎'; }
+        /* Ряд кнопок в конце вопроса: щит, ✎ и `?` — SVG без текста, его читают цитаты. */
+        #answers .ans-qtext { position: relative; }
+        #answers .ans-acts { display: inline-flex; gap: .7em; align-items: center; margin-left: .6em; vertical-align: -.15em; line-height: 0; white-space: normal; }
+        #answers .ans-acts button { display: block; margin: 0; padding: 0; font: inherit; line-height: 0; cursor: pointer; background: none; border: 0; }
+        #answers .ans-acts svg { display: block; height: 1em; }
+        /* Щит виден всегда, и у нетекущего вопроса. */
+        #answers button.ans-allow { color: var(--fg-dim); }
+        #answers button.ans-allow:hover { color: var(--fg-strong); }
+        #answers button.ans-allow.busy { opacity: .45; }
+        #answers button.ans-allow.done { color: var(--ok); }
+        #answers button.ans-allow.fail, #answers button.ans-allow.unclear { color: var(--danger); }
+        /* Подсказка щита — своя, не `title`: команда целиком. Нахлёст .35em — чтобы мышь дошла до неё без разрыва. */
+        #answers .ans-tip { display: none; position: absolute; z-index: 5; left: 0; top: 100%; margin-top: -.35em; width: 620px; max-width: 100%; max-height: 50vh; overflow-y: auto; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(var(--ans-zoom, 1) * 13px); line-height: 1.45; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px var(--shadow); cursor: default; }
+        #answers .ans-tip::before { content: attr(data-to); display: block; margin-bottom: 4px; font-weight: 600; }
+        #answers .ans-tip::after { content: attr(data-command); display: block; color: var(--fg-muted); }
+        #answers .ans-allow:hover + .ans-tip, #answers .ans-allow:focus-visible + .ans-tip, #answers .ans-tip:hover { display: block; }
+        #answers .ans-again .ans-tip { top: auto; bottom: 100%; margin: 0; }
+        /* У отвеченного вопроса под подсказкой блок не бледный, иначе она просвечивает. */
+        #answers .ans-q.answered:has(.ans-allow:hover, .ans-allow:focus-visible, .ans-tip:hover) { opacity: 1; }
+        /* Не `visibility`: спрятанное фокуса не берёт. */
+        #answers button.ans-own { color: var(--fg-dim); opacity: 0; }
         #answers .ans-q.current button.ans-own, #answers .ans-q:hover button.ans-own, #answers button.ans-own:focus-visible { opacity: 1; }
         #answers button.ans-own:hover { color: var(--fg-strong); }
         #answers .ans-rec { color: var(--ok); }
@@ -130,8 +148,7 @@
         /* Текст кадра `review` — его содержимое, а не хвост под вопросами. */
         #answers .ans-msg.ans-review { margin-top: 4px; padding-top: 0; border-top: 0; color: var(--fg); }
         /* Уточнение вопроса (`?`): кнопка рядом с ✎ и блок под вопросом. */
-        #answers button.ans-ask { margin-left: 4px; padding: 0 4px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; opacity: 0; }
-        #answers button.ans-ask::before { content: '?'; }
+        #answers button.ans-ask { color: var(--fg-dim); opacity: 0; }
         #answers .ans-q.current button.ans-ask, #answers .ans-q:hover button.ans-ask, #answers button.ans-ask:focus-visible { opacity: 1; }
         #answers button.ans-ask:hover { color: var(--fg-strong); }
         #answers .ans-detail { margin: 6px 0 4px 14px; padding-left: 10px; border-left: 2px solid var(--border); cursor: auto; }
