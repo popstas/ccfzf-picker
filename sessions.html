@@ -3464,6 +3464,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * находить что-либо.
    */
   function regroup() {
+    // Окна ask и answers списка не рисуют, а группировка сотен сессий — десятки
+    // миллисекунд на каждый ответ, и на показе тоже. render нужен: он
+    // перерисовывает кадр Answer.
+    if (ROLE !== 'picker') {
+      paintSort();
+      paintToggles();
+      render();
+      return;
+    }
     // Режим и запрос берутся у той же shownModeAndQuery, по которой живёт
     // отрисовка: второй разбор строки поиска разошёлся бы с первым, и отсевы
     // отступали бы не там, где человек видит режим.

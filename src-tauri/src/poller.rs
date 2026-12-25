@@ -268,6 +268,25 @@ fn payload(cache: &Cache) -> serde_json::Value {
     })
 }
 
+/// Кому уходит `state`: списку всегда (и скрытая его страница шлёт наборы
+/// трекерам, открывает по проектному хоткею и чистит snooze), окнам Ask и
+/// Answer — только видимым: разбор ответа в скрытых копил бы один мусор.
+fn state_targets(visible: [bool; 3]) -> impl Iterator<Item = crate::Win> {
+    crate::Win::ALL
+        .into_iter()
+        .zip(visible)
+        .filter(|&(win, visible)| win == crate::Win::Picker || visible)
+        .map(|(win, _)| win)
+}
+
+/// Дорога `state` из потока опроса. Звать без замка на кэше: `is_visible` ждёт
+/// главного потока, а тот берёт тот же замок в `snapshot`.
+fn emit_state(app: &tauri::AppHandle, body: &serde_json::Value) {
+    for win in state_targets(crate::Win::ALL.map(|w| w.visible(app))) {
+        let _ = app.emit_to(win.label(), "state", body);
+    }
+}
+
 /// Чем кончилось ожидание.
 enum Woke {
     Got(Signal),
@@ -384,7 +403,7 @@ impl Poller {
                     if visible {
                         let body = payload(&cache);
                         drop(cache);
-                        let _ = app.emit("state", body);
+                        emit_state(&app, &body);
                     }
                 }
                 // Всплеск идёт только у скрытого окна: показанное опрашивает
@@ -446,7 +465,7 @@ impl Poller {
                             cache.error = error;
                             let body = payload(&cache);
                             drop(cache);
-                            let _ = app.emit("state", body);
+                            emit_state(&app, &body);
                             changed
                         }
                         None => {
@@ -457,7 +476,7 @@ impl Poller {
                             if visible {
                                 let body = payload(&cache);
                                 drop(cache);
-                                let _ = app.emit("state", body);
+                                emit_state(&app, &body);
                             }
                             // Отказ — это «не изменилось»: сеть, лежащая
                             // десять минут, не повод десять минут долбить ssh.
@@ -520,7 +539,7 @@ impl Poller {
                         let cache = thread_cache.lock().unwrap();
                         let body = payload(&cache);
                         drop(cache);
-                        let _ = app.emit("state", body);
+                        emit_state(&app, &body);
                     }
                     Woke::Got(Signal::Hidden) => {
                         visible = false;
@@ -535,7 +554,7 @@ impl Poller {
                         let cache = thread_cache.lock().unwrap();
                         let body = payload(&cache);
                         drop(cache);
-                        let _ = app.emit("state", body);
+                        emit_state(&app, &body);
                     }
                     Woke::Got(Signal::Snooze) => {}
                     // Трекер сказал, что состав окон изменился: опрос на
@@ -594,6 +613,15 @@ impl Poller {
         payload(&self.cache.lock().unwrap())
     }
 
+    /// Снимок окну, которое сейчас покажут: скрытым Ask и Answer поток `state`
+    /// не слал. Зовётся из `show_window`, а не из потока по `Shown`: тот берётся
+    /// за сигнал лишь после идущего опроса по ssh.
+    pub fn send_snapshot(&self, app: &tauri::AppHandle, win: crate::Win) {
+        if win != crate::Win::Picker {
+            let _ = app.emit_to(win.label(), "state", self.snapshot());
+        }
+    }
+
     /// Ответ агрегатора, опрошенного прямо сейчас, — для раскладки группы.
     ///
     /// Снимок на скрытом окне отстаёт до восьми минут (бэкофф), а главный
@@ -630,6 +658,49 @@ pub fn state_or_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_ask_and_answers_get_no_state() {
+        use crate::Win::{Answers, Ask, Picker};
+        let targets = |v| state_targets(v).collect::<Vec<_>>();
+        assert_eq!(targets([false, false, false]), [Picker]);
+        assert_eq!(targets([true, false, false]), [Picker]);
+        assert_eq!(targets([false, true, false]), [Picker, Ask]);
+        assert_eq!(targets([false, false, true]), [Picker, Answers]);
+        assert_eq!(targets([true, true, true]), [Picker, Ask, Answers]);
+    }
+
+    /// Мимо `emit_state` и `send_snapshot` `state` не уходит.
+    #[test]
+    fn state_has_no_other_senders() {
+        let code = include_str!("poller.rs").split_once("mod tests {").unwrap().0;
+        assert_eq!(code.matches(r#", "state", "#).count(), 2);
+        assert!(!code.contains(r#"emit("state""#));
+        assert!(!include_str!("main.rs").contains(r#", "state", "#));
+    }
+
+    /// Показ: снимок — до `show()` и до события, по которому страница открывает
+    /// ввод задачи (`openAsk` сверяется со списком) или кадр ответов.
+    #[test]
+    fn a_shown_window_gets_the_snapshot_first() {
+        let main = include_str!("main.rs");
+        let body = |name: &str| {
+            let (_, rest) = main.split_once(name).unwrap_or_else(|| panic!("{name} пропала"));
+            rest.split_once("\n}\n").unwrap().0
+        };
+        let at = |body: &str, what: &str| body.find(what).unwrap_or_else(|| panic!("нет {what}"));
+
+        let show = body("fn show_window(");
+        assert!(at(show, "send_snapshot(") < at(show, "window.show()"));
+        assert!(at(show, "window.show()") < at(show, "emit_answers_open("));
+        // Страховка от гонки: обновление, пришедшее между снимком и `show()`,
+        // поток повторяет по `Shown`.
+        assert!(at(show, "window.show()") < at(show, "poller.shown()"));
+        let ask = body("fn show_ask(");
+        assert!(at(ask, "show_window(") < at(ask, "\"picker-ask\""));
+        let answers = body("fn open_answers(");
+        assert!(at(answers, "show_window(") < at(answers, "emit_answers_open("));
+    }
 
     /// Свежий ответ главнее кэша: на скрытом окне снимок отстаёт до восьми
     /// минут, а раскладку группы жмут сразу после того, как head открыл детей.
