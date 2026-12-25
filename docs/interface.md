@@ -339,6 +339,12 @@ agent's text (lines starting with `>`) is shown with a bar on the left. `http://
 `https://` links in the agent's text (not in questions or options) open in your
 browser on click.
 
+A code block in that text (also inside a quote or under a question's details)
+shows a copy icon in its top right corner while the mouse is over the block. A
+click copies the whole block without the ``` lines; the icon turns into a green
+check for 1.5 seconds. It works while the comment field is open too, answers
+nothing, and keeps the focus and your selection. There is no hotkey for it.
+
 File paths in the same text are links too. A path counts when `pathMap` can
 translate it to this machine: an absolute one under the mapped root (`~/…` is
 that root), or a relative one with a folder and an extension, taken from the

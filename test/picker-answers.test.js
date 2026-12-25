@@ -5,6 +5,9 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const A = require('../frontend-src/picker-answers');
 
+// Начало блока кода: кнопка копирования и открытый `<code>`.
+const PRE = `<pre>${A.COPY_BUTTON}<code>`;
+
 function choicesFrame(over = {}) {
   return {
     version: 'v1', id: 's1', name: 'budva-head', state: 'review', at: 1000,
@@ -485,10 +488,18 @@ test('markdown: списки с номерами и вложенностью', (
 });
 
 test('markdown: блок кода не разбирается, незакрытый не теряет хвост', () => {
-  assert.strictEqual(A.markdown('```js\n**a**\n\n# b\n```\nтекст'), '<pre><code>**a**\n\n# b</code></pre><p>текст</p>');
-  assert.strictEqual(A.markdown('````\n```\nвнутри\n```\n````'), '<pre><code>```\nвнутри\n```</code></pre>');
+  assert.strictEqual(A.markdown('```js\n**a**\n\n# b\n```\nтекст'), PRE + '**a**\n\n# b</code></pre><p>текст</p>');
+  assert.strictEqual(A.markdown('````\n```\nвнутри\n```\n````'), PRE + '```\nвнутри\n```</code></pre>');
   // Сообщение обрезано по размеру посреди блока.
-  assert.strictEqual(A.markdown('```\nхвост'), '<pre><code>хвост</code></pre>');
+  assert.strictEqual(A.markdown('```\nхвост'), PRE + 'хвост</code></pre>');
+});
+
+test('markdown: у блока кода кнопка копирования без текста, и в цитате тоже', () => {
+  for (const text of ['```\nx\n```', '> ```\n> x\n> ```']) {
+    assert.match(A.markdown(text), /<pre><button type="button" class="ans-copy" aria-label="Copy">.*<\/button><code>x<\/code><\/pre>/);
+  }
+  // Текстовый узел в кнопке попал бы в `answersTextNodes` и сдвинул цитаты Alt+Q.
+  assert.strictEqual(A.COPY_BUTTON.replace(/<[^>]*>/g, ''), '');
 });
 
 test('markdown: ссылка — текст без перехода', () => {
@@ -599,13 +610,13 @@ test('markdown: внутри цитаты — вложенная цитата, �
   assert.strictEqual(A.markdown('> раз\n>> два\n> > три'), '<blockquote><p>раз</p><blockquote><p>два<br>три</p></blockquote></blockquote>');
   assert.strictEqual(
     A.markdown('> - пункт\n> ```\n> > код\n> ```'),
-    '<blockquote><div class="md-li md-d0"><span class="md-m">•</span><span>пункт</span></div><pre><code>&gt; код</code></pre></blockquote>');
+    '<blockquote><div class="md-li md-d0"><span class="md-m">•</span><span>пункт</span></div>' + PRE + '&gt; код</code></pre></blockquote>');
   assert.strictEqual(A.markdown('> | A | B |\n> |---|---|\n> | 1 | 2 |'), `<blockquote>${TABLE_AB}</blockquote>`);
   assert.strictEqual(A.markdown('| A | B |\n|---|---|\n| 1 | 2 |\n> a | b'), `${TABLE_AB}<blockquote><p>a | b</p></blockquote>`);
 });
 
 test('markdown: в блоке кода `>` — текст, HTML в цитате экранирован один раз', () => {
-  assert.strictEqual(A.markdown('```\n> a\n```'), '<pre><code>&gt; a</code></pre>');
+  assert.strictEqual(A.markdown('```\n> a\n```'), PRE + '&gt; a</code></pre>');
   assert.strictEqual(A.markdown('> <b> &amp;'), '<blockquote><p>&lt;b&gt; &amp;amp;</p></blockquote>');
 });
 
@@ -630,9 +641,9 @@ test('findQuote: выделение через два абзаца цитаты 
 });
 
 test('markdown: строка с отступом из кавычек блок кода не закрывает', () => {
-  assert.strictEqual(A.markdown('```\n    ```\nвнутри\n```\nтекст'), '<pre><code>    ```\nвнутри</code></pre><p>текст</p>');
+  assert.strictEqual(A.markdown('```\n    ```\nвнутри\n```\nтекст'), PRE + '    ```\nвнутри</code></pre><p>текст</p>');
   // Блок внутри списка: закрывающая стоит с тем же отступом, что открывающая.
-  assert.strictEqual(A.markdown('      ```\n      x\n      ```\nтекст'), '<pre><code>      x</code></pre><p>текст</p>');
+  assert.strictEqual(A.markdown('      ```\n      x\n      ```\nтекст'), PRE + '      x</code></pre><p>текст</p>');
 });
 
 test('markdown: жирный курсив — вложенные теги, а не перекрещенные', () => {
@@ -712,7 +723,7 @@ test('markdown: голые URL с query, кавычками, пунктуаци�
 
 test('markdown: URL в коде и внутри markdown-ссылок не заворачиваются повторно, _ и * не дают <em>', () => {
   assert.strictEqual(A.markdown('`https://a.com`'), '<p><code>https://a.com</code></p>');
-  assert.strictEqual(A.markdown('```\nhttps://a.com\n```'), '<pre><code>https://a.com</code></pre>');
+  assert.strictEqual(A.markdown('```\nhttps://a.com\n```'), PRE + 'https://a.com</code></pre>');
   assert.strictEqual(
     A.markdown('[https://a.com](https://b.com)'),
     '<p><span class="md-link" data-url="https://b.com" title="https://b.com">https://a.com</span></p>',
@@ -744,7 +755,7 @@ test('render: ссылки в q.text, o.text и dialog остаются обыч
 });
 
 test('markdown: блок с малым отступом строка с четырьмя пробелами не закрывает', () => {
-  assert.strictEqual(A.markdown('  ```\n    ```\nx\n  ```\nтекст'), '<pre><code>    ```\nx</code></pre><p>текст</p>');
+  assert.strictEqual(A.markdown('  ```\n    ```\nx\n  ```\nтекст'), PRE + '    ```\nx</code></pre><p>текст</p>');
 });
 
 test('markdown: кавычка внутри кода из двух кавычек', () => {

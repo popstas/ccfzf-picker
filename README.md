@@ -120,6 +120,8 @@ and a session opens in the terminal of your choice.
   fields suggest `/` commands of the session's project (Claude Code only) and
   `@` sessions, as the task window does. A reply starting with `/` is run by Claude Code as a
   command only if you allow it on the Answers tab; `!` is always refused.
+  A code block in the agent's text shows a copy button in its top right corner
+  on mouse over.
   `http://` and `https://` links in the agent's text (not in questions or
   options) open in your browser on click. A path to a file
   there (`~/tmp/shot.png`, `docs/notes.md`) that `pathMap` can reach from this

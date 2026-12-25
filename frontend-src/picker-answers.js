@@ -899,6 +899,15 @@
   }
 
   /**
+   * Кнопка копирования блока кода. Обе иконки лежат сразу, какая видна — решает класс
+   * `done`. Ни одного текстового узла: их читают цитаты Alt+Q (`answersTextNodes`).
+   */
+  const COPY_BUTTON = '<button type="button" class="ans-copy" aria-label="Copy">'
+    + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>'
+    + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 5"/></svg>'
+    + '</button>';
+
+  /**
    * Маленький markdown для последнего комментария агента: абзацы, заголовки,
    * списки, цитаты, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
    * CSP у окна выключен, и тег из сообщения выполнился бы.
@@ -922,7 +931,7 @@
       para = [];
       item = null;
     };
-    const pre = () => out.push(`<pre><code>${code.lines.join('\n')}</code></pre>`);
+    const pre = () => out.push(`<pre>${COPY_BUTTON}<code>${code.lines.join('\n')}</code></pre>`);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (code) {
@@ -1136,6 +1145,6 @@
     return out.join('');
   }
 
-  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, reasonText,
+  return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
     NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey, takesText, moveText };
 });

@@ -54,9 +54,11 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     goToNeighbour: () => {},
     leaveAnswers: () => {},
     render: () => {},
+    navigator: { clipboard: { writeText: async () => {} } },
+    setTimeout: () => 0, clearTimeout: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'answersClick', 'answersMouseDown'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'copyCode', 'answersClick', 'answersMouseDown'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, sent, invoked, notices };
 }
 
@@ -89,6 +91,44 @@ test('второй клик двойного и протяжка по текст
   const drag = page(DIALOG, 'выделенный текст');
   drag.ctx.answersClick(click('ans-opt', { option: '2' }));
   assert.deepStrictEqual(drag.sent, []);
+});
+
+/** Кнопка копирования блока кода с тем, что лежит в соседнем `<code>`. */
+function copyButton(textContent) {
+  const marks = new Set();
+  const el = { nextElementSibling: { textContent }, classList: { add: c => marks.add(c), remove: c => marks.delete(c) } };
+  return { marks, event: { detail: 1, target: { closest: sel => (sel === '.ans-copy' ? el : null) } } };
+}
+
+test('кнопка копирования кладёт блок в буфер и при открытом поле, не отвечая', async () => {
+  const written = [];
+  const { ctx, sent, notices } = page(DIALOG);
+  ctx.navigator.clipboard.writeText = async text => { written.push(text); };
+  ctx.answersDraft = { quote: 'q' };
+  ctx.answersBox.focus = () => assert.fail('копирование не трогает фокус');
+  const { marks, event } = copyButton('a <b> &\nвторая');
+  await ctx.answersClick(event);
+  await new Promise(setImmediate);
+  assert.deepStrictEqual(written, ['a <b> &\nвторая']);
+  assert.deepStrictEqual([...marks], ['done']);
+  assert.deepStrictEqual([sent, notices], [[], []]);
+});
+
+test('отказ буфера виден уведомлением и без галочки', async () => {
+  const { ctx, notices } = page(DIALOG);
+  ctx.navigator.clipboard.writeText = async () => { throw new Error('denied'); };
+  const { marks, event } = copyButton('x');
+  ctx.answersClick(event);
+  await new Promise(setImmediate);
+  assert.deepStrictEqual(notices, ['Error: denied']);
+  assert.strictEqual(marks.size, 0);
+});
+
+test('mousedown по кнопке копирования не снимает выделение и фокус', () => {
+  const { ctx } = page(DIALOG);
+  let prevented = 0;
+  ctx.answersMouseDown({ detail: 1, preventDefault: () => { prevented++; }, target: { closest: sel => (sel === '.ans-copy' ? {} : null) } });
+  assert.strictEqual(prevented, 1);
 });
 
 const TWO = {
