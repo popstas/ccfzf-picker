@@ -651,6 +651,10 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
         ccfzf_log!("{e}");
     }
     webview_memory::set_low(&window, false);
+    // Свежий список — раньше показа и раньше событий, которые на него смотрят.
+    if let Some(poller) = app.try_state::<poller::Poller>() {
+        poller.send_snapshot(app, win);
+    }
     let _ = window.show();
     // Подложка — после показа: монитор она берёт у самого окна пикера
     // (`scrim::monitor_rect`), а у скрытого его нет — та же слепота, из-за
