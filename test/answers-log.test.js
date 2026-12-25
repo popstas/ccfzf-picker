@@ -1,0 +1,65 @@
+// Порядок страниц режима ответов по логу сессии (`ccfzf --answers`): чистые
+// функции frontend-src/answers-log.js. Листание страницей — answers-history.test.js.
+const { test } = require('node:test');
+const assert = require('node:assert');
+
+const L = require('../frontend-src/answers-log.js');
+const A = require('../frontend-src/picker-answers.js');
+
+const ITEMS = [
+  { id: 'log-1', at: 100, text: 'first' },
+  { id: 'a1', at: 200, stored: true },
+  { id: 'log-2', at: 300, text: 'second' },
+  { id: 'b2', at: 400, stored: true },
+];
+const live = (over = {}) => ({
+  kind: 'choices', id: 's1', version: 'v1', entry: 'live', questions: [],
+  history: { index: 2, total: 2, prev: 'a1', next: null, at: 400, kind: 'choices', id: 'b2' }, ...over,
+});
+const entries = pages => pages.map(p => p.entry);
+
+test('страницы — от старых к новым, последняя live; повтор живого кадра выброшен', () => {
+  assert.deepStrictEqual(entries(L.pagesOf(ITEMS, live())), ['log-1', 'a1', 'log-2', 'live']);
+  assert.strictEqual(L.pagesOf(ITEMS, live())[0].text, 'first');
+  // Кадр пункта, старый менеджер и кадр без повтора — не выбрасывают ничего.
+  for (const frame of [live({ entry: 'b2' }), live({ history: null }), null]) {
+    assert.deepStrictEqual(entries(L.pagesOf(ITEMS, frame)), ['log-1', 'a1', 'log-2', 'b2', 'live']);
+  }
+  assert.deepStrictEqual(entries(L.pagesOf([], live())), ['live']);
+});
+
+test('соседняя страница и края; незнакомый entry ведёт к последней перед live', () => {
+  const pages = L.pagesOf(ITEMS, live());
+  assert.strictEqual(L.stepOf(pages, 'live', true).entry, 'log-2');
+  assert.strictEqual(L.stepOf(pages, 'a1', false).entry, 'log-2');
+  assert.strictEqual(L.stepOf(pages, 'log-1', true), null);
+  assert.strictEqual(L.stepOf(pages, 'live', false), null);
+  assert.strictEqual(L.stepOf(pages, 'gone', true).entry, 'log-2');
+  assert.strictEqual(L.stepOf(pages, 'gone', false).entry, 'live');
+  assert.strictEqual(L.stepOf(L.pagesOf([], null), 'gone', true), null);
+});
+
+test('номера и соседи кадра менеджера — по страницам; at, kind, id прежние', () => {
+  const pages = L.pagesOf(ITEMS, live());
+  assert.deepStrictEqual(L.withPages(live(), pages).history,
+    { index: 4, total: 4, prev: 'log-2', next: null, at: 400, kind: 'choices', id: 'b2' });
+  assert.deepStrictEqual(L.withPages(live({ entry: 'a1' }), pages).history,
+    { index: 2, total: 4, prev: 'log-1', next: 'log-2', at: 400, kind: 'choices', id: 'b2' });
+  const bare = L.withPages(live({ history: null }), pages);
+  assert.deepStrictEqual(bare.history, { index: 4, total: 4, prev: 'log-2', next: null });
+  // Кадра нет в страницах — остаётся история менеджера.
+  const other = live({ entry: 'gone' });
+  assert.strictEqual(L.withPages(other, pages), other);
+});
+
+test('кадр из лога — только чтение, черновиков не берёт', () => {
+  const pages = L.pagesOf(ITEMS, live());
+  const base = live({ name: 'proj', state: 'idle', waiting: ['s1', 's2'], notesOk: true, message: 'x', active: true });
+  const frame = L.logFrame(pages[2], base, pages);
+  assert.deepStrictEqual(frame, {
+    kind: 'review', id: 's1', name: 'proj', state: 'idle', waiting: ['s1', 's2'], text: 'second',
+    notesOk: false, readOnly: true, reason: 'from the session log', entry: 'log-2', version: 'log-2',
+    history: { at: 300, kind: 'log', index: 3, total: 4, prev: 'a1', next: 'live' },
+  });
+  assert.strictEqual(A.takesText(frame), false);
+});
