@@ -21,13 +21,6 @@
   private; к A+B вернуться, если на пикере, прожившем день, окажется мало.
   C эффекта не дал.
 
-- [ ] **5 тестов `editor::tests` падают на Windows** - так же на
-  `origin/master` `cbb030b` (замер 25.12): `na_linux_ishchetsya_v_path`,
-  `na_make_naydennoe_prilozhenie_idyot_v_open_a_polnym_putyom`,
-  `nazvannyy_redaktor_beretsya_dazhe_esli_vperedi_drugoy`,
-  `ssh_na_make_zovyot_cli_iz_paketa_a_ne_open`,
-  `ssh_na_windows_i_linux_idyot_tem_zhe_faylom`.
-
 - [ ] **`unreadAt` в macos-windows-manager.** Половина отметки «непросмотрено»
   на маке не сделана (мак недоступен с конца октября 2026, решение Стаса
   14.11). windows11-manager с 22.11 ставит в слот и в файл трекера `unreadAt`
