@@ -25,8 +25,9 @@ Windows — ноутбук (собранное ставится поверх р�
 пути — в самих скриптах.
 
 ```
-BRANCH=<ветка> ./data/scripts/deploy-win.sh
+TARGET_HOST=minipc.popstas.pro BRANCH=<ветка> ./data/scripts/deploy-win.sh   # до мержа: стенд
 BRANCH=<ветка> ./data/scripts/deploy-mac.sh
+./data/scripts/deploy-win.sh                                                 # после мержа: ноутбук, master
 ```
 
 Ветку называть явно: умолчание у скриптов `master`, и с ветки под ревью уехал бы
