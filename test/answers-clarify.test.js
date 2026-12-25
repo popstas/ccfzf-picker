@@ -453,3 +453,14 @@ test('retry не шлёт второй запрос, пока по вопрос�
   p.click('ans-retry', { at });
   assert.strictEqual(p.calls.length, 2);
 });
+
+test('✎ и ? уводят фокус с Send на вопрос', () => {
+  for (const name of ['openOwn', 'openClarify']) {
+    const p = page();
+    p.key('KeyA', 'a');
+    p.key('KeyA', 'a');
+    assert.strictEqual(p.ctx.answersState.onSend, true, name);
+    p.ctx[name](1);
+    assert.deepStrictEqual([p.ctx.answersState.current, p.ctx.answersState.onSend], [1, false], name);
+  }
+});

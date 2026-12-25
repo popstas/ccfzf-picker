@@ -235,12 +235,14 @@
   function normalizePicks(raw) {
     if (!raw || !isFilled(raw.version) || !Array.isArray(raw.picks)) return null;
     const picks = raw.picks.filter(p => p && Number.isFinite(p.n) && isFilled(p.letter));
-    if (!picks.length) return null;
+    // Без букв черновик нужен только фокусу на Send: всё отвечено своим текстом.
+    if (!picks.length && raw.onSend !== true) return null;
     const qs = raw.questions;
     const whole = Array.isArray(qs) && qs.every(q => q
       && (q.options === undefined || (Array.isArray(q.options) && q.options.every(Boolean))));
     return {
       version: raw.version, current: Number.isFinite(raw.current) ? raw.current : null, picks,
+      ...(raw.onSend === true && { onSend: true }),
       ...(whole && { questions: qs }),
     };
   }

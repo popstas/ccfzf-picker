@@ -35,6 +35,7 @@ mod proc;
 mod project_hotkeys;
 mod scrim;
 mod session_name;
+mod single_instance;
 mod state_memo;
 mod state_source;
 mod tracker_signal;
@@ -4699,6 +4700,11 @@ fn tile_item_label(hotkey_registered: Option<bool>) -> &'static str {
 }
 
 fn main() {
+    // До всего: значок в трее и хоткеи второго экземпляра появиться не должны.
+    if single_instance::already_running() {
+        ccfzf_log!("already running, exiting");
+        return;
+    }
     tauri::Builder::default()
         .manage(LastToggle(Mutex::new([None; 3])))
         .manage(LastHidden(Mutex::new([None; 3])))
