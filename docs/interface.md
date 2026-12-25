@@ -294,6 +294,13 @@ Questions already answered, by an option or in your own words, fade, so the ones
 left stand out. The current question never fades: move to an answered one or click
 it to read it at full strength. **Dim answered questions** on the Answers settings
 tab (`answersDimAnswered`) turns this off.
+Once every question is answered, the focus moves to **Send**: a bar marks the
+`answer:` line, the button gets a frame, and no question is current, so all of
+them fade. `Enter` sends and the last letter again still does; another letter
+changes the last answer and leaves the focus where it is. `↑` goes back to the
+last question, `↓` to the first, `Backspace` takes the last pick back, a click on
+a question moves to it; while everything is answered, **Send** is one more stop
+of `↑` / `↓` after the last question.
 When a question lacks context, press `?` (in any layout) for the current question,
 or click the `?` button next to `✎`: type what is unclear — or nothing, meaning
 "explain in more detail" — and press Enter. `asking…` appears under the question

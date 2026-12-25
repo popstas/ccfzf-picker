@@ -56,7 +56,9 @@
         #answers button.ans-own:hover { color: var(--fg-strong); }
         #answers .ans-rec { color: var(--ok); }
         #answers .ans-note { color: var(--fg-dim); font-style: italic; }
-        #answers .ans-line { margin-top: 8px; font-family: monospace; color: var(--fg-strong); }
+        #answers .ans-line { margin-top: 8px; scroll-margin-bottom: 5px; padding: 3px 0 3px 8px; border-left: 2px solid transparent; font-family: monospace; color: var(--fg-strong); }
+        #answers .ans-line.current { border-left-color: var(--warn); }
+        #answers .ans-line.current .ans-send { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn); }
         #answers .ans-keys { margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
         #answers .ans-reason { color: var(--fg-muted); margin: 10px 0; }
         #answers .ans-hint { margin-top: 6px; color: var(--warn); }
@@ -4695,7 +4697,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function openOwn(n) {
     if (window.PickerAnswers.annotateRefusal(answersState.frame) !== '' || sendingThis()) return;
-    applyAnswers({ state: { ...answersState, current: n, hint: '' }, handled: true });
+    applyAnswers({ state: { ...answersState, current: n, onSend: false, hint: '' }, handled: true });
     const block = shownQuestions().querySelector(`.ans-q[data-q="${n}"]`);
     const own = window.PickerAnswers.ownDraft(answersState.frame, n);
     if (!block || !own) return;
@@ -4757,7 +4759,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function openClarify(n) {
     if (!askable(n)) return;
     const key = window.PickerAnswers.draftKey(answersState.frame);
-    applyAnswers({ state: { ...answersState, current: n, hint: '' }, handled: true });
+    applyAnswers({ state: { ...answersState, current: n, onSend: false, hint: '' }, handled: true });
     const block = shownQuestions().querySelector(`.ans-q[data-q="${n}"]`);
     if (block) openDraft({ key, q: n, clarify: true }, block);
   }
@@ -5160,7 +5162,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const frame = answersState.frame || {};
     const id = frame.id;
     if (frame.kind === 'choices') {
-      answersPicks.set(window.PickerAnswers.draftKey(frame), { version: frame.version, questions: frame.questions, picks: answersState.picks, current: answersState.current });
+      answersPicks.set(window.PickerAnswers.draftKey(frame), { version: frame.version, questions: frame.questions, picks: answersState.picks, current: answersState.current, onSend: answersState.onSend });
     }
     keepDraft(window.PickerAnswers.draftKey(frame));
     // `q`: отметить просмотренной, затем переход по `go`. Ошибка отметки — в
@@ -5192,7 +5194,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Раз: после прокрутки shownQuestions() может отдать другую копию.
       const shown = shownQuestions();
       // Send первой: не помещается вместе с текущим вопросом — важнее он.
-      if (atLast) shown.querySelector('.ans-line')?.scrollIntoView({ block: 'nearest' });
+      // Фокус на Send показывает её и тогда, когда последним отвечен вопрос из середины.
+      const onSend = window.PickerAnswers.sendFocused(answersState, window.PickerAnswers.notesFor(notesNow(), answersState.frame));
+      if (atLast || onSend) shown.querySelector('.ans-line')?.scrollIntoView({ block: 'nearest' });
       shown.querySelector('.ans-q.current')?.scrollIntoView({ block: 'nearest' });
     }
     // После перерисовки: поле встаёт под свежую строку ответа.
