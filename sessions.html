@@ -7117,6 +7117,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       taskStatus: CONFIG.taskStatusShow,
       askModifiers: CONFIG.ask.modifiers,
       askModel: altModel(),
+      askStrongModel: CONFIG.ask.strongModel,
       annotateKey: CONFIG.annotateKey,
       closeSessionKey: CONFIG.closeSessionKey,
       projects: projectRows,
@@ -8395,7 +8396,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /** Что сказать после отказа: задача при этом цела. */
-  function askFailure(e, model) {
+  function askFailure(e, chord) {
     const text = String(e);
     if (/unsupported action/.test(text)) {
       return `The manager does not know prompts yet — update windows11-manager: ${text}`;
@@ -8403,7 +8404,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (/timed out|timeout/i.test(text)) {
       return 'No answer from the manager. Check the list before trying again: the session may have started.';
     }
-    const again = onPhone() ? 'Start' : model ? 'Ctrl+Enter' : 'Enter';
+    const again = onPhone() ? 'Start' : chord;
     return `Not started: ${text}. The text is kept, ${again} tries again.`;
   }
 
@@ -8430,7 +8431,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
-  async function submitAsk(model = '') {
+  /** `chord` — чем запустили: отказ зовёт повторить той же клавишей. */
+  async function submitAsk(model = '', chord = 'Enter') {
     const A = window.PickerAsk;
     const text = askBox.value;
     if (askSending || !text.trim()) return;
@@ -8486,7 +8488,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Отказ — имя не занято, черновик на месте.
       issueName(name, false);
       askErrorCwd = cwd;
-      askError = askFailure(e, model);
+      askError = askFailure(e, chord);
     } finally {
       askSending = false;
       askBox.readOnly = false;
@@ -8577,11 +8579,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       invoke('hide_picker');
       return true;
     }
-    // Ctrl+Enter — тот же запуск на другой модели, и с кнопки тоже. Только Ctrl: Win не в счёт.
-    if (enter && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+    // Ctrl+Enter — тот же запуск на другой модели, с Shift — на мощной (`ask.strongModel`,
+    // без подмены на запасную), и с кнопки тоже. Только Ctrl: Win не в счёт.
+    if (enter && e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
-      const model = altModel();
-      if (model && !e.repeat) submitAsk(model);
+      const model = e.shiftKey ? CONFIG.ask.strongModel : altModel();
+      if (model && !e.repeat) submitAsk(model, e.shiftKey ? 'Ctrl+Shift+Enter' : 'Ctrl+Enter');
       return true;
     }
     // Enter на кнопке, на которую пришли Tab-ом, — её нажатие, а не запуск.
@@ -8615,7 +8618,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return true;
   }
 
-  /** Кривые записи `ask.modifiers` — в журнал пикера: на экране их просто нет. */
+  /** Кривые записи раздела `ask` — в журнал пикера: на экране их просто нет. */
   function logAskProblems() {
     for (const line of CONFIG.ask.problems) invoke('page_log', { line }).catch(() => {});
   }
@@ -8637,7 +8640,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         + `${svg}${escapeHtml(m.name)}</button>`;
     }).join('');
     // title, а не свой блок: окно низкое, блок внутри него обрезался бы.
-    const keys = escapeHtml(window.KeyReference.askKeys(altModel(), askModifiers())
+    const keys = escapeHtml(window.KeyReference.askKeys(altModel(), askModifiers(), CONFIG.ask.strongModel)
       .map(r => `${r.key} — ${r.label}`).join('\n'));
     const bar = `<button type="button" class="ask-proj" data-project title="Change project">${icon}${escapeHtml(row.label)}</button>`
       + `${buttons}<span class="ask-help" role="img" title="${keys}" aria-label="${keys}">?</span>`;
