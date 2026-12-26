@@ -100,6 +100,8 @@ const BINARY_OK = new Set([
   'src-tauri/icons/icon.icns',
   'src-tauri/icons/icon.ico',
   'src-tauri/icons/icon.png',
+  // Уменьшенная копия icon.png для PWA телефона (`web/manifest.webmanifest`).
+  'web/icon-192.png',
 ]);
 
 /** Текстовые файлы читаем построчно, известные двоичные пропускаем. */

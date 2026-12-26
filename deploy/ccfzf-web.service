@@ -1,0 +1,17 @@
+[Unit]
+Description=ccfzf-picker: Answer page for the phone (127.0.0.1:5791), see docs/web.md
+
+[Service]
+Type=simple
+# Clone of this repository - adjust if it lives elsewhere.
+WorkingDirectory=%h/projects/js/ccfzf-picker
+EnvironmentFile=%h/.config/ccfzf-picker/web.env
+Environment=PATH=%h/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+ExecStartPre=node scripts/prepare-frontend.js
+ExecStart=node web/server.js
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
