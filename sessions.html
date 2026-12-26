@@ -1609,6 +1609,8 @@
   // вернётся прошлый кадр. Флаг отправки держит одну за раз — второй Enter
   // напечатал бы ответ дважды.
   let answersState = null;
+  // Отказ записи ложного вызова, пришедший в уже закрытое окно: покажет следующий показ.
+  let falseCallFailed = '';
   // Статус задачи под шапкой Answer. Ответы команды помнятся по кадру (id и
   // version): опоздавший не нарисуется на чужом, а возврат по Tab не зовёт заново.
   const taskStatusMemory = new Map();
@@ -4424,6 +4426,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // Кадр окна, из которого нажали, просит только хоткей.
     loadAnswers(id || null, { active: byHotkey });
+    if (falseCallFailed) { showNotice(falseCallFailed); falseCallFailed = ''; }
   }
 
   async function loadAnswers(id, { active = false, entry } = {}) {
@@ -5612,7 +5615,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const row = answersRow(id);
     invoke('session_false_call', { source: (row && row.source) || CONFIG.sshHost, id, body: JSON.stringify(body) })
       .then(r => (r?.ok ? '' : r?.why || r?.error || 'no answer'), err => String(err))
-      .then(why => { if (why) showNotice(`False call not saved: ${why}`); });
+      .then(why => {
+        if (!why) return;
+        const text = `False call not saved: ${why}`;
+        // На последней окно уже закрыто, и четыре секунды статуса прошли бы вхолостую.
+        if (answersState) showNotice(text);
+        else falseCallFailed = text;
+      });
   }
 
   /**

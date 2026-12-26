@@ -113,6 +113,7 @@ function page({ frame = review(), rows = [], reply = () => Promise.resolve({ ok:
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'next', sshHost: 'agg' },
     answersState: initialState(frame),
+    falseCallFailed: '', ROLE: 'answers', search: { value: '/a ' }, showMode: () => {},
     answersBusy: false, answersEnding: false, answersLastOpt: null, answersDraft: null,
     answersDone: new Set(), answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(),
     keepDraft: () => {},
@@ -135,7 +136,7 @@ function page({ frame = review(), rows = [], reply = () => Promise.resolve({ ok:
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'answersRow', 'seenFromAnswers', 'reportFalseCall', 'goToNeighbour',
-    'applyAnswers', 'answersKeydown', 'answersClick'].map(sourceOf).join('\n')
+    'applyAnswers', 'answersKeydown', 'answersClick', 'openAnswers'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, key, mods = {}) => ctx.answersKeydown({ code, key, preventDefault() {}, ...mods });
   const click = () => {
@@ -188,4 +189,18 @@ test('удачная запись и повтор молчат', async () => {
     await flush();
     assert.deepStrictEqual(log.notices, []);
   }
+});
+
+// На последней окно закрывается раньше ответа ssh, и четыре секунды статуса
+// прошли бы вхолостую (ревью codex).
+test('окно уже закрыто — ошибку покажет следующий показ, один раз', async () => {
+  const { ctx, log, press } = page({ frame: review('s1', ['s1']), reply: () => Promise.resolve({ ok: false, why: 'update ccfzf' }) });
+  ctx.leaveAnswers = () => { ctx.answersState = null; };
+  press('KeyQ', 'Q', { shiftKey: true });
+  await flush();
+  assert.deepStrictEqual(log.notices, []);
+  ctx.openAnswers(null);
+  assert.deepStrictEqual(log.notices, ['False call not saved: update ccfzf']);
+  ctx.openAnswers(null);
+  assert.strictEqual(log.notices.length, 1);
 });

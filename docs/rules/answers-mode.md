@@ -525,7 +525,8 @@ windows11-manager, раздел «Контракт».
   последней окно закрывается), плюс `claude-wt session false-call` по ssh на
   машине источника (Tauri-команда `session_false_call`, потолок 20 с, ответ
   разбирает `clarify_outcome`; старый ccfzf — `update ccfzf`). Переход записи не
-  ждёт, отказ — строкой `False call not saved: …` в статусе. Что уходит, решает
+  ждёт, отказ — строкой `False call not saved: …` в статусе; окно к ответу уже
+  закрыто (последняя в очереди) — строкой при следующем показе Answer. Что уходит, решает
   `falseCallOf`: `review` — `text`; `choices` — вопросы с вариантами и `message`;
   `dialog` — вопрос и `message`; прочее — причина кадра. `null` (кнопки нет,
   клавиша молчит) — без `id`, на «Loading…», на старом ответе
