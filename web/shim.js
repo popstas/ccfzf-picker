@@ -146,6 +146,8 @@
     'page_log', 'wezterm_bell', 'set_wezterm_bell', 'window_icons', 'window_background', 'action_icons',
     'editor_info', 'obsidian_vaults', 'claude_usage', 'project_hotkeys_taken', 'cache_warn_send',
     'taskbar_hide_send', 'save_snooze',
+    // Учёт фич на телефоне не ведётся.
+    'feature_used',
   ]) local[cmd] = () => {};
 
   /** Отказ — строкой, как у Tauri: страница показывает `String(e)`. */

@@ -499,6 +499,14 @@ panels пишет `~/.config/ccfzf-picker/ui.json`, остальных —
 дамп, с которого живут экспорт в Home Assistant и панель openHASP. Выключается
 ключом `backgroundRefresh: false`.
 
+## Журнал использования фич
+
+Пикер пишет локально, какими своими фичами вы пользуетесь: время, id фичи, окно
+и `key`/`mouse` в `~/.config/ccfzf-picker/usage.jsonl` — без текстов запросов,
+имён сессий и путей, наружу ничего не уходит. Отчёт:
+`node scripts/usage-report.js usage.jsonl`, подробнее —
+[docs/configuration.md](docs/configuration.md#feature-usage-log).
+
 ## Как устроено
 
 - `frontend-src/` — чистые функции и отрисовка, каждый файл в UMD-шиме:
