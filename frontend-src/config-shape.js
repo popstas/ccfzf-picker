@@ -534,6 +534,18 @@
   /** Имя модели из конфига; негодную называет в журнале Rust (`config_model`). */
   const modelName = v => (typeof v === 'string' && !strategyApi.modelProblem(v) ? v.trim() : '');
 
+  /** Раздел `ask`: модификаторы окна ввода и модель Ctrl+Shift+Enter. */
+  function normalizeAsk(raw) {
+    const src = raw || {};
+    const { modifiers, problems } = askApi.normalizeModifiers(src.modifiers);
+    const strongModel = modelName(src.strongModel);
+    const bad = !strongModel && String(src.strongModel ?? '').trim() !== '';
+    return {
+      modifiers, strongModel,
+      problems: bad ? [...problems, `ask.strongModel ${src.strongModel} is not a model name, ignored`] : problems,
+    };
+  }
+
   function normalizeConfig(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
 
@@ -595,7 +607,7 @@
       editor: nonEmpty(src.editor) ? src.editor.trim() : DEFAULTS.editor,
       editorSshRemote: src.editorSshRemote === true,
       pickerSize: normalizePickerSize(src.pickerSize),
-      ask: askApi.normalizeModifiers((src.ask || {}).modifiers),
+      ask: normalizeAsk(src.ask),
       // Модель Ctrl+Enter окна ввода и запасная на случай, когда она совпала с основной.
       projectHotkeyShiftModel: modelName(src.projectHotkeyShiftModel),
       projectHotkeyBackupModel: modelName(src.projectHotkeyBackupModel),

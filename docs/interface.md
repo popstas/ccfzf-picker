@@ -613,6 +613,11 @@ reaches such a project.
   again. Without the key there is no such line and `Ctrl+Enter` does nothing.
   When that model is already the default on the session host, both the tooltip and
   the launch use [`projectHotkeyBackupModel`](settings.md).
+- **`Ctrl+Shift+Enter`** starts the same task on the model named in
+  [`ask.strongModel`](settings.md#task-window) — meant for a stronger model. The
+  `?` tooltip names it (`Start it on fable`), a failed start is retried with
+  `Ctrl+Shift+Enter` again, and no backup model replaces it. Without the key there
+  is no such line and `Ctrl+Shift+Enter` does nothing.
 - Pressing the same project's combination again hides the window; another
   project's combination switches to it.
 - **`Alt+P`** or a click on the project name lists the projects, with a filter

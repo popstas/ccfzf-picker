@@ -726,6 +726,18 @@ test('projectHotkeyShiftModel и projectHotkeyBackupModel: обрезанное 
   }
 });
 
+test('ask.strongModel: годное имя обрезано, негодное — пусто и в problems, нет ключа — молча пусто', () => {
+  const { normalizeConfig } = require('../frontend-src/config-shape');
+  const ask = strongModel => normalizeConfig({ ask: { strongModel } }).ask;
+  assert.deepStrictEqual([ask(' fable ').strongModel, ask(' fable ').problems], ['fable', []]);
+  for (const raw of [{}, null, { ask: {} }, { ask: { strongModel: '' } }]) {
+    assert.deepStrictEqual([normalizeConfig(raw).ask.strongModel, normalizeConfig(raw).ask.problems], ['', []], JSON.stringify(raw));
+  }
+  for (const bad of [7, 'fable; rm', '--resume']) {
+    assert.deepStrictEqual([ask(bad).strongModel, ask(bad).problems], ['', [`ask.strongModel ${bad} is not a model name, ignored`]], `${bad}`);
+  }
+});
+
 test('taskStatus*: умолчания, мусор и образец конфига', () => {
   const keys = { taskStatusShow: true, taskStatusAuto: false, taskStatusList: 'name' };
   const pick = c => Object.fromEntries(Object.keys(keys).map(k => [k, c[k]]));

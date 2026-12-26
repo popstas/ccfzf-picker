@@ -233,6 +233,17 @@ test('окно ввода задачи: Ctrl+Enter — после Enter и то�
   assert.ok(!rows('').some(r => r.startsWith('Ctrl+Enter')));
 });
 
+test('окно ввода задачи: Ctrl+Shift+Enter — после Ctrl+Enter или Enter и только с моделью', () => {
+  const { buildKeyReference } = require('../frontend-src/key-reference');
+  const rows = o => buildKeyReference({ answersHere: true, ...o })
+    .find(s => s.title === 'Task window').rows.map(r => `${r.key} — ${r.label}`);
+  const both = rows({ askModel: 'opus', askStrongModel: 'fable' });
+  assert.strictEqual(both[both.indexOf('Ctrl+Enter — Start it on opus') + 1], 'Ctrl+Shift+Enter — Start it on fable');
+  const only = rows({ askStrongModel: 'fable' });
+  assert.strictEqual(only[only.findIndex(r => r.startsWith('Enter ')) + 1], 'Ctrl+Shift+Enter — Start it on fable');
+  assert.ok(!rows({ askModel: 'opus' }).some(r => r.startsWith('Ctrl+Shift+Enter')));
+});
+
 test('t статуса задачи в справке - только когда строка статуса включена', () => {
   const { buildKeyReference } = require('../frontend-src/key-reference');
   const keys = opts => buildKeyReference(opts).find(s => s.title === 'Answers mode').rows.map(r => r.key);

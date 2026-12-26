@@ -533,6 +533,80 @@ test('отказ запуска с моделью зовёт повторить 
   assert.strictEqual(p.box.value, 'дело');
 });
 
+/** Окно с моделью Ctrl+Shift+Enter (`ask.strongModel`), уже с набранной задачей. */
+function strongPage(extra = {}, options) {
+  const p = page(options);
+  p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', ask: { strongModel: 'fable' }, ...extra });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  return p;
+}
+
+const strongEnter = (extra = {}) => key('Enter', { ctrlKey: true, shiftKey: true, ...extra });
+
+test('Ctrl+Shift+Enter шлёт тот же запуск на ask.strongModel, один раз', async () => {
+  for (const code of ['Enter', 'NumpadEnter']) {
+    let release;
+    const p = strongPage({}, { invoke: cmd => cmd === 'new_session_mqtt' ? new Promise(r => { release = r; }) : Promise.resolve() });
+    const e = key(code, { ctrlKey: true, shiftKey: true, target: { tagName: 'BUTTON' } });
+    assert.strictEqual(p.ctx.askKeydown(e), true);
+    assert.strictEqual(e.prevented, true);
+    p.ctx.askKeydown(strongEnter());
+    p.ctx.askKeydown(key('Enter'));
+    await tick();
+    const sent = p.calls('new_session_mqtt');
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0].model, 'fable');
+    assert.strictEqual(sent[0].prompt, 'дело\n\n/create-task\n/head-session autopilot autoclose background');
+    assert.strictEqual(sent[0].background, true);
+    release();
+    await tick();
+  }
+});
+
+test('Ctrl+Shift+Enter не подменяет модель запасной, даже совпавшую с основной', async () => {
+  const p = strongPage({ projectHotkeyShiftModel: 'opus', projectHotkeyBackupModel: 'sonnet' });
+  p.ctx.lastState = { generated: Date.now() / 1000, defaultModel: 'fable' };
+  p.ctx.askKeydown(strongEnter());
+  await tick();
+  assert.strictEqual(p.calls('new_session_mqtt')[0].model, 'fable');
+});
+
+test('Ctrl+Shift+Enter не запускает: нет модели, повтор клавиши, Alt или Meta', () => {
+  const none = altPage();
+  const e = strongEnter();
+  assert.strictEqual(none.ctx.askKeydown(e), true);
+  assert.strictEqual(e.prevented, true, 'и новой строки в поле нет');
+  assert.strictEqual(none.calls('new_session_mqtt').length, 0);
+
+  const p = strongPage();
+  for (const extra of [{ repeat: true }, { altKey: true }, { metaKey: true }]) {
+    p.ctx.askKeydown(strongEnter(extra));
+  }
+  p.ctx.askKeydown(key('Enter', { shiftKey: true }));
+  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+});
+
+test('в открытом списке проектов Ctrl+Shift+Enter выбирает проект, а не запускает', () => {
+  const p = strongPage();
+  p.ctx.toggleAskMenu();
+  p.ctx.askFilterEl.value = 'ccf';
+  p.ctx.askKeydown(strongEnter());
+  assert.strictEqual(p.ctx.askCwd, PICKER);
+  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+});
+
+test('отказ зовёт повторить ту же клавишу и при одной модели на обеих', async () => {
+  const options = { invoke: cmd => cmd === 'new_session_mqtt' ? Promise.reject('boom') : Promise.resolve() };
+  for (const [e, again] of [[strongEnter(), 'Ctrl+Shift+Enter'], [ctrlEnter(), 'Ctrl+Enter']]) {
+    const p = strongPage({ projectHotkeyShiftModel: 'fable' }, options);
+    p.ctx.askKeydown(e);
+    await tick();
+    assert.strictEqual(p.ctx.askError, `Not started: boom. The text is kept, ${again} tries again.`);
+    assert.strictEqual(p.box.value, 'дело');
+  }
+});
+
 /** Подсказка окна и модель справочника клавиш — то, что видит человек. */
 function shownModels(p) {
   let reference;
@@ -605,6 +679,24 @@ test('клавиши окна названы подсказкой знака «?
   const p = page();
   p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
   assert.ok(!help(p).lines.includes('Alt+1 — create-task'), 'скрытый в проекте модификатор не назван');
+});
+
+test('подсказка и справочник называют Ctrl+Shift+Enter только при заданной модели', () => {
+  const lines = help(strongPage({ projectHotkeyShiftModel: 'opus' })).lines;
+  assert.deepStrictEqual(lines.slice(1, 4), ['Ctrl+Enter — Start it on opus', 'Ctrl+Shift+Enter — Start it on fable', 'Shift+Enter — New line']);
+  assert.strictEqual(help(strongPage()).lines[1], 'Ctrl+Shift+Enter — Start it on fable');
+  assert.ok(!help(altPage()).lines.some(l => l.startsWith('Ctrl+Shift+Enter')));
+
+  const p = strongPage();
+  let asked;
+  p.ctx.window.KeyReference = { ...KeyReference, buildKeyReference: o => { asked = o.askStrongModel; return []; } };
+  Object.assign(p.ctx, {
+    answersHere: () => true, trackerIsHere: () => false, hotkeysTaken: [], search: { blur() {} },
+    keysRows: {}, keysBackdrop: { classList: { add() {} }, setAttribute() {} },
+  });
+  vm.runInContext(sourceOf('openKeys'), p.ctx);
+  p.ctx.openKeys();
+  assert.strictEqual(asked, 'fable');
 });
 
 const SKILLS = [
@@ -1090,4 +1182,17 @@ test('на телефоне список подсказок не прячет с
     assert.strictEqual(p.ctx.askSkillsEl.hidden, false);
     assert.strictEqual(p.box.scrollTop, expected, `phone=${phone}, caret=${caret}`);
   }
+});
+
+test('в открытом списке подсказок Ctrl+Shift+Enter ведёт себя как Ctrl+Enter', async () => {
+  const seen = [];
+  for (const extra of [{ ctrlKey: true }, { ctrlKey: true, shiftKey: true }]) {
+    const p = await withSkills();
+    p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', projectHotkeyShiftModel: 'opus', ask: { strongModel: 'fable' } });
+    p.ctx.paintAskSkills();
+    press(p, 'Enter', extra);
+    await tick();
+    seen.push([p.box.value, p.calls('new_session_mqtt').length]);
+  }
+  assert.deepStrictEqual(seen[1], seen[0]);
 });

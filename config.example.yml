@@ -236,6 +236,7 @@ pickerSize:
 #   icon      — create-task, brainstorming, autopilot, autoclose, background
 #
 # ask:
+#   strongModel: fable   # модель Ctrl+Shift+Enter этого окна; нет ключа — клавиша ничего не делает
 #   modifiers:
 #     - { name: create-task, text: /create-task, key: Alt+1, on: true, projects: [home, ExpertizeMe], icon: create-task }
 #     - { name: brainstorming, text: /brainstorming, key: Alt+2, turnsOff: [background], icon: brainstorming }
