@@ -71,6 +71,12 @@ The picker has up to three windows, and all of them can be open at once: the
 - On Windows only one picker runs per user session: a second start exits at once,
   adding no tray icon and no hotkeys, and the running one is left as it is. To
   start another copy, quit the running one from the tray menu first.
+- The session list is read from the aggregator every second only while the list
+  is shown. With only Ask and Answer open it is read every ten seconds, so the
+  session status, ages, cache timer and `@` suggestions there can lag by that
+  much; showing any picker window, a sent answer and a written task status read
+  it at once. The questions and text in Answer come from the window manager and
+  do not wait for it.
 - **`Esc`** closes only the window it is pressed in (in the list the first `Esc`
   still clears the search). Closing after a sent answer, a started task or an
   opened session, and `Alt+F4`, also close that window alone.

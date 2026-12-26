@@ -1045,3 +1045,19 @@ test('статус задачи: цвет из --state едет в строку,
   const colors = Object.fromEntries(rows.map(r => [r.id, r.taskStatus.color]));
   assert.deepStrictEqual(colors, { a: 'blue', b: '' });
 });
+
+test('фоновый форк ищется не перебором всего ответа на каждую строку', () => {
+  // Сторож без часов: считаются чтения `kind`. Перебор всех сессий на каждую
+  // строку растил бы их вчетверо на удвоении, а на 585 сессиях это заметный CPU.
+  const reads = (n) => {
+    let count = 0;
+    const sessions = Array.from({ length: n }, (_, i) => Object.defineProperty(
+      state({ id: `s${i}` }), 'kind', { get: () => { count++; return 'interactive'; } },
+    ));
+    buildSessionList({ sessions, seen: {} });
+    return count;
+  };
+  const small = reads(100);
+  const big = reads(200);
+  assert.ok(big < small * 3, `100 сессий - ${small} чтений, 200 - ${big}`);
+});

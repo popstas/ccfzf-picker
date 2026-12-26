@@ -243,6 +243,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }, { lo
     answersZoom: 100,
     CONFIG: { answersIncludeSeen: false, annotateKey: 'Alt+Q', answersAfterSend: 'stay', sshHost: 'far' },
     invoke: async (cmd, args) => {
+      if (cmd === 'poll_now') return {};
       calls.push({ cmd, args });
       if (cmd === 'session_answers') return log();
       return cmd === 'answers_press' ? pressed : list[args.entry || 'a1'];

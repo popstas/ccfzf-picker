@@ -168,6 +168,7 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
     press,
     invoke: (cmd, args) => {
       if (cmd === 'save_ui') return Promise.resolve(null);
+      if (cmd === 'poll_now') return Promise.resolve({});
       calls.push([cmd, plain(args)]);
       const answer = () => (cmd === 'answers_frame' ? ctx.frames[args.id] : ctx.press(args.body));
       return new Promise(resolve => resolve(answer()));
