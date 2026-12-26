@@ -1,0 +1,37 @@
+/* Answer на телефоне. Всё под body.phone: класс ставит shim.js, а окна пикера
+   этот файл не получают вовсе. Цвета — токены theme.css. */
+body.phone { height: 100dvh; border: 0; border-radius: 0; touch-action: manipulation; }
+body.phone :is(#search, #statusline) { display: none !important; }
+body.phone #answers { padding: 8px 10px; overflow-x: hidden; overflow-wrap: anywhere; }
+body.phone #answers .ans-head { flex-wrap: wrap; }
+
+/* Подсказки клавиш: клавиатуры нет, их дело делают кнопки. */
+body.phone #answers .ans-keys { display: none; }
+
+/* Под палец: не ниже 44px. */
+body.phone #answers .ans-opt { box-sizing: border-box; min-height: 44px; margin: 4px 0 4px 4px; padding: 12px 8px; border: 1px solid var(--border); border-radius: 8px; }
+body.phone #answers :is(.ans-send, .ans-retry, .ans-drop, .ts-btn) { min-width: 44px; min-height: 44px; }
+body.phone #answers .ans-send { padding: 8px 24px; }
+body.phone #answers .ans-acts { gap: 4px; vertical-align: middle; }
+body.phone #answers :is(.ans-acts button, .ans-edit, .ans-del) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+/* На компьютере ✎ и «?» видны по наведению, а его на телефоне нет. */
+body.phone #answers button:is(.ans-own, .ans-ask) { opacity: 1; }
+body.phone #answers .ans-acts svg { height: 18px; }
+body.phone #answers .ans-msg pre { min-height: 44px; padding-right: 52px; }
+body.phone #answers .ans-copy { top: 0; right: 0; min-width: 44px; min-height: 44px; opacity: 1; }
+
+/* Шрифт поля меньше 16px Chrome увеличивает вместе со страницей. */
+body.phone :is(input, textarea) { font-size: 16px; }
+body.phone :is(#ans-box, #ans-reply) { font-size: max(16px, calc(var(--ans-zoom, 1) * 13px)); }
+
+body.phone #phone-bar { display: flex; flex: 0 0 auto; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+body.phone :is(#phone-bar, #phone-done) button { min-height: 48px; font: inherit; font-size: 16px; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+body.phone #phone-bar button { flex: 1 1 0; min-width: 0; }
+/* Открытое поле: вместо Reply — Send или Save, они жмут Enter. */
+body.phone #phone-bar :is(.pb-send, .pb-save),
+body.phone:has(#ans-reply:not([hidden]), #ans-box:not([hidden])) #phone-bar .pb-reply { display: none; }
+body.phone:has(#ans-reply:not([hidden])) #phone-bar .pb-send,
+body.phone:has(#ans-box:not([hidden])) #phone-bar .pb-save { display: block; }
+
+body.phone #phone-done:not([hidden]) { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); color: var(--fg); font-size: 16px; }
+body.phone #phone-done button { padding: 0 32px; }

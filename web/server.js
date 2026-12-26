@@ -125,7 +125,7 @@ function createWebServer({ key, origin, commands, frontendDir }) {
     let html = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8');
     // shim.js — первым: мост нужен раньше любого скрипта страницы. Стили — последними, чтобы перебивать.
     html = html.replace('<head>', () => `<head>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="shim.js"></script>`)
       .replace('</head>', () => '<link rel="stylesheet" href="phone.css">\n</head>');
