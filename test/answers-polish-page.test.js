@@ -70,7 +70,7 @@ function page({ frame = review('s1', ['s1', 's2']), endReply = { ok: true } } = 
     shownModeAndQuery: () => ({ mode: 'answers' }),
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
+  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'finishDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'goToNeighbour', 'endFromAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   /** Показать кадр сессии `id` так, как это делает loadAnswers после перехода. */

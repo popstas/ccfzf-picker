@@ -71,7 +71,7 @@ function reviewPage({ seenReply = '', reply = { result: 'sent', frame: { kind: '
   };
   vm.createContext(ctx);
   ctx.showLast = () => {};
-  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
+  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'finishDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, seen, went, notices, sent };

@@ -22,7 +22,7 @@ body.phone #answers .ans-keys { display: none; }
 
 /* Под палец: не ниже 44px. */
 body.phone #answers .ans-opt { box-sizing: border-box; min-height: 44px; margin: 4px 0 4px 4px; padding: 12px 8px; border: 1px solid var(--border); border-radius: 8px; }
-body.phone #answers :is(.ans-send, .ans-retry, .ans-drop, .ts-btn) { min-width: 44px; min-height: 44px; }
+body.phone #answers :is(.ans-send, .ans-retry, .ans-dhead, .ts-btn) { min-width: 44px; min-height: 44px; }
 body.phone #answers .ans-send { padding: 8px 24px; }
 body.phone #answers .ans-acts { gap: 4px; vertical-align: middle; }
 body.phone #answers :is(.ans-acts button, .ans-edit, .ans-del) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
