@@ -483,6 +483,13 @@ pub fn claim(work: &Mutex<Work>, wanted: Vec<Project>) -> Option<Vec<Project>> {
     Some(wanted)
 }
 
+/// Взяться, только если свободно: повтор по опросу заявки не оставляет — она
+/// затёрла бы полный проход, а повтор придёт со следующим опросом сам.
+pub fn claim_idle(work: &Mutex<Work>) -> bool {
+    let mut w = work.lock().unwrap();
+    !std::mem::replace(&mut w.busy, true)
+}
+
 /// Закончил — забрать оставленную заявку или освободить место.
 pub fn finish(work: &Mutex<Work>) -> Option<Vec<Project>> {
     let mut w = work.lock().unwrap();
@@ -541,6 +548,19 @@ pub fn plan(
         ok.push((project.clone(), shortcut));
     }
     (ok, taken)
+}
+
+/// Что пробует повтор по опросу: только то, что система не отдала. Пары с
+/// Shift и Win — свои клавиши, их различает комбинация.
+pub fn retry_list(ok: Vec<(Project, Shortcut)>, taken: &[Taken]) -> Vec<(Project, Shortcut)> {
+    ok.into_iter()
+        .filter(|(p, _)| taken.iter().any(|t| refused(t, p)))
+        .collect()
+}
+
+/// Эта ли это запись «система не отдала клавишу» про этот проект.
+fn refused(taken: &Taken, project: &Project) -> bool {
+    taken.reason == TakenReason::System && taken.cwd == project.cwd && taken.hotkey == project.hotkey
 }
 
 /// Вид кэша на диске. Объект, а не массив: `load_json` на отсутствующий файл
@@ -970,13 +990,7 @@ pub fn apply(app: &tauri::AppHandle, wanted: Vec<Project>) {
 /// прямо с главного потока, и `run_main_thread!` под собственным мьютексом
 /// ждал бы там сам себя.
 fn apply_once(app: &tauri::AppHandle, reg: &Registered, wanted: Vec<Project>) {
-    let config = crate::load_config().unwrap_or(serde_json::Value::Null);
-    let mut pairs = with_shift_pairs(&wanted, &shift_model(&config));
-    // Окно ввода задачи есть там, где терминал открывает менеджер, — на Windows.
-    if cfg!(windows) {
-        pairs = with_win_pairs(&pairs);
-    }
-    let (ok, taken) = plan(&pairs, &crate::picker_shortcuts(&config));
+    let (ok, taken) = plan_with_pairs(&wanted);
 
     let (previous, was_fingerprint, was_taken) = {
         let mut guard = reg.state.lock().unwrap();
@@ -993,22 +1007,7 @@ fn apply_once(app: &tauri::AppHandle, reg: &Registered, wanted: Vec<Project>) {
     let mut live = Vec::new();
     let mut failed = taken;
     for (project, shortcut) in ok {
-        let handle = app.clone();
-        let cwd = project.cwd.clone();
-        let model = project.model.clone();
-        let ask = project.ask;
-        let hooked = app
-            .global_shortcut()
-            .on_shortcut(shortcut, move |_app, _sc, event| {
-                if event.state() == ShortcutState::Pressed {
-                    if ask {
-                        press_ask(&handle, &cwd);
-                    } else {
-                        press(&handle, &cwd, &model);
-                    }
-                }
-            });
-        match hooked {
+        match hook(app, &project, shortcut) {
             Ok(()) => live.push((project, shortcut)),
             Err(e) => {
                 ccfzf_log!("cannot register hotkey {}: {e}", project.hotkey);
@@ -1028,20 +1027,93 @@ fn apply_once(app: &tauri::AppHandle, reg: &Registered, wanted: Vec<Project>) {
         guard.taken = failed.clone();
     }
 
-    // Ни списка, ни исхода не изменилось — значит, это очередная попытка
-    // отобрать назад занятую клавишу (`needs_reapply`), и рассказывать о ней
-    // некому: файл получил бы ту же запись, а страница — то же событие, раз в
-    // секунду и без повода.
+    // Ни списка, ни исхода не изменилось — это перевешивание того же самого
+    // (`reapply`), и рассказывать о нём некому.
     if was_fingerprint == fp && was_taken == failed {
         return;
     }
-    if let Err(e) = crate::save_json("hotkeys.json", &to_cache(&wanted)) {
+    announce(app, &wanted, &failed);
+}
+
+/// Что вешать на этот список: пары достраиваются по конфигу, исход решает `plan`.
+fn plan_with_pairs(wanted: &[Project]) -> (Vec<(Project, Shortcut)>, Vec<Taken>) {
+    let config = crate::load_config().unwrap_or(serde_json::Value::Null);
+    let mut pairs = with_shift_pairs(wanted, &shift_model(&config));
+    // Окно ввода задачи есть там, где терминал открывает менеджер, — на Windows.
+    if cfg!(windows) {
+        pairs = with_win_pairs(&pairs);
+    }
+    plan(&pairs, &crate::picker_shortcuts(&config))
+}
+
+/// Повесить одну клавишу. Мьютекс состояния здесь держать нельзя, см. `apply_once`.
+fn hook(
+    app: &tauri::AppHandle,
+    project: &Project,
+    shortcut: Shortcut,
+) -> Result<(), tauri_plugin_global_shortcut::Error> {
+    let handle = app.clone();
+    let cwd = project.cwd.clone();
+    let model = project.model.clone();
+    let ask = project.ask;
+    app.global_shortcut().on_shortcut(shortcut, move |_app, _sc, event| {
+        if event.state() == ShortcutState::Pressed {
+            if ask {
+                press_ask(&handle, &cwd);
+            } else {
+                press(&handle, &cwd, &model);
+            }
+        }
+    })
+}
+
+/// Исход сменился: записать список и сказать странице.
+fn announce(app: &tauri::AppHandle, wanted: &[Project], failed: &[Taken]) {
+    if let Err(e) = crate::save_json("hotkeys.json", &to_cache(wanted)) {
         ccfzf_log!("cannot remember hotkeys: {e}");
     }
     let _ = app.emit(
         "project-hotkeys",
-        serde_json::json!({ "taken": taken_json(&failed) }),
+        serde_json::json!({ "taken": taken_json(failed) }),
     );
+}
+
+/// Повтор по опросу при том же списке: только клавиши, которые система не
+/// отдала, висящие не снимаются. Заявки, пришедшие за это время, — полные
+/// проходы.
+fn retry(app: &tauri::AppHandle, reg: &Registered) {
+    if SUSPENDED.load(Ordering::SeqCst) || !claim_idle(&reg.work) {
+        return;
+    }
+    retry_once(app, reg);
+    while let Some(list) = finish(&reg.work) {
+        apply_once(app, reg, list);
+    }
+}
+
+fn retry_once(app: &tauri::AppHandle, reg: &Registered) {
+    let (wanted, taken) = {
+        let guard = reg.state.lock().unwrap();
+        (guard.wanted.clone(), guard.taken.clone())
+    };
+    let mut hooked = Vec::new();
+    for (project, shortcut) in retry_list(plan_with_pairs(&wanted).0, &taken) {
+        // Отказ молча: он уже назван, а повторяется раз в секунду.
+        if hook(app, &project, shortcut).is_ok() {
+            ccfzf_log!("hotkey {} registered on retry", project.hotkey);
+            hooked.push((project, shortcut));
+        }
+    }
+    if hooked.is_empty() {
+        return;
+    }
+    let failed = {
+        let mut guard = reg.state.lock().unwrap();
+        guard.taken.retain(|t| !hooked.iter().any(|(p, _)| refused(t, p)));
+        guard.live.extend(hooked);
+        guard.taken.clone()
+    };
+    announce(app, &wanted, &failed);
 }
 
 /// Стоит ли трогать клавиши на этот ответ.
@@ -1050,18 +1122,15 @@ fn apply_once(app: &tauri::AppHandle, reg: &Registered, wanted: Vec<Project>) {
 /// мало: клавиша, отобранная соседом по системе на момент старта, не
 /// перепробовалась бы больше ни разу — список-то не менялся, — и жалоба в
 /// статуслайне провисела бы до перезапуска, хотя вор давно ушёл. Поэтому пока
-/// в `taken` есть хоть одна клавиша с причиной `System`, список применяется
-/// заново на каждый опрос: снять и повесить десяток клавиш раз в секунду
-/// дешевле, чем врать человеку про занятость. Учесть исход в самом отпечатке
-/// не вышло бы: отпечаток сравнивается до применения, а исход известен только
-/// после.
+/// в `taken` есть хоть одна клавиша с причиной `System`, она пробуется заново
+/// на каждый опрос (`retry`). Только она: снятая на миг висящая клавиша теряла
+/// бы нажатия. Учесть исход в самом отпечатке не вышло бы: отпечаток
+/// сравнивается до применения, а исход известен только после.
 ///
 /// Причины `Duplicate`, `Reserved` и `Unparsable` переспросом не лечатся:
 /// `plan` решает их детерминированно из того же отсортированного списка, и
 /// без смены самого списка (а она и так собьёт отпечаток) исход не изменится
-/// ни на йоту. Перевешивать под них весь список — это на миг снимать каждую
-/// уже висящую клавишу без единого шанса что-то починить, и нажатие, попавшее
-/// в этот разрыв, теряется бесследно.
+/// ни на йоту.
 pub fn needs_reapply(state: &RegisteredState, wanted: &[Project]) -> bool {
     let stuck_on_system = state
         .taken
@@ -1086,7 +1155,15 @@ pub fn apply_from_state(app: &tauri::AppHandle, state: &serde_json::Value) {
         return;
     };
     if let Some(reg) = app.try_state::<Registered>() {
-        if !needs_reapply(&reg.state.lock().unwrap(), &wanted) {
+        let (needed, same_list) = {
+            let guard = reg.state.lock().unwrap();
+            (needs_reapply(&guard, &wanted), guard.fingerprint == fingerprint(&wanted))
+        };
+        if !needed {
+            return;
+        }
+        if same_list {
+            retry(app, &reg);
             return;
         }
     }
@@ -1466,6 +1543,44 @@ mod tests {
             ..Default::default()
         };
         assert!(needs_reapply(&state, &new));
+    }
+
+    /// Одна занятая клавиша не повод снимать и вешать остальные.
+    #[test]
+    fn a_retry_takes_only_the_keys_the_system_refused() {
+        let project = |cwd: &str, hotkey: &str| Project { cwd: cwd.into(), hotkey: hotkey.into(), model: String::new(), ask: false };
+        let taken = |p: &Project, reason| Taken { cwd: p.cwd.clone(), hotkey: p.hotkey.clone(), reason };
+        let wanted = vec![project("/p/one", "Ctrl+F9"), project("/p/two", "Ctrl+F11"), project("/p/three", "Ctrl+F12")];
+        let (ok, _) = plan(&wanted, &[]);
+        let retried = |ok: &[(Project, Shortcut)], list: &[Taken]| -> Vec<Project> {
+            retry_list(ok.to_vec(), list).into_iter().map(|(p, _)| p).collect()
+        };
+
+        assert_eq!(retried(&ok, &[taken(&wanted[1], TakenReason::System)]), vec![wanted[1].clone()]);
+        for reason in [TakenReason::Duplicate, TakenReason::Reserved, TakenReason::Unparsable] {
+            assert!(retried(&ok, &[taken(&wanted[1], reason)]).is_empty(), "{reason:?}");
+        }
+
+        // Пары с Shift и Win — свои клавиши: отказ по паре основную не трогает.
+        let (ok, _) = plan(&with_win_pairs(&with_shift_pairs(&wanted[..1], "sonnet")), &[]);
+        assert_eq!(ok.len(), 3);
+        for (pair, _) in &ok {
+            assert_eq!(retried(&ok, &[taken(pair, TakenReason::System)]), vec![pair.clone()]);
+        }
+    }
+
+    /// Повтор заявки не оставляет: она затёрла бы полный проход, а `reapply`,
+    /// пришедший во время повтора, превратился бы в повтор.
+    #[test]
+    fn a_retry_gives_way_and_leaves_the_note_alone() {
+        let work = Mutex::new(Work::default());
+        let full = vec![Project { cwd: "/p/one".into(), hotkey: "Ctrl+F11".into(), model: String::new(), ask: false }];
+        assert!(claim_idle(&work), "свободно");
+        assert_eq!(claim(&work, full.clone()), None, "полный проход ждёт заявкой");
+        assert!(!claim_idle(&work), "занято");
+        assert_eq!(finish(&work), Some(full), "заявка цела и идёт полным проходом");
+        assert_eq!(finish(&work), None);
+        assert!(claim_idle(&work));
     }
 
     /// Опоздавший не ждёт, а оставляет заявку.
