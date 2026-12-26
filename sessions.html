@@ -4872,6 +4872,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBusy = false;
       // До проверок ниже: напечатанное убирается и тогда, когда с кадра ушли.
       if (reply && reply.result === 'sent') {
+        // Без списка такт опроса — 10 с, а точка состояния в шапке ждала бы его.
+        invoke('poll_now').catch(() => {});
         answersNotes.set(key, (answersNotes.get(key) || []).filter(n => !sentNotes.includes(n)));
         // Текст уходит только в `notes`: выбор пункта диалога ждущее не отправлял.
         if (body.notes && !generated) {
@@ -5338,6 +5340,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
         body: window.TaskStatus.requestBody(frame, mode, name),
       });
       result = { reply };
+      // Записанный статус виден значком в шапке, а он из опроса; чтение опроса не просит.
+      if (reply?.written) invoke('poll_now').catch(() => {});
     } catch (e) {
       result = { reply: before?.reply, error: String(e) };
     }
@@ -5946,7 +5950,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /**
    * Поле ответа `review` по `answersState.reply`: открытие кладёт в узел текст
    * и берёт фокус, закрытие прячет и возвращает фокус поиску. Тик опроса
-   * перерисовывает панель раз в секунду — набираемое трогать нельзя.
+   * перерисовывает панель — набираемое трогать нельзя.
    */
   function syncReplyBox() {
     const open = !!answersState?.reply;
@@ -7309,7 +7313,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Вторая — имена, которые пикер выдал сам за последнюю минуту. Без неё два
    * `^N` подряд, быстрее опроса, дали бы одно имя дважды: ответ агрегатора
    * ещё не знает о первой сессии. Минута — с запасом: `^N` жмут при открытом
-   * окне, а открытому окну опрос идёт раз в секунду (`VISIBLE_TICK` в
+   * окне, а открытому списку опрос идёт раз в секунду (`VISIBLE_TICK` в
    * src-tauri/src/poller.rs), да и сам показ окна даёт опрос немедленно.
    * Фоновый такт (от минуты до восьми) сюда не входит вовсе — в фоне `^N` и
    * не нажать.

@@ -184,6 +184,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     invoke: (cmd, args) => {
       if (cmd === 'answers_frame') return Promise.resolve(ctx.frames[args.id]);
       if (cmd === 'save_ui') { ctx.disk = { ...ctx.disk, ...plain(args.ui) }; return Promise.resolve(null); }
+      if (cmd === 'poll_now') return Promise.resolve({});
       if (cmd === 'answers_press') { sent.push(plain(args.body)); return Promise.resolve(ctx.press); }
       assert.strictEqual(cmd, 'clarify_question');
       return new Promise((resolve, reject) => calls.push({ source: args.source, id: args.id, body: JSON.parse(args.body), resolve, reject }));
