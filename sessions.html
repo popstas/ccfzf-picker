@@ -188,10 +188,8 @@
         #answers .ans-q.current button.ans-ask, #answers .ans-q:hover button.ans-ask, #answers button.ans-ask:focus-visible { opacity: 1; }
         #answers button.ans-ask:hover { color: var(--fg-strong); }
         #answers .ans-detail { margin: 6px 0 4px 14px; padding-left: 10px; border-left: 2px solid var(--border); cursor: auto; }
-        #answers .ans-dhead { display: flex; gap: 8px; color: var(--fg-dim); font-size: calc(var(--ans-zoom, 1) * 13px); }
-        #answers .ans-dhead span { flex: 1 1 auto; overflow-wrap: anywhere; }
-        #answers .ans-drop { padding: 0 4px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; }
-        #answers .ans-drop:hover { color: var(--danger); }
+        #answers .ans-dhead { display: block; width: 100%; padding: 0; font: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); text-align: left; overflow-wrap: anywhere; cursor: pointer; color: var(--fg-dim); background: none; border: 0; }
+        #answers .ans-dhead:hover { color: var(--fg-strong); }
         #answers .ans-detail .ans-msg { margin: 0; padding: 0; border: 0; color: var(--fg); }
         #answers .ans-detail .ans-msg > :first-child { margin-top: 4px; }
         #answers .ans-detail .ans-msg > :last-child { margin-bottom: 0; }
@@ -5220,26 +5218,36 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Ответ форка — по ключу кадра, с которого спрашивали, а не на тот, что на экране. */
   function settleAsk(key, record, result) {
     const list = answersAsks.get(key) || [];
-    // Убран крестиком или ответ по кадру уже отправлен — класть некуда.
-    if (!list.includes(record)) return;
-    answersAsks.set(key, list.map(a => (a === record ? { ...a, ...result } : a)));
+    // Ответ по кадру уже отправлен — класть некуда. По `at`: свёртка заменяет объект записи.
+    if (!list.some(a => a.at === record.at)) return;
+    answersAsks.set(key, list.map(a => (a.at === record.at ? { ...a, ...result } : a)));
     keepDraft(key);
     if (answersState) renderKeeping();
   }
 
-  /** `×` у блока уточнения. */
-  function dropAsk(at) {
+  /**
+   * Клик по заголовку уточнения. `render`, а не `renderKeeping`: тот держит
+   * первый узел вне блоков, и у заголовка под верхним краем развёрнутый текст
+   * уехал бы вверх из виду.
+   */
+  function foldAsk(at) {
     const key = window.PickerAnswers.draftKey(answersState.frame);
-    answersAsks.set(key, (answersAsks.get(key) || []).filter(a => a.at !== at));
+    answersAsks.set(key, (answersAsks.get(key) || []).map(a => {
+      if (a.at !== at) return a;
+      const { folded, ...open } = a;
+      return folded ? open : { ...open, folded: true };
+    }));
     keepDraft(key);
-    renderKeeping();
+    render();
   }
 
   /** `retry` у несостоявшегося: тот же вопрос заново, вместо прежнего блока. */
   function retryAsk(at) {
-    const record = (answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)) || []).find(a => a.at === at);
+    const key = window.PickerAnswers.draftKey(answersState.frame);
+    const record = (answersAsks.get(key) || []).find(a => a.at === at);
     if (!record || !askable(record.q)) return;
-    dropAsk(at);
+    // На диске записи с ошибкой нет — сохранять удаление нечего.
+    answersAsks.set(key, answersAsks.get(key).filter(a => a !== record));
     askDetails(record.q, record.ask);
   }
 
@@ -5534,22 +5542,25 @@ const infoBackdrop = document.getElementById('info-backdrop');
     focusSearch();
   }
 
+  /** Enter в поле (`send`) или Esc: закрыть его и сделать, что оно просило. */
+  function finishDraft(send) {
+    const { q, clarify } = answersDraft;
+    const text = answersBox.value.trim();
+    // Сохранённый свой ответ уводит к неотвеченному; пустой (удаление) и Esc — нет.
+    const answered = send && q !== undefined && !clarify && text;
+    closeDraft(send);
+    if (clarify && send) askDetails(q, text);
+    else if (answered) applyAnswers(window.PickerAnswers.ownAnswered(answersState, q, notesNow()));
+    else render();
+  }
+
   /** Клавиши при открытом поле: всё, кроме Enter, Esc и Tab, достаётся полю. */
   function draftKeydown(e) {
     if (e.isComposing) return true;
     if (suggestKeydown(e, noteField)) return true;
     if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
       e.preventDefault();
-      if (!e.repeat) {
-        const { q, clarify } = answersDraft;
-        const text = answersBox.value.trim();
-        // Сохранённый свой ответ уводит к неотвеченному; пустой (удаление) и Esc — нет.
-        const answered = e.key === 'Enter' && q !== undefined && !clarify && text;
-        closeDraft(e.key === 'Enter');
-        if (clarify && e.key === 'Enter') askDetails(q, text);
-        else if (answered) applyAnswers(window.PickerAnswers.ownAnswered(answersState, q, notesNow()));
-        else render();
-      }
+      if (!e.repeat) finishDraft(e.key === 'Enter');
     } else {
       guardFieldKeys(e, answersBox);
     }
@@ -5849,12 +5860,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
       copyCode(copy);
       return;
     }
-    // Пока открыто поле, мышь не отвечает: Send ушёл бы без набираемого.
+    // Пока открыто поле, мышь не отвечает: Send ушёл бы без набираемого. Кроме `?`
+    // того же вопроса у поля уточнения — он отправляет, как Enter (Стас 26.12).
     if (answersDraft) {
-      answersBox.focus();
+      const again = answersDraft.clarify && e.target.closest('.ans-ask');
+      if (again && Number(again.dataset.q) === answersDraft.q) finishDraft(true);
+      else answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session, note, vault } = el.dataset;
@@ -5906,8 +5920,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       retryAsk(Number(el.dataset.at));
       return;
     }
-    if (el.classList.contains('ans-drop')) {
-      dropAsk(Number(el.dataset.at));
+    if (el.classList.contains('ans-dhead')) {
+      foldAsk(Number(el.dataset.at));
       return;
     }
     // Выше сторожа выделения: ни кнопка ✎, ни строка своего ответа сами не выделяются,

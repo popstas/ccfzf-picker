@@ -401,11 +401,14 @@ a question moves to it; while everything is answered, **Send** is one more stop
 of `↑` / `↓` after the last question.
 When a question lacks context, press `?` (in any layout) for the current question,
 or click the `?` button next to `✎`: type what is unclear — or nothing, meaning
-"explain in more detail" — and press Enter. `asking…` appears under the question
-and is replaced by the explanation, a `Details: <your words>` block; answering goes
-on meanwhile, several questions can be asked at once, and asking again about the
-same question builds on the earlier details. A failure shows its reason and
-`retry`; `×` removes a block. The explanation is written by a background fork of
+"explain in more detail" — and press Enter. A second click on the same `?` sends
+too (so does a double click), with whatever you have typed. `asking…` appears
+under the question and is replaced by the explanation, a `▾ Details: <your words>`
+block; answering goes on meanwhile, several questions can be asked at once, and
+asking again about the same question builds on the earlier details. A failure
+shows its reason and `retry`. A click on the header line folds a block to
+`▸ Details: <your words>` and back; a folded block stays folded when its answer
+arrives and after a restart. The explanation is written by a background fork of
 the session (`claude-wt session clarify` on the ssh server, same model, no tools,
 nothing saved); the session itself never sees your question or the answer, and
 neither goes into what you send. Details are kept until the answer is sent. It works

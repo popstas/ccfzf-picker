@@ -33,7 +33,7 @@ const FUNCTIONS = [
   'suggestField', 'suggestTyped', 'suggestFor', 'paintSuggest', 'insertSuggest', 'suggestKeydown', 'clickSuggest',
   'loadSkills', 'answersSkillsAt', 'openAnswersSuggest', 'paintAnswersSuggest', 'askLiveRows', 'rowsOf',
   'requestWindowIcons', 'notesNow', 'sendingThis', 'withOpenNote', 'openDraft', 'placeBox', 'writeReply', 'editNote',
-  'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown', 'typeReply', 'typeNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged',
+  'closeDraft', 'finishDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown', 'typeReply', 'typeNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged',
   'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
   'notesShown', 'renderAnswers', 'hasLog', 'answersRow', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'openAnswers',
 ];

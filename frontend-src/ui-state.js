@@ -273,6 +273,7 @@
         ask: typeof a.ask === 'string' ? a.ask : '',
         at: a.at,
         text: a.text,
+        ...(a.folded === true && { folded: true }),
       }));
     if (!notes.length && !picks && !reply && !asks.length) return null;
     // `carry` — набранное не привязано к сообщению: идёт за сессией, пока не отправлено.
