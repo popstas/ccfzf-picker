@@ -418,7 +418,17 @@ shows its reason and `retry`. A click on the header line folds a block to
 arrives and after a restart. The explanation is written by a background fork of
 the session (`claude-wt session clarify` on the ssh server, same model, no tools,
 nothing saved); the session itself never sees your question or the answer, and
-neither goes into what you send. Details are kept until the answer is sent. It works
+neither goes into what you send. Details are kept until the answer is sent.
+To ask about particular words, select them in a question, an option or the
+agent's text and press `?`: the same field opens under the selection, and the
+block, `▾ Details: «the words» - <your words>`, lands under the paragraph, list
+item, code block, table or option that ends the selection, with the words
+highlighted. If the words are no longer in the text, the block stays at the end.
+Folding, `retry`, keeping and asking again work as above. It works on a frame with
+questions and on a finished answer without them (with nothing selected `?` there
+says `select text first`). Selecting works in the Windows window only: the phone
+page has no `?` key.
+Both kinds work
 for Claude Code sessions on the ssh server; otherwise `?` says why not. A fork costs
 money: a few cents when it reuses the session's prompt cache, the price of the whole
 context when it does not.

@@ -168,7 +168,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     answersBody: { querySelector: () => ({ getBoundingClientRect: rect, scrollIntoView: () => {} }) },
     answersPanel: { querySelector: () => null, getBoundingClientRect: rect, scrollTop: 0 },
     shownQuestions: () => ({ querySelector: sel => (sel === '.ans-line' ? { getBoundingClientRect: rect, scrollIntoView: () => {} } : null) }),
-    paintNotes: () => {},
+    placeQuoted: () => {}, paintNotes: () => {},
     focusSearch: () => {},
     leaveAnswers: () => {},
     showNotice: () => {},

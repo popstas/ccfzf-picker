@@ -101,7 +101,7 @@
     f('answers.send', 'Answer: send a choice'), f('answers.reply', 'Answer: free reply'),
     f('answers.own', 'Answer: own answer to a question'), f('answers.comment', 'Answer: comment on text'),
     f('answers.comment-edit', 'Answer: edit a comment'), f('answers.comment-delete', 'Answer: delete a comment'),
-    f('answers.clarify', 'Answer: ask for details (?)'), f('answers.snooze', 'Answer: snooze'),
+    f('answers.clarify', 'Answer: ask for details (?)'), f('answers.clarify-text', 'Answer: ask about selected text (?)'), f('answers.snooze', 'Answer: snooze'),
     f('answers.status', 'Answer: task status'), f('answers.false-call', 'Answer: false call'),
     f('answers.seen', 'Answer: mark seen (q)'), f('answers.next', 'Answer: next or previous session'),
     f('answers.page', 'Answer: page through history'), f('answers.end', 'Answer: close session (w)'),
