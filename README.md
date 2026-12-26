@@ -368,6 +368,10 @@ Three things worth knowing before reaching for the file:
   raising, layout snapshots and tiling — reachable meaning either the tracker
   announced a direct address, or `mqtt` is configured as a fallback.
 
+The picker also keeps a local log of which of its features you use; nothing is
+sent anywhere - see
+[Feature usage log](docs/configuration.md#feature-usage-log).
+
 → All three in full, plus background refresh:
 [docs/configuration.md](docs/configuration.md).
 

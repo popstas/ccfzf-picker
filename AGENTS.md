@@ -122,6 +122,7 @@ cd src-tauri && cargo test    # оболочка
 - `release.md` — релиз: тег, версия в трёх файлах, NSIS, homebrew.
 - `theme.md` — токены палитры, `system`, тема окна настроек.
 - `icons-and-hotkeys.md` — `icon.ico`, `src-tauri/icons/`, умолчание хоткея.
+- `usage-log.md` — журнал использования фич: новая фича — запись в `features.js`.
 - `review.md` — бриф ревьюера: поломки, severity, что не дефект.
 - `language.md` — язык интерфейса и кода.
 - `build.md` — сабмодуль `vendor/ccfzf` и сборка.

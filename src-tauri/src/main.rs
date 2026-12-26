@@ -40,6 +40,7 @@ mod state_memo;
 mod state_source;
 mod tracker_signal;
 mod tray_unread;
+mod usage;
 mod user_idle;
 mod webview_memory;
 mod wezterm_bell;
@@ -2744,6 +2745,7 @@ fn register_hotkey(
         .global_shortcut()
         .on_shortcut(shortcut, move |app, _sc, event| {
             if event.state() == ShortcutState::Pressed {
+                usage::record(&format!("hotkey.{}", what.replace(' ', "-")), "global", "key");
                 press(app);
             }
         })
@@ -4633,7 +4635,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            usage::feature_used, hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
@@ -4953,7 +4955,7 @@ fn main() {
                 // самый частый жест (показать список) требовал бы двух
                 // движений вместо одного.
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
+                .on_menu_event(|app, event| match usage::tray(event.id.as_ref()) {
                     "show" => toggle_picker(app),
                     // Через spawn, а не вызовом на месте: обработчик меню
                     // крутится в потоке цикла событий, а webview на Windows
@@ -5010,6 +5012,8 @@ fn main() {
                             MouseButton::Middle => ("trayMiddleClickAction", "tile"),
                             MouseButton::Right => return,
                         };
+                        let feature = if button == MouseButton::Left { "tray.click" } else { "tray.middle-click" };
+                        usage::record(feature, "tray", "mouse");
                         tray_press(tray.app_handle(), key, fallback);
                     }
                 })
@@ -6146,7 +6150,7 @@ mod tests {
     fn every_active_tray_item_is_handled() {
         let src = include_str!("main.rs");
         let handler = src
-            .split_once(".on_menu_event(|app, event| match event.id.as_ref() {")
+            .split_once(".on_menu_event(|app, event| match usage::tray(event.id.as_ref()) {")
             .expect("обработчик меню трея пропал — тест сторожит не то")
             .1;
         let (handler, _) = handler

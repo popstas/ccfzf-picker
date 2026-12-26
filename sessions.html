@@ -1453,6 +1453,7 @@
      зависит; ловит порядок test/frontend-load.test.js. -->
 <script src="path-map.js"></script>
 <script src="action-hotkey.js"></script>
+<script src="features.js"></script>
 <!-- key-reference после action-hotkey: он берёт оттуда таблицу клавиш в
      момент загрузки, и в обратном порядке ему достался бы undefined. -->
 <script src="key-reference.js"></script>
@@ -1474,6 +1475,27 @@
   // Окно этой страницы: sessions.html грузят три окна — список (`picker`), ввод
   // задачи (`ask`) и ответы (`answers`). Без моста Tauri (тесты) — список.
   const ROLE = window.__TAURI__?.webviewWindow?.getCurrentWebviewWindow().label || 'picker';
+
+  // Журнал использования фич (`usage.jsonl`, docs/rules/usage-log.md). Чем
+  // нажали и повтор ли это, знают слушатели на захвате, а не каждая точка записи.
+  let usedVia = 'mouse';
+  let keyRepeat = false;
+  function noteKey(e) { usedVia = 'key'; keyRepeat = e.repeat; }
+  function notePointer() { usedVia = 'mouse'; keyRepeat = false; }
+  document.addEventListener('keydown', noteKey, true);
+  document.addEventListener('pointerdown', notePointer, true);
+
+  /**
+   * Одно действие человека: id из features.js; фоновое и автоповтор не пишутся.
+   * Зовётся как `globalThis.used?.()`: стенды вырезают функции страницы без
+   * неё, а `?.` тогда не вычисляет и аргументы.
+   */
+  function used(id, via = usedVia) {
+    if (!id || (via === 'key' && keyRepeat)) return;
+    try {
+      window.__TAURI__?.core.invoke('feature_used', { id, via })?.catch(() => {});
+    } catch { /* журнал действию не мешает */ }
+  }
   let groups = [];
   let rows = [];
   // Поиск по транскриптам (`*слова`): таймер, номер запроса и последний ответ.
@@ -4979,6 +5001,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const allow = window.PickerAnswers.allowsOf(frame, answersSessionOf).find(a => a.n === n);
     if (!allow) return;
     const id = allowStateKey(frame, allow);
+    globalThis.used?.('answers.allow');
     const unclear = `@${allow.name}: check its window - the command may have been sent`;
     const say = hint => { answersState = { ...answersState, hint }; render(); };
     if (answersAllowed.get(id) === 'unclear') return say(unclear);
@@ -5096,6 +5119,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return;
     }
+    globalThis.used?.('answers.comment');
     openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote, at }, range);
   }
 
@@ -5109,6 +5133,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const block = shownQuestions().querySelector(`.ans-q[data-q="${n}"]`);
     const own = window.PickerAnswers.ownDraft(answersState.frame, n);
     if (!block || !own) return;
+    globalThis.used?.('answers.own');
     // Ответ на прежний вопрос под этим номером сюда не попадает: у него в `notesFor` номера нет.
     const note = notesNow()[window.PickerAnswers.notesFor(notesNow(), answersState.frame).findIndex(x => x.q === n)];
     openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), ...own, ...(note && { note }) }, block, note?.comment);
@@ -5166,6 +5191,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** `?` и кнопка у вопроса `n`: то же поле под вопросом, Enter отправляет и пустым. */
   function openClarify(n) {
     if (!askable(n)) return;
+    globalThis.used?.('answers.clarify');
     const key = window.PickerAnswers.draftKey(answersState.frame);
     applyAnswers({ state: { ...answersState, current: n, onSend: false, hint: '' }, handled: true });
     const block = shownQuestions().querySelector(`.ans-q[data-q="${n}"]`);
@@ -5352,6 +5378,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Кнопки строки статуса и список по клику на названии. */
   async function taskStatusClick(act, name) {
+    globalThis.used?.('answers.status');
     const frame = answersState.frame;
     if (act === 't') return taskStatusT();
     if (act === 'close') return closeTask();
@@ -5440,6 +5467,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function editNote(index, button) {
     const note = notesNow()[index];
     if (!note || sendingThis()) return;
+    globalThis.used?.('answers.comment-edit');
     // Правится тем, чем показан: переехавший свой ответ — комментарием к цитате прежнего вопроса.
     const { comment, ...shown } = window.PickerAnswers.notesFor(notesNow(), answersState.frame)[index];
     openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), ...shown, note }, button, comment);
@@ -5574,6 +5602,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }, notesNow());
     if (out.handled) {
       e.preventDefault();
+      globalThis.used?.(window.Features.answersFeature(out));
       // Зажатый Enter второй раз не отправляет.
       if (!e.repeat) applyAnswers(out);
     } else {
@@ -5584,6 +5613,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   function dropNote(index) {
     if (sendingThis()) return;
+    globalThis.used?.('answers.comment-delete');
     const key = window.PickerAnswers.draftKey(answersState.frame);
     answersNotes.set(key, notesNow().filter((_, i) => i !== index));
     keepDraft(key);
@@ -5616,6 +5646,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const zoom = window.PickerAnswers.zoomOfEvent(e);
     if (zoom !== null) {
       e.preventDefault();
+      globalThis.used?.('answers.zoom');
       applyAnswersZoom(zoom ? answersZoom + zoom * 10 : 100);
       saveUi();
       return true;
@@ -5631,6 +5662,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyR') {
       e.preventDefault();
       if (!e.repeat) {
+        globalThis.used?.('answers.refresh');
         // Лог читается заново следующим листанием.
         answersLog = null;
         refreshAnswers();
@@ -5655,6 +5687,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }, notesNow());
     if (!out.handled) return false;
     e.preventDefault();
+    globalThis.used?.(window.Features.answersFeature(out));
     applyAnswers(out);
     return true;
   }
@@ -5839,6 +5872,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Выше сторожа поля: копировать можно и пока набирается комментарий.
     const copy = e.target.closest('.ans-copy');
     if (copy) {
+      globalThis.used?.('answers.copy');
       copyCode(copy);
       return;
     }
@@ -5857,6 +5891,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Shift по пути и заметке выделения не тянет (mousedown погашен): выделенное здесь
       // прежнее и открытию не помеха.
       if ((!url && !path && !session && !note) || second || (!((path || note) && e.shiftKey) && String(window.getSelection()))) return;
+      globalThis.used?.('answers.link');
       if (session) {
         // Не `openSession` и только поднять: по устаревшей ссылке оба открыли бы
         // терминал. Answer при этом остаётся открытым (см. `focusSession`).
@@ -5925,7 +5960,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       option: num(el.dataset.option),
     }, notesNow());
     if (opt && !second) answersLastOpt = { id: frame.id, version: frame.version, key, sent: !!out.send };
-    if (out.handled) applyAnswers(out);
+    if (!out.handled) return;
+    globalThis.used?.(window.Features.answersFeature(out));
+    applyAnswers(out);
   }
 
   /** Набор в поле ответа `review` — в состояние и в черновик сессии. */
@@ -6515,6 +6552,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function choose(opts = {}) {
     const row = rows[active];
     if (!row) return;
+    globalThis.used?.(window.Features.rowFeature(row,
+      { noAutoplace: opts.noAutoplace, prompt: row.kind === 'project' && projectPromptTarget() }));
     // Заголовок секции: Enter на нём не открывает ничего, а сворачивает или
     // разворачивает секцию. Стоит до разбора обычных видов строк: сессии за
     // ним нет вовсе, и любая ветка ниже приняла бы его за строку без id.
@@ -7034,7 +7073,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   list.addEventListener('pointerup', (e) => {
     if (!drag) return;
-    if (drag.moved) commitDrag(e.clientX, e.clientY);
+    if (drag.moved) {
+      globalThis.used?.('list.drag');
+      commitDrag(e.clientX, e.clientY);
+    }
     endDrag();
   });
 
@@ -7293,6 +7335,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // снимка без каталога — тянуть там не за что, а восстановление у неё
     // висит на Enter.
     if (!actions.length) return;
+    globalThis.used?.('menu.open');
     renderMenu({
       key: rowKey(session),
       id: session.id,
@@ -7727,6 +7770,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!row || row.kind === 'child-strip' || row.kind === 'tail') return;
     const action = actionsFor(row).find(a => a.id === id);
     if (!action) return;
+    globalThis.used?.(window.Features.featureOf(id, CONFIG.actions));
     // Пункт есть только в меню телефона (`phoneActions`); отказ покажет focusSession.
     if (id === 'raise' && phoneList()) {
       focusSession(row, true);
@@ -7905,6 +7949,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function snoozeFromMenu(durationSec) {
     const key = menuKey;
     const { id, answers } = menuMainData || {};
+    globalThis.used?.(answers ? 'answers.snooze' : 'snooze');
     closeMenu();
     // Список под открытым экраном мог перестроиться (а в Answer он пуст): нет
     // карточки — строка по id, для которого экран открыт.
@@ -8260,6 +8305,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   function insertSuggest(f, found, name) {
+    globalThis.used?.(`${ROLE === 'ask' ? 'ask' : 'answers'}.${found.sign === '/' ? 'command' : 'mention'}`);
     // Имя с пробелом — в кавычках: иначе не видно, где оно кончается.
     const word = /\s/.test(name) ? `"${name}"` : name;
     const next = window.PickerAsk.insertCommand(f.box.value, f.box.selectionStart, found.start, word, found.sign);
@@ -8445,6 +8491,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // До запроса имени: второй Enter не должен открыть вторую сессию.
     askSending = true;
+    globalThis.used?.(chord === 'Ctrl+Shift+Enter' ? 'ask.send-strong' : model ? 'ask.send-model' : 'ask.send');
     askBox.readOnly = true;
     if (askStart) askStart.disabled = true;
     paintAsk();
@@ -8496,6 +8543,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   function pickAskProject(cwd) {
+    globalThis.used?.('ask.project');
     askMenu = false;
     switchAsk(cwd);
     paintAsk();
@@ -8503,6 +8551,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   function toggleAskModifier(name) {
     if (askSending) return;
+    globalThis.used?.('ask.modifier');
     askOn = window.PickerAsk.toggle(askModifiers(), askOn, name);
     saveAskDraftSoon();
     paintAsk();
@@ -8516,6 +8565,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function applyAskPreset(code) {
     const on = window.PickerAsk.preset(askModifiers(), code);
     if (!on || askSending) return;
+    globalThis.used?.('ask.preset');
     askOn = on;
     saveAskDraftSoon();
     paintAsk();
@@ -8580,6 +8630,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const zoom = window.PickerAnswers.zoomOfEvent(e);
     if (zoom !== null) {
       e.preventDefault();
+      globalThis.used?.('ask.zoom');
       applyAskZoom(zoom ? askUi.zoom + zoom * 10 : 100);
       saveUi();
       return true;
@@ -8588,6 +8639,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (resize) {
       e.preventDefault();
       // Только ширина: высота идёт за текстом.
+      if (resize[0]) globalThis.used?.('window.resize');
       if (resize[0]) invoke('resize_picker', { dx: resize[0], dy: 0 }).catch((err) => { askError = String(err); askErrorCwd = askCwd; });
       return true;
     }
@@ -8713,7 +8765,31 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // Смена ширины переносит строки иначе — высоту мерить заново.
   window.addEventListener('resize', fitAsk);
 
+  // Режим, набранный в поиске: только набранный руками (программная запись
+  // `search.value` этих событий не шлёт) и раз за ввод — `/projects` проходит
+  // через `/p`. Слушатель стоит до onSearchInput: тот стирает `/a`.
+  let modeBefore = 'sessions';
+  let typedMode = '';
+  search.addEventListener('beforeinput', () => {
+    modeBefore = window.PickerMode.parseQuery(search.value).mode;
+    if (!search.value) typedMode = '';
+  });
+  search.addEventListener('input', () => {
+    const { mode } = window.PickerMode.parseQuery(search.value);
+    if (mode === modeBefore || mode === typedMode || !window.Features.MODE_FEATURES[mode]) return;
+    typedMode = mode;
+    globalThis.used?.(window.Features.MODE_FEATURES[mode]);
+  });
   search.addEventListener('input', onSearchInput);
+  // Кнопки и галки статуслайна: на захвате, потому что сами кнопки всплытие гасят.
+  const statusButtons = Object.keys(window.Features.STATUS_BUTTONS).map(id => `#${id}`).join();
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest?.(statusButtons);
+    if (button) globalThis.used?.(window.Features.STATUS_BUTTONS[button.id]);
+  }, true);
+  document.addEventListener('change', (e) => {
+    if (e.target.dataset?.toggle) globalThis.used?.(window.Features.toggleFeature(e.target.dataset.toggle));
+  }, true);
 
   // Подсказка «что сделает Shift+клик» держится отдельно от основного
   // обработчика keydown ниже: у того есть ранние выходы для открытых
@@ -8847,11 +8923,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (e.key === '/' && !(e.ctrlKey || e.metaKey || e.altKey)
       && document.activeElement !== search) {
       e.preventDefault();
+      globalThis.used?.('list.focus-search');
       focusSearch();
       return;
     }
     if (isKeysHotkey(e)) {
       e.preventDefault();
+      globalThis.used?.('status.keys');
       openKeys();
       return;
     }
@@ -8860,6 +8938,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // пришёл бы им.
     if ((e.ctrlKey || e.metaKey) && e.code === 'Comma') {
       e.preventDefault();
+      globalThis.used?.('status.settings');
       invoke('open_settings').catch((err) => { error = String(err); render(); });
       return;
     }
@@ -8885,18 +8964,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // сессиям. preventDefault обязателен и здесь: без него Ctrl+P в webview
       // уйдёт в печать.
       e.preventDefault();
+      globalThis.used?.('mode.projects');
       showProjects();
       return;
     }
     if (plainCtrl && e.code === 'KeyL') {
       // `/l ` — только свои живые сессии.
       e.preventDefault();
+      globalThis.used?.('mode.local');
       showMode('local');
       return;
     }
     if (plainCtrl && e.code === 'KeyH') {
       // `/h ` — история. Цена клавиши записана в action-hotkey.js.
       e.preventDefault();
+      globalThis.used?.('mode.history');
       showMode('history');
       return;
     }
@@ -8905,6 +8987,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // иначе Ctrl+R перезагрузил бы страницу.
       e.preventDefault();
       if (answersHere()) openAnswers();
+      if (answersHere()) globalThis.used?.('list.answers-key');
       return;
     }
     if (plainCtrl && e.code === 'KeyF') {
@@ -8912,6 +8995,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // меняет раскладку, а не то, что показано, и потому живёт флагом и
       // помнится в ui.json.
       e.preventDefault();
+      globalThis.used?.('status.wide');
       toggleFullscreen();
       return;
     }
@@ -8919,6 +9003,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (plainCtrl && e.code === 'KeyG') {
       e.preventDefault();
       cyclePin();
+      globalThis.used?.('status.pin');
       return;
     }
     // ^U/^I и прочие действия — те же, что и в меню. preventDefault здесь
@@ -8959,7 +9044,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // случай, ради которого у `/` своя ветка выше. Shift+Tab — так же.
     if (e.key === 'Tab' && !(e.ctrlKey || e.metaKey || e.altKey)) {
       e.preventDefault();
-      if (!e.shiftKey) tabToProject();
+      if (!e.shiftKey) {
+        globalThis.used?.('list.tab-project');
+        tabToProject();
+      }
       return;
     }
     // Alt+стрелки — размер широкого окна и рамы ответов (`resize_picker`).
@@ -8970,6 +9058,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (resize) {
       if (fullscreen || ROLE === 'answers') {
         e.preventDefault();
+        globalThis.used?.('window.resize');
         invoke('resize_picker', { dx: resize[0], dy: resize[1] })
           .catch((err) => { error = String(err); render(); });
       }
@@ -8984,6 +9073,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // буквы ярлыков, второй раз она ни к чему.
     else if (fullscreen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && atQueryEdge(e.key)) {
       e.preventDefault();
+      globalThis.used?.('list.move-block');
       moveBlock(e.key === 'ArrowRight' ? 1 : -1);
     }
     // Ctrl+Enter — то же открытие, но без расстановки окна на той стороне.
@@ -9081,6 +9171,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // После клика по `⋯` строки разъезжаются: второй клик двойного нажатия попал бы в чужую.
     if (e.detail > 1 && tailClicked) return;
     tailClicked = Boolean(e.target.closest('.tail-row'));
+    if (e.target.closest('.waiting-line')) globalThis.used?.('list.waiting-line');
     if (e.target.closest('.waiting-line')) {
       openAnswers();
       return;
@@ -9096,11 +9187,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (dot) {
       const child = rows[active].children[Number(dot.dataset.child)];
       if (e.shiftKey) runAction(child, markToggleId(child));
-      else openSession(child, { noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
+      else {
+        globalThis.used?.('list.child-dot');
+        openSession(child, { noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
+      }
       return;
     }
     // Кнопка «?» — режим ответов на этой сессии, а не открытие её окна.
     if (e.target.closest('.answer-btn') && rows[active]) {
+      globalThis.used?.('list.answer-button');
       openAnswers(rows[active].id);
       return;
     }

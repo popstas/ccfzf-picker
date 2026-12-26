@@ -653,6 +653,7 @@ fn press_ask(app: &tauri::AppHandle, cwd: &str) {
             return;
         }
     }
+    crate::usage::record("hotkey.project-ask", "global", "key");
     crate::show_ask(app, cwd);
 }
 
@@ -722,6 +723,8 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, registered: &str) {
             return;
         }
     }
+    let feature = if registered.is_empty() { "hotkey.project" } else { "hotkey.project-model" };
+    crate::usage::record(feature, "global", "key");
     // Гасим до просьбы, а не после: показанный пикер накрыл бы поднятое окно.
     // Та же причина, по которой гасит до публикации `focusSession` на странице.
     // Идемпотентна — уже скрытое окно повторно не гасит.
