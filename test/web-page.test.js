@@ -238,3 +238,14 @@ test('кнопка Cancel закрывает поле ответа без отп
   ctx.pressAnswersKey('Escape');
   assert.strictEqual(ctx.answersState.reply, null);
 });
+
+// Вёрстку node не меряет: снимки — headless-стендом, здесь сторож самих правил.
+test('шапка кадра на телефоне: имя сессии переносится, а не сжимается в многоточие', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'web', 'phone.css'), 'utf8');
+  const rule = selector => css.split('\n').find(line => line.startsWith(`body.phone #answers ${selector} {`)) || '';
+  assert.match(rule('.ans-row .name .label'), /overflow: visible;.*white-space: normal/);
+  // Метки под именем, счётчики — своей строкой: иначе они отнимали у имени всю ширину.
+  assert.match(rule('.ans-row .name'), /flex-wrap: wrap/);
+  assert.match(rule('.ans-row'), /flex-wrap: wrap/);
+  assert.match(rule('.ans-row .text'), /flex: 1 1 calc\(100% - 40px\)/);
+});
