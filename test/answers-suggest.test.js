@@ -141,7 +141,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     askSkillsEl: node(),
     shownQuestions: () => ({ querySelector: () => ({ getBoundingClientRect: () => ({ bottom: 0 }), scrollIntoView: () => {} }) }),
     syncAgain: () => {},
-    paintNotes: () => {},
+    placeQuoted: () => {}, paintNotes: () => {},
     paintAsk: () => {},
     answersHeadHtml: () => '',
     answersSessionOf: () => null,

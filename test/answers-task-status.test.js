@@ -75,7 +75,7 @@ function page({ config = {}, frames } = {}) {
     selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
     lastState: { sessions: [] }, rowsOf: state => state.sessions,
     answersHeadHtml: () => '', answersSessionOf: () => null,
-    syncAgain: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, showNotice: () => {},
+    syncAgain: () => {}, placeQuoted: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, showNotice: () => {},
     shownModeAndQuery: () => ({ mode: 'answers' }),
     frames: all,
     pressed: null,
