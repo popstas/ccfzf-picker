@@ -6353,18 +6353,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * же просьбу не должен расходиться с первым по адресату.
    */
   async function placeWindows(row, mode) {
+    // Тусклые строки в раскладку не идут — то же правило, каким они гаснут в
+    // списке: клетка, отданная свёрнутому или давно молчащему окну, ужимает те,
+    // на которые человек смотрит.
+    const ids = window.SessionWindows.placeIds(rows, lastState, CONFIG.windowHost, {
+      nowSec: Math.floor(Date.now() / 1000),
+      stale: staleSettings(),
+      snoozeOptsFor,
+    });
+    // Тело без `ids` трекер читает как «все открытые окна».
+    if (!ids.length) { showNotice(`nothing to ${mode}`); return; }
     await invoke('hide_picker');
     try {
       await invoke('place_windows', {
         mode,
-        // Тусклые строки в раскладку не идут — то же правило, каким они
-        // гаснут в списке: клетка, отданная свёрнутому или давно молчащему
-        // окну, ужимает те, на которые человек смотрит.
-        ids: window.SessionWindows.placeIds(rows, lastState, CONFIG.windowHost, {
-          nowSec: Math.floor(Date.now() / 1000),
-          stale: staleSettings(),
-          snoozeOptsFor,
-        }),
+        ids,
         http: focusHttp(row),
       });
     } catch (e) {
