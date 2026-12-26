@@ -1185,6 +1185,30 @@
       + (task.more ? `<span class="more">+${task.more}</span>` : '');
   }
 
+  const TURN_CLASSES = ['you', 'agent', 'done', 'nobody'];
+
+  /** `taskStatus` строки: название, подсказка с уверенностью и цвет по ходу, как в Answer. */
+  function taskStatusParts(session) {
+    const st = session?.taskStatus;
+    if (!st) return null;
+    const conf = st.manual || typeof st.confidence !== 'number' ? '' : ` · ${st.confidence.toFixed(2)}`;
+    return { label: st.name, hint: `${st.name}${conf}`, cls: `turn-${TURN_CLASSES.includes(st.turn) ? st.turn : 'other'}` };
+  }
+
+  /** Название статуса; `max` — сколько знаков влезает метке, дальше многоточие. */
+  function taskStatusHtml(session, max = 0) {
+    const parts = taskStatusParts(session);
+    if (!parts) return '';
+    const label = max && parts.label.length > max ? `${parts.label.slice(0, max)}…` : parts.label;
+    return `<span class="tstat ${parts.cls}" title="${escapeHtml(parts.hint)}">${escapeHtml(label)}</span>`;
+  }
+
+  /** Полоса слева вместо названия (`taskStatusList: bar`). */
+  function taskStatusBarHtml(session) {
+    const parts = taskStatusParts(session);
+    return parts ? `<span class="tstat-bar ${parts.cls}" title="${escapeHtml(parts.hint)}"></span>` : '';
+  }
+
   /** Разбор поля `task` для обеих подписей; строки уже экранированы. */
   function taskParts(session) {
     const task = session?.task;
@@ -1423,6 +1447,7 @@
     worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, snapshotNameHtml,
     DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
+    taskStatusHtml, taskStatusBarHtml, taskStatusParts,
     subagentModelShort, visibleSubagents, subagentRowHtml, subagentMoreHtml,
   };
 });

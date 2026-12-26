@@ -41,10 +41,20 @@
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
         /* Строка статуса задачи: высота занята и пустой, текст под ней не прыгает. Цвет — чей ход. */
         #answers .ans-status { display: flex; align-items: center; gap: 10px; height: 30px; margin-bottom: 8px; padding: 0 8px; white-space: nowrap; background: var(--surface); border-left: 3px solid var(--turn, var(--idle)); border-radius: 0 6px 6px 0; }
-        #answers .turn-you { --turn: var(--warn); }
-        #answers .turn-agent, #answers .turn-done { --turn: var(--ok); }
-        #answers .turn-nobody { --turn: var(--shell); }
-        #answers .turn-other { --turn: var(--idle); }
+        /* Цвет статуса задачи — чей ход; один и в строке списка, и в Answer. */
+        .turn-you { --turn: var(--warn); }
+        .turn-agent, .turn-done { --turn: var(--ok); }
+        .turn-nobody { --turn: var(--shell); }
+        .turn-other { --turn: var(--idle); }
+        /* Статус задачи в списке (`taskStatusList`). Не сжимается: место уступает имя. */
+        .tstat { color: var(--turn); font-weight: 600; }
+        .name .tstat { flex: 0 0 auto; margin-left: 6px; padding: 0 5px; border: 1px solid var(--turn); border-radius: 4px; font-size: 11px; white-space: nowrap; }
+        .meta > .tstat { font-size: 11px; white-space: nowrap; }
+        .row.task-title .name .tstat { align-self: flex-start; margin-top: 2px; }
+        /* Полоса — у левого края списка и у вложенной строки: её сдвиг снимается. */
+        .row.has-bar { position: relative; }
+        .tstat-bar { position: absolute; top: 0; bottom: 0; width: 4px; left: 0; background: var(--turn); }
+        .row.has-bar.tree-child .tstat-bar { left: calc(var(--depth) * -1 * (var(--dot-size) + var(--row-gap))); }
         #answers .ts-name { flex: 0 0 auto; margin: 0; padding: 0; font: inherit; font-weight: 600; color: var(--turn); background: none; border: 0; }
         #answers button.ts-name, #answers .ts-btn { cursor: pointer; }
         #answers .ts-conf { font-weight: normal; color: var(--fg-dim); }
@@ -1592,6 +1602,10 @@
   let taskStatusTimerKey = '';
   let taskStatusList = null;
   let taskStatusMenu = '';
+  // Порог из `settings` машины сессий: когда читали и идущее чтение.
+  let taskStatusMin = 0.6;
+  let taskStatusMinAt = 0;
+  let taskStatusMinLoad = null;
   let answersSeq = 0;
   // Прошлые ответы сессии из лога: `{ id, items, live, failed }`, `items` null —
   // грузится. Живёт до другой сессии, отправки, `^R` и нового захода в Answer.
@@ -2181,6 +2195,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml, snapshotNameHtml,
     worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
+    taskStatusHtml, taskStatusBarHtml,
     visibleSubagents, subagentRowHtml, subagentMoreHtml,
   } = window.SessionGlyph;
 
@@ -2670,7 +2685,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * `title` — задача на месте имени (taskTitleHtml); имя с подписями тогда
    * рисует sessionItem второй строкой.
    */
-  function sessionNameHtml(session, depth, tail = '', title = '') {
+  function sessionNameHtml(session, depth, tail = '', title = '', mark = '') {
     return (
       // Иконка окна этой машины — 16×16 перед именем; нет её — ничего, имя
       // не сдвигается. См. windowIconHtml и requestWindowIcons.
@@ -2694,6 +2709,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // taskNameHtml. После имени и подписей родства: опознают строку по
       // имени, задача уточняет, чем она занята. С заголовком-задачей здесь
       // только snooze: он в первой строке перед PR.
+      // Статус задачи — после имени и «?», до задачи. Шапка Answer его не
+      // передаёт: там он своей строкой под ней.
+      mark +
       (title ? tail : nameTagsHtml(session, depth) + taskNameHtml(session, toggles.showTask)) +
       `${prBadgeHtml(session)}` +
       // Значок «есть спека или план» — рядом с PR и той же природы: оба
@@ -2772,6 +2790,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
         + `${sessionCwdLine ? ` · <span class="proj">${escapeHtml(sessionCwdLine)}</span>` : ''}</div>`
       : '';
     const subInMeta = compact && fullscreen;
+    // Статус задачи в списке (`taskStatusList`): метка после имени, перед
+    // последним ответом (нет его — первым в колонках) или полоса слева.
+    const statusWay = CONFIG.taskStatusList;
+    const answered = !found && toggles.showAnswer && !compact && session.agentDescription;
+    const statusBefore = statusWay === 'answer' && answered ? taskStatusHtml(session) : '';
+    const statusMeta = statusWay === 'answer' && !answered ? taskStatusHtml(session, 20) : '';
+    const statusBar = statusWay === 'bar' ? taskStatusBarHtml(session) : '';
     // Тело строки — собирается заранее: от того, есть ли оно, зависит место
     // метки модели.
     // У находки вместо тела строки — фрагмент, а проект уходит в строку имени,
@@ -2786,7 +2811,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       (toggles.showPrompt && session.agentPrompt
         ? `<div class="prompt">${escapeHtml(session.agentPrompt)}</div>` : '') +
       (toggles.showAnswer && !compact && session.agentDescription
-        ? `<div class="summary">${escapeHtml(session.agentDescription)}</div>` : '') +
+        ? `<div class="summary">${statusBefore && `${statusBefore} · `}${escapeHtml(session.agentDescription)}</div>` : '') +
       // Фоновая команда — под ответом: ответ говорит, чем ход кончился, а
       // эта строка — что после него ещё идёт. См. shellHtml.
       shellHtml(session) +
@@ -2807,7 +2832,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // раньше. Перепутать их местами — значит развернуть пару.
     const model = modelNameHtml(session, toggles.showModel);
     const cost = costHtml(session, toggles.showCost);
-    const html = `<div class="row ${rowKind}${session.live ? '' : ' closed'}${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}${compact ? ' compact' : ''}${title ? ' task-title' : ''}${stale}" data-index="${index}"${indent}${titleAttr(session)}>` +
+    const html = `<div class="row ${rowKind}${session.live ? '' : ' closed'}${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}${compact ? ' compact' : ''}${title ? ' task-title' : ''}${statusBar ? ' has-bar' : ''}${stale}" data-index="${index}"${indent}${titleAttr(session)}>` +
+      statusBar +
       // Режим звонка гасит «непросмотрено» у дочерних строк (решение Стаса
       // 05.12, `quietUnseen` в session-glyph.js).
       statusDotHtml(session, bellMode) +
@@ -2818,7 +2844,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       `<div class="text"><div class="name">` +
       sessionNameHtml(session, depth,
         snoozeBadgeHtml(session, nowSec)
-        + ((compact || found) && !title && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : ''), title) +
+        + ((compact || found) && !title && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : ''), title,
+        statusWay === 'name' ? taskStatusHtml(session, 20) : '') +
       (body ? '' : cost + model) +
       `</div>` +
       (body ? model + cost + body : '') +
@@ -2827,6 +2854,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // это делала `.state` своим margin-left: auto, и стоило снять с неё
       // чекбокс, как всё съезжало к названию сессии.
       `<div class="meta">` +
+      statusMeta +
       // Счётчики TODO — первой колонкой группы, до пометки терминала: за
       // «сколько там осталось» в строку смотрят чаще, чем за тем, открыто ли
       // окно. Колонка и функция те же, что у строки проекта, и место у неё
@@ -5116,6 +5144,30 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return `${frame?.id} ${frame?.version}`;
   }
 
+  /** Список статусов и `settings` машины сессий; порог из них запоминается. */
+  async function loadTaskStatusList(source) {
+    taskStatusMinAt = Date.now();
+    let reply;
+    try {
+      reply = await invoke('task_statuses', { source, action: 'load', body: '' });
+    } catch (e) {
+      reply = { ok: false, why: String(e) };
+    }
+    // Отказ не запоминается на минуту: порог остался неизвестен.
+    if (!reply?.ok) taskStatusMinAt = 0;
+    const min = reply?.settings?.minConfidence;
+    if (typeof min === 'number') taskStatusMin = min;
+    return reply;
+  }
+
+  /** Порог строки и `t`: перечитывается не чаще раза в минуту — его правят в окне настроек. */
+  function freshTaskStatusMin(source) {
+    if (Date.now() - taskStatusMinAt > 60000) {
+      taskStatusMinLoad = loadTaskStatusList(source).then(() => { if (answersState) renderKeeping(); });
+    }
+    return taskStatusMinLoad;
+  }
+
   /** Машина с `claude-wt` для сессии или пусто: у местного источника строки нет. */
   function taskStatusSource(id) {
     const source = answersRow(id)?.source || CONFIG.sshHost;
@@ -5140,7 +5192,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const html = window.TaskStatus.render({
       ...memory,
       busy: taskStatusBusy.get(key)?.mode || (memory ? null : 'read'),
-      config: CONFIG,
+      min: taskStatusMin,
+      known: answersRow(frame.id)?.taskStatus,
       can,
       canClose: window.PickerAnswers.takesText(frame) && frame.notesOk === true,
       list: taskStatusMenu === key ? taskStatusList : null,
@@ -5154,7 +5207,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const frame = answersState?.frame;
     if (!frame || taskStatusKey(frame) !== key || !taskStatusSource(frame.id)) return;
     const mode = window.TaskStatus.autoMode(frame, CONFIG);
-    if (mode) runTaskStatus(frame, mode, { write: mode === 'detect' && CONFIG.taskStatusAutoWrite });
+    if (mode) runTaskStatus(frame, mode);
   }
 
   async function runTaskStatus(frame, mode, { write = false, force = false, name } = {}) {
@@ -5166,11 +5219,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     taskStatusBusy.set(key, token);
     const before = taskStatusMemory.get(key);
     renderKeeping();
+    const source = taskStatusSource(frame.id);
+    const fresh = freshTaskStatusMin(source);
+    // Записи по `t` порог нужен до вызова; остальные режимы его не ждут.
+    if (write) await fresh;
     let result;
     try {
       const reply = await invoke('task_status', {
-        source: taskStatusSource(frame.id), id: frame.id, mode, write, force, minConfidence: CONFIG.taskStatusMinConfidence,
-        body: JSON.stringify({ text: window.TaskStatus.messageText(frame), name }),
+        source, id: frame.id, mode, write, force, minConfidence: taskStatusMin,
+        body: window.TaskStatus.requestBody(frame, mode, name),
       });
       result = { reply };
     } catch (e) {
@@ -5183,11 +5240,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /** `t`: записать показанный определённый статус или определить заново. */
-  function taskStatusT() {
+  async function taskStatusT() {
     const frame = answersState.frame;
     if (!CONFIG.taskStatusShow || !window.TaskStatus.canDetect(frame) || !taskStatusSource(frame.id)) return;
+    // Что делать с показанным статусом, решает свежий порог; пока ждали, могли уйти на другой кадр.
+    await freshTaskStatusMin(taskStatusSource(frame.id));
+    if (!answersState || taskStatusKey(answersState.frame) !== taskStatusKey(frame)) return;
     const memory = taskStatusMemory.get(taskStatusKey(frame));
-    if (!memory?.error && window.TaskStatus.keyAction(memory?.reply, CONFIG) === 'save') {
+    if (!memory?.error && window.TaskStatus.keyAction(memory?.reply, taskStatusMin) === 'save') {
       runTaskStatus(frame, 'set', { name: memory.reply.detected.name });
     } else runTaskStatus(frame, 'detect', { write: true, force: true });
   }
@@ -5207,12 +5267,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     renderKeeping();
     if (!taskStatusMenu) return;
     // Список читается на каждое открытие: его правят в настройках и на другой машине.
-    let reply;
-    try {
-      reply = await invoke('task_statuses', { source: taskStatusSource(frame.id), action: 'load', body: '' });
-    } catch (e) {
-      reply = { ok: false, why: String(e) };
-    }
+    const reply = await loadTaskStatusList(taskStatusSource(frame.id));
     if (reply?.ok) taskStatusList = reply.statuses;
     else showNotice(`Task statuses: ${reply?.why || reply?.error || 'no answer'}`);
     if (answersState) renderKeeping();

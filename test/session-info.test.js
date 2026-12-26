@@ -207,3 +207,10 @@ test('карточка: токены и доля до автокомпакта, 
   // Мусор в полях — ноль: токенов нет, остаются проценты.
   assert.strictEqual(ctx({ agentContextTokens: '5', agentCompactPct: -1, agentContextPct: 24 }), '24%');
 });
+
+test('строка task status в карточке', () => {
+  const row = buildSessionInfoRows({ taskStatus: { name: 'Решить', turn: 'you', confidence: 0.93, manual: false } }, 0)
+    .find(r => r.label === 'task status');
+  assert.strictEqual(row?.value, 'Решить · 0.93');
+  assert.ok(!buildSessionInfoRows({ taskStatus: null }, 0).some(r => r.label === 'task status'));
+});

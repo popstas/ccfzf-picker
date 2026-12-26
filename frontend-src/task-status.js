@@ -47,22 +47,26 @@
     return !!messageText(frame) && !frame.readOnly && h?.kind !== 'log' && !h?.next;
   }
 
-  /** Что делать при открытии кадра: `detect` (спросить модель), `read` или ничего. */
+  /** stdin команды; `questions` у `auto` — машина сессий сама решает, спрашивать ли модель. */
+  function requestBody(frame, mode, name) {
+    return JSON.stringify({ text: messageText(frame), name, questions: mode === 'auto' ? hasQuestions(frame) : undefined });
+  }
+
+  /** Что делать при открытии кадра: `auto` (определить по настройкам машины), `read` или ничего. */
   function autoMode(frame, config) {
     // Без текста команда отказывает разбором аргументов — тогда и строки нет.
     if (!config?.taskStatusShow || !messageText(frame)) return null;
-    const detect = config.taskStatusAuto && canDetect(frame) && frame.state !== 'active'
-      && !(config.taskStatusSkipQuestions && hasQuestions(frame));
-    return detect ? 'detect' : 'read';
+    return config.taskStatusAuto && canDetect(frame) && frame.state !== 'active' ? 'auto' : 'read';
   }
 
   const same = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
   const differs = view => !!view?.detected && !same(view.detected.name, view.task?.status?.name);
-  const sure = (view, config) => view.detected.confidence >= config.taskStatusMinConfidence;
+  // `null` — статус вопросам, поставленный без модели: уверенности у него нет, порог не про него.
+  const sure = (view, min) => view.detected.confidence == null || view.detected.confidence >= min;
 
   /** `t` (и `Save t`): записать показанный определённый статус или определить заново. */
-  function keyAction(view, config) {
-    return view?.ok && view.task && differs(view) && view.detected.turn !== 'done' && sure(view, config) ? 'save' : 'detect';
+  function keyAction(view, min) {
+    return view?.ok && view.task && differs(view) && view.detected.turn !== 'done' && sure(view, min) ? 'save' : 'detect';
   }
 
   const TURNS = { you: 'you', agent: 'agent', done: 'done', nobody: 'nobody' };
@@ -85,19 +89,24 @@
   /**
    * HTML строки. `reply` — JSON команды, `error` — отказ самого вызова, `can` —
    * кадр позволяет менять статус (`canDetect`), `canClose` — ему можно отправить
-   * команду, `list` — открытый список статусов или null.
+   * команду, `list` — открытый список статусов или null, `min` — порог уверенности,
+   * `known` — `taskStatus` строки списка: им строка занята, пока ответ не пришёл.
    */
-  function render({ reply, busy, error, config, can, canClose = true, list }) {
+  function render({ reply, busy, error, min, can, canClose = true, list, known }) {
     const view = reply || {};
     const { task, detected: d } = view;
     const title = task?.title;
     const file = task?.status;
     const t = can ? button('t', 't') : '';
-    if (busy === 'detect') return row(null, '<span class="ts-note">detecting…</span>', title);
+    if (busy === 'detect' || busy === 'auto') return row(null, '<span class="ts-note">detecting…</span>', title);
     const why = error || (view.ok === false && (view.why || view.error));
     if (why) return row(null, `<span class="ts-why" title="${esc(why)}">${esc(why)}</span>`, title, t);
     // Пустая строка той же высоты: текст под ней не прыгает, когда придёт ответ.
-    if (!reply) return row(null, '', '');
+    if (!reply) {
+      return known
+        ? row(known.turn, `${status(known.name, known.turn)}${known.manual ? '' : conf(known.confidence)}`, '')
+        : row(null, '', '');
+    }
     if (view.taskWhy) {
       const shown = d ? `${status(d.name, d.turn)}${conf(d.confidence)}` : '';
       return row(d?.turn, `${shown}<span class="ts-why">${NO_TASK[view.taskWhy] || esc(view.taskWhy)}</span>`, '');
@@ -107,10 +116,10 @@
       : '';
     const close = (label = 'Close task') =>
       (can ? (canClose ? button('close', label) : note('close the task in the session window')) : '');
-    if (d?.turn === 'done' && sure(view, config)) {
+    if (d?.turn === 'done' && sure(view, min)) {
       return row(d.turn, `${status(d.name, d.turn)}${conf(d.confidence)}`, title, close());
     }
-    if (differs(view) && !sure(view, config)) {
+    if (differs(view) && !sure(view, min)) {
       // «Готово» в файл не пишется — `--set` на нём отказал бы.
       const top = (d.top || []).filter(s => s.turn !== 'done').slice(0, 3)
         .map(s => status(s.name, s.turn, can ? 'set' : '', ` ${conf(s.p)}`)).join('');
@@ -128,5 +137,5 @@
     return row(file?.turn, `${shown}${p}${about}`, title, undo + t) + menu;
   }
 
-  return { closeTaskText, messageText, canDetect, autoMode, keyAction, render };
+  return { closeTaskText, messageText, requestBody, canDetect, autoMode, keyAction, render };
 });

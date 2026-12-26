@@ -146,12 +146,14 @@ and a session opens in the terminal of your choice.
   of their own, next to the list and the task window: `Esc` closes it, and the
   list hotkey leaves it open. `Ctrl+=` / `Ctrl+-` change the text size of this
   panel. Needs windows11-manager on the same machine.
-- **Task status in Answer** — a line under the header names the vault task the
+- **Task status** — in Answer, a line under the header names the vault task the
   session is signed with and whose move it is (the `Статус:` line of `tasks.md`).
   `t` asks [TypeSafe](https://typesafe.ai) Jev to judge it from the last message
   and writes it; below the confidence threshold it offers the three likely
   statuses instead, and `undo` puts the previous line back. It can also detect on
-  opening a message (off by default). On a finished task it offers **Close task**,
+  opening a message or at the end of every agent turn (both off by default), and
+  the session list shows the result — a label after the name, a word before the
+  last answer or a colour bar. On a finished task it offers **Close task**,
   which asks the session to close it. Needs `claude-wt` from a recent ccfzf on
   the ssh server; the message text goes to TypeSafe with secrets masked.
 - **Review finished sessions in one place** (Windows) — a session that finished

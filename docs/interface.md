@@ -132,6 +132,15 @@ same title; in the wide (full screen) view their name and project end the line
 of columns, right of the age, instead. Rows without a task look the same either
 way.
 
+**Task status** — whose move it is, judged from the last answer (see [task
+status](#task-status)); it is shown when the session has one and is gone while
+the agent works. The `Status in the session list` setting picks one of three
+looks: a framed label after the name and `?` (a name longer than 20 characters is
+cut); the coloured name and ` · ` before the last answer (a row without one —
+a compact child, the `answer` column off — puts it first among the columns); or a
+4 px bar at the left edge of the list. Hovering shows the name and confidence.
+Amber is your move, green the agent's or done, blue nobody's, grey unclear.
+
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. Dimmed rows are also
 excluded from a tile layout.
@@ -407,10 +416,18 @@ sessions on the ssh server that have a message to judge.
   can follow it. The button is missing when the panel cannot take a reply.
 - With no task signed with the session, or two of them, the status is shown but
   never written.
-- With **Detect when a message opens** on, the model is asked once per message,
-  0.3 s after it opens; not for working sessions, past answers or, with **Skip
-  messages with questions**, messages with questions. A failure stays on the line
-  and is not retried; `t` retries.
+- Until the answer from the session host arrives, the line shows the status the
+  session list already has.
+- With **Detect when a message opens** on, the status is determined once per
+  message, 0.3 s after it opens; not for working sessions or past answers. The
+  detection settings of the session host apply: with **Only sessions linked to a
+  task** others are left alone, with **Skip messages with questions** such a
+  message gets the deciding status without asking the model, and the task file is
+  written only with **Update the task file automatically**. A failure stays on
+  the line and is not retried; `t` retries.
+- With **Detect at the end of every agent turn** the same happens on the session
+  host when a Claude Code turn ends; codex and agy statuses appear only from
+  Answer.
 
 When the agent's last message is too long to fit on screen, the questions are
 repeated below it, so you can answer without scrolling back up. A quote in the

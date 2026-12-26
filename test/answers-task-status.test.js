@@ -27,7 +27,7 @@ const FUNCTIONS = ['notesNow', 'sendingThis', 'closeDraft', 'carriedKeys', 'move
   'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown', 'replyKeydown', 'guardFieldKeys', 'typeReply', 'answersClick',
   'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'saveUi', 'answersRow',
   'notesShown', 'renderAnswers', 'renderKeeping', 'hasLog', 'clarifyRefusal',
-  'taskStatusKey', 'taskStatusSource', 'taskStatusView', 'autoTaskStatus', 'runTaskStatus', 'taskStatusT', 'taskStatusClick', 'closeTask'];
+  'taskStatusKey', 'taskStatusSource', 'loadTaskStatusList', 'freshTaskStatusMin', 'taskStatusView', 'autoTaskStatus', 'runTaskStatus', 'taskStatusT', 'taskStatusClick', 'closeTask'];
 
 const ids = ['s1', 's2', 's3', 's4', 's5'];
 const review = (id, version = 'v1', over = {}) => ({
@@ -55,13 +55,14 @@ function page({ config = {}, frames } = {}) {
     document: { activeElement: null },
     CONFIG: {
       annotateKey: 'Alt+Q', answersAfterSend: 'stay', sshHost: 'agg', answersAllowCommands: false,
-      taskStatusShow: true, taskStatusAuto: false, taskStatusSkipQuestions: true, taskStatusAutoWrite: false, taskStatusMinConfidence: 0.6, ...config,
+      taskStatusShow: true, taskStatusAuto: false, ...config,
     },
     answersState: initialState(all.s1),
     answersSeq: 0, answersLog: null, answersBusy: false, answersEnding: false, answersDone: new Set(),
     answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0, answersHtml: '', answersDraft: null, answersLastOpt: null, replyShown: false,
     taskStatusMemory: new Map(), taskStatusBusy: new Map(), taskStatusTimer: 0, taskStatusTimerKey: '', taskStatusList: null, taskStatusMenu: '',
+    taskStatusMin: 0.6, taskStatusMinAt: Date.now(), taskStatusMinLoad: null,
     setTimeout: fn => timers.push(fn),
     clearTimeout: n => { if (n) timers[n - 1] = null; },
     ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false,
@@ -144,16 +145,37 @@ test('быстрые Tab через пять сессий - вызов толь�
   assert.deepStrictEqual(p.calls.map(c => c.id), ['s5']);
 });
 
-test('автовызов: write по taskStatusAutoWrite, t - всегда write и force', async () => {
-  for (const auto of [false, true]) {
-    const p = page({ config: { taskStatusAuto: true, taskStatusAutoWrite: auto } });
-    await p.pause();
-    assert.deepStrictEqual([p.calls[0].mode, p.calls[0].write, p.calls[0].force], ['detect', auto, false]);
-    await p.reply(0, answer('s1'));
-    p.t();
-    assert.deepStrictEqual([p.calls[1].mode, p.calls[1].write, p.calls[1].force], ['detect', true, true]);
-    assert.match(p.html(), /detecting…/);
-  }
+test('автовызов - режим auto с признаком вопросов, t - всегда write и force', async () => {
+  const p = page({ config: { taskStatusAuto: true } });
+  await p.pause();
+  assert.deepStrictEqual([p.calls[0].mode, p.calls[0].write, p.calls[0].force, p.calls[0].body],
+    ['auto', false, false, '{"text":"Ответ s1.","questions":false}']);
+  assert.match(p.html(), /detecting…/);
+  await p.reply(0, answer('s1'));
+  p.t();
+  await settle();
+  assert.deepStrictEqual([p.calls[1].mode, p.calls[1].write, p.calls[1].force], ['detect', true, true]);
+});
+
+test('порог строки и t - из settings машины сессий', async () => {
+  const p = page();
+  p.ctx.taskStatusMinAt = 0;
+  await p.pause();
+  assert.deepStrictEqual(p.calls.map(c => c.cmd), ['task_statuses', 'task_status']);
+  await p.reply(1, answer('s1', { detected: { name: 'Решить', turn: 'you', confidence: 0.7, manual: false, top: [] } }));
+  assert.match(p.html(), /in file/);
+  await p.reply(0, { ok: true, statuses: [], settings: { minConfidence: 0.8 } });
+  assert.match(p.html(), /not sure, pick/);
+  p.t();
+  await settle();
+  assert.strictEqual(p.calls[2].minConfidence, 0.8);
+});
+
+test('до ответа по ssh строка берётся из taskStatus строки списка', async () => {
+  const p = page();
+  p.ctx.lastState.sessions = [{ id: 's1', taskStatus: { name: 'Отложена', turn: 'nobody', confidence: 0.8 } }];
+  p.ctx.render();
+  assert.match(p.html(), /Отложена/);
 });
 
 test('t на показанном статусе, которого нет в файле, сохраняет его', async () => {
@@ -161,6 +183,7 @@ test('t на показанном статусе, которого нет в ф�
   await p.pause();
   await p.reply(0, answer('s1', { detected: { name: 'Решить', turn: 'you', confidence: 0.9, manual: false, top: [] } }));
   p.t();
+  await settle();
   assert.deepStrictEqual([p.calls[1].mode, p.calls[1].body], ['set', '{"text":"Ответ s1.","name":"Решить"}']);
 });
 
@@ -168,8 +191,10 @@ test('t во время чтения не ждёт его, а опоздавше
   const p = page();
   await p.pause();
   p.t();
+  await settle();
   assert.strictEqual(p.calls[1].mode, 'detect');
   p.t();
+  await settle();
   assert.strictEqual(p.calls.length, 2, 'второй t во время запроса молчит');
   await p.reply(1, answer('s1', { task: { title: 'свежее', status: null } }));
   await p.reply(0, answer('s1', { task: { title: 'старое', status: null } }));
@@ -188,6 +213,7 @@ test('ошибка автовызова на кадре не повторяет�
   await p.pause();
   assert.strictEqual(p.calls.filter(c => c.id === 's1').length, 1);
   p.t();
+  await settle();
   assert.strictEqual(p.calls.at(-1).mode, 'detect');
 });
 
@@ -274,4 +300,36 @@ test('Close task есть у всех агентов', async () => {
     await p.reply(0, done('s1'));
     assert.match(p.html(), /data-act="close"/, vendor);
   }
+});
+
+test('t ждёт свежий порог, а не решает по прежнему', async () => {
+  const p = page();
+  p.ctx.taskStatusMinAt = 0;
+  await p.pause();
+  await p.reply(1, answer('s1', { detected: { name: 'Решить', turn: 'you', confidence: 0.7, manual: false, top: [] } }));
+  p.t();
+  await settle();
+  assert.strictEqual(p.calls.length, 2, 'порог ещё не пришёл - записи нет');
+  await p.reply(0, { ok: true, statuses: [], settings: { minConfidence: 0.8 } });
+  assert.deepStrictEqual([p.calls[2].mode, p.calls[2].minConfidence], ['detect', 0.8]);
+});
+
+test('пока ждали порог, открыт другой кадр - t молчит', async () => {
+  const p = page();
+  p.ctx.taskStatusMinAt = 0;
+  await p.pause();
+  p.t();
+  await p.tab();
+  await p.reply(0, { ok: true, statuses: [], settings: { minConfidence: 0.8 } });
+  assert.deepStrictEqual(p.calls.map(c => c.cmd), ['task_statuses', 'task_status']);
+});
+
+test('отказ чтения порога не держит минуту: следующий вызов читает снова', async () => {
+  const p = page();
+  p.ctx.taskStatusMinAt = 0;
+  await p.pause();
+  await p.reply(0, { ok: false, why: 'no route to host' });
+  await p.tab();
+  await p.pause();
+  assert.strictEqual(p.calls.filter(c => c.cmd === 'task_statuses').length, 2);
 });
