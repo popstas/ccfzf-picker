@@ -805,6 +805,22 @@ test('адрес брокера: голое имя, mqtt:// и mqtts:// — да
   }
 });
 
+test('выключатель MQTT — первое поле вкладки, и в патч уходит только он', () => {
+  assert.strictEqual(PAGES.find(p => p.id === 'mqtt').fields[0].id, 'mqtt.enabled');
+  const original = { mqtt: { host: 'broker', base: 'home/room/pc', password: 'secret' }, ...NO_PICKER_SIZE };
+  const fields = configToFields(original);
+  assert.strictEqual(fields['mqtt.enabled'], true);
+  assert.deepStrictEqual(fieldsToPatch(fields, original), {});
+  assert.deepStrictEqual(
+    fieldsToPatch({ ...fields, 'mqtt.enabled': false }, original),
+    { mqtt: { enabled: false } },
+  );
+  // Не bool читается как «включено» — так же, как в broker_from_config.
+  for (const enabled of [0, '', 'false']) {
+    assert.strictEqual(configToFields({ mqtt: { enabled } })['mqtt.enabled'], true, String(enabled));
+  }
+});
+
 test('путь к корню TLS — поле на вкладке MQTT', () => {
   const ids = PAGES.find(p => p.id === 'mqtt').fields.map(f => f.id);
   assert.ok(ids.includes('mqtt.ca'));
