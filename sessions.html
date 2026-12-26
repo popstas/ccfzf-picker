@@ -1619,7 +1619,7 @@
   // вернётся прошлый кадр. Флаг отправки держит одну за раз — второй Enter
   // напечатал бы ответ дважды.
   let answersState = null;
-  // Отказ записи ложного вызова, пришедший в уже закрытое окно: покажет следующий показ.
+  // Отказ, пришедший в уже закрытое окно (ложный вызов, подъём сессии): покажет следующий показ.
   let falseCallFailed = '';
   // Статус задачи под шапкой Answer. Ответы команды помнятся по кадру (id и
   // version): опоздавший не нарисуется на чужом, а возврат по Tab не зовёт заново.
@@ -4852,6 +4852,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersBusy || answersReopening.has(body.id)) return;
     // Кадр закрытой сессии: отправка её поднимает и идёт долго.
     const reopen = !!answersState.frame?.resumable;
+    // С кадра за это время обычно уходят: поздняя неудача называет сессию.
+    const name = answersState.frame?.name || body.id;
+    const named = why => (reopen ? `${name}: ${why}` : why);
     // Тело, а не `true`: по нему applyAnswers узнаёт кадр, который уходит.
     if (reopen) answersReopening.add(body.id);
     else answersBusy = body;
@@ -4913,13 +4916,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
       keepDraft(key);
       // Пока шла отправка, человек мог уйти Tab'ом, Esc или закрыть пикер:
       // ответ по прошлому кадру не трогает текущий (onResult → late).
-      if (!answersState) return;
+      const failed = reply && (reply.result === 'refused' || reply.result === 'unclear');
+      const why = () => named(window.PickerAnswers.reasonText(reply.reason));
+      if (!answersState) {
+        if (reopen && failed) falseCallFailed = why();
+        return;
+      }
       const out = window.PickerAnswers.onResult(answersState, reply, CONFIG.answersAfterSend, body, answersDone);
       if (out.late) {
-        if (reply && (reply.result === 'refused' || reply.result === 'unclear')) {
-          showNotice(window.PickerAnswers.reasonText(reply.reason));
-        }
+        if (failed) showNotice(why());
         adopt();
+        // Вернулись на неё, пока поднималась: кадр «запускается» уже устарел.
+        if (reopen && reply?.result === 'sent' && answersState.frame?.id === body.id) await refreshAnswers();
         return;
       }
       const was = answersState.frame || {};
@@ -4955,6 +4963,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         showNotice(String(e));
       } else {
         showNotice(`${body.id}: ${String(e)}`);
+        if (reopen && !answersState) falseCallFailed = named(String(e));
       }
     } finally {
       release();
@@ -5497,8 +5506,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function closeTask() {
     const frame = answersState.frame;
     const task = taskStatusMemory.get(taskStatusKey(frame))?.reply?.task;
-    // На `resumable` отправка подняла бы закрытую сессию — кнопка этого не обещает.
-    if (!task || frame.resumable || !window.PickerAnswers.takesText(frame) || frame.notesOk !== true) return;
+    if (!task || !window.PickerAnswers.takesText(frame) || frame.notesOk !== true) return;
     sendAnswers({ ...window.PickerAnswers.sendOf(frame), picks: [], notes: window.TaskStatus.closeTaskText(task) }, { generated: true });
   }
 
@@ -5863,6 +5871,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * после удачи его снимет `picker-hidden`. Просмотренной сессию не делаем.
    */
   function openFromAnswers(id) {
+    // Пока ответ поднимает сессию, строка ещё мертва: открытие запустило бы вторую копию.
+    if (answersReopening.has(id)) { showNotice('the session is starting'); render(); return; }
     // Сессия только из `waiting` менеджера строки не имеет — окно ищется по id.
     const row = answersRow(id);
     if (row) openSession(row);
@@ -6080,6 +6090,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function syncReplyBox() {
     const open = !!answersState?.reply;
+    // Набранное после Send при подъёме сессии `sent` стёр бы вместе с отправленным.
+    answersReply.readOnly = answersReopening.has(answersState?.frame?.id);
     if (open !== answersReply.hidden) return;
     answersReply.hidden = !open;
     if (open) {

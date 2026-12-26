@@ -11,6 +11,7 @@ const NO_SUGGEST = require('./no-suggest');
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const UiState = require('../frontend-src/ui-state.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
+const AnswersLog = require('../frontend-src/answers-log.js');
 const keysOf = require('./keys-of');
 const { initialState, onKey, notesText, restoreDraft, setReply, render, loadingState } = PickerAnswers;
 
@@ -137,13 +138,13 @@ function page(frames = { s1: choices(), s2: review() }) {
   const timers = [];
   const box = () => ({ value: '', hidden: true, style: {}, focus: () => {}, scrollIntoView: () => {} });
   const ctx = {
-    window: { PickerAnswers, ActionHotkey, UiState, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
+    window: { PickerAnswers, ActionHotkey, UiState, AnswersLog, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
     answersState: initialState(frames.s1),
     answersByHotkey: false,
     answersSeq: 0,
-    answersLog: null, answersBusy: false, answersReopening: new Set(),
+    answersLog: null, answersBusy: false, answersReopening: new Set(), answersEnding: false,
     answersDone: new Set(), falseCallFailed: '',
     answersNotes: new Map(),
     answersPicks: new Map(),
@@ -186,7 +187,7 @@ function page(frames = { s1: choices(), s2: review() }) {
   ctx.showLast = () => {};
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'writeReply', 'editNote', 'closeDraft', 'finishDraft', 'draftKeydown',
     'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers',
-    'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
+    'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'refreshAnswers',
     'withOpenNote', 'carriedKeys', 'moveDraftText', 'notesShown', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
     + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));
@@ -1061,4 +1062,49 @@ test('resumable: после unclear и отказа текст и выбор ц�
     assert.deepStrictEqual(plain(p.ctx.answersState.picks), [{ n: 1, letter: 'b' }], result);
     assert.deepStrictEqual(p.notes('s1 h1'), [['', 'go on']], result);
   }
+});
+
+/** Отправка закрытой сессии, ответ менеджера придержан до `reply(...)`. */
+async function reopening(over = {}) {
+  const back = review('s2', 'r1', { resumable: true, closed: true, ...over });
+  const p = page({ s1: choices(), s2: back });
+  const notices = [];
+  p.ctx.showNotice = text => notices.push(text);
+  await p.load('s2');
+  let reply;
+  const invoke = p.ctx.invoke;
+  p.ctx.invoke = (cmd, args) => (cmd === 'answers_press' ? new Promise(resolve => { reply = resolve; }) : invoke(cmd, args));
+  const done = p.ctx.sendAnswers({ id: 's2', version: 'r1', picks: [], notes: 'go on' });
+  return { ...p, notices, back, reply: async value => { reply(value); await done; } };
+}
+
+const STARTING = { id: 's2', version: 'n1', kind: 'none', reason: 'сессия запускается', entry: 'live', history: null, waiting: [] };
+
+test('resumable: поле ответа на время подъёма только для чтения', async () => {
+  const p = await reopening();
+  p.press('Enter', 'Enter');
+  assert.strictEqual(p.ctx.answersReply.readOnly, true);
+  await p.reply({ result: 'unclear', reason: 'x', frame: STARTING });
+  assert.strictEqual(p.ctx.answersReply.readOnly, false);
+});
+
+test('resumable: неудача после ухода с кадра называет сессию', async () => {
+  const away = await reopening();
+  await away.load('s1');
+  await away.reply({ result: 'refused', reason: 'сессия запускается', frame: STARTING });
+  assert.deepStrictEqual(away.notices, ['s2: the session is starting']);
+  // Окно погашено: скажет следующий показ.
+  const closed = await reopening();
+  closed.ctx.answersState = null;
+  await closed.reply({ result: 'unclear', reason: 'сессия запускается', frame: STARTING });
+  assert.strictEqual(closed.ctx.falseCallFailed, 's2: the session is starting');
+});
+
+test('resumable: вернулись на поднимающуюся — после sent кадр перечитан', async () => {
+  const p = await reopening();
+  p.ctx.frames.s2 = STARTING;
+  await p.load('s2');
+  p.ctx.frames.s2 = review('s2', 'r2');
+  await p.reply({ result: 'sent', resumed: true, frame: STARTING });
+  assert.strictEqual(p.ctx.answersState.frame.version, 'r2');
 });

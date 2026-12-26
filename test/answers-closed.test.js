@@ -9,6 +9,7 @@ const vm = require('node:vm');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const AnswersLog = require('../frontend-src/answers-log.js');
+const TaskStatus = require('../frontend-src/task-status.js');
 const keysOf = require('./keys-of');
 const SessionWindows = require('../frontend-src/session-windows.js');
 const { countWaiting } = require('../frontend-src/session-actions.js');
@@ -107,6 +108,7 @@ function fromAnswers(sessions, frame) {
     rowsOf: state => state.sessions,
     answersState: { frame },
     openSession: row => calls.push(['open', row.id]),
+    answersReopening: new Set(),
     focusSession: row => calls.push(['focus', row.id]),
     showNotice: text => calls.push(['notice', text]),
     render: () => {},
@@ -343,16 +345,23 @@ test('страница: пока сессия поднимается, её ка�
   assert.strictEqual(ctx.answersState.hint, '');
 });
 
-test('страница: Close task закрытую сессию не поднимает', () => {
-  const sent = [];
-  run(['closeTask'], 'closeTask()', {
-    window: { PickerAnswers, TaskStatus: { closeTaskText: () => 'close it' } },
-    answersState: PickerAnswers.initialState(RESUMABLE),
-    taskStatusMemory: { get: () => ({ reply: { task: 't' } }) },
-    taskStatusKey: () => 'c1',
-    sendAnswers: body => sent.push(body),
+test('статус задачи на resumable не определяют и не меняют: ни t, ни Close task, ни автовызова', () => {
+  const frame = { ...RESUMABLE, resumable: true };
+  assert.strictEqual(TaskStatus.canDetect({ ...frame, resumable: undefined }), true);
+  assert.strictEqual(TaskStatus.canDetect(frame), false);
+  assert.strictEqual(TaskStatus.autoMode(frame, { taskStatusShow: true, taskStatusAuto: true }), 'read');
+});
+
+test('страница: e, пока сессия поднимается, второй копии не открывает', () => {
+  const calls = [];
+  run(['openFromAnswers', 'answersRow'], "openFromAnswers('c1')", {
+    answersReopening: new Set(['c1']),
+    lastState: { sessions: [{ id: 'c1' }] }, rowsOf: state => state.sessions,
+    answersState: { frame: RESUMABLE },
+    openSession: () => calls.push('open'), focusSession: () => calls.push('focus'),
+    showNotice: text => calls.push(text), render: () => {},
   });
-  assert.deepStrictEqual(sent, []);
+  assert.deepStrictEqual(calls, ['the session is starting']);
 });
 
 test('причины отказа и unclear у resumable переводятся', () => {

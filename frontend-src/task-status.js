@@ -44,10 +44,10 @@
     return parts.filter(Boolean).join('\n').trim();
   }
 
-  /** Можно ли определять и менять статус по этому кадру: не по прошлым ответам. */
+  /** Можно ли определять и менять статус по этому кадру: не по прошлым ответам и не у закрытой. */
   function canDetect(frame) {
     const h = frame?.history;
-    return !!messageText(frame) && !frame.readOnly && h?.kind !== 'log' && !h?.next;
+    return !!messageText(frame) && !frame.readOnly && !frame.resumable && h?.kind !== 'log' && !h?.next;
   }
 
   /** stdin команды; `questions` у `auto` — машина сессий сама решает, спрашивать ли модель. */

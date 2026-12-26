@@ -218,6 +218,7 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
     currentTerminal: async () => ({}), helperPath: async () => '', helperNeeded: () => false, helperError: '',
     confirm: () => false,
     markSeen: async () => {}, render: () => {},
+    answersReopening: new Set(),
     showNotice: text => log.notices.push(text),
     invoke: async (cmd, args) => {
       log.invoked.push([cmd, args && JSON.parse(JSON.stringify(args))]);
