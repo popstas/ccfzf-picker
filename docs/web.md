@@ -74,7 +74,8 @@ chat or a log):
 ```
 
 The key sits after `#`, so it never reaches the nginx access log. The phone keeps
-a cookie for a year. Then use Chrome's menu → **Install app**.
+a cookie for a year, counted from the last time the page was opened. Then use
+Chrome's menu → **Install app**.
 
 To revoke every signed-in device, change `WEB_KEY` and
 `systemctl --user restart ccfzf-web`.
