@@ -10,6 +10,12 @@ body.phone #answers .ans-row .text { flex: 1 1 calc(100% - 40px); }
 body.phone #answers .ans-row .name { flex-wrap: wrap; overflow: visible; white-space: normal; }
 body.phone #answers .ans-row .name .label { overflow: visible; white-space: normal; }
 
+/* Вопросы под пальцем: короткий кадр прижат к панели кнопок, длинный листается с начала текста.
+   Высоту добирает тело панели, поэтому и поле ответа `review` под ним тоже внизу. */
+body.phone #answers { display: flex; flex-direction: column; }
+body.phone #answers-body { display: flex; flex: 1 0 auto; flex-direction: column; }
+body.phone #answers .ans-bottom { margin-top: auto; padding-top: 8px; }
+
 /* Подсказки клавиш: клавиатуры нет, их дело делают кнопки. */
 body.phone #answers .ans-keys { display: none; }
 

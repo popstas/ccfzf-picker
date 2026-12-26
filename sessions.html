@@ -4838,8 +4838,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
         adopt();
         return;
       }
+      const was = answersState.frame || {};
       answersState = withDrafts({ ...out.state, frame: answersPaged(out.state.frame) });
       stayed = !out.go;
+      // Телефон: вопросы внизу, и прокрутка стоит на них — новый кадр читается с начала.
+      const now = answersState.frame || {};
+      if (globalThis.document?.body?.classList?.contains('phone') && (now.id !== was.id || now.version !== was.version)) {
+        render();
+        answersPanel.scrollTop = 0;
+      }
       if (reply && (reply.result === 'refused' || reply.result === 'unclear')) showNotice(out.state.hint);
       if (out.go === 'close') {
         leaveAnswers();
@@ -5886,6 +5893,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       canClarify: !clarifyRefusal(answersState.frame),
       dimAnswered: CONFIG.answersDimAnswered,
       logKeys: hasLog(answersState.frame),
+      // Класс ставит `web/shim.js`: вопросы одни, под текстом.
+      askLast: globalThis.document?.body?.classList?.contains('phone'),
     });
     // Та же разметка заново не пишется: переписанная панель теряла бы клик,
     // начатый на прежнем узле, и выделение в комментарии.

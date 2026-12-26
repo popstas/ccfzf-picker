@@ -1146,7 +1146,7 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, statusHtml = '', statusKey = false } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, statusHtml = '', statusKey = false, askLast = false } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1245,6 +1245,8 @@
     }
     const hint = state.hint && !sending ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
     out.push(hint);
+    // Телефон (`askLast`): вопросы одной копией под текстом — к низу их прижимает `phone.css`.
+    const bottom = askLast && ask ? out.splice(out.indexOf(ask)) : null;
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
     // вытолкнул бы вопросы и подсказку из окна.
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
@@ -1253,8 +1255,9 @@
     // У диалога комментариев нет — только то, что ждёт кадра с ответом.
     const listed = f.kind === 'dialog' ? notes.filter(n => n.saved) : notes;
     out.push(notesHtml(listed, new Set(questionsOf(f).map(q => q.n))));
+    if (bottom) out.push(`<div class="ans-bottom">${bottom.join('')}</div>`);
     // Последним: страница прячет повтор, пока начало вопросов ещё на виду.
-    if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}${hint}</div>`);
+    else if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}${hint}</div>`);
     return out.join('');
   }
 
