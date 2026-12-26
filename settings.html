@@ -50,6 +50,14 @@
   #page hr { margin: 16px 0; border: 0; border-top: 1px solid var(--border); }
   .ts-actions { margin-top: 10px; }
   .ts-row summary b { color: var(--turn); }
+  /* Ответственные: квадрат цвета, имя, число статусов; палитра — строкой под своей. */
+  .ts-turn { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; margin-bottom: 4px; }
+  #page .ts-turn { margin-bottom: 4px; }
+  .ts-turn input[type=text] { width: 150px; min-width: 0; padding: 5px 7px; font: inherit; color: var(--turn); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+  .ts-turn .hint { flex: 1; margin: 0; }
+  .ts-swatch { flex: none; width: 18px; height: 18px; padding: 0; cursor: pointer; background: var(--turn); border: 1px solid var(--border); border-radius: 4px; }
+  .ts-swatch[aria-pressed=true] { outline: 2px solid var(--link); outline-offset: 1px; }
+  #page .ts-palette { display: inline-flex; gap: 8px; margin-bottom: 4px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
   /* Свёрнутая подробность терминала — такое же поле формы, как соседние, и
      отбивка снизу у неё обязана быть та же: без неё следующая строка (выбор
      пресета или галка) прилипает к `<summary>` вплотную и читается его
@@ -299,6 +307,8 @@
   // сессий (`claude-wt task ...`), в config.yaml и `fields` их нет.
   const taskTab = {
     list: null, error: '', note: '', keyNote: '', confirm: false, dirty: false, keyPending: null,
+    // `id` ответственного с открытой палитрой.
+    palette: '',
     // `writing` — идущая запись файла статусов, `listWriting` — это Save/Reset списка;
     // `seq` отбрасывает чтение, начатое до записи. `saved` — записанное на той
     // стороне, `settings` — то, что на галках, `setting` — сколько их записей не дошло.
@@ -364,21 +374,47 @@
       + `<div class="hint" data-ts-keynote>${esc(taskKeyNote())}</div></div>`;
   }
 
+  /** Раздел Responsible: чей ход и каким цветом. Без `turns` в ответе ccfzf старый. */
+  function taskTurnsHtml() {
+    const l = taskTab.list;
+    const head = '<div class="field"><label><b>Responsible</b></label>';
+    if (!l.turns) return `${head}<div class="hint">update ccfzf</div></div><hr>`;
+    const rows = l.turns.map((t, i) => {
+      const count = l.statuses.filter(s => s.turn === t.id).length;
+      const color = window.TurnColors.colorOf(t.id, t.color);
+      const open = taskTab.palette === t.id;
+      const palette = open ? '<div class="ts-palette">' + window.TurnColors.COLORS.map(c =>
+        `<button type="button" class="ts-swatch turn-c-${c}" data-ts="turn-color" data-ts-i="${i}" data-ts-color="${c}"`
+        + ` aria-label="${c}" aria-pressed="${c === color}"></button>`).join('') + '</div>' : '';
+      return `<div class="ts-turn"><button type="button" class="ts-swatch turn-c-${color}" data-ts="turn-palette" data-ts-i="${i}"`
+        + ` aria-label="Colour of ${esc(t.name)}: ${color}"></button>`
+        + `<input type="text" class="turn-c-${color}" data-ts-edit="turn-name" data-ts-i="${i}" value="${esc(t.name)}" aria-label="Responsible name">`
+        + `<span class="hint">${count ? `${count} status${count === 1 ? '' : 'es'}` : 'no statuses'}</span>`
+        + `<button type="button" data-ts="turn-delete" data-ts-i="${i}"${count ? ' disabled' : ''}>Delete</button></div>${palette}`;
+    }).join('');
+    return `${head}<div class="hint">Whose move a status means. Colours are used in the session list and in Answer.</div></div>`
+      + `${rows}<div class="field ts-actions"><button type="button" data-ts="turn-add">+ Add responsible</button></div><hr>`;
+  }
+
   function taskListHtml() {
-    const TURN_NAMES = { you: 'You', agent: 'Agent', nobody: 'Nobody', unclear: 'Unclear' };
     const l = taskTab.list;
     const head = '<div class="field"><label><b>Statuses</b></label></div>';
     // Без списка с той стороны ни строк, ни Save: пустое поверх настоящего не уедет.
     if (!l) return `${head}<div class="hint">${esc(taskTab.error || 'loading…')}</div>`;
     const button = (act, label, i) => `<button type="button" data-ts="${act}"${i === undefined ? '' : ` data-ts-i="${i}"`}>${label}</button>`;
+    // Без `turns` (старый ccfzf) выбор прежний.
+    const whose = l.turns
+      ? l.turns.map(t => [t.id, t.name])
+      : [['you', 'You'], ['agent', 'Agent'], ['nobody', 'Nobody'], ['unclear', 'Unclear']];
+    const names = Object.fromEntries(whose);
     const rows = l.statuses.map((s, i) => {
       const done = s.turn === 'done';
       const edit = (prop) => `data-ts-edit="${prop}" data-ts-i="${i}"`;
-      const turns = Object.entries(TURN_NAMES)
-        .map(([value, label]) => `<option value="${value}"${s.turn === value ? ' selected' : ''}>${label}</option>`).join('');
+      const turns = whose
+        .map(([value, label]) => `<option value="${esc(value)}"${s.turn === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
       return `<details class="ts-row" data-ts-row="${i}"${s.open ? ' open' : ''}><summary>`
         + `<b class="${window.TurnColors.turnClass(s.turn, l.turns?.find(t => t.id === s.turn)?.color)}">${esc(s.name || 'new status')}</b>`
-        + `<span>${done ? 'Closes the task' : esc(TURN_NAMES[s.turn] || s.turn)}</span><span class="hint">${esc(s.when)}</span></summary>`
+        + `<span>${done ? 'Closes the task' : esc(names[s.turn] || s.turn)}</span><span class="hint">${esc(s.when)}</span></summary>`
         + `<div class="field"><div class="hotkey-row"><input type="text" ${edit('name')} value="${esc(s.name)}" aria-label="Name">`
         + `${done ? '' : `<select ${edit('turn')} aria-label="Whose move">${turns}</select>`}`
         + `${button('up', '↑', i)}${button('down', '↓', i)}${done ? '' : button('delete', 'Delete', i)}</div></div>`
@@ -389,10 +425,11 @@
     const orphans = (l.orphans || [])
       .map(o => `<div class="hint">${esc(o.count)} open tasks still use "${esc(o.name)}"</div>`).join('');
     const reset = taskTab.confirm
-      ? 'Replace the list with the built-in one and reset the detection settings above (end-of-turn detection off)? '
+      ? 'Replace the statuses and the responsible list with the built-in ones and reset the detection settings above '
+        + '(end-of-turn detection off)? '
         + `${button('reset-yes', 'Reset')}${button('reset-no', 'Cancel')}`
       : button('reset', 'Reset to defaults');
-    return `${head}<div class="field"><label>Your name in agent messages</label>`
+    return `${taskTurnsHtml()}${head}<div class="field"><label>Your name in agent messages</label>`
       + `<input type="text" data-ts-edit="owner" value="${esc(l.owner)}">`
       + '<div class="hint">Agents address you by this name; detection is noticeably worse without it. {owner} is replaced with your name.</div></div>'
       + `${rows}${orphans}<div class="field ts-actions">${button('add', '+ Add status')} ${reset} ${button('save', 'Save statuses')}`
@@ -426,7 +463,8 @@
 
   function applyTaskStatuses(reply) {
     const open = new Set((taskTab.list?.statuses || []).filter(s => s.open).map(s => s.id));
-    taskTab.list = { ...reply, statuses: reply.statuses.map(s => ({ ...s, open: open.has(s.id) })) };
+    // Копии: правки не должны менять `saved` — его несёт запись настроек определения.
+    taskTab.list = { ...reply, turns: reply.turns?.map(t => ({ ...t })), statuses: reply.statuses.map(s => ({ ...s, open: open.has(s.id) })) };
     taskTab.error = '';
     taskTab.saved = reply;
     if (!taskTab.setting) taskTab.settings = reply.settings || null;
@@ -489,12 +527,13 @@
     const l = taskTab.list;
     if (!l) return;
     if (prop === 'owner') l.owner = value;
+    else if (prop === 'turn-name') l.turns[i].name = value;
     else l.statuses[i][prop] = value;
     taskTab.dirty = true;
     taskTab.note = '';
   }
 
-  async function taskStatusAction(act, i) {
+  async function taskStatusAction(act, i, color) {
     if (act === 'test') {
       const input = page.querySelector('[data-ts="key"]');
       if (input) saveTaskKey(input);
@@ -512,13 +551,29 @@
       list.splice(i, 1);
       taskTab.dirty = true;
     } else if (act === 'add') {
-      list.push({ name: '', turn: 'you', when: '', detail: '', date: null, open: true });
+      list.push({ name: '', turn: l.turns?.[0]?.id || 'you', when: '', detail: '', date: null, open: true });
+      taskTab.dirty = true;
+    } else if (act === 'turn-add') {
+      let n = 1;
+      while (l.turns.some(t => t.id === `turn-${n}`)) n++;
+      l.turns.push({ id: `turn-${n}`, name: '', color: 'grey' });
+      taskTab.dirty = true;
+    } else if (act === 'turn-delete') {
+      if (list.some(s => s.turn === l.turns[i].id)) return;
+      l.turns.splice(i, 1);
+      taskTab.dirty = true;
+    } else if (act === 'turn-palette') {
+      taskTab.palette = taskTab.palette === l.turns[i].id ? '' : l.turns[i].id;
+    } else if (act === 'turn-color') {
+      l.turns[i].color = color;
+      taskTab.palette = '';
       taskTab.dirty = true;
     } else if (act === 'reset' || act === 'reset-no') {
       taskTab.confirm = act === 'reset';
     } else if ((act === 'save' || act === 'reset-yes') && !taskTab.listWriting) {
       // `id` и `date` статуса уходят как пришли; `open` — дело этой страницы.
-      const body = act === 'save' ? JSON.stringify({ owner: l.owner, statuses: list.map(({ open, ...s }) => s) }) : '';
+      // Без `turns` (старый ccfzf) ключа в теле нет: `undefined` JSON не пишет.
+      const body = act === 'save' ? JSON.stringify({ owner: l.owner, turns: l.turns, statuses: list.map(({ open, ...s }) => s) }) : '';
       const wasDirty = taskTab.dirty;
       taskTab.dirty = false;
       taskTab.listWriting = true;
@@ -572,7 +627,7 @@
       return;
     }
     const button = e.target.closest('button[data-ts]');
-    if (button) taskStatusAction(button.dataset.ts, Number(button.dataset.tsI));
+    if (button) taskStatusAction(button.dataset.ts, Number(button.dataset.tsI), button.dataset.tsColor);
   });
   // Test не уводит фокус из поля ключа: иначе уход с поля перерисовал бы кнопку до клика.
   page.addEventListener('mousedown', (e) => {
@@ -580,7 +635,13 @@
   });
   page.addEventListener('input', (e) => {
     const el = e.target.closest('[data-ts-edit]');
-    if (el) taskStatusEdit(el.dataset.tsEdit, el.value, Number(el.dataset.tsI));
+    if (!el) return;
+    taskStatusEdit(el.dataset.tsEdit, el.value, Number(el.dataset.tsI));
+    // Имя ответственного в выборе у статусов — на месте: перерисовка по уходу с поля съела бы клик.
+    if (el.dataset.tsEdit === 'turn-name') {
+      const { id } = taskTab.list.turns[el.dataset.tsI];
+      for (const option of page.querySelectorAll(`select[data-ts-edit="turn"] option[value="${CSS.escape(id)}"]`)) option.textContent = el.value;
+    }
   });
   page.addEventListener('change', (e) => {
     if (e.target.matches('select[data-ts-edit]')) paintTaskStatus();
