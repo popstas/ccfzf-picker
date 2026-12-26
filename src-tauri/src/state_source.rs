@@ -499,6 +499,16 @@ fn run_bounded(
     if !looks_like_session_id(id) {
         return Err("not a session id".into());
     }
+    run_remote(source, line, input, timeout)
+}
+
+/// То же для команды, не привязанной к сессии (`task statuses`, `task jev-key`).
+fn run_remote(
+    source: &Source,
+    line: String,
+    input: Option<&str>,
+    timeout: std::time::Duration,
+) -> Result<(Option<i32>, String), String> {
     let Source::Ssh(host) = source else {
         return Err("claude-wt lives on the aggregator machine, not on a local source".into());
     };
@@ -568,6 +578,79 @@ pub fn clarify_question(source: &Source, id: &str, body: &str) -> Result<serde_j
     Ok(clarify_outcome(code, &output))
 }
 
+/// `claude-wt task status`: в шелл уезжают только id, известный режим и число —
+/// текст ответа и название статуса едут через stdin.
+fn task_status_remote(id: &str, mode: &str, write: bool, force: bool, min_confidence: f64) -> Result<String, String> {
+    // NaN в диапазон не входит и отсекается тем же сравнением.
+    if !(0.0..=1.0).contains(&min_confidence) {
+        return Err("minimum confidence must be between 0 and 1".into());
+    }
+    let flags = match mode {
+        "read" => String::new(),
+        "set" => " --set".into(),
+        "undo" => " --undo".into(),
+        "detect" => {
+            let force = if force { " --force" } else { "" };
+            let write = if write { format!(" --write --min-confidence {min_confidence}") } else { String::new() };
+            format!(" --detect{force}{write}")
+        }
+        _ => return Err("unknown task status mode".into()),
+    };
+    Ok(format!("exec $SHELL -ic 'claude-wt task status --session-id {id}{flags}'"))
+}
+
+fn task_statuses_remote(action: &str) -> Result<String, String> {
+    let flag = match action {
+        "load" => "",
+        "save" => " --save",
+        "reset" => " --reset",
+        _ => return Err("unknown task statuses action".into()),
+    };
+    Ok(format!("exec $SHELL -ic 'claude-wt task statuses{flag}'"))
+}
+
+fn task_jev_key_remote(action: &str) -> Result<String, String> {
+    match action {
+        "save" | "test" => Ok(format!("exec $SHELL -ic 'claude-wt task jev-key --{action}'")),
+        _ => Err("unknown task jev-key action".into()),
+    }
+}
+
+/// Потолок команд `task ...`: сама она ждёт модель до 10 с, остальное — ssh и rc.
+const TASK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Статус задачи сессии; `body` — JSON на stdin (`{text}`, у `set` ещё `name`).
+pub fn task_status(
+    source: &Source,
+    id: &str,
+    mode: &str,
+    write: bool,
+    force: bool,
+    min_confidence: f64,
+    body: &str,
+) -> Result<serde_json::Value, String> {
+    let line = task_status_remote(id, mode, write, force, min_confidence)?;
+    let (code, output) = run_bounded(source, id, line, Some(body), TASK_TIMEOUT)?;
+    Ok(clarify_outcome(code, &output))
+}
+
+/// Список статусов: `load`, `save` (`body` — `{owner, statuses}`), `reset`.
+pub fn task_statuses(source: &Source, action: &str, body: &str) -> Result<serde_json::Value, String> {
+    let line = task_statuses_remote(action)?;
+    let input = (action == "save").then_some(body);
+    let (code, output) = run_remote(source, line, input, TASK_TIMEOUT)?;
+    Ok(clarify_outcome(code, &output))
+}
+
+/// Ключ TypeSafe: `save` берёт его через stdin, `test` пробует сохранённый.
+/// В ответе команды самого ключа нет — только последние 4 знака.
+pub fn task_jev_key(source: &Source, action: &str, key: &str) -> Result<serde_json::Value, String> {
+    let line = task_jev_key_remote(action)?;
+    let input = (action == "save").then_some(key);
+    let (code, output) = run_remote(source, line, input, TASK_TIMEOUT)?;
+    Ok(clarify_outcome(code, &output))
+}
+
 /// Форма id сессии: тридцать шесть знаков UUID и ничего больше.
 ///
 /// Проверяется здесь, а не только на той стороне, потому что строка уезжает
@@ -594,7 +677,54 @@ mod tests {
     use super::{
         auto_compact_args, clarify_outcome, clarify_question, clarify_remote, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, answers_args, answers_outcome, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
+        task_jev_key, task_jev_key_remote, task_status, task_status_remote, task_statuses, task_statuses_remote,
     };
+
+    const SID: &str = "b5a54ce3-a022-4c9a-aa91-e306d75bdc76";
+
+    #[test]
+    fn task_status_remote_po_rezhimam() {
+        let line = |mode: &str, write, force| task_status_remote(SID, mode, write, force, 0.6).unwrap();
+        let base = format!("exec $SHELL -ic 'claude-wt task status --session-id {SID}");
+        assert_eq!(line("read", false, false), format!("{base}'"));
+        // Чтению флаги записи не достаются: `claude-wt` отказал бы на них разбором.
+        assert_eq!(line("read", true, true), format!("{base}'"));
+        assert_eq!(line("detect", false, false), format!("{base} --detect'"));
+        assert_eq!(line("detect", true, false), format!("{base} --detect --write --min-confidence 0.6'"));
+        assert_eq!(line("detect", true, true), format!("{base} --detect --force --write --min-confidence 0.6'"));
+        assert_eq!(line("set", true, true), format!("{base} --set'"));
+        assert_eq!(line("undo", true, true), format!("{base} --undo'"));
+    }
+
+    #[test]
+    fn task_status_otkazyvaet_do_ssh() {
+        let ssh = Source::Ssh("h".into());
+        for bad in [-0.1, 1.5, f64::NAN, f64::INFINITY] {
+            assert!(task_status_remote(SID, "detect", true, false, bad).is_err(), "{bad}");
+        }
+        assert!(task_status(&ssh, SID, "drop", false, false, 0.6, "{}").is_err());
+        assert!(task_status(&ssh, "x; rm -rf ~", "read", false, false, 0.6, "{}").is_err());
+        assert!(task_status(&Source::Local, SID, "read", false, false, 0.6, "{}").is_err());
+    }
+
+    #[test]
+    fn task_statuses_i_jev_key_tolko_izvestnye_deistviya() {
+        assert_eq!(task_statuses_remote("load").unwrap(), "exec $SHELL -ic 'claude-wt task statuses'");
+        assert_eq!(task_statuses_remote("save").unwrap(), "exec $SHELL -ic 'claude-wt task statuses --save'");
+        assert_eq!(task_statuses_remote("reset").unwrap(), "exec $SHELL -ic 'claude-wt task statuses --reset'");
+        assert_eq!(task_jev_key_remote("save").unwrap(), "exec $SHELL -ic 'claude-wt task jev-key --save'");
+        assert_eq!(task_jev_key_remote("test").unwrap(), "exec $SHELL -ic 'claude-wt task jev-key --test'");
+        assert!(task_statuses_remote("--save; rm").is_err());
+        assert!(task_jev_key_remote("show").is_err());
+        assert!(task_statuses(&Source::Local, "load", "").is_err());
+        assert!(task_jev_key(&Source::Local, "test", "").is_err());
+    }
+
+    #[test]
+    fn task_status_staryy_claude_wt_prosit_obnovit_ccfzf() {
+        let out = "\nclaude-wt: unknown option: --session-id\nusage: claude-wt <group> <action>\n";
+        assert_eq!(clarify_outcome(Some(0), out)["why"], "update ccfzf");
+    }
 
     #[test]
     fn clarify_remote_idyot_cherez_interaktivnyy_shell() {
