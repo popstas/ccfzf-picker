@@ -124,9 +124,13 @@ and a session opens in the terminal of your choice.
   Enter and, only if it was sent, picks `a`; hover it to read the command.
   Short of context? `?` (or the `?` button next
   to `✎`) asks for details on a question: a background fork of the session explains
-  it under that question, and the session itself sees none of it (Claude Code
-  sessions on the ssh server, needs `claude-wt` from a recent ccfzf there; a fork
-  costs money, more when it misses the prompt cache). The reply and comment
+  it under that question, and the session itself sees none of it. Select any
+  words of a question, an option or the agent's text and press `?` to ask about
+  just them, also on a finished answer without questions; the explanation lands
+  under that paragraph (in the Windows window only: the phone page has no `?`
+  key). Both work for Claude Code sessions on the ssh server and need `claude-wt`
+  from a recent ccfzf there; a fork costs money, more when it misses the prompt
+  cache. The reply and comment
   fields suggest `/` commands of the session's project (Claude Code only) and
   `@` sessions, as the task window does. A reply starting with `/` is run by Claude Code as a
   command only if you allow it on the Answers tab; `!` is always refused.

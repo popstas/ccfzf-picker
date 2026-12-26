@@ -284,21 +284,45 @@
   /** Запись, привязанная к вопросу (`ownDraft`), — всё ещё про вопрос `q` этого кадра. */
   const boundTo = (rec, q, frame) => (rec.qk && q.text != null ? rec.qk === questionKey(q) : rec.qv === frame.version);
 
+  /** Отпечаток самого сообщения: `version` кадра меняется и без него (имя сессии в ней же). */
+  function messageKey(frame) {
+    const s = JSON.stringify([flat(frame.message), flat(frame.text), questionsOf(frame).map(questionKey)]);
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) + s.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+
   let askedAt = 0;
 
-  /** Заготовка уточнения вопроса `n` (`?`): та же привязка, что у своего ответа; `at` — её имя на странице. */
-  function askRecord(frame, n, ask) {
-    const own = ownDraft(frame, n);
-    if (!own) return null;
-    const { quote, at, ...bound } = own;
+  /**
+   * Заготовка уточнения (`?`); `at` — её имя на странице. Вопроса `n` — та же
+   * привязка, что у своего ответа. Выделенного (`cited`) — цитата и `near`,
+   * сколько непробельных знаков стояло перед ней.
+   */
+  function askRecord(frame, n, ask, cited) {
+    let bound = cited && { quote: cited.quote, near: cited.near, qk: messageKey(frame) };
+    if (!cited) {
+      const own = ownDraft(frame, n);
+      if (!own) return null;
+      const { quote, at, ...rest } = own;
+      bound = rest;
+    }
     askedAt = Math.max(Date.now(), askedAt + 1);
     return { ...bound, ask, at: askedAt };
   }
 
-  /** Уточнения вопросов этого кадра; под тем же номером теперь другой вопрос — запись чужая. */
+  /**
+   * Уточнения этого кадра; под тем же номером теперь другой вопрос — запись чужая.
+   * Уточнение цитаты держится за сообщение: с `history.id` или `entry` его
+   * называет ключ черновика, под голым id сессии — отпечаток текста (`qk`).
+   * Не `version`: она другая у `live` и его пункта и после переименования.
+   */
   function asksFor(asks, frame) {
     const qs = questionsOf(frame);
-    return (asks || []).filter(a => qs.some(q => q.n === a.q && boundTo(a, q, frame)));
+    const named = draftKey(frame) !== frame?.id;
+    return (asks || []).filter(a => (a.quote
+      ? (frame?.kind === 'choices' || frame?.kind === 'review') && (named || a.qk === messageKey(frame))
+      : qs.some(q => q.n === a.q && boundTo(a, q, frame))));
   }
 
   /**
@@ -408,6 +432,21 @@
     if (best < 0) return null;
     const [i, o] = pos[best + want.length - 1];
     return { from: pos[best], to: [i, o + 1] };
+  }
+
+  /**
+   * Места цитаты уточнения. С узла `copy` идёт копия вопросов (`.ans-again`),
+   * `texts.length` — копии нет. Выделенное в копии приводится к основной; если
+   * кусок из вопросов, вторым — он же в копии.
+   */
+  function quotePlaces(texts, copy, quote, near) {
+    const main = texts.slice(0, copy);
+    const size = main.join('').replace(/\s+/g, '').length;
+    const found = findQuote(main, quote, near >= size ? near - size : near);
+    if (!found) return [];
+    // В копии те же узлы вопросов, что в начале основной; текста хода там нет.
+    const twin = ([i, o]) => [i + copy, o];
+    return found.to[0] < texts.length - copy ? [found, { from: twin(found.from), to: twin(found.to) }] : [found];
   }
 
   /**
@@ -563,8 +602,11 @@
     if (frame.readOnly && (key.length === 1 || key === 'Enter' || key === 'Backspace')) {
       return { state: { ...state, hint: readOnlyText(frame) }, handled: true };
     }
-    // `?` — уточнение текущего вопроса (Стас 23.12); можно ли, решает страница.
-    if (key === '?' && frame.kind === 'choices') return { ...same, clarify: state.current };
+    // `?` — уточнение выделенного или текущего вопроса; что из них и можно ли,
+    // решает страница. В `review` вопросов нет — `null`.
+    if (key === '?' && (frame.kind === 'choices' || frame.kind === 'review')) {
+      return { ...same, clarify: frame.kind === 'choices' ? state.current : null };
+    }
     // `r` — свой ответ без цитаты (Стас 10.12): в `review` то же, что Enter, в
     // `choices` — поле комментария без выделенного, буквой варианта не служит.
     if (key === 'r' && (frame.kind === 'choices' || takesReply(frame))) {
@@ -1151,21 +1193,27 @@
   function notesHtml(notes, asked = new Set()) {
     const items = notes.map((n, i) => {
       if (!n.saved && isOwn(n) && asked.has(n.q)) return '';
-      const quote = String(n.quote).replace(/\s+/g, ' ');
-      const short = quote.length > 60 ? `${quote.slice(0, 60)}…` : quote;
-      const cited = quote ? `<span class="ans-quote">${esc(short)}</span> - ` : isOwn(n) ? `${n.q} - ` : '';
+      const short = shortQuote(n.quote);
+      const cited = short ? `<span class="ans-quote">${esc(short)}</span> - ` : isOwn(n) ? `${n.q} - ` : '';
       return `<div class="ans-ann"><div class="ans-anntext">${cited}${esc(n.comment)}</div>${n.saved ? '' : noteButtons(i)}</div>`;
     }).join('');
     return items && `<div class="ans-anns">${items}</div>`;
   }
 
-  /** Блок уточнения под вопросом: заголовок сворачивает; пока ответа нет — `asking…`, не вышло — причина и `retry`. */
+  /** Цитата строкой не длиннее 60 знаков. */
+  function shortQuote(text) {
+    const quote = String(text).replace(/\s+/g, ' ');
+    return quote.length > 60 ? `${quote.slice(0, 60)}…` : quote;
+  }
+
+  /** Блок уточнения: заголовок сворачивает; пока ответа нет — `asking…`, не вышло — причина и `retry`. */
   function detailHtml(a, pathOf, sessionOf, vault) {
     const body = a.text ? `<div class="ans-msg">${markdown(a.text, pathOf, sessionOf, vault)}</div>`
       : a.error ? `<div class="ans-err">${esc(a.error)} <button type="button" class="ans-retry" data-at="${esc(a.at)}">retry</button></div>`
         : '<div class="ans-note">asking…</div>';
-    return `<div class="ans-detail"><button type="button" class="ans-dhead" data-at="${esc(a.at)}" aria-expanded="${!a.folded}">`
-      + `${a.folded ? '▸' : '▾'} ${a.ask ? `Details: ${esc(a.ask)}` : 'Details'}</button>${a.folded ? '' : body}</div>`;
+    const about = [a.quote && `«${shortQuote(a.quote)}»`, a.ask].filter(Boolean).join(' - ');
+    return `<div class="ans-detail" data-at="${esc(a.at)}"><button type="button" class="ans-dhead" data-at="${esc(a.at)}" aria-expanded="${!a.folded}">`
+      + `${a.folded ? '▸' : '▾'} ${about ? `Details: ${esc(about)}` : 'Details'}</button>${a.folded ? '' : body}</div>`;
   }
 
   /** Подсказка на время отправки: при кнопке Send рисуется в её строке. */
@@ -1253,7 +1301,7 @@
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${noteKey} own answer` : ''}` : '';
       const keys = f.notesOk === true && noteKey ? ` · select text, ${noteKey} comment` : '';
-      keysLine(`${f.readOnly ? keysSeen(act) : `${keysChoices(act)}${own}${clarify ? ' · ? details' : ''}${keys}`}${pages}`);
+      keysLine(`${f.readOnly ? keysSeen(act) : `${keysChoices(act)}${own}${clarify ? ' · ? details · select text, ? ask' : ''}${keys}`}${pages}`);
     } else if (f.kind === 'dialog') {
       ask = `<div class="ans-q current"><div class="ans-qtext">${namesHtml(f.dialog?.question || '', sessionOf)}</div>`
         + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${namesHtml(o.text, sessionOf)}</div>`).join('')
@@ -1269,7 +1317,8 @@
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
       const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${noteKey} comment` : '';
-      const actions = f.readOnly ? keysSeen(act) : keysReview(act, state.draft) + keys;
+      const asking = canClarify && !replying ? ' · select text, ? ask' : '';
+      const actions = f.readOnly ? keysSeen(act) : keysReview(act, state.draft) + keys + asking;
       if (replying) keysLine(KEYS_REPLY, replyCount(notes));
       else keysLine(actions + pages, f.readOnly ? '' : draftMark);
     } else {
@@ -1297,10 +1346,14 @@
     if (bottom) out.push(`<div class="ans-bottom">${bottom.join('')}</div>`);
     // Последним: страница прячет повтор, пока начало вопросов ещё на виду.
     else if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}${hint}</div>`);
+    // Уточнения цитат — одним контейнером в конце: под место цитаты их переносит
+    // страница (`placeQuoted`), а не найденная цитата оставляет блок здесь.
+    const quoted = asksFor(asks, f).filter(a => a.quote).map(a => detailHtml(a, pathOf, sessionOf, vault)).join('');
+    if (quoted) out.push(`<div class="ans-quoted">${quoted}</div>`);
     return out.join('');
   }
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
-    SENDING, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, annotateRefusal, draftKey, takesText, moveText,
+    SENDING, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf };
 });
