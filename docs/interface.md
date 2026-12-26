@@ -298,7 +298,9 @@ says why. Picks and typed text stay with their own message.
 For a Claude Code session the first `Ctrl+↑` also reads the session log
 (`ccfzf --answers`, up to 50 earlier answers; turns that only went to wait for
 something are skipped), so the answers the picker never saved are in the same
-row: `answer 7 of 23 · 19:04 · log`. Such an answer is read only
+row: `answer 7 of 23 · 19:04 · log`. The answer of the last turn is in that row
+only when the live panel has none (no window, nothing to answer) and the agent
+is neither working nor waiting on a dialog. Such an answer is read only
 (`read only: from the session log`). The list is read again for another session,
 after a sent answer, after `Ctrl+R` and when Answer is opened anew; `Ctrl+R` on
 an answer from the log keeps it on screen. If the log cannot be read (an older

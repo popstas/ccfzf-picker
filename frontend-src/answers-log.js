@@ -9,11 +9,14 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   /**
    * Страницы от старых к новым, последняя — `live`. `frame` — последний виденный
-   * кадр: пункт, который повторяет `live`, отдельной страницей не идёт.
+   * кадр: пункт, который повторяет `live`, отдельной страницей не идёт. Последний
+   * ход лога (`last`) — страница, только когда в `live` ответа нет (`none`) и ход
+   * не идёт.
    */
   function pagesOf(items, frame) {
     const repeated = frame?.entry === 'live' ? frame.history?.id : null;
-    const pages = (items || []).filter(i => !repeated || i.id !== repeated)
+    const bare = frame?.kind === 'none' && !['active', 'question'].includes(frame.state);
+    const pages = (items || []).filter(i => (!i.last || bare) && (!repeated || i.id !== repeated))
       .map(i => ({ entry: i.id, at: i.at, ...(i.text != null && { text: i.text }) }));
     return [...pages, { entry: 'live' }];
   }

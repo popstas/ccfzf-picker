@@ -4391,7 +4391,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Кадр менеджера в ряду страниц лога: номера и соседи — по списку. */
   function answersPaged(frame) {
     if (!answersLog?.items || answersLog.id !== frame?.id) return frame;
-    if (frame.entry === 'live') answersLog.live = frame;
+    // Без `entry` — тоже `live`: так приходит `none` без запомненных пунктов.
+    if ((frame.entry || 'live') === 'live') answersLog.live = frame;
     return window.AnswersLog.withPages(frame, answersPages());
   }
 
