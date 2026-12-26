@@ -30,7 +30,7 @@ test('отданная страница: shim.js раньше всех скри�
   const res = await fetch(base, { headers: { cookie: login.headers.get('set-cookie').split(';')[0] } });
   const html = await res.text();
   assert.strictEqual(res.status, 200);
-  assert.strictEqual(html.indexOf('<script'), html.indexOf('<script src="shim.js">'));
+  assert.strictEqual(html.indexOf('<script'), html.indexOf('<script src="shim.js" data-role="answers">'));
   assert.ok(html.indexOf('<link rel="manifest"') > 0);
   assert.ok(html.indexOf('interactive-widget=resizes-content') > 0, 'панель не должна уезжать под клавиатуру');
   assert.ok(html.lastIndexOf('</style>', html.indexOf('href="phone.css"')) > 0, 'phone.css после своих стилей');
@@ -40,14 +40,24 @@ test('отданная страница: shim.js раньше всех скри�
 });
 
 /** `shim.js` в vm с подставными браузерными объектами; `reply` — ответ службы. */
-function shimPage(reply = () => ({ status: 200, body: { ok: true, value: null } })) {
-  const store = new Map();
+function shimPage(reply = () => ({ status: 200, body: { ok: true, value: null } }), { role = 'answers', hash = '', stored = {} } = {}) {
+  const store = new Map(Object.entries(stored));
   const requests = [];
+  const replaced = [];
   const opened = [];
   const assigned = [];
   const listeners = {};
   const timers = [];
-  const element = () => ({ hidden: false, addEventListener: (name, fn) => { listeners[`button.${name}`] = fn; }, querySelector: () => element() });
+  // Один и тот же потомок на селектор: тест читает то, что записал shim.
+  const element = () => {
+    const found = {};
+    return {
+      hidden: false,
+      textContent: '',
+      addEventListener: (name, fn) => { listeners[`button.${name}`] = fn; },
+      querySelector: selector => (found[selector] ||= element()),
+    };
+  };
   const created = [];
   const fields = { 'ans-reply': { hidden: true }, 'ans-box': { hidden: true } };
   const classes = new Set();
@@ -55,13 +65,16 @@ function shimPage(reply = () => ({ status: 200, body: { ok: true, value: null } 
     navigator: { platform: 'Linux armv8l', clipboard: { writeText: async (text) => { store.set('clipboard', text); } } },
     document: {
       visibilityState: 'visible',
+      currentScript: { dataset: { role } },
       addEventListener: (name, fn) => { listeners[name] = fn; },
       createElement: () => { const el = element(); created.push(el); return el; },
       getElementById: id => fields[id],
       body: { classList: { add: c => classes.add(c) }, append: () => {} },
     },
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
-    location: { assign: url => assigned.push(url) },
+    location: { assign: url => assigned.push(url), hash, pathname: `/${role}/` },
+    history: { replaceState: (state, title, url) => replaced.push(url) },
+    URLSearchParams,
     fetch: async (url, init) => {
       const sent = { url, ...JSON.parse(init.body) };
       requests.push(sent);
@@ -79,7 +92,7 @@ function shimPage(reply = () => ({ status: 200, body: { ok: true, value: null } 
   vm.runInContext(SHIM, ctx, { filename: 'shim.js' });
   const tauri = ctx.window.__TAURI__;
   return {
-    ctx, tauri, store, requests, opened, assigned, listeners, timers, created, fields, classes,
+    ctx, tauri, store, requests, opened, assigned, replaced, listeners, timers, created, fields, classes,
     invoke: (cmd, args) => tauri.core.invoke(cmd, args),
   };
 }
@@ -104,10 +117,43 @@ test('команды старта роли answers не отклоняются, 
     ['set_picker_size', { fullscreen: false }], ['project_hotkeys_taken'], ['claude_usage'],
     ['editor_info', { editor: '' }], ['obsidian_vaults'], ['action_icons', { specs: [] }], ['page_log', { line: 'x' }],
   ]) await invoke(cmd, args);
-  assert.strictEqual(requests.length, 0);
+  // Конфиг собирает служба (имя машины менеджера); без неё — прежнее умолчание телефона.
+  assert.deepStrictEqual(requests.map(r => r.cmd), ['load_config']);
   assert.strictEqual(plain(await invoke('load_config')).taskStatusShow, false);
   // Без сети список не ждёт вечно и не роняет start(): пустое состояние с причиной.
   assert.deepStrictEqual(plain(await invoke('poll_now')), { state: null, error: 'the server is not reachable' });
+});
+
+test('конфиг, не прочитанный без сети, перечитывается с первым удачным опросом', async () => {
+  let online = false;
+  const { tauri, invoke, timers } = shimPage(() => (online
+    ? { status: 200, body: { ok: true, value: { state: { sessions: [] }, error: '' } } }
+    : null));
+  const events = [];
+  await tauri.webviewWindow.getCurrentWebviewWindow().listen('config-changed', () => events.push('config'));
+  await invoke('load_config');
+  timers[0]();
+  await flush();
+  assert.deepStrictEqual(events, []);
+  online = true;
+  timers[0]();
+  await flush();
+  timers[0]();
+  await flush();
+  assert.deepStrictEqual(events, ['config']);
+});
+
+test('роль окна — из data-role скрипта', () => {
+  assert.strictEqual(shimPage(undefined, { role: 'ask' }).tauri.webviewWindow.getCurrentWebviewWindow().label, 'ask');
+});
+
+test('служба не ответила на запуск — timed out, запрос один', async () => {
+  let out = null;
+  const { invoke, requests } = shimPage(() => out, { role: 'ask' });
+  await assert.rejects(invoke('new_session_mqtt', { cwd: '/srv/p', name: 'p', prompt: 'x' }), e => /timed out/.test(e));
+  assert.strictEqual(requests.length, 1);
+  out = { status: 502 };
+  await assert.rejects(invoke('new_session_mqtt', {}), e => /timed out/.test(e));
 });
 
 test('save_ui сливает ключи верхнего уровня, save_seen заменяет отметки', async () => {

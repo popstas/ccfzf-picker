@@ -1,4 +1,4 @@
-// Служба Answer для телефона: отдаёт страницу пикера из `frontend/` с заменой
+// Служба приложений телефона (Answer, Ask): отдаёт страницу пикера из `frontend/` с заменой
 // моста Tauri (`shim.js`) и исполняет её команды (`commands.js`). Слушает
 // только 127.0.0.1, наружу её выводит nginx. Установка — `docs/web.md`.
 const http = require('node:http');
@@ -13,6 +13,8 @@ const PORT = 5791;
 const TUNNEL_PORT = 9732;
 const BODY_LIMIT = 64 * 1024;
 const COOKIE = 'cw';
+// Приложения телефона: путь `/<ключ>/` — одна страница пикера, роль окна ей называет `shim.js`.
+const APPS = { answer: { title: 'Answer', role: 'answers' }, ask: { title: 'Ask', role: 'ask' } };
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -24,18 +26,31 @@ const TYPES = {
 };
 
 // Свои файлы службы поверх `frontend/`; `true` — отдаются и без cookie:
-// манифест и значки браузер просит без неё.
+// значки (и манифест) браузер просит без неё.
 const OWN = {
-  'shim.js': [path.join(__dirname, 'shim.js'), false],
-  'phone.css': [path.join(__dirname, 'phone.css'), false],
-  'manifest.webmanifest': [path.join(__dirname, 'manifest.webmanifest'), true],
-  'icon-192.png': [path.join(__dirname, 'icon-192.png'), true],
-  'icon-512.png': [path.join(__dirname, '..', 'src-tauri', 'icons', 'icon.png'), true],
+  'shim.js': [() => path.join(__dirname, 'shim.js'), false],
+  'phone.css': [() => path.join(__dirname, 'phone.css'), false],
+  'icon-192.png': [app => path.join(__dirname, 'icons', `${app}-192.png`), true],
+  'icon-512.png': [app => path.join(__dirname, 'icons', `${app}-512.png`), true],
 };
 
+/** `id` у Answer — прежний `start_url`: установленное приложение остаётся тем же. */
+const manifest = app => JSON.stringify({
+  id: `/${app}/`,
+  name: APPS[app].title,
+  short_name: APPS[app].title,
+  start_url: `/${app}/`,
+  scope: `/${app}/`,
+  display: 'standalone',
+  launch_handler: { client_mode: 'navigate-existing' },
+  background_color: '#1e1f22',
+  theme_color: '#1e1f22',
+  icons: [192, 512].map(n => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png' })),
+});
+
 // Ключ едет после `#`: в запрос и журнал nginx он не попадает.
-const LOGIN_PAGE = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Answer</title></head>
+const loginPage = title => `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head>
 <body style="font:16px sans-serif;padding:24px"><p id="m">Signing in…</p>
 <script>
 const m = document.getElementById('m');
@@ -45,7 +60,7 @@ const offline = () => { m.textContent = 'The server is not reachable.'; };
 // Без ключа: переход мог прийти без cookie (старая Strict при запуске приложения), свой запрос её несёт.
 if (!key) fetch('./').then(r => {
   if (r.ok && !r.redirected) location.replace('./');
-  else m.textContent = 'Open the sign-in link to use Answer on this device.';
+  else m.textContent = 'Open the sign-in link to use ${title} on this device.';
 }, offline);
 else fetch('login', { method: 'POST', body: JSON.stringify({ key }) }).then(
   r => { if (r.ok) location.replace('./'); else m.textContent = 'Wrong key - open a fresh sign-in link.'; },
@@ -129,13 +144,13 @@ function createWebServer({ key, origin, commands, frontendDir }) {
     }
   }
 
-  function page(req, res) {
+  function page(req, res, role) {
     let html = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8');
     // shim.js — первым: мост нужен раньше любого скрипта страницы. Стили — последними, чтобы перебивать.
     html = html.replace('<head>', () => `<head>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="shim.js"></script>`)
+<script src="shim.js" data-role="${role}"></script>`)
       .replace('</head>', () => '<link rel="stylesheet" href="phone.css">\n</head>');
     // Cookie заново: год идёт от последнего открытия.
     send(req, res, 200, TYPES['.html'], html, setCookie);
@@ -151,30 +166,31 @@ function createWebServer({ key, origin, commands, frontendDir }) {
   async function route(req, res) {
     const url = req.url.split('?')[0];
     const get = req.method === 'GET';
-    if (get && url === '/answer') return send(req, res, 308, undefined, '', { location: '/answer/' });
-    if (url === '/answer/login') {
-      if (get) return send(req, res, 200, TYPES['.html'], LOGIN_PAGE);
+    const [, app, name] = /^\/([^/]+)(?:\/(.*))?$/.exec(url) || [];
+    if (!Object.hasOwn(APPS, app)) return send(req, res, 404);
+    if (name === undefined) return get ? send(req, res, 308, undefined, '', { location: `/${app}/` }) : send(req, res, 404);
+    if (name === 'login') {
+      if (get) return send(req, res, 200, TYPES['.html'], loginPage(APPS[app].title));
       const body = await readJson(req, res);
       if (!body) return;
       if (typeof body.key !== 'string' || !same(mac(body.key), mac(key))) return send(req, res, 403);
       return send(req, res, 204, undefined, '', setCookie);
     }
-    if (!url.startsWith('/answer/')) return send(req, res, 404);
+    if (get && name === 'manifest.webmanifest') return send(req, res, 200, TYPES['.webmanifest'], manifest(app));
     // Только имя файла: ни слэшей, ни `%`, ни точки в начале.
-    const name = url.slice('/answer/'.length);
     const own = get && Object.hasOwn(OWN, name) ? OWN[name] : null;
-    if (own?.[1]) return file(req, res, own[0]);
+    if (own?.[1]) return file(req, res, own[0](app));
     if (!signedIn(req)) {
-      if (url.startsWith('/answer/api/')) return send(req, res, 401);
-      return send(req, res, 302, undefined, '', { location: '/answer/login' });
+      if (name.startsWith('api/')) return send(req, res, 401);
+      return send(req, res, 302, undefined, '', { location: `/${app}/login` });
     }
-    if (req.method === 'POST' && url === '/answer/api/invoke') {
+    if (req.method === 'POST' && name === 'api/invoke') {
       if (req.headers.origin !== origin) return send(req, res, 403);
       return invoke(req, res);
     }
     if (!get) return send(req, res, 404);
-    if (name === '') return page(req, res);
-    if (own) return file(req, res, own[0]);
+    if (name === '') return page(req, res, APPS[app].role);
+    if (own) return file(req, res, own[0](app));
     if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name) || !Object.hasOwn(TYPES, path.extname(name))) return send(req, res, 404);
     return file(req, res, path.join(frontendDir, name));
   }
@@ -199,7 +215,7 @@ if (require.main === module) {
   createWebServer({
     key: WEB_KEY,
     origin: WEB_ORIGIN.replace(/\/+$/, ''),
-    commands: createCommands({ managerPort: TUNNEL_PORT, runCcfzf }),
+    commands: createCommands({ managerPort: TUNNEL_PORT, runCcfzf, windowHost: process.env.WINDOW_HOST || '' }),
     frontendDir: path.join(__dirname, '..', 'frontend'),
-  }).listen(PORT, '127.0.0.1', () => console.log(`answer web on 127.0.0.1:${PORT}`));
+  }).listen(PORT, '127.0.0.1', () => console.log(`phone web on 127.0.0.1:${PORT}`));
 }

@@ -1,4 +1,4 @@
-// Команды страницы Answer с телефона. Тексты отказов — те же, что у Rust
+// Команды приложений телефона (Answer, Ask). Тексты отказов — те же, что у Rust
 // (`src-tauri/src/manager_answers.rs`, `state_source.rs`): страница одна.
 const http = require('node:http');
 const { execFile } = require('node:child_process');
@@ -6,6 +6,9 @@ const { execFile } = require('node:child_process');
 const FRAME_ROUTE = '/claude-wt/session-answers';
 const PRESS_ROUTE = '/claude-wt/session-answers/press';
 const SEEN_ROUTE = '/claude-wt/session-seen';
+const OPEN_ROUTE = '/claude-wt/session-open';
+const UNREAD_ROUTE = '/claude-wt/session-unread';
+const FOCUS_ROUTE = '/claude-wt/focus';
 // Менеджер принимает только loopback и свой Host, а мы ходим туннелем с другого порта.
 const MANAGER_HOST = '127.0.0.1:9722';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,7 +16,7 @@ const UNREACHABLE = 'the PC is not reachable';
 const MAY_BE_TYPED = 'the answer may still be in the input box, check the session window';
 const POLL_TTL = 3000;
 
-function createCommands({ managerPort, runCcfzf, frameTimeoutMs = 5000, pressTimeoutMs = 10000 }) {
+function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs = 5000, pressTimeoutMs = 10000, openTimeoutMs = 10000 }) {
   /** Один запрос к менеджеру, без повторов: второй раз напечатал бы ответ дважды. */
   function send(route, payload, ms) {
     return new Promise((resolve, reject) => {
@@ -74,6 +77,25 @@ function createCommands({ managerPort, runCcfzf, frameTimeoutMs = 5000, pressTim
     throw new Error(`manager refused ${route}: status ${code}${reason && `: ${reason}`}`);
   }
 
+  /** Просьба, у ответа на которую читают только отказ (как `manager_http.rs`). Без повторов. */
+  async function ask(route, payload, ms = frameTimeoutMs) {
+    let reply;
+    try {
+      reply = await send(route, JSON.stringify(payload), ms);
+    } catch (err) {
+      // Запуск после отправки неясен; по словам `timed out` страница велит проверить список.
+      if (route !== OPEN_ROUTE || err.code === 'ECONNREFUSED') throw new Error(UNREACHABLE);
+      throw new Error(`timed out: no reply from the manager (${err.message})`);
+    }
+    let body;
+    try { body = JSON.parse(reply.text); } catch { /* тела не по контракту решает статус */ }
+    if (reply.code !== 200) {
+      const reason = typeof body?.error === 'string' ? body.error.trim() : '';
+      throw new Error(`manager refused ${route}: status ${reply.code}${reason && `: ${reason}`}`);
+    }
+    return body;
+  }
+
   async function ccfzf(args, stdin) {
     const out = await runCcfzf(args, stdin);
     // Код 2 у `--answers` — ccfzf прежней версии, ушедший в fzf без tty.
@@ -122,6 +144,28 @@ function createCommands({ managerPort, runCcfzf, frameTimeoutMs = 5000, pressTim
 
     async list_skills({ cwd }) {
       return ccfzf(['--skills'], `${cwd}\n`);
+    },
+
+    load_config() {
+      return { taskStatusShow: false, windowHost };
+    },
+
+    async new_session_mqtt({ cwd, name, prompt, background }) {
+      if (![cwd, name, prompt].every(v => typeof v === 'string' && v.trim())) throw new Error('cwd, name and prompt are required');
+      await ask(OPEN_ROUTE, { action: 'terminal-prompt', cwd, name, prompt, ...(background === true && { background }) }, openTimeoutMs);
+    },
+
+    async suggest_session_name({ text, head }) {
+      return ccfzf(['--session-name', ...(head === true ? ['head'] : [])], String(text ?? ''));
+    },
+
+    async unread_session_mqtt({ id }) {
+      await ask(UNREAD_ROUTE, { id });
+    },
+
+    async focus_window_mqtt({ id }) {
+      const reply = await ask(FOCUS_ROUTE, { id, raiseOnly: true });
+      if (reply?.ok === false) throw new Error(String(reply.reason || '').trim() || 'the manager did not raise the window');
     },
 
     async seen_session_mqtt({ id }) {
