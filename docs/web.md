@@ -68,6 +68,17 @@ phone ──https──> nginx ──> 127.0.0.1:5791 (web/server.js) ──> cc
    }
    ```
 
+## Update
+
+The pages are served from that clone, so a new version of the picker reaches the
+phone only after the clone is updated and the service restarted (the unit
+rebuilds the pages on start):
+
+```sh
+git -C ~/projects/js/ccfzf-picker pull --ff-only
+systemctl --user restart ccfzf-web
+```
+
 ## Sign in
 
 Open this link on the phone once (print it on the server, do not paste it into a
