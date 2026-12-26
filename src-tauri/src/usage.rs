@@ -70,7 +70,7 @@ mod tests {
 
     #[test]
     fn free_text_never_gets_into_the_log() {
-        for id in ["", "My session", "/home/x", "type:work", "Open", "-x", &"a".repeat(42)] {
+        for id in ["", "My session", "a/b", "type:work", "Open", "-x", &"a".repeat(42)] {
             assert_eq!(entry("t", id, "picker", "key"), None, "{id:?} прошёл в журнал");
         }
         assert!(entry("t", &"a".repeat(41), "picker", "key").is_some());

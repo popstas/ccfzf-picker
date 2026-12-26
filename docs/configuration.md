@@ -97,3 +97,32 @@ in minutes for the five-hour window (red above `+15m`), in days for the week.
 The picker fetches the JSON once a minute; data older than about five minutes
 or a failed fetch turns the whole block grey, keeping the last known values,
 and the failure is written to the Log tab. Empty — no block.
+
+## Feature usage log
+
+The picker notes which of its features you use, to tell which ones are never
+used. One line per action goes to `~/.config/ccfzf-picker/usage.jsonl`
+(`%USERPROFILE%\.config\ccfzf-picker\usage.jsonl` on Windows):
+
+```
+{"id":"list.open","t":"2026-12-26T10:00:00+05:00","via":"key","win":"picker"}
+```
+
+Time, feature id, window (`picker`, `ask`, `answers`, `tray`, `global`) and
+`key` or `mouse` - nothing else: no search text, session names or ids, paths or
+project names, and configured actions and project types are not named. The file
+stays on this machine and is only appended to (a few MB a year at most). The
+phone page is not counted. There is no switch; deleting the file starts over.
+
+The report, from a checkout of this repository (files from several machines add
+up):
+
+```
+node scripts/usage-report.js [--days 30] [--ui ui.json] [--config config.yaml] usage.jsonl...
+```
+
+It lists every feature with the last day it was used, the days with a use out of
+the last 30 and the total, unused ones first; features that are rare by nature
+are marked. With `--ui` and `--config` it also says which passive features
+(columns, checkboxes, config switches) are on - from the config only those
+`true`/`false` values are read out.

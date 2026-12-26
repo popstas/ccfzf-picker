@@ -5597,8 +5597,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }, notesNow());
     if (out.handled) {
       e.preventDefault();
-      // Зажатый Enter второй раз не отправляет.
       globalThis.used?.(window.Features.answersFeature(out));
+      // Зажатый Enter второй раз не отправляет.
       if (!e.repeat) applyAnswers(out);
     } else {
       guardFieldKeys(e, answersReply);
@@ -6547,7 +6547,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function choose(opts = {}) {
     const row = rows[active];
     if (!row) return;
-    globalThis.used?.(window.Features.rowFeature(row, { noAutoplace: opts.noAutoplace, prompt: row.kind === 'project' && projectPromptTarget() }));
+    globalThis.used?.(window.Features.rowFeature(row,
+      { noAutoplace: opts.noAutoplace, prompt: row.kind === 'project' && projectPromptTarget() }));
     // Заголовок секции: Enter на нём не открывает ничего, а сворачивает или
     // разворачивает секцию. Стоит до разбора обычных видов строк: сессии за
     // ним нет вовсе, и любая ветка ниже приняла бы его за строку без id.
@@ -8485,7 +8486,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // До запроса имени: второй Enter не должен открыть вторую сессию.
     askSending = true;
-    globalThis.used?.(model ? 'ask.send-model' : 'ask.send');
+    globalThis.used?.(chord === 'Ctrl+Shift+Enter' ? 'ask.send-strong' : model ? 'ask.send-model' : 'ask.send');
     askBox.readOnly = true;
     if (askStart) askStart.disabled = true;
     paintAsk();
@@ -8759,14 +8760,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // Смена ширины переносит строки иначе — высоту мерить заново.
   window.addEventListener('resize', fitAsk);
 
-  // Режим, набранный в поиске: один раз при смене, и только набранный руками —
-  // программная запись `search.value` этих событий не шлёт. Слушатель стоит до
-  // onSearchInput: тот стирает `/a`.
-  let typedBefore = '';
-  search.addEventListener('beforeinput', () => { typedBefore = search.value; });
+  // Режим, набранный в поиске: только набранный руками (программная запись
+  // `search.value` этих событий не шлёт) и раз за ввод — `/projects` проходит
+  // через `/p`. Слушатель стоит до onSearchInput: тот стирает `/a`.
+  let modeBefore = 'sessions';
+  let typedMode = '';
+  search.addEventListener('beforeinput', () => {
+    modeBefore = window.PickerMode.parseQuery(search.value).mode;
+    if (!search.value) typedMode = '';
+  });
   search.addEventListener('input', () => {
     const { mode } = window.PickerMode.parseQuery(search.value);
-    if (mode !== window.PickerMode.parseQuery(typedBefore).mode) globalThis.used?.(window.Features.MODE_FEATURES[mode]);
+    if (mode === modeBefore || mode === typedMode || !window.Features.MODE_FEATURES[mode]) return;
+    typedMode = mode;
+    globalThis.used?.(window.Features.MODE_FEATURES[mode]);
   });
   search.addEventListener('input', onSearchInput);
   // Кнопки и галки статуслайна: на захвате, потому что сами кнопки всплытие гасят.

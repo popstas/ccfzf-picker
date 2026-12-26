@@ -28,6 +28,7 @@
 | Релиз | [`docs/rules/release.md`](docs/rules/release.md) | 4 | тег и workflow, версия в трёх файлах, сабмодуль в CI, рычаги размера в `CARGO_PROFILE_RELEASE_*`, замеры, NSIS, маковская сборка без подписи, homebrew-каска |
 | Тема | [`docs/rules/theme.md`](docs/rules/theme.md) | 5 | токены палитры в `theme.css`, исключение `--deploy`, `system` как снятый атрибут, тема окна настроек до загрузки, знак GitHub по теме, цвет значка в трее |
 | Иконки и хоткеи | [`docs/rules/icons-and-hotkeys.md`](docs/rules/icons-and-hotkeys.md) | 5 | `icon.ico`, что правится руками в `src-tauri/icons/`, умолчание хоткея, отказ регистрации, `HOME` на Windows |
+| Журнал фич | [`docs/rules/usage-log.md`](docs/rules/usage-log.md) | 3 | `usage.jsonl`, каталог `features.js`, где ставить точку записи, что в журнал не попадает, `globalThis.used?.` |
 | Ревью | [`docs/rules/review.md`](docs/rules/review.md) | — | бриф ревьюера: что за проект, настоящие поломки, радиус, планка severity, что не дефект, что держать в синхроне |
 
 Указатель — не пересказ: правило живёт в своём файле целиком, и решать по
