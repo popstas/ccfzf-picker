@@ -73,6 +73,8 @@ The picker has up to three windows, and all of them can be open at once: the
 - The session list is read from the aggregator every second only while the list
   is shown — over one long `ssh` connection when the host's `ccfzf` offers a
   stream, by a separate request each time otherwise or when the stream breaks.
+  Sessions of this machine (`localSource`) are read every ten seconds, and at
+  once after you open or change something in the picker.
   With only Ask and Answer open it is read every ten seconds, so the
   session status, ages, cache timer and `@` suggestions there can lag by that
   much; showing any picker window, a sent answer and a written task status read

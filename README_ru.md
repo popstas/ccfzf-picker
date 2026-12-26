@@ -370,7 +370,8 @@ cargo tauri build             # сборка
 `localSource: true` adds a second source: the picker runs `ccfzf --state` here,
 as a process, without ssh. Both lists are shown as one — a session keeps the
 machine of its window, and a session with no window belongs to the source that
-reported it.
+reported it. This machine's list is read every ten seconds, and at once after
+your own action in the picker.
 
 `ccfzf` is taken from `PATH`. If it is not there, the picker unpacks the copy
 built into the binary (`~/.config/ccfzf-picker/ccfzf`) and runs it through

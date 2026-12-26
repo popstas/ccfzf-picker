@@ -536,7 +536,7 @@ mod tests {
         assert!(s.answer(&a).is_none());
         let parts = parts_of(&sources, &polled, &s, &[]);
         assert_eq!(parts[0].1.as_ref().unwrap()["sessions"], json!([]));
-        assert_eq!(due_sources(&sources, true, &s).len(), 1);
+        assert_eq!(due_sources(&sources, true, None, now, &s).len(), 1);
         // Строка, данная после разового ответа, снова главная.
         s.take(line(&a, 1, full(13)), now);
         assert_eq!(s.answer(&a).unwrap()["generated"], 13);
@@ -552,12 +552,12 @@ mod tests {
         let sources = [a.clone(), local.clone()];
         s.note(&a, &full(1));
         s.sync(&sources, Some(1), now);
-        assert_eq!(due_sources(&sources, true, &s).len(), 2, "до первой строки — опрос");
+        assert_eq!(due_sources(&sources, true, None, now, &s).len(), 2, "до первой строки — опрос");
         s.take(line(&a, 1, full(2)), now);
-        assert_eq!(due_sources(&sources, true, &s), [&local]);
-        assert_eq!(due_sources(&sources, false, &s).len(), 2, "poll_now и трекер спрашивают всех");
+        assert_eq!(due_sources(&sources, true, None, now, &s), [&local]);
+        assert_eq!(due_sources(&sources, false, Some(now), now, &s).len(), 2, "poll_now и трекер спрашивают всех");
         s.take(down(&a, 1), now);
-        assert_eq!(due_sources(&sources, true, &s).len(), 2);
+        assert_eq!(due_sources(&sources, true, None, now, &s).len(), 2);
     }
 
     #[test]

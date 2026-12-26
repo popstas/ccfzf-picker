@@ -8,9 +8,10 @@ pub const VISIBLE_TICK: Duration = Duration::from_secs(1);
 /// статус сессии, возраст и подсказки `@`, а каждый опрос стоит ssh, прохода
 /// агрегатора и перерисовки скрытого списка.
 pub const PANEL_TICK: Duration = Duration::from_secs(10);
-/// Такт остальных источников, пока у какого-то живой поток: столько выходил
-/// круг «секунда сна и ssh», и местному источнику незачем запускаться чаще.
-pub const MIXED_TICK: Duration = Duration::from_millis(1500);
+/// Такт местного источника: каждый его вызов — запуск python на этой машине
+/// (125-141 мс процессора на ноутбуке), а раз в секунду меняться там нечему.
+/// Своё действие, показ, `poll_now` и трекер спрашивают его вне очереди.
+pub const LOCAL_TICK: Duration = Duration::from_secs(10);
 /// Как часто неизменный поток всё же сливается заново: метки продления
 /// (`auto_compact::mark_extend`) меняются со временем, а не с ответом.
 const MARKS_REFRESH: Duration = Duration::from_secs(30);
@@ -186,10 +187,26 @@ fn ask(source: &Source, fresh_dump: bool, memo: &Mutex<crate::state_memo::Memo>)
     crate::state_memo::fetch_with(memo, source, |key| crate::state_source::fetch(source, fresh_dump, key))
 }
 
-/// Кого спрашивать этим витком: плановый такт живой поток не дублирует, а на
-/// сигнал (показ, `poll_now`, трекер, всплеск) спрашиваются все.
-pub(crate) fn due_sources<'a>(sources: &'a [Source], scheduled: bool, streams: &Streams) -> Vec<&'a Source> {
-    sources.iter().filter(|s| !(scheduled && streams.answer(s).is_some())).collect()
+/// Кого спрашивать этим витком. На сигнал и всплеск (`planned` — ложь) — всех;
+/// плановым тактом ssh — пока у него нет живого потока, местный — раз в
+/// `LOCAL_TICK`, а между этим в слиянии стоит прошлый его ответ.
+pub(crate) fn due_sources<'a>(
+    sources: &'a [Source],
+    planned: bool,
+    local_asked: Option<std::time::Instant>,
+    now: std::time::Instant,
+    streams: &Streams,
+) -> Vec<&'a Source> {
+    sources
+        .iter()
+        .filter(|s| {
+            !planned
+                || match s {
+                    Source::Local => local_asked.map_or(true, |at| now.duration_since(at) >= LOCAL_TICK),
+                    Source::Ssh(_) => streams.answer(s).is_none(),
+                }
+        })
+        .collect()
 }
 
 /// Что слить: у спрошенного только что — его ответ, у остальных — ответ живого
@@ -317,6 +334,8 @@ enum Signal {
     Stream(state_stream::Event),
     /// Сменились настройки: потоки закрыть и опросить заново.
     Config,
+    /// Пикер поменял что-то в списке сам: спросить все источники вне очереди.
+    Acted,
 }
 
 /// Последнее, что известно об агрегаторе.
@@ -533,6 +552,7 @@ impl Poller {
             let mut polled: HashMap<String, Result<Value, String>> = HashMap::new();
             // Когда кэш собран из строки потока; после опроса `None`.
             let mut merged_at: Option<std::time::Instant> = None;
+            let mut local_asked: Option<std::time::Instant> = None;
             let mut scheduled = false;
             let mut visible = false;
             let mut delay = BACKGROUND_MIN;
@@ -620,9 +640,13 @@ impl Poller {
                     }
                 } else if !idle && due {
                     let fresh_dump = bursting.is_some();
-                    let due = due_sources(&sources, scheduled, &streams);
+                    let now = std::time::Instant::now();
+                    let planned = scheduled && bursting.is_none();
+                    let due = due_sources(&sources, planned, local_asked, now, &streams);
+                    if due.contains(&&Source::Local) {
+                        local_asked = Some(now);
+                    }
                     let mut changed = false;
-                    // Все источники на потоках — плановому такту делать нечего.
                     if !due.is_empty() {
                         for source in &due {
                             let part = ask(source, fresh_dump, &thread_memo);
@@ -634,6 +658,10 @@ impl Poller {
                         let parts = parts_of(&sources, &polled, &streams, &due);
                         changed = accept(&app, parts, visible, &thread_cache, &mut prev_fingerprint, &mut sent);
                         merged_at = None;
+                    } else if visible && sources.iter().all(|s| streams.answer(s).is_none()) {
+                        // Спрашивать некого (один местный между своими тактами),
+                        // а поток не тикает: время странице всё равно идёт.
+                        publish(&app, &thread_cache, &mut sent, false);
                     }
                     if let Some((step, started)) = bursting {
                         // Шаг съеден: следующий отмеряется от того же якоря.
@@ -664,8 +692,6 @@ impl Poller {
                     SIGNAL_TICK
                 } else if let Some((step, started)) = bursting {
                     burst_sleep(step, started.elapsed())
-                } else if streams.running() {
-                    delay.max(MIXED_TICK)
                 } else {
                     delay
                 };
@@ -688,17 +714,18 @@ impl Poller {
                         let now = std::time::Instant::now();
                         let Some(event) = event else { return streams.expire(now) };
                         let took = streams.take(event, now);
-                        let all_streaming = sources.iter().all(|s| streams.answer(s).is_some());
+                        // Плановый такт никого не отдаст: местный ждёт своих
+                        // десяти секунд, остальные на потоках.
+                        let all_streaming =
+                            sources.iter().all(|s| *s == Source::Local || streams.answer(s).is_some());
                         match took {
                             Took::Down => return true,
                             Took::Nothing => {}
                             // Остальные источники опрашиваются по такту — тот и отдаст.
                             Took::Same if !all_streaming => {}
-                            Took::Same if sources.len() == 1
-                                && merged_at.is_some_and(|at| at.elapsed() < MARKS_REFRESH) =>
-                            {
+                            Took::Same if merged_at.is_some_and(|at| at.elapsed() < MARKS_REFRESH) => {
                                 // Изменилось одно `generated`: без слияния и копий.
-                                let generated = streams.answer(&sources[0]).and_then(|a| a.get("generated"));
+                                let generated = sources.iter().find_map(|s| streams.answer(s)?.get("generated"));
                                 if let (Some(state), Some(g)) = (thread_cache.lock().unwrap().state.as_mut(), generated) {
                                     state["generated"] = g.clone();
                                 }
@@ -745,6 +772,8 @@ impl Poller {
                     }
                     // Трекер сказал, что состав окон изменился: опрос на
                     // следующем витке, без всякой задержки.
+                    // Опрос всех — на следующем витке: такт не плановый.
+                    Woke::Got(Signal::Acted) => {}
                     Woke::Tracker | Woke::Elapsed | Woke::StreamDown => {}
                     Woke::Gone => return,
                 }
@@ -768,6 +797,13 @@ impl Poller {
 
     pub fn nudge(&self) {
         self.signal(Signal::Nudge);
+    }
+
+    /// Своё действие изменило строку: местный источник иначе ждал бы до
+    /// `LOCAL_TICK`, и следующий ответ с прошлым его списком стёр бы правку.
+    /// Не `nudge`: тот отдаёт кэш, в котором правки ещё нет.
+    pub fn acted(&self) {
+        self.signal(Signal::Acted);
     }
 
     /// Пикер открыл что-то, кончающееся терминалом.
@@ -908,6 +944,29 @@ mod tests {
         });
         assert!(matches!(woke, Woke::Elapsed));
         assert_eq!(order, [true, true, false]);
+    }
+
+    #[test]
+    fn the_local_source_is_asked_every_ten_seconds_and_at_once_on_a_signal() {
+        let streams = Streams::new(Box::new(|_, _, _| Err("no stream".into())));
+        let sources = [Source::Ssh("h".into()), Source::Local];
+        let start = std::time::Instant::now();
+        let (mut local_asked, mut local, mut ssh) = (None, 0, 0);
+        for i in 0..30 {
+            let now = start + Duration::from_secs(i);
+            for source in due_sources(&sources, true, local_asked, now, &streams) {
+                if *source == Source::Local {
+                    local_asked = Some(now);
+                    local += 1;
+                } else {
+                    ssh += 1;
+                }
+            }
+        }
+        assert_eq!((local, ssh), (3, 30));
+        // `opened()`, `poll_now`, показ, трекер, всплеск — тотчас.
+        let now = start + Duration::from_secs(30);
+        assert_eq!(due_sources(&sources, false, Some(now), now, &streams).len(), 2);
     }
 
     #[test]
