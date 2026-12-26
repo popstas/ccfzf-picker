@@ -3332,9 +3332,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Номер секции — на строке: по нему ходят стрелки (picker-sections.js).
       for (let n = before; n < rows.length; n++) rows[n].block = i;
       const body = blockBodies.get(section.key);
-      const plan = window.PickerListSync.planListSync(
-        renderedBlocks.get(section.key), items, body.children.length);
-      applyPlan(body, plan);
+      const plan = mt('plan', () => window.PickerListSync.planListSync(
+        renderedBlocks.get(section.key), items, body.children.length));
+      mt('dom', () => applyPlan(body, plan));
       renderedBlocks.set(section.key, { keys: plan.keys, html: plan.html });
     });
     const scrollers = scrolled.length ? blockScrollers() : null;
