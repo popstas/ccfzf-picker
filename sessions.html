@@ -1378,8 +1378,9 @@
   <button type="button" class="pb-cancel" data-key="Escape">Cancel</button>
   <button type="button" data-key="Tab">Next</button>
   <button type="button" data-key="q">Seen</button>
-  <button type="button">Refresh</button>
+  <button type="button" class="pb-refresh">Refresh</button>
   <button type="button" class="pb-start">Start</button>
+  <button type="button" class="pb-task">+ Task</button>
 </div>
 <div id="actions-backdrop" aria-hidden="true">
   <div id="actions-menu" role="menu">
@@ -2530,6 +2531,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const dotClass = project.liveCount
       ? 'dot active'
       : (project.sessionCount ? 'dot' : 'dot closed');
+    // На телефоне колонки счётчиков съедали имя проекта: только имя, каталог и возраст.
+    if (phoneList()) {
+      const dir = projectLine(project.label, project.cwd);
+      return {
+        key: `p:${project.id}`,
+        html: `<div class="row project${stale}" data-index="${index}"><div class="${dotClass}"></div>`
+          + `<div class="text"><div class="name"><span class="label">${escapeHtml(project.label)}</span></div>`
+          + `${dir ? `<div class="cwd">${escapeHtml(dir)}</div>` : ''}</div>`
+          + `<div class="meta">${ageHtml(project, nowSec)}</div></div>`,
+      };
+    }
     // Подсказка — через тот же titleAttr, что у сессий, и по-прежнему
     // полный путь: она про то, чего в теле строки не видно. Тело же теперь
     // показывает не путь, а basename — и не показывает вовсе, когда его уже
@@ -2783,6 +2795,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       window.SessionWindows.minimizedHere(session, null, CONFIG.windowHost),
       rowKind === 'session' ? snoozeOptsFor(session) : undefined,
     );
+    if (phoneList()) return { key: rowKey(session), html: phoneRowHtml(session, index, rowKind, stale, nowSec) };
     // Basename каталога, а не сокращённый путь — и вовсе без строки, когда
     // имя сессии уже назвало тот же проект (projectLine, Task 11). Полный
     // путь остаётся в titleAttr ниже, через shortPath — подсказка не меняется.
@@ -3395,8 +3408,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Здесь, а не на каждом из выходов из режима: строку поиска чистят и мимо
     // onSearchInput (beginShow).
     if (mode !== 'transcripts') transcriptSearch.reset();
-    const searchStatus = mode === 'transcripts'
-      ? window.TranscriptSearch.status(CONFIG.sshHost, transcriptSearch.state(), query) : '';
+    const searchStatus = mode !== 'transcripts' ? ''
+      : phoneList() ? PHONE_NO : window.TranscriptSearch.status(CONFIG.sshHost, transcriptSearch.state(), query);
     if (mode === 'answers') {
       // Набранный руками `/a` спрашивает первую ждущую; остальные входы
       // ставят состояние до перерисовки (openAnswers).
@@ -6638,14 +6651,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     menuKey = null;
     actionsBackdrop.classList.remove('open');
     actionsBackdrop.setAttribute('aria-hidden', 'true');
-    search.focus();
+    if (!phoneList()) search.focus();
   }
 
   function closeInfo() {
     infoOpen = false;
     infoBackdrop.classList.remove('open');
     infoBackdrop.setAttribute('aria-hidden', 'true');
-    search.focus();
+    if (!phoneList()) search.focus();
   }
 
   /**
@@ -6941,8 +6954,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   list.addEventListener('pointerdown', (e) => {
     if (menuOpen || infoOpen || keysOpen || commentOpen) return;
-    // Только левой кнопкой: правая открывает меню строки.
-    if (e.button !== 0) return;
+    // Только левой кнопкой: правая открывает меню строки. На телефоне порядок секций не таскают.
+    if (e.button !== 0 || phoneList()) return;
     const node = e.target.closest('.row.section');
     if (!node) return;
     // Заголовок бывает строкой только там, где секции — постоянный список:
@@ -7007,7 +7020,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     keysOpen = false;
     keysBackdrop.classList.remove('open');
     keysBackdrop.setAttribute('aria-hidden', 'true');
-    search.focus();
+    if (!phoneList()) search.focus();
   }
 
   /**
@@ -7185,6 +7198,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       windowHere: rowCanFocus(row),
       inBackground: inBackground(row),
     });
+    if (phoneList()) return window.SessionActions.phoneActions(actions, { canRaise: rowCanFocus(row) });
     if (window.OpenTransport.canOpenRemote(row, openManagerHere(), CONFIG.windowHost, managerReachable())) {
       actions.push({
         id: 'open-remote',
@@ -7655,6 +7669,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!row || row.kind === 'child-strip' || row.kind === 'tail') return;
     const action = actionsFor(row).find(a => a.id === id);
     if (!action) return;
+    // Пункт есть только в меню телефона (`phoneActions`); отказ покажет focusSession.
+    if (id === 'raise') {
+      focusSession(row, true);
+      return;
+    }
     // Эти три запускают в каталоге мимо openSession.
     if (row.missing && ['new', 'terminal', 'open-remote'].includes(id)) return showGone(row);
     // Настроенные действия проверяются первыми: встроенных id немного, но
@@ -8274,6 +8293,35 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return Boolean(globalThis.document?.body?.classList?.contains?.('phone'));
   }
 
+  const PHONE_NO = 'not available on the phone';
+
+  /** Список на телефоне: из него можно только открыть Answer, поднять окно и перейти в Ask. */
+  function phoneList() {
+    return ROLE === 'picker' && onPhone();
+  }
+
+  /** Касание строки телефона. Окно на PC не поднимает и ничего там не открывает. */
+  function phoneTap(row) {
+    if (!row || row.kind === 'snapshot' || row.kind === 'snapshot-session') return showNotice(PHONE_NO);
+    if (row.kind === 'project') return void invoke('open_ask', { cwd: row.cwd });
+    // Свёртки меняют только сам список.
+    if (['section', 'snapshot-day', 'sublist-group', 'tail', 'child-strip'].includes(row.kind)) return void choose();
+    if (window.SessionActions.canAnswerRow(row)) return openAnswers(row.id);
+    showNotice(`"${sessionName(row)}" has nothing to answer`);
+  }
+
+  /** Строка телефона: кружок, имя, «?», возраст; ниже проект и задача. */
+  function phoneRowHtml(session, index, rowKind, stale, nowSec) {
+    const project = projectLine(session.label, session.cwd, session);
+    const second = [escapeHtml(project || ''), taskNameHtml(session, true)].filter(Boolean).join(' ');
+    return `<div class="row ${rowKind}${session.live ? '' : ' closed'}${stale}" data-index="${index}">` +
+      statusDotHtml(session, bellMode) +
+      `<div class="text"><div class="name"><span class="label">${escapeHtml(session.label)}</span>` +
+      `${answerNameHtml(session, answersInRow(session))}</div>` +
+      (second ? `<div class="cwd">${second}</div>` : '') +
+      `</div><div class="meta">${ageHtml(session, nowSec)}</div></div>`;
+  }
+
   /** Что сказать после отказа: задача при этом цела. */
   function askFailure(e, model) {
     const text = String(e);
@@ -8634,6 +8682,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyS') e.preventDefault();
     // Окно ввода задачи забирает все клавиши: списка под ним нет.
     if (askKeydown(e)) return;
+    // Телефон: Enter экранной клавиатуры в поиске открыл бы сессию на PC.
+    if (phoneList()) return;
     // Третий оверлей — третья ветка, а не обобщение двух: у меню действий
     // есть выбор стрелками и запуск, а у двух статичных модалок — только
     // «закрыть». Общий код на три ветки пришлось бы разветвлять обратно.
@@ -8921,6 +8971,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // соседнюю строку списка гасит подсветку тем же событием — closest не
   // находит `.row.project`, и каталог становится пустым.
   list.addEventListener('mouseover', (e) => {
+    // Касание тоже даёт mouseover, и гашение чужих строк осталось бы висеть.
+    if (phoneList()) return;
     const node = e.target.closest('.row.project');
     const cwd = node ? (rows[Number(node.dataset.index)] || {}).cwd || '' : '';
     if (cwd === hoverProjectCwd) return;
@@ -8943,7 +8995,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const button = e.target.closest('button');
     if (!button) return;
     if (ROLE === 'ask') submitAsk();
-    else if (button.dataset.key) pressAnswersKey(button.dataset.key);
+    else if (ROLE === 'picker') {
+      if (button.classList.contains('pb-task')) invoke('open_ask', {});
+      else invoke('poll_now').then(applyState);
+    } else if (button.dataset.key) pressAnswersKey(button.dataset.key);
     // Refresh: кадр этой сессии заново, после отказа без кадра — первой ждущей.
     else if (answersState) refreshAnswers();
   });
@@ -8978,6 +9033,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     active = Number(row.dataset.index);
     // Кружок в строке детей — его сессия, а не разворот строки.
     const dot = e.target.closest('.child-dot');
+    // До прочих веток: у каждой из них есть действие на PC.
+    if (phoneList()) return phoneTap(dot ? rows[active].children[Number(dot.dataset.child)] : rows[active]);
     if (dot) {
       const child = rows[active].children[Number(dot.dataset.child)];
       if (e.shiftKey) runAction(child, markToggleId(child));
@@ -9091,8 +9148,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // наведённому в прошлый раз, — и на экране 0.3 прозрачности без единой
       // строки под курсором, которая бы это объясняла.
       hoverProjectCwd = '';
-      search.focus();
-      search.select();
+      if (!phoneList()) {
+        search.focus();
+        search.select();
+      }
     } else {
       // Свой черновик и кадр показ не трогает (их ставят `picker-ask` и
       // `answers-open`), а сортировку и галки мог сменить список.
@@ -9453,7 +9512,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintSort();
     paintToggles();
     refreshBell();
-    search.focus();
+    // На телефоне клавиатура сама не выскакивает.
+    if (!phoneList()) search.focus();
 
     // The hotkey is live from Rust's setup(), before this webview has
     // necessarily finished loading — a press in that window shows the

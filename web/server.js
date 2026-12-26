@@ -14,7 +14,11 @@ const TUNNEL_PORT = 9732;
 const BODY_LIMIT = 64 * 1024;
 const COOKIE = 'cw';
 // Приложения телефона: путь `/<ключ>/` — одна страница пикера, роль окна ей называет `shim.js`.
-const APPS = { answer: { title: 'Answer', role: 'answers' }, ask: { title: 'Ask', role: 'ask' } };
+const APPS = {
+  answer: { title: 'Answer', role: 'answers' },
+  ask: { title: 'Ask', role: 'ask' },
+  picker: { title: 'Picker', role: 'picker' },
+};
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',

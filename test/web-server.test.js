@@ -342,14 +342,14 @@ test('/ask/ открывается cookie, полученной на /answer/log
     const anon = await request(port, { path: `/${app}/` });
     assert.deepStrictEqual([anon.status, anon.headers.location], [302, `/${app}/login`]);
     assert.strictEqual((await request(port, { path: `/${app}` })).headers.location, `/${app}/`);
-    assert.match((await request(port, { path: `/${app}/login` })).text, /<title>(Answer|Ask)<\/title>/);
+    assert.match((await request(port, { path: `/${app}/login` })).text, /<title>(Answer|Ask|Picker)<\/title>/);
   }
 });
 
 test('у каждого приложения свой манифест и значки, отдаются без cookie; чужих путей нет', async (t) => {
   const { port } = await setup(t);
   const manifests = {};
-  for (const app of ['answer', 'ask']) {
+  for (const app of ['answer', 'ask', 'picker']) {
     const res = await request(port, { path: `/${app}/manifest.webmanifest` });
     assert.strictEqual(res.status, 200, app);
     const m = manifests[app] = JSON.parse(res.text);
@@ -363,8 +363,9 @@ test('у каждого приложения свой манифест и зна
   }
   assert.deepStrictEqual([manifests.answer.short_name, manifests.answer.name], ['Answer', 'Answer']);
   assert.deepStrictEqual([manifests.ask.short_name, manifests.ask.name], ['Ask', 'Ask']);
+  assert.deepStrictEqual([manifests.picker.short_name, manifests.picker.name], ['Picker', 'Picker']);
   const { cookie } = await signIn(port);
-  for (const url of ['/picker/', '/picker/manifest.webmanifest', '/other/', '/other/login', '/constructor/', '/']) {
+  for (const url of ['/other/', '/other/login', '/constructor/', '/']) {
     assert.strictEqual((await request(port, { path: url, headers: { cookie } })).status, 404, url);
   }
 });

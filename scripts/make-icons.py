@@ -134,6 +134,11 @@ def main():
     img.save(ICONS / "icon.icns")
     written.append("icon.icns")
 
+    # Picker на телефоне — тот же значок, что у окна.
+    for size in (192, 512):
+        img.resize((size, size), Image.LANCZOS).save(WEB_ICONS / f"picker-{size}.png")
+        written.append(f"picker-{size}.png")
+
     for app, rows in WEB_GLYPHS.items():
         web = master(pixel_glyph(rows))
         for size in (192, 512):

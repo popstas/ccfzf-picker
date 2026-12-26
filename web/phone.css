@@ -1,7 +1,8 @@
-/* Answer и Ask на телефоне. Всё под body.phone: класс ставит shim.js, а окна пикера
+/* Answer, Ask и Picker на телефоне. Всё под body.phone: класс ставит shim.js, а окна пикера
    этот файл не получают вовсе. Цвета — токены theme.css. */
 body.phone { height: 100dvh; border: 0; border-radius: 0; touch-action: manipulation; }
-body.phone :is(#search, #statusline) { display: none !important; }
+body.phone #statusline { display: none !important; }
+body.phone:not(.picker) #search { display: none !important; }
 body.phone #answers { padding: 8px 10px; overflow-x: hidden; overflow-wrap: anywhere; }
 body.phone #answers .ans-head { flex-wrap: wrap; }
 /* Имя сессии видно целиком — кому отвечаешь; метки и счётчики уходят ниже. */
@@ -41,7 +42,7 @@ body.phone #phone-bar { display: flex; flex: 0 0 auto; gap: 8px; padding: 8px 10
 body.phone :is(#phone-bar, #phone-done) button { min-height: 48px; font: inherit; font-size: 16px; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 body.phone #phone-bar button { flex: 1 1 0; min-width: 0; }
 /* Открытое поле: только Send или Save (жмут Enter) и Cancel (Esc) — прочее при нём молчит. */
-body.phone #phone-bar :is(.pb-send, .pb-save, .pb-cancel, .pb-start),
+body.phone #phone-bar :is(.pb-send, .pb-save, .pb-cancel, .pb-start, .pb-task),
 body.phone:has(#ans-reply:not([hidden]), #ans-box:not([hidden])) #phone-bar button { display: none; }
 body.phone:has(#ans-reply:not([hidden])) #phone-bar .pb-send,
 body.phone:has(#ans-box:not([hidden])) #phone-bar .pb-save,
@@ -69,3 +70,23 @@ body.phone #ask:has(#ask-menu:not([hidden])) #ask-text { display: none; }
 body.phone #ask-filter { box-sizing: border-box; flex: 0 0 auto; min-height: 44px; font-size: 16px; }
 body.phone #ask-projects { flex: 1 1 auto; max-height: none; }
 body.phone :is(#ask-projects, #ask-skills) div { box-sizing: border-box; min-height: 44px; align-items: center; font-size: 16px; }
+
+/* Picker: поиск, список и две кнопки. */
+body.phone.picker #phone-bar button { display: none; }
+body.phone.picker #phone-bar :is(.pb-refresh, .pb-task) { display: block; }
+body.phone.picker #search { box-sizing: border-box; flex: 0 0 auto; min-height: 48px; }
+/* Долгое касание открывает меню, а не выделяет текст. */
+body.phone.picker :is(#list, #actions-menu) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.phone.picker #list { overflow-x: hidden; }
+body.phone.picker #list .row { box-sizing: border-box; min-height: 48px; align-items: center; font-size: 16px; }
+/* Выбора и наведения у пальца нет, а подсветка после касания висела бы. */
+body.phone.picker #list .row:is(.active, :hover) { background: none; }
+body.phone.picker .waiting-line { box-sizing: border-box; min-height: 48px; }
+body.phone.picker .waiting-key { display: none; }
+body.phone.picker #list .row .text { min-width: 0; }
+body.phone.picker #list .row .label { font-size: 16px; }
+body.phone.picker #list .row :is(.cwd, .task) { font-size: 14px; }
+body.phone.picker #list .row .answer-btn { min-width: 32px; text-align: center; }
+body.phone.picker #message { overflow-wrap: anywhere; font-size: 15px; }
+body.phone.picker .action-row { box-sizing: border-box; min-height: 48px; font-size: 16px; }
+body.phone.picker .action-hotkey { display: none; }

@@ -100,9 +100,10 @@ const BINARY_OK = new Set([
   'src-tauri/icons/icon.icns',
   'src-tauri/icons/icon.ico',
   'src-tauri/icons/icon.png',
-  // Значки PWA телефона: у Picker — уменьшенная копия icon.png, у Answer и Ask —
-  // пиксельные «?» и «+» из `scripts/make-icons.py`.
+  // Значки PWA телефона из `scripts/make-icons.py`: у Picker — уменьшенный icon.png,
+  // у Answer и Ask — пиксельные «?» и «+».
   'web/icons/picker-192.png',
+  'web/icons/picker-512.png',
   'web/icons/answer-192.png',
   'web/icons/answer-512.png',
   'web/icons/ask-192.png',

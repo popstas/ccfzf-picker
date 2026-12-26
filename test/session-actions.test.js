@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   availableActions, menuEntries, prNumber, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
-  waitsForAnswer, countWaiting, waitingLabel,
+  waitsForAnswer, countWaiting, waitingLabel, phoneActions,
 } = require('../frontend-src/session-actions');
 const { prBadgeHtml } = require('../frontend-src/session-glyph');
 const { normalizeConfig } = require('../frontend-src/config-shape');
@@ -1090,4 +1090,12 @@ test('Snooze… и Unsnooze — только у живой локальной с
     const ids = availableActions(row, {}, { snoozedUntil: 9999 }).map(a => a.id);
     assert.ok(!ids.includes('snooze') && !ids.includes('unsnooze'), JSON.stringify(row));
   }
+});
+
+test('phoneActions: из меню строки — только answer, seen или unread, raise и info', () => {
+  const full = ['answer', 'new', 'terminal', 'pr', 'close', 'comment', 'unread', 'seen', 'snooze', 'editor', 'info', 'tile', 'open-remote']
+    .map(id => ({ id, label: id }));
+  assert.deepStrictEqual(phoneActions(full, { canRaise: true }).map(a => a.id), ['answer', 'unread', 'seen', 'raise', 'info']);
+  assert.deepStrictEqual(phoneActions(full, { canRaise: false }).map(a => a.id), ['answer', 'unread', 'seen', 'info']);
+  assert.strictEqual(phoneActions(full, { canRaise: true }).find(a => a.id === 'raise').label, 'Raise window on the PC');
 });

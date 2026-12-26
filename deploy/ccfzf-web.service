@@ -1,5 +1,5 @@
 [Unit]
-Description=ccfzf-picker: Answer and Ask pages for the phone (127.0.0.1:5791), see docs/web.md
+Description=ccfzf-picker: Answer, Ask and Picker pages for the phone (127.0.0.1:5791), see docs/web.md
 
 [Service]
 Type=simple

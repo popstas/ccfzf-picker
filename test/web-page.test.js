@@ -54,6 +54,7 @@ function shimPage(reply = () => ({ status: 200, body: { ok: true, value: null } 
     return {
       hidden: false,
       textContent: '',
+      click: () => {},
       addEventListener: (name, fn) => { listeners[`button.${name}`] = fn; },
       querySelector: selector => (found[selector] ||= element()),
     };
@@ -88,6 +89,7 @@ function shimPage(reply = () => ({ status: 200, body: { ok: true, value: null } 
     AbortSignal,
   };
   ctx.window = ctx;
+  ctx.addEventListener = (name, fn) => { listeners[name] = fn; };
   vm.createContext(ctx);
   vm.runInContext(SHIM, ctx, { filename: 'shim.js' });
   const tauri = ctx.window.__TAURI__;
@@ -429,4 +431,76 @@ test('пока выбирают проект, Start на телефоне не �
 test('номер пункта списка на телефоне не сжимается', () => {
   const css = fs.readFileSync(path.join(ROOT, 'web', 'phone.css'), 'utf8');
   assert.match(css, /^body\.phone #answers \.ans-msg \.md-m \{ flex-shrink: 0; \}$/m);
+});
+
+// ── Picker и ссылки между приложениями ──────────────────────────────────
+
+const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+test('роль picker: open_answers и open_ask — ссылки для установленных приложений, экрана Nothing is waiting нет', async () => {
+  const p = shimPage(undefined, { role: 'picker' });
+  p.listeners.DOMContentLoaded();
+  await p.invoke('open_answers', { id: ID });
+  await p.invoke('open_answers', { id: null });
+  await p.invoke('open_ask', { cwd: '/srv/a b' });
+  await p.invoke('open_ask', {});
+  const links = p.created.filter(el => el.href);
+  assert.deepStrictEqual(links.map(a => [a.href, a.target, a.rel]), [
+    [`/answer/#id=${ID}`, '_blank', 'noopener'],
+    ['/answer/', '_blank', 'noopener'],
+    ['/ask/#cwd=%2Fsrv%2Fa%20b', '_blank', 'noopener'],
+    ['/ask/', '_blank', 'noopener'],
+  ]);
+  await p.invoke('hide_picker');
+  assert.strictEqual(p.created[0].querySelector('p').textContent, '');
+  assert.deepStrictEqual(p.requests, []);
+});
+
+test('роль picker: имя машины менеджера приходит, класс страницы — picker', async () => {
+  const p = shimPage(() => ({ status: 200, body: { ok: true, value: { windowHost: 'pc' } } }), { role: 'picker' });
+  p.listeners.DOMContentLoaded();
+  assert.strictEqual((await p.invoke('load_config')).windowHost, 'pc');
+  assert.deepStrictEqual([...p.classes], ['phone', 'picker']);
+});
+
+/** Answer поверх shim: `answers-open` записываются. */
+async function answerShim(options) {
+  const page = shimPage(undefined, options);
+  const events = [];
+  page.listeners.DOMContentLoaded();
+  await page.tauri.webviewWindow.getCurrentWebviewWindow().listen('answers-open', e => events.push(plain(e.payload)));
+  await flush();
+  return { ...page, events };
+}
+
+test('Answer с #id= открывает названную сессию, не UUID — первую ждущую, без #id сам не зовёт', async () => {
+  const named = await answerShim({ hash: `#id=${ID}` });
+  assert.deepStrictEqual(named.events, [{ id: ID }]);
+  assert.deepStrictEqual(named.replaced, ['/answers/']);
+  assert.deepStrictEqual((await answerShim({ hash: '#id=x' })).events, [{}]);
+  assert.deepStrictEqual((await answerShim({})).events, []);
+});
+
+test('уже открытый Answer берёт #id= по hashchange, и возврат на экран не перебивает выбор', async () => {
+  const p = await answerShim({});
+  p.ctx.location.hash = `#id=${ID}`;
+  p.listeners.hashchange();
+  p.listeners.visibilitychange();
+  await flush();
+  assert.deepStrictEqual(p.events, [{ id: ID }]);
+});
+
+test('уже открытый Ask меняет проект по hashchange и убирает экран Started', async () => {
+  const p = await askShim();
+  await p.listenAsk();
+  await p.invoke('poll_now');
+  await flush();
+  await p.invoke('new_session_mqtt', { name: 'n' });
+  await p.invoke('hide_picker');
+  assert.strictEqual(p.screen.hidden, false);
+  p.ctx.location.hash = '#cwd=%2Fsrv%2Fsecond';
+  p.listeners.hashchange();
+  assert.deepStrictEqual(p.events, ['/srv/first', '/srv/second']);
+  assert.strictEqual(p.screen.hidden, true);
+  assert.deepStrictEqual(p.replaced, ['/ask/']);
 });
