@@ -1130,6 +1130,9 @@
            бы с именем. */
         .mark { color: var(--warn); }
         .row.project .name .mark { flex: 0 0 auto; margin-right: 4px; }
+        /* Кнопки телефонной страницы Answer (`web/`): в окнах пикера их не видно,
+           показывает `phone.css` под body.phone. */
+        #phone-bar { display: none; }
         #message { padding: 24px 18px; color: var(--fg-soft); font-size: 13px; flex: 0 0 auto; }
         /* Ctrl+K actions overlay — sits above the session list, same palette. */
         #actions-backdrop {
@@ -1366,6 +1369,15 @@
   <span id="child-rows-button" class="icon-button"><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 1.5v5h9M9.5 4L12 6.5 9.5 9"/><path class="cr-full" d="M4 11h9M4 14h9"/><path class="cr-compact" d="M4 12.5h9"/><g class="cr-minimal" fill="currentColor" stroke="none"><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="8.5" cy="12.5" r="1.6"/><circle cx="12.5" cy="12.5" r="1.6"/></g></svg></span>
   <!-- Справа и последним: это не часть ряда галок, а выход в другое окно. -->
   <span id="settings-button" class="icon-button" title="Settings (Ctrl+,)"><span class="icon">⚙</span></span>
+</div>
+<div id="phone-bar">
+  <button type="button" class="pb-reply" data-key="r">Reply</button>
+  <button type="button" class="pb-send" data-key="Enter">Send</button>
+  <button type="button" class="pb-save" data-key="Enter">Save</button>
+  <button type="button" class="pb-cancel" data-key="Escape">Cancel</button>
+  <button type="button" data-key="Tab">Next</button>
+  <button type="button" data-key="q">Seen</button>
+  <button type="button">Refresh</button>
 </div>
 <div id="actions-backdrop" aria-hidden="true">
   <div id="actions-menu" role="menu">
@@ -5558,6 +5570,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return true;
   }
 
+  /** Кнопка панели телефона: та же дорога, что у keydown с этой клавишей. */
+  function pressAnswersKey(key) {
+    answersKeydown({ key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, preventDefault() {} });
+  }
+
   /**
    * Строка списка по id сессии кадра, или undefined. Не `rows`: в режиме
    * ответов список не строится и он пуст; сессия из `waiting` менеджера может
@@ -8847,6 +8864,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintProjectDim();
   });
 
+  const phoneBar = document.getElementById('phone-bar');
+  // Нажатие не уводит фокус из открытого поля: клавиатура телефона не прячется.
+  phoneBar?.addEventListener('mousedown', e => e.preventDefault());
+  phoneBar?.addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    if (button.dataset.key) pressAnswersKey(button.dataset.key);
+    // Refresh: кадр этой сессии заново, после отказа без кадра — первой ждущей.
+    else if (answersState) refreshAnswers();
+  });
   answersPanel.addEventListener('mousedown', answersMouseDown);
   answersPanel.addEventListener('click', answersClick);
   answersReply.addEventListener('input', typeReply);
