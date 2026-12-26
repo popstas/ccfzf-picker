@@ -51,6 +51,8 @@ body.phone #phone-done button { padding: 0 32px; }
 /* Ask: поле занимает верх, под ним проект и модификаторы, внизу Start. */
 body.phone.ask #phone-bar button { display: none; }
 body.phone.ask #phone-bar .pb-start { display: block; }
+/* Выбор проекта закрывает поле: запуск из-под списка ушёл бы в прежний проект вслепую. */
+body.phone.ask:has(#ask-menu:not([hidden])) #phone-bar { display: none; }
 body.phone #phone-bar button:disabled { opacity: .5; }
 body.phone #ask { overflow-y: auto; }
 body.phone #ask-text { flex: 1 1 0; min-height: 96px; font-size: max(16px, calc(var(--ask-zoom, 1) * 15px)); }

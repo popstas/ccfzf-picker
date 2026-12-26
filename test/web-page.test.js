@@ -418,3 +418,9 @@ test('load_config: answers получает пустой windowHost, ask — н�
     assert.deepStrictEqual(plain(await invoke('load_config')), { taskStatusShow: false, windowHost }, role);
   }
 });
+
+// Поле задачи под списком проектов скрыто, а выбранный фильтром проект ещё не открыт.
+test('пока выбирают проект, Start на телефоне не нажать', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'web', 'phone.css'), 'utf8');
+  assert.match(css, /^body\.phone\.ask:has\(#ask-menu:not\(\[hidden\]\)\) #phone-bar \{ display: none; \}$/m);
+});

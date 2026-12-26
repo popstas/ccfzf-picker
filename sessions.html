@@ -8590,8 +8590,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const item = e.target.closest('[data-cwd]');
     if (item) pickAskProject(item.dataset.cwd);
   });
-  // Свёрнутое приложение телефона Android может убить: набранное — на диск сразу, а не через 500 мс.
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAskDraft(); });
+  // Свёрнутое приложение телефона Android может убить или перезагрузить: набранное — на диск сразу, а не через 500 мс.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushAskDraft(); flushAnswersDrafts(); } });
 
   // Курсор ушёл из слова — список гаснет.
   document.addEventListener('selectionchange', () => {

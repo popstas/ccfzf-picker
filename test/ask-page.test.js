@@ -1051,17 +1051,20 @@ test('открытый проект запоминается: при откры�
   assert.deepStrictEqual(remembered, [HOME, PICKER]);
 });
 
-test('свёрнутое приложение пишет черновик сразу, не дожидаясь паузы в наборе', () => {
+test('свёрнутое приложение пишет черновики Ask и Answer сразу, не дожидаясь паузы в наборе', () => {
   const found = SESSIONS_HTML.match(/\n {2}document\.addEventListener\('visibilitychange',[^\n]*\n/);
   assert.ok(found, 'запись черновика по сворачиванию не найдена');
   const p = phonePage();
   let handler;
+  let answers = 0;
+  p.ctx.flushAnswersDrafts = () => { answers++; };
   p.ctx.document.addEventListener = (name, fn) => { handler = fn; };
   vm.runInContext(found[0], p.ctx);
   p.type('дело');
   p.ctx.document.visibilityState = 'hidden';
   handler();
   assert.strictEqual(p.ctx.askUi.drafts[HOME].text, 'дело');
+  assert.strictEqual(answers, 1);
 });
 
 test('на телефоне список подсказок не прячет строку с курсором в конце задачи', () => {
