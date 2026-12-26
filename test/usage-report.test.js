@@ -39,3 +39,17 @@ test('из config.yaml выходят только булевы значения
   assert.match(out, / {2}id +off/);
   assert.match(out, /tree view +on/);
 });
+
+test('панели из ui.json: обе раскладки, чужие ключи и значения не выходят', () => {
+  const ui = {
+    collapsed: { wide: { past: true, 'type:client-x': true }, narrow: { 'past:2': false } },
+    hidden: { narrow: { zellij: true, 'secret-panel': true, live: 'secret-value' } },
+    order: { narrow: ['secret-key'] },
+  };
+  const out = report({ texts: [''], now: NOW, ui });
+  const panel = name => out.split('\n').find(l => l.startsWith(`  ${name} `)).trim().split(/ {2,}/).slice(1);
+  assert.deepStrictEqual(panel('History'), ['collapsed', 'collapsed']);
+  assert.deepStrictEqual(panel('Zellij'), ['hidden', 'open']);
+  assert.deepStrictEqual(panel('Local sessions'), ['open', 'open']);
+  assert.doesNotMatch(out, /secret|client-x|desktop 2/);
+});
