@@ -294,7 +294,7 @@ flowchart TB
 | **Agent hooks** (part of ccfzf) | you want more than the status | The last prompt and the agent's last reply under each row, context used, cost, the permission request a session waits on, the PR link, a `?` by the name of a live session when its last reply has questions for you, a session kept live across `/clear`. They need `bash` and `jq`, so not on native Windows. Without hooks the status, the agent's question, the cache timer and the compaction mark still come — read from the transcript tail. |
 | **[windows11-manager]** | Windows | Terminal windows bound to sessions: the window letter in the row, Enter raises the open window instead of starting a second one, sessions open in their Windows Terminal profile, per-project hotkeys, layout snapshots that restore, tile / cascade / group layouts, seen and unread marks shared with the tracker and the taskbar button, taskbar buttons of dimmed sessions hidden by the `hide dimmed windows` checkbox, and the WezTerm bell sound its `wezterm.lua` plays, muted from the picker's status line for every session or only for child sessions. Its file reaches the aggregator through a shared folder; it talks to the picker over http, no broker needed. |
 | **[macos-windows-manager]** | macOS | Terminal windows bound to sessions, tile and cascade layouts, layout snapshots (the picker restores them itself, session by session). Its file reaches the aggregator over ssh, and the bundled one as well. Raising a window on Enter and tiling from the picker need an MQTT broker; without one the tracker still binds windows, and lays them out from its tray menu. |
-| **MQTT broker** | macOS window raising, or the panel | The transport to the macOS tracker and for the Home Assistant export, and a fallback to the Windows one when it gives no http address. |
+| **MQTT broker** | macOS window raising, or the panel | The transport to the macOS tracker and for the Home Assistant export, and a fallback to the Windows one when it gives no http address. `Use MQTT` in the settings turns the connection off and keeps the settings. |
 | **Home Assistant + openHASP** | a wall panel | Sessions as rows on a touch panel; a tap raises the session's window. Published by windows11-manager over MQTT. |
 
 **windows-mqtt is not part of the stack any more.** Everything it used to do for
@@ -367,7 +367,8 @@ Three things worth knowing before reaching for the file:
   folder-opening actions from `actions`.
 - A matching `windowHost` plus a reachable manager is what enables window
   raising, layout snapshots and tiling — reachable meaning either the tracker
-  announced a direct address, or `mqtt` is configured as a fallback.
+  announced a direct address, or `mqtt` is configured (and not switched off with
+  `mqtt.enabled: false`) as a fallback.
 
 The picker also keeps a local log of which of its features you use; nothing is
 sent anywhere - see

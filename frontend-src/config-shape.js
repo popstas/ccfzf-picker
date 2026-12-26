@@ -597,11 +597,15 @@
       windowHost: typeof src.windowHost === 'string'
         ? src.windowHost.trim()
         : DEFAULTS.windowHost,
-      // Те же два условия, что и в Rust (`Broker::is_configured`): без адреса
-      // публиковать нечем, без префикса топиков — некуда, а угадывать чужой
-      // префикс нельзя. Разойтись им не дадут заметно: фронтенд предложил бы
-      // ветку, которую Rust тут же отклонил бы с «mqtt не настроен».
-      mqtt: { configured: Boolean(nonEmpty((src.mqtt || {}).host) && nonEmpty((src.mqtt || {}).base)) },
+      // Те же условия, что и в Rust (`Broker::is_configured`). Выключен галкой
+      // (`enabled`, не bool — включён) — брокера нет. Без адреса публиковать
+      // нечем, без префикса топиков — некуда, а угадывать чужой префикс нельзя.
+      // Разойтись им не дадут заметно: фронтенд предложил бы ветку, которую
+      // Rust тут же отклонил бы.
+      mqtt: {
+        configured: Boolean((src.mqtt || {}).enabled !== false
+          && nonEmpty((src.mqtt || {}).host) && nonEmpty((src.mqtt || {}).base)),
+      },
       pathMap: normalizePathMap(src.pathMap),
       actions: normalizeActions(src.actions),
       editor: nonEmpty(src.editor) ? src.editor.trim() : DEFAULTS.editor,

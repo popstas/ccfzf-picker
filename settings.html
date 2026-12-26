@@ -687,10 +687,10 @@
 
   /** Вводный абзац вкладки MQTT — объясняет, зачем брокер вообще нужен. */
   function mqttIntroHtml() {
-    return '<div class="hint">Focus, snapshots, and opening a session through a window manager need MQTT. '
-      + 'Without a broker those actions do not run. On Windows the manager both focuses windows and '
-      + 'opens terminals. On a Mac the tracker focuses windows and the picker opens terminals itself '
-      + '— the broker is still required for focus.</div>';
+    return '<div class="hint">Focus, snapshots, and opening a session go to a window manager over http '
+      + 'when it announced an address, and over MQTT otherwise. On Windows the manager both focuses '
+      + 'windows and opens terminals. On a Mac the tracker focuses windows and the picker opens '
+      + 'terminals itself — that tracker has no http address, so it still needs the broker.</div>';
   }
 
   /**
