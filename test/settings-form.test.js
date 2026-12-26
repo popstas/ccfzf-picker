@@ -17,7 +17,7 @@ test('страницы перечисляют поля без повторов',
   const ids = PAGES.flatMap(p => p.fields.map(f => f.id));
   assert.deepStrictEqual([...new Set(ids)], ids);
   assert.deepStrictEqual(PAGES.map(p => p.id),
-    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'mqtt', 'paths', 'log']);
+    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'taskStatus', 'mqtt', 'paths', 'log']);
 });
 
 test('windowHost живёт на General, mqtt и pathMap — на своих вкладках', () => {
@@ -1231,4 +1231,26 @@ test('запасная модель: поле сразу после модели
   assert.deepStrictEqual(validate({ sshHost: 'h', projectHotkeyBackupModel: ' sonnet ' }), []);
   assert.deepStrictEqual(validate({ sshHost: 'h', projectHotkeyBackupModel: 'a b' }),
     ['projectHotkeyBackupModel is not a model name: a b']);
+});
+
+test('вкладка Task status: пять ключей, ключ TypeSafe среди них нет', () => {
+  const page = PAGES.find(p => p.id === 'taskStatus');
+  assert.strictEqual(page.title, 'Task status');
+  assert.deepStrictEqual(page.fields.map(f => [f.id, f.label, f.default]), [
+    ['taskStatusShow', 'Show the task status in Answer', true],
+    ['taskStatusAuto', 'Detect when a message opens', false],
+    ['taskStatusSkipQuestions', 'Skip messages with questions', true],
+    ['taskStatusAutoWrite', 'Update the task file automatically', false],
+    ['taskStatusMinConfidence', 'Minimum confidence to write', 0.6],
+  ]);
+  // Ключ едет только командой `task_jev_key`: полем формы он лёг бы в config.yaml.
+  assert.ok(!page.fields.some(f => f.type === 'password'));
+});
+
+test('taskStatusMinConfidence: вне 0..1 не сохраняется', () => {
+  const base = configToFields({ sshHost: 'host' });
+  const problems = v => validate({ ...base, taskStatusMinConfidence: v }, {}).filter(p => /taskStatusMinConfidence/.test(p));
+  assert.deepStrictEqual(problems('1.5'), ['taskStatusMinConfidence must be between 0 and 1']);
+  assert.strictEqual(problems('-0.1').length, 1);
+  assert.deepStrictEqual(problems('0,8'), []);
 });

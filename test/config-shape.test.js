@@ -725,3 +725,17 @@ test('projectHotkeyShiftModel и projectHotkeyBackupModel: обрезанное 
     }
   }
 });
+
+test('taskStatus*: умолчания, мусор и образец конфига', () => {
+  const keys = { taskStatusShow: true, taskStatusAuto: false, taskStatusSkipQuestions: true, taskStatusAutoWrite: false, taskStatusMinConfidence: 0.6 };
+  const pick = c => Object.fromEntries(Object.keys(keys).map(k => [k, c[k]]));
+  assert.deepStrictEqual(pick(normalizeConfig(null)), keys);
+  assert.deepStrictEqual(pick(normalizeConfig({
+    taskStatusShow: 'no', taskStatusAuto: 'yes', taskStatusSkipQuestions: 0, taskStatusAutoWrite: 1, taskStatusMinConfidence: 1.5,
+  })), keys);
+  assert.deepStrictEqual(pick(normalizeConfig({
+    taskStatusShow: false, taskStatusAuto: true, taskStatusSkipQuestions: false, taskStatusAutoWrite: true, taskStatusMinConfidence: '0,8',
+  })), { taskStatusShow: false, taskStatusAuto: true, taskStatusSkipQuestions: false, taskStatusAutoWrite: true, taskStatusMinConfidence: 0.8 });
+  const example = fs.readFileSync(path.join(__dirname, '..', 'config.example.yml'), 'utf8');
+  for (const [key, value] of Object.entries(keys)) assert.ok(example.includes(`\n${key}: ${value}\n`), `в образце нет ${key}: ${value}`);
+});

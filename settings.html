@@ -35,6 +35,21 @@
     font: inherit;
   }
   .hint { color: var(--fg-dim); margin-top: 3px; }
+  /* Task status: две галки под «Detect when a message opens» и список статусов. */
+  .field:has([data-field="taskStatusSkipQuestions"]), .field:has([data-field="taskStatusAutoWrite"]) { margin-left: 22px; }
+  #task-status-key input { flex: 1; min-width: 0; }
+  .ts-row { border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; margin-bottom: 4px; }
+  #page .ts-row { margin-bottom: 4px; }
+  .ts-row summary { display: flex; gap: 10px; cursor: pointer; white-space: nowrap; }
+  .ts-row summary b { flex: none; min-width: 150px; }
+  .ts-row summary span { flex: none; min-width: 60px; }
+  .ts-row summary .hint { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; }
+  .ts-row[open] summary { margin-bottom: 8px; }
+  .ts-row input[type=text] { min-width: 0; }
+  .ts-turn-you { color: var(--warn); }
+  .ts-turn-agent, .ts-turn-done { color: var(--ok); }
+  .ts-turn-nobody { color: var(--shell); }
+  .ts-turn-unclear { color: var(--idle); }
   /* Свёрнутая подробность терминала — такое же поле формы, как соседние, и
      отбивка снизу у неё обязана быть та же: без неё следующая строка (выбор
      пресета или галка) прилипает к `<summary>` вплотную и читается его
@@ -279,6 +294,198 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, c => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+  // Вкладка Task status: список статусов и ключ TypeSafe лежат на машине
+  // сессий (`claude-wt task ...`), в config.yaml и `fields` их нет.
+  const taskTab = {
+    list: null, error: '', note: '', keyNote: '', confirm: false, dirty: false, keyPending: null,
+  };
+
+  function taskKeyHtml() {
+    const tail = taskTab.list?.keyTail;
+    const note = taskTab.keyNote || (!taskTab.list && taskTab.error) || '';
+    return '<div class="field"><label>TypeSafe API key</label><div class="hotkey-row">'
+      + `<input type="password" data-ts="key" autocomplete="off" placeholder="${esc(tail ? `saved, ends with …${tail}` : '')}">`
+      + '<button type="button" data-ts="test">Test</button></div>'
+      + '<div class="hint">Stored on the session host, not on this machine. Empty means keep the current one.</div>'
+      + `${note && `<div class="hint">${esc(note)}</div>`}</div>`;
+  }
+
+  function taskListHtml() {
+    const TURN_NAMES = { you: 'You', agent: 'Agent', nobody: 'Nobody', unclear: 'Unclear' };
+    const l = taskTab.list;
+    const head = '<div class="field"><label><b>Statuses</b></label></div>';
+    // Без списка с той стороны ни строк, ни Save: пустое поверх настоящего не уедет.
+    if (!l) return `${head}<div class="hint">${esc(taskTab.error || 'loading…')}</div>`;
+    const button = (act, label, i) => `<button type="button" data-ts="${act}"${i === undefined ? '' : ` data-ts-i="${i}"`}>${label}</button>`;
+    const rows = l.statuses.map((s, i) => {
+      const done = s.turn === 'done';
+      const edit = (prop) => `data-ts-edit="${prop}" data-ts-i="${i}"`;
+      const turns = Object.entries(TURN_NAMES)
+        .map(([value, label]) => `<option value="${value}"${s.turn === value ? ' selected' : ''}>${label}</option>`).join('');
+      return `<details class="ts-row" data-ts-row="${i}"${s.open ? ' open' : ''}><summary>`
+        + `<b class="ts-turn-${esc(s.turn)}">${esc(s.name || 'new status')}</b>`
+        + `<span>${done ? 'Closes the task' : esc(TURN_NAMES[s.turn] || s.turn)}</span><span class="hint">${esc(s.when)}</span></summary>`
+        + `<div class="field"><div class="hotkey-row"><input type="text" ${edit('name')} value="${esc(s.name)}" aria-label="Name">`
+        + `${done ? '' : `<select ${edit('turn')} aria-label="Whose move">${turns}</select>`}`
+        + `${button('up', '↑', i)}${button('down', '↓', i)}${done ? '' : button('delete', 'Delete', i)}</div></div>`
+        + `<div class="field"><label>When this status fits (sent to Jev)</label><textarea rows="2" ${edit('when')}>${esc(s.when)}</textarea></div>`
+        + `<div class="field"><label>What to write after the dash (for agents)</label><input type="text" ${edit('detail')} value="${esc(s.detail)}"></div>`
+        + '</details>';
+    }).join('');
+    const orphans = (l.orphans || [])
+      .map(o => `<div class="hint">${esc(o.count)} open tasks still use "${esc(o.name)}"</div>`).join('');
+    const reset = taskTab.confirm
+      ? `Replace the list with the built-in one? ${button('reset-yes', 'Reset')}${button('reset-no', 'Cancel')}`
+      : button('reset', 'Reset to defaults');
+    return `${head}<div class="field"><label>Your name in agent messages</label>`
+      + `<input type="text" data-ts-edit="owner" value="${esc(l.owner)}">`
+      + '<div class="hint">Agents address you by this name; detection is noticeably worse without it.</div></div>'
+      + `${rows}${orphans}<div class="field ts-actions">${button('add', '+ Add status')} ${reset} ${button('save', 'Save statuses')}`
+      + `${taskTab.note && ` <span class="hint">${esc(taskTab.note)}</span>`}</div>`
+      + '<div class="hint">One list for all machines and agents, stored on the session host. '
+      + 'Order matters: if two fit, the upper one wins.</div>';
+  }
+
+  function paintTaskKey() {
+    const box = page.querySelector('#task-status-key');
+    if (box) box.innerHTML = taskKeyHtml();
+  }
+
+  function paintTaskStatus() {
+    paintTaskKey();
+    const box = page.querySelector('#task-status-list');
+    if (box) box.innerHTML = taskListHtml();
+  }
+
+  async function askTaskStatuses(cmd, args) {
+    try {
+      return await invoke(cmd, { source: config.sshHost || '', ...args }) || { ok: false, why: 'no answer' };
+    } catch (e) {
+      return { ok: false, why: String(e) };
+    }
+  }
+
+  function applyTaskStatuses(reply) {
+    const open = new Set((taskTab.list?.statuses || []).filter(s => s.open).map(s => s.id));
+    taskTab.list = { ...reply, statuses: reply.statuses.map(s => ({ ...s, open: open.has(s.id) })) };
+    taskTab.error = '';
+  }
+
+  /** Список читается на каждый заход на вкладку; несохранённые правки он не трогает. */
+  async function loadTaskStatuses() {
+    if (!taskTab.dirty) {
+      const reply = await askTaskStatuses('task_statuses', { action: 'load', body: '' });
+      // Пока читали, человек мог начать править прежний список.
+      if (taskTab.dirty) return;
+      if (reply.ok) applyTaskStatuses(reply);
+      else {
+        taskTab.list = null;
+        taskTab.error = reply.why || reply.error || 'no answer';
+      }
+    }
+    paintTaskStatus();
+  }
+
+  function taskStatusEdit(prop, value, i) {
+    const l = taskTab.list;
+    if (!l) return;
+    if (prop === 'owner') l.owner = value;
+    else l.statuses[i][prop] = value;
+    taskTab.dirty = true;
+    taskTab.note = '';
+  }
+
+  async function taskStatusAction(act, i) {
+    if (act === 'test') {
+      const input = page.querySelector('[data-ts="key"]');
+      if (input) saveTaskKey(input);
+      return testTaskKey();
+    }
+    const l = taskTab.list;
+    if (!l) return;
+    const list = l.statuses;
+    if (act === 'up' || act === 'down') {
+      const j = i + (act === 'up' ? -1 : 1);
+      if (j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      taskTab.dirty = true;
+    } else if (act === 'delete') {
+      list.splice(i, 1);
+      taskTab.dirty = true;
+    } else if (act === 'add') {
+      list.push({ name: '', turn: 'you', when: '', detail: '', date: null, open: true });
+      taskTab.dirty = true;
+    } else if (act === 'reset' || act === 'reset-no') {
+      taskTab.confirm = act === 'reset';
+    } else if (act === 'save' || act === 'reset-yes') {
+      // `id` и `date` статуса уходят как пришли; `open` — дело этой страницы.
+      const body = act === 'save' ? JSON.stringify({ owner: l.owner, statuses: list.map(({ open, ...s }) => s) }) : '';
+      const wasDirty = taskTab.dirty;
+      taskTab.dirty = false;
+      const reply = await askTaskStatuses('task_statuses', { action: act === 'save' ? 'save' : 'reset', body });
+      taskTab.confirm = false;
+      if (!reply.ok) {
+        taskTab.dirty = taskTab.dirty || wasDirty;
+        taskTab.note = reply.why || reply.error || 'failed';
+      } else if (!taskTab.dirty) {
+        applyTaskStatuses(reply);
+        taskTab.note = 'saved';
+      }
+    }
+    paintTaskStatus();
+  }
+
+  /** Ключ уходит по Enter или уходу с поля и в поле не остаётся; пустое — прежний. */
+  function saveTaskKey(input) {
+    const key = input.value.trim();
+    if (!key) return;
+    input.value = '';
+    taskTab.keyPending = askTaskStatuses('task_jev_key', { action: 'save', key }).then((reply) => {
+      taskTab.keyNote = reply.ok ? 'saved' : reply.why || reply.error || 'failed';
+      if (reply.ok && taskTab.list) taskTab.list.keyTail = reply.keyTail;
+      paintTaskKey();
+    });
+  }
+
+  async function testTaskKey() {
+    await taskTab.keyPending;
+    taskTab.keyNote = 'testing…';
+    paintTaskKey();
+    const reply = await askTaskStatuses('task_jev_key', { action: 'test', key: '' });
+    taskTab.keyNote = reply.ok ? `ok, ${reply.ms} ms` : reply.why || reply.error || 'failed';
+    paintTaskKey();
+  }
+
+  // Узлы вкладки перерисовываются, а `page` остаётся — обработчики на нём, разом.
+  page.addEventListener('click', (e) => {
+    const summary = e.target.closest('.ts-row summary');
+    if (summary) {
+      const row = summary.parentNode;
+      const status = taskTab.list?.statuses[row.dataset.tsRow];
+      if (status) status.open = !row.open;
+      return;
+    }
+    const button = e.target.closest('button[data-ts]');
+    if (button) taskStatusAction(button.dataset.ts, Number(button.dataset.tsI));
+  });
+  // Test не уводит фокус из поля ключа: иначе уход с поля перерисовал бы кнопку до клика.
+  page.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button[data-ts="test"]')) e.preventDefault();
+  });
+  page.addEventListener('input', (e) => {
+    const el = e.target.closest('[data-ts-edit]');
+    if (el) taskStatusEdit(el.dataset.tsEdit, el.value, Number(el.dataset.tsI));
+  });
+  page.addEventListener('change', (e) => {
+    if (e.target.matches('select[data-ts-edit]')) paintTaskStatus();
+  });
+  page.addEventListener('focusout', (e) => {
+    if (e.target.matches('[data-ts="key"]')) saveTaskKey(e.target);
+  });
+  page.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('[data-ts="key"]')) saveTaskKey(e.target);
+  });
+
   function renderTabs() {
     tabs.innerHTML = PAGES.map(p =>
       `<div class="tab${p.id === current ? ' active' : ''}" data-page="${p.id}">${esc(p.title)}</div>`
@@ -289,6 +496,7 @@
         current = tab.dataset.page;
         renderTabs();
         renderPage();
+        if (current === 'taskStatus') loadTaskStatuses();
       });
     }
   }
@@ -1029,6 +1237,8 @@
       : current === 'panels' ? panelsTableHtml()
       : current === 'log' ? logBodyHtml()
       : current === 'general' ? generalBodyHtml(def.fields)
+      : current === 'taskStatus' ? def.fields.map(fieldHtml).join('')
+        + `<div id="task-status-key">${taskKeyHtml()}</div><hr><div id="task-status-list">${taskListHtml()}</div>`
       : (current === 'mqtt' ? mqttIntroHtml() : '')
         + def.fields.map(fieldHtml).join('')
         + (current === 'paths' ? actionsListHtml() : '');
