@@ -18,6 +18,58 @@ const EVERY: Duration = Duration::from_secs(5);
 const ORANGE: [u8; 4] = [0xFF, 0x98, 0x00, 0xFF];
 const INK: [u8; 4] = [0x20, 0x14, 0x00, 0xFF];
 
+/// Два цвета самого значка: на тёмной панели и на светлой.
+const WHITE: [u8; 3] = [0xFF, 0xFF, 0xFF];
+const BLACK: [u8; 3] = [0x1F, 0x1F, 0x1F];
+
+/// Цвет значка: выбор из настроек, при `system` — по цвету панели задач.
+fn ink(color: &str, light_panel: bool) -> [u8; 3] {
+    match color {
+        "white" => WHITE,
+        "black" => BLACK,
+        _ if light_panel => BLACK,
+        _ => WHITE,
+    }
+}
+
+/// Перекрасить значок целиком, прозрачность оставить.
+fn tint(rgba: &[u8], ink: [u8; 3]) -> Vec<u8> {
+    let mut out = rgba.to_vec();
+    for pixel in out.chunks_exact_mut(4) {
+        pixel[..3].copy_from_slice(&ink);
+    }
+    out
+}
+
+/// Светлая ли панель задач. `SystemUsesLightTheme`, а не `AppsUseLightTheme`:
+/// тот про окна. Нет значения или оно не читается — тёмная.
+#[cfg(windows)]
+fn light_panel() -> bool {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+
+    let mut value = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            w!("SystemUsesLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut value as *mut u32).cast()),
+            Some(&mut size),
+        )
+    };
+    status.is_ok() && value == 1
+}
+
+/// На маке шаблонную картинку красит система, на Linux выбор делает человек.
+#[cfg(not(windows))]
+fn light_panel() -> bool {
+    false
+}
+
 /// Цифры 7×11 от `1` до `9` и `9+` (9×9: крупнее в круг не входит).
 const DIGITS: [[&str; 11]; 9] = [
     [
@@ -107,9 +159,9 @@ pub fn badge(rgba: &[u8], width: u32, height: u32, count: usize) -> Vec<u8> {
     out
 }
 
-/// Обе метки разом: число, поверх него точка обрыва связи.
-fn compose(rgba: &[u8], width: u32, height: u32, count: usize, link: &Link) -> Vec<u8> {
-    let out = badge(rgba, width, height, count);
+/// Значок своим цветом и обе метки поверх: число, потом точка обрыва связи.
+fn compose(rgba: &[u8], width: u32, height: u32, ink: [u8; 3], count: usize, link: &Link) -> Vec<u8> {
+    let out = badge(&tint(rgba, ink), width, height, count);
     if link.badged() {
         mqtt_status::badge(&out, width, height)
     } else {
@@ -129,8 +181,17 @@ pub fn tooltip(count: usize, link: &Link) -> String {
     text
 }
 
-/// Вид иконки трея. Обе половины под одним замком, и перерисовка идёт под ним
-/// же: иначе такт одного потока мог бы поставить картинку без метки другого.
+/// Из чего складывается вид значка.
+struct Look {
+    count: usize,
+    link: Link,
+    /// Выбор `trayIconColor` из настроек.
+    color: &'static str,
+    light_panel: bool,
+}
+
+/// Вид иконки трея. Всё, что его меняет, под одним замком, и перерисовка идёт
+/// под ним же: иначе такт одного потока мог бы поставить картинку без метки другого.
 ///
 /// Самого значка тут нет, только id: `app.exit` роняет лишь ссылку из
 /// `resources_table`, и копия в состоянии оставила бы мёртвый значок в трее
@@ -140,29 +201,46 @@ pub struct TrayLook {
     app: tauri::AppHandle,
     id: TrayIconId,
     plain: Image<'static>,
-    state: Mutex<(usize, Link)>,
+    state: Mutex<Look>,
 }
 
 impl TrayLook {
     pub fn new(app: tauri::AppHandle, id: TrayIconId, plain: Image<'static>) -> Self {
-        TrayLook { app, id, plain, state: Mutex::new((0, Link::Connecting)) }
+        let look = Look { count: 0, link: Link::Connecting, color: "system", light_panel: false };
+        TrayLook { app, id, plain, state: Mutex::new(look) }
     }
 
     pub fn set_link(&self, link: Link) {
         let mut state = self.state.lock().unwrap();
-        state.1 = link;
+        state.link = link;
         self.draw(&state);
     }
 
     pub fn set_count(&self, count: usize) {
         let mut state = self.state.lock().unwrap();
-        state.0 = count;
+        state.count = count;
         self.draw(&state);
     }
 
-    fn draw(&self, (count, link): &(usize, Link)) {
+    pub fn set_color(&self, color: &'static str) {
+        let mut state = self.state.lock().unwrap();
+        state.color = color;
+        self.draw(&state);
+    }
+
+    pub fn set_light_panel(&self, light: bool) {
+        let mut state = self.state.lock().unwrap();
+        state.light_panel = light;
+        self.draw(&state);
+    }
+
+    fn draw(&self, look: &Look) {
+        let Look { count, link, color, light_panel } = look;
         let (width, height) = (self.plain.width(), self.plain.height());
-        let rgba = compose(self.plain.rgba(), width, height, *count, link);
+        let rgba = compose(self.plain.rgba(), width, height, ink(color, *light_panel), *count, link);
+        // Шаблонную картинку мак красит сам, выбранный цвет остаётся как есть.
+        // Windows и Linux флаг не замечают.
+        let template = *color == "system";
         let tip = tooltip(*count, link);
         let (app, id) = (self.app.clone(), self.id.clone());
         let _ = self.app.run_on_main_thread(move || {
@@ -170,7 +248,7 @@ impl TrayLook {
             let _ = tray.set_tooltip(Some(tip));
             // Шаблонность заново вместе с картинкой: на маке новая картинка иначе
             // пришла бы цветной, и белый глиф пропал бы на светлой строке меню.
-            let _ = tray.set_icon_with_as_template(Some(Image::new_owned(rgba, width, height)), true);
+            let _ = tray.set_icon_with_as_template(Some(Image::new_owned(rgba, width, height)), template);
         });
     }
 }
@@ -226,7 +304,15 @@ pub fn spawn(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut shown = 0;
         let mut answering = true;
+        let mut light = false;
         loop {
+            // До проверок ниже: тема меняется и при спящем опросе, и у
+            // отошедшего человека.
+            let now = light_panel();
+            if now != light {
+                light = now;
+                app.state::<TrayLook>().set_light_panel(light);
+            }
             // Адрес менеджера приходит с первым опросом списка: до него
             // спрашивать некого, и это не отказ.
             if app.state::<crate::poller::Poller>().snapshot()["state"].is_null() {
@@ -331,10 +417,33 @@ mod tests {
 
     #[test]
     fn number_and_broken_link_are_both_on_the_icon() {
-        let out = compose(&white(16), 16, 16, 3, &Link::Down("timeout".into()));
+        let out = compose(&white(16), 16, 16, WHITE, 3, &Link::Down("timeout".into()));
         assert_eq!(pixel(&out, 16, 9, 15), ORANGE);
         assert_eq!(pixel(&out, 16, 13, 2), [0xE5, 0x39, 0x35, 0xFF]);
-        assert_eq!(compose(&white(16), 16, 16, 0, &Link::Connected), white(16));
+        assert_eq!(compose(&white(16), 16, 16, WHITE, 0, &Link::Connected), white(16));
+    }
+
+    #[test]
+    fn icon_color_follows_the_choice_then_the_panel() {
+        assert_eq!(ink("system", false), WHITE);
+        assert_eq!(ink("system", true), BLACK);
+        for light in [false, true] {
+            assert_eq!(ink("white", light), WHITE);
+            assert_eq!(ink("black", light), BLACK);
+        }
+    }
+
+    #[test]
+    fn tint_keeps_transparency() {
+        assert_eq!(tint(&[255, 255, 255, 255, 0, 0, 0, 0], BLACK), [0x1F, 0x1F, 0x1F, 255, 0x1F, 0x1F, 0x1F, 0]);
+    }
+
+    #[test]
+    fn marks_keep_their_colors_on_a_black_icon() {
+        let out = compose(&white(16), 16, 16, BLACK, 3, &Link::Down("timeout".into()));
+        assert_eq!(pixel(&out, 16, 1, 1), [0x1F, 0x1F, 0x1F, 0xFF]);
+        assert_eq!(pixel(&out, 16, 9, 15), ORANGE);
+        assert_eq!(pixel(&out, 16, 13, 2), [0xE5, 0x39, 0x35, 0xFF]);
     }
 
     #[test]
