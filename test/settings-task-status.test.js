@@ -14,7 +14,7 @@ function sourceOf(re, what) {
   return found[0];
 }
 const fn = name => sourceOf(new RegExp(`\\n {2}(?:async )?function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`), name);
-const FUNCTIONS = ['taskKeyHtml', 'taskListHtml', 'paintTaskKey', 'paintTaskStatus', 'loadTaskStatuses', 'applyTaskStatuses', 'askTaskStatuses',
+const FUNCTIONS = ['taskKeyPlaceholder', 'taskKeyNote', 'taskListHtml', 'paintTaskKey', 'paintTaskStatus', 'loadTaskStatuses', 'applyTaskStatuses', 'askTaskStatuses',
   'taskStatusAction', 'taskStatusEdit', 'saveTaskKey', 'testTaskKey'];
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -28,7 +28,10 @@ const list = (over = {}) => ({ ok: true, owner: 'Ann', statuses: statuses(), cus
 /** Вкладка с подставными командами; `answers[cmd:action]` — ответ или функция. */
 async function tab(answers = {}) {
   const calls = [];
-  const boxes = { '#task-status-key': { innerHTML: '' }, '#task-status-list': { innerHTML: '' } };
+  // Поле ключа и подпись под ним — живые узлы, список — перерисовываемый.
+  const boxes = {
+    '#task-status-list': { innerHTML: '' }, '[data-ts="key"]': { value: '', placeholder: '' }, '[data-ts-keynote]': { textContent: '' },
+  };
   const ctx = {
     config: { sshHost: 'agg' },
     esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
@@ -44,7 +47,8 @@ async function tab(answers = {}) {
     ctx, { filename: 'settings.html' });
   await ctx.loadTaskStatuses();
   const sent = cmd => calls.filter(c => c.cmd === cmd);
-  return { ctx, calls, sent, html: () => Object.values(boxes).map(b => b.innerHTML).join('') };
+  const html = () => [boxes['[data-ts="key"]'].placeholder, boxes['[data-ts-keynote]'].textContent, boxes['#task-status-list'].innerHTML].join('\n');
+  return { ctx, calls, sent, html, boxes };
 }
 
 test('загрузка: список, имя и хвост ключа', async () => {
@@ -143,4 +147,41 @@ test('отказ Test - why', async () => {
   const t = await tab({ 'task_statuses:load': list(), 'task_jev_key:test': { ok: false, error: 'key-refused', why: 'TypeSafe refused the key' } });
   await t.ctx.testTaskKey();
   assert.match(t.html(), /TypeSafe refused the key/);
+});
+
+test('набираемый ключ переживает ответы команд: поле не перерисовывается', async () => {
+  const t = await tab({ 'task_statuses:load': () => list(), 'task_jev_key:test': { ok: true, ms: 5 } });
+  const input = t.boxes['[data-ts="key"]'];
+  input.value = 'набираю';
+  await t.ctx.loadTaskStatuses();
+  assert.strictEqual(t.ctx.page.querySelector('[data-ts="key"]'), input);
+  assert.strictEqual(input.value, 'набираю');
+  const paint = sourceOf(/\n {2}function paintTaskKey\(\) \{[\s\S]*?\n {2}\}\n/, 'paintTaskKey');
+  assert.doesNotMatch(paint, /innerHTML/);
+});
+
+test('пока идёт запись списка, второй Save и Reset не уходят', async () => {
+  let done;
+  const t = await tab({ 'task_statuses:load': list(), 'task_statuses:save': () => new Promise(resolve => { done = resolve; }) });
+  const first = t.ctx.taskStatusAction('save');
+  await t.ctx.taskStatusAction('save');
+  await t.ctx.taskStatusAction('reset');
+  await t.ctx.taskStatusAction('reset-yes');
+  assert.strictEqual(t.sent('task_statuses').length, 2);
+  done(list());
+  await first;
+  assert.match(t.html(), /saved/);
+});
+
+test('чтение списка, начатое до записи, её результат не затирает', async () => {
+  const loads = [];
+  const t = await tab({
+    'task_statuses:load': () => (loads.length ? new Promise(resolve => loads.push(resolve)) : (loads.push(null), list())),
+    'task_statuses:save': list({ owner: 'Saved' }),
+  });
+  const reload = t.ctx.loadTaskStatuses();
+  await t.ctx.taskStatusAction('save');
+  loads[1](list({ owner: 'Old' }));
+  await reload;
+  assert.match(t.html(), /value="Saved"/);
 });

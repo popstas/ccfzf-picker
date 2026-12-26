@@ -301,16 +301,25 @@
   // сессий (`claude-wt task ...`), в config.yaml и `fields` их нет.
   const taskTab = {
     list: null, error: '', note: '', keyNote: '', confirm: false, dirty: false, keyPending: null,
+    // `writing` — идёт Save/Reset; `seq` отбрасывает чтение, начатое до записи.
+    writing: false, seq: 0,
   };
 
-  function taskKeyHtml() {
+  function taskKeyPlaceholder() {
     const tail = taskTab.list?.keyTail;
-    const note = taskTab.keyNote || (!taskTab.list && taskTab.error) || '';
+    return tail ? `saved, ends with …${tail}` : '';
+  }
+
+  function taskKeyNote() {
+    return taskTab.keyNote || (!taskTab.list && taskTab.error) || '';
+  }
+
+  function taskKeyHtml() {
     return '<div class="field"><label>TypeSafe API key</label><div class="hotkey-row">'
-      + `<input type="password" data-ts="key" autocomplete="off" placeholder="${esc(tail ? `saved, ends with …${tail}` : '')}">`
+      + `<input type="password" data-ts="key" autocomplete="off" placeholder="${esc(taskKeyPlaceholder())}">`
       + '<button type="button" data-ts="test">Test</button></div>'
       + '<div class="hint">Stored on the session host, not on this machine. Empty means keep the current one.</div>'
-      + `${note && `<div class="hint">${esc(note)}</div>`}</div>`;
+      + `<div class="hint" data-ts-keynote>${esc(taskKeyNote())}</div></div>`;
   }
 
   function taskListHtml() {
@@ -349,9 +358,12 @@
       + 'Order matters: if two fit, the upper one wins.</div>';
   }
 
+  // Поле ключа не перерисовывается: ответ команды стёр бы набираемое.
   function paintTaskKey() {
-    const box = page.querySelector('#task-status-key');
-    if (box) box.innerHTML = taskKeyHtml();
+    const input = page.querySelector('[data-ts="key"]');
+    if (input) input.placeholder = taskKeyPlaceholder();
+    const note = page.querySelector('[data-ts-keynote]');
+    if (note) note.textContent = taskKeyNote();
   }
 
   function paintTaskStatus() {
@@ -376,10 +388,11 @@
 
   /** Список читается на каждый заход на вкладку; несохранённые правки он не трогает. */
   async function loadTaskStatuses() {
-    if (!taskTab.dirty) {
+    if (!taskTab.dirty && !taskTab.writing) {
+      const seq = ++taskTab.seq;
       const reply = await askTaskStatuses('task_statuses', { action: 'load', body: '' });
-      // Пока читали, человек мог начать править прежний список.
-      if (taskTab.dirty) return;
+      // Пока читали, человек мог начать править прежний список или записать его.
+      if (taskTab.dirty || seq !== taskTab.seq) return;
       if (reply.ok) applyTaskStatuses(reply);
       else {
         taskTab.list = null;
@@ -420,12 +433,15 @@
       taskTab.dirty = true;
     } else if (act === 'reset' || act === 'reset-no') {
       taskTab.confirm = act === 'reset';
-    } else if (act === 'save' || act === 'reset-yes') {
+    } else if ((act === 'save' || act === 'reset-yes') && !taskTab.writing) {
       // `id` и `date` статуса уходят как пришли; `open` — дело этой страницы.
       const body = act === 'save' ? JSON.stringify({ owner: l.owner, statuses: list.map(({ open, ...s }) => s) }) : '';
       const wasDirty = taskTab.dirty;
       taskTab.dirty = false;
+      taskTab.writing = true;
+      taskTab.seq++;
       const reply = await askTaskStatuses('task_statuses', { action: act === 'save' ? 'save' : 'reset', body });
+      taskTab.writing = false;
       taskTab.confirm = false;
       if (!reply.ok) {
         taskTab.dirty = taskTab.dirty || wasDirty;
