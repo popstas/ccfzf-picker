@@ -2455,7 +2455,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi, childRows, answersDrafts)) })
+    invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave({
+      sort: sortMode, toggles: uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit,
+      answersZoom, pin, ask: askUi, childRows, answersDrafts,
+    })) })
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.

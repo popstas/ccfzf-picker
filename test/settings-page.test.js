@@ -449,18 +449,17 @@ test('окно настроек пишет ui.json только через saveU
   const source = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
   assert.strictEqual((source.match(/invoke\('save_ui'/g) || []).length, 1);
   assert.strictEqual((source.match(/await saveUiFresh\(fresh\);/g) || []).length, 2);
-  assert.match(source, /normalizeUiState\(fresh, \{ toggles: fresh\.toggles \}\)/);
+  assert.match(source, /uiStateToSave\(fresh\)/);
 });
 
-test('пикер тоже зовёт uiStateToSave всеми аргументами', () => {
-  // Та же мина с другой стороны: страница пикера пишет ui.json чаще всех, и
-  // забытый аргумент стирал бы поле при каждой смене сортировки.
+test('пикер отдаёт в uiStateToSave все поля ui.json', () => {
+  // Страница пикера пишет ui.json чаще всех, и забытое поле стиралось бы при
+  // каждой смене сортировки.
   const source = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
-  const call = source.match(/uiStateToSave\(([^)]*)\)/);
+  const call = source.match(/uiStateToSave\(\{([^}]*)\}\)/);
   assert.ok(call, 'вызов uiStateToSave не найден в sessions.html — тест сторожит не то');
-  const args = call[1].split(',').map(s => s.trim());
-  assert.deepStrictEqual(args,
-    ['sortMode', 'uiToggles', 'fullscreen', 'collapsed', 'order', 'hidden', 'tree', 'wideSplit', 'answersZoom', 'pin', 'askUi', 'childRows', 'answersDrafts']);
+  const keys = call[1].split(',').map(s => s.split(':')[0].trim()).filter(Boolean);
+  assert.deepStrictEqual(keys.sort(), Object.keys(UiState.normalizeUiState({}, {})).sort());
 });
 
 // ── вкладка Panels ─────────────────────────────────────────────────────────

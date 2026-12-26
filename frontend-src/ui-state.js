@@ -133,11 +133,11 @@
    */
   const PIN_MODES = ['off', 'once', 'always'];
 
+  /** Следующее по кругу; незнакомое считается первым. */
+  const nextOf = (list, value) => list[(Math.max(list.indexOf(value), 0) + 1) % list.length];
+
   /** Следующая позиция pin; незнакомое считается `off`. */
-  function nextPin(mode) {
-    const i = PIN_MODES.indexOf(mode);
-    return PIN_MODES[(Math.max(i, 0) + 1) % PIN_MODES.length];
-  }
+  const nextPin = mode => nextOf(PIN_MODES, mode);
 
   /**
    * Строки детей head по кругу кнопки: как у всех, сжатые, все дети head одной
@@ -146,10 +146,7 @@
   const CHILD_ROWS = ['full', 'compact', 'minimal'];
 
   /** Следующее положение; незнакомое считается `full`. */
-  function nextChildRows(mode) {
-    const i = CHILD_ROWS.indexOf(mode);
-    return CHILD_ROWS[(Math.max(i, 0) + 1) % CHILD_ROWS.length];
-  }
+  const nextChildRows = mode => nextOf(CHILD_ROWS, mode);
 
   /**
    * Положение из файла. Поля нет — это файл до кнопки: включённая галка
@@ -256,9 +253,7 @@
         quote: isFilled(n.quote) ? n.quote : '', comment: n.comment, at: Number.isFinite(n.at) ? n.at : 0,
         // Номер вопроса и сам вопрос — только у своего ответа на вопрос.
         ...(Number.isFinite(n.q) && { q: n.q }),
-        ...(isFilled(n.qv) && { qv: n.qv }),
-        ...(isFilled(n.qt) && { qt: n.qt }),
-        ...(isFilled(n.qk) && { qk: n.qk }),
+        ...boundTo(n),
       }));
     const picks = normalizePicks(raw.picks);
     const reply = isFilled(raw.reply) ? raw.reply : '';
@@ -267,9 +262,7 @@
       .filter(a => a && Number.isFinite(a.q) && Number.isFinite(a.at) && isFilled(a.text))
       .map(a => ({
         q: a.q,
-        ...(isFilled(a.qv) && { qv: a.qv }),
-        ...(isFilled(a.qt) && { qt: a.qt }),
-        ...(isFilled(a.qk) && { qk: a.qk }),
+        ...boundTo(a),
         ask: typeof a.ask === 'string' ? a.ask : '',
         at: a.at,
         text: a.text,
@@ -280,6 +273,13 @@
     const carry = raw.carry === true && (notes.length > 0 || reply !== '');
     return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }), ...(asks.length && { asks }), ...(carry && { carry }) };
   }
+
+  /** Привязка комментария или уточнения к вопросу — только заполненные поля. */
+  const boundTo = r => ({
+    ...(isFilled(r.qv) && { qv: r.qv }),
+    ...(isFilled(r.qt) && { qt: r.qt }),
+    ...(isFilled(r.qk) && { qk: r.qk }),
+  });
 
   /**
    * Черновики режима ответов — массивом, а не объектом: Rust переписывает ключи
@@ -354,12 +354,8 @@
    * пишет — файл маленький и человекочитаемый, и заглянувший в него не должен
    * гадать, что из этого пикер и правда помнит.
    */
-  function uiStateToSave(sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask,
-    childRows, answersDrafts) {
-    return normalizeUiState(
-      { sort, toggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, ask, childRows,
-        answersDrafts },
-      { toggles: toggles || {} });
+  function uiStateToSave(ui) {
+    return normalizeUiState(ui, { toggles: ui.toggles || {} });
   }
 
   /**

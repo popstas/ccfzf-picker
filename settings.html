@@ -1708,8 +1708,7 @@
    */
   async function saveUiFresh(fresh) {
     await invoke('save_ui', {
-      ui: window.UiState.ownedUi('settings',
-        window.UiState.normalizeUiState(fresh, { toggles: fresh.toggles })),
+      ui: window.UiState.ownedUi('settings', window.UiState.uiStateToSave(fresh)),
     });
     if (window.__TAURI__) await window.__TAURI__.event.emit('ui-changed');
   }
