@@ -312,6 +312,13 @@ test('команды вне списка не выполняются', async (t)
   assert.deepStrictEqual([manager.seen.length, ccfzf.calls.length], [0, 0]);
 });
 
+test('страница прежней версии зовёт *_mqtt — ей говорят перезагрузиться', async (t) => {
+  const { port, manager, ccfzf } = await setup(t);
+  assert.deepStrictEqual((await invoke(port, 'focus_window_mqtt', {})).json,
+    { ok: false, error: 'the picker was updated - reload the page' });
+  assert.deepStrictEqual([manager.seen.length, ccfzf.calls.length], [0, 0]);
+});
+
 test('poll_now: разом пришедшие делят один запуск ccfzf, ответ сжат', async (t) => {
   const state = { sessions: [], filler: 'x'.repeat(4000) };
   const { port, ccfzf } = await setup(t, {
