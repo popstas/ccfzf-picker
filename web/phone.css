@@ -28,6 +28,8 @@ body.phone #answers :is(.ans-acts button, .ans-edit, .ans-del) { display: inline
 /* На компьютере ✎ и «?» видны по наведению, а его на телефоне нет. */
 body.phone #answers button:is(.ans-own, .ans-ask) { opacity: 1; }
 body.phone #answers .ans-acts svg { height: 18px; }
+/* Маркер списка не сжимается: иначе «10.» ломается по знаку на строку. */
+body.phone #answers .ans-msg .md-m { flex-shrink: 0; }
 body.phone #answers .ans-msg pre { min-height: 44px; padding-right: 52px; }
 body.phone #answers .ans-copy { top: 0; right: 0; min-width: 44px; min-height: 44px; opacity: 1; }
 

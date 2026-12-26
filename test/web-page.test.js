@@ -424,3 +424,9 @@ test('пока выбирают проект, Start на телефоне не �
   const css = fs.readFileSync(path.join(ROOT, 'web', 'phone.css'), 'utf8');
   assert.match(css, /^body\.phone\.ask:has\(#ask-menu:not\(\[hidden\]\)\) #phone-bar \{ display: none; \}$/m);
 });
+
+// `overflow-wrap: anywhere` текста хода даёт flex сжать маркер до знака: «1» и точка на разных строках.
+test('номер пункта списка на телефоне не сжимается', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'web', 'phone.css'), 'utf8');
+  assert.match(css, /^body\.phone #answers \.ans-msg \.md-m \{ flex-shrink: 0; \}$/m);
+});
