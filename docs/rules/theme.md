@@ -48,6 +48,12 @@
   создано скрытым и грузится задолго до показа), но список слов у них общий, и
   сверяет все три `test/theme.test.js` вместе с подписями.
 
+- **Цвет значка в трее от `theme` не зависит** (`trayIconColor`, решение Стаса
+  26.12). `system` на Windows смотрит `SystemUsesLightTheme`, а не
+  `AppsUseLightTheme`: панель задач и окна там переключаются порознь. Красит
+  `TrayLook` (`tray_unread.rs`) при рисовании; цвет панели читает такт
+  `tray_unread::spawn` раньше проверок опроса и простоя.
+
 - **Монохромные знаки вшитых SVG красятся по теме, потому что каскад внутрь
   `<img>` не попадает.** Заливка `githubMark` и `openaiMark` вшита в `data:`-URI
   (`MONO_FILL` в `frontend-src/action-icons.js`), `currentColor` там не

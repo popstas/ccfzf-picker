@@ -139,6 +139,13 @@
     { value: 'light', label: 'Light' },
   ];
 
+  // Вторая половина `TRAY_ICON_COLORS` из main.rs; сверяет `test/theme.test.js`.
+  const TRAY_ICON_COLORS = [
+    { value: 'system', label: 'As system' },
+    { value: 'white', label: 'White' },
+    { value: 'black', label: 'Black' },
+  ];
+
   // Вторая половина `VENDOR_MARKS` из config-shape.js.
   const VENDOR_MARKS = [
     { value: 'icon', label: 'Vendor icon' },
@@ -317,6 +324,9 @@
         { id: 'theme', label: 'Theme', type: 'choice', default: 'system',
           options: THEMES,
           hint: 'As system follows the desktop theme.' },
+        { id: 'trayIconColor', label: 'Tray icon', type: 'choice', default: 'system',
+          options: TRAY_ICON_COLORS,
+          hint: 'As system follows the taskbar (the menu bar on a Mac), not the theme above.' },
         { id: 'vendorMark', label: `Mark ${joinNames(vendorsApi.marked().map(v => v.name))} sessions with`, type: 'choice',
           default: 'icon', options: VENDOR_MARKS,
           hint: 'The mark stands after the session name in the list.' },

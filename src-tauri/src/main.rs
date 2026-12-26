@@ -3093,6 +3093,8 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
         *state.0.lock().unwrap() = picker_scale(&config);
     }
 
+    apply_tray_icon_color(app, &config);
+
     // Подложка — тем же приёмом: флаги переставляются здесь, а видимость
     // трогает только показанное окно. Пикер в этот момент скрыт (см. выше про
     // размер), так что пересчитывать её сейчас нечего — она и так спрятана
@@ -4524,6 +4526,21 @@ const THEMES: [(&str, &str); 3] = [
     ("light", "Light"),
 ];
 
+/// Цвет значка в трее: значение конфига и подпись для настроек. От темы окон не
+/// зависит; вторая половина — `TRAY_ICON_COLORS` в `settings-form.js`.
+const TRAY_ICON_COLORS: [(&str, &str); 3] = [
+    ("system", "As system"),
+    ("white", "White"),
+    ("black", "Black"),
+];
+
+/// Общая для старта и сохранения настроек.
+fn apply_tray_icon_color(app: &tauri::AppHandle, config: &serde_json::Value) {
+    if let Some(tray) = app.try_state::<tray_unread::TrayLook>() {
+        tray.set_color(config_choice(config, "trayIconColor", "system", &TRAY_ICON_COLORS));
+    }
+}
+
 /// Скрипт, ставящий тему до первой отрисовки страницы.
 ///
 /// Окно настроек создаётся сразу видимым, то есть при `theme: light` человек
@@ -5164,6 +5181,7 @@ fn main() {
                 })
                 .build(app)?;
             app.manage(tray_unread::TrayLook::new(app.handle().clone(), tray.id().clone(), tray_icon()));
+            apply_tray_icon_color(app.handle(), &config);
             spawn_mqtt_watch(app.handle().clone(), mqtt_item);
             app.manage(tray_unread::Unread::default());
             // Менеджер с режимом ответов есть только на Windows. Проверка в
@@ -6339,6 +6357,15 @@ mod tests {
             None,
             "незнакомое слово в страницу не уезжает",
         );
+    }
+
+    /// Незнакомый цвет значка читается как `system`, регистр и пробелы прощаются.
+    #[test]
+    fn tray_icon_color_falls_back_to_system() {
+        let pick = |v: serde_json::Value| config_choice(&v, "trayIconColor", "system", &TRAY_ICON_COLORS);
+        assert_eq!(pick(serde_json::json!({})), "system");
+        assert_eq!(pick(serde_json::json!({ "trayIconColor": "pink" })), "system");
+        assert_eq!(pick(serde_json::json!({ "trayIconColor": " Black " })), "black");
     }
 
     /// Сторож текстовый, потому что поведением его не поймать: настоящий
