@@ -68,10 +68,10 @@
 
   /**
    * HTML строки. `reply` — JSON команды, `error` — отказ самого вызова, `can` —
-   * кадр позволяет менять статус (`canDetect`), `list` — открытый список
-   * статусов или null.
+   * кадр позволяет менять статус (`canDetect`), `canClose` — ему можно отправить
+   * команду, `list` — открытый список статусов или null.
    */
-  function render({ reply, busy, error, config, can, list }) {
+  function render({ reply, busy, error, config, can, canClose = true, list }) {
     const view = reply || {};
     const { task, detected: d } = view;
     const title = task?.title;
@@ -90,7 +90,7 @@
       ? `<div class="ans-status ts-menu">${list.filter(s => s.turn !== 'done').map(s => status(s.name, s.turn, 'set')).join('')}</div>`
       : '';
     if (d?.turn === 'done' && sure(view, config)) {
-      return row(d.turn, `${status(d.name, d.turn)}${conf(d.confidence)}`, title, can ? button('close', 'Close task') : '');
+      return row(d.turn, `${status(d.name, d.turn)}${conf(d.confidence)}`, title, can && canClose ? button('close', 'Close task') : '');
     }
     if (differs(view) && !sure(view, config)) {
       // «Готово» в файл не пишется — `--set` на нём отказал бы.
