@@ -8,6 +8,7 @@
  */
 const fs = require('node:fs');
 const Features = require('../frontend-src/features');
+const Panels = require('../frontend-src/picker-panels');
 
 const pad = n => String(n).padStart(2, '0');
 const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -50,6 +51,16 @@ function table(rows) {
   return rows.map(r => r.map((cell, i) => cell.padEnd(widths[i])).join('  ').trimEnd());
 }
 
+/** Панели списка: только ключи каталога — чужие строки из ui.json в вывод не идут. */
+function panelTable(ui) {
+  const known = Panels.knownPanelsFor();
+  // Свои панели `panelRows` ставит первыми, дальше — незнакомые ключи из файла.
+  const states = layout => Panels.panelRows(ui, layout).slice(0, known.length)
+    .map(p => (p.hidden ? 'hidden' : p.collapsed ? 'collapsed' : 'open'));
+  const [narrow, wide] = ['narrow', 'wide'].map(states);
+  return table([['  panel', 'narrow', 'wide'], ...known.map((p, i) => [`  ${p.label}`, narrow[i], wide[i]])]);
+}
+
 function passive(ui, config) {
   const onOff = v => (v ? 'on' : 'off');
   const out = ['', 'Passive features (on or off; their use is not counted):'];
@@ -61,7 +72,7 @@ function passive(ui, config) {
     });
     rows.push(['  tree view', onOff(ui.tree === true)], ['  wide view', onOff(ui.fullscreen === true)],
       ['  pin always', onOff(ui.pin === 'always')]);
-    out.push('ui.json:', ...table(rows));
+    out.push('ui.json:', ...table(rows), ...panelTable(ui));
   }
   if (config === undefined) out.push('config.yaml: not given (--config)');
   else {

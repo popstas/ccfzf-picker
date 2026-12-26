@@ -124,5 +124,6 @@ node scripts/usage-report.js [--days 30] [--ui ui.json] [--config config.yaml] u
 It lists every feature with the last day it was used, the days with a use out of
 the last 30 and the total, unused ones first; features that are rare by nature
 are marked. With `--ui` and `--config` it also says which passive features
-(columns, checkboxes, config switches) are on - from the config only those
-`true`/`false` values are read out.
+(columns, checkboxes, config switches) are on, and whether each list panel is
+open, collapsed or hidden in the narrow and the wide view - from the config only
+those `true`/`false` values are read out.
