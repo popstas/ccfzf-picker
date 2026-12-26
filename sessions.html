@@ -4315,12 +4315,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * остальным вызовам он не нужен.
    */
   function sendMark(command, row) {
-    if (!managerReachable()) return Promise.resolve('');
     const targets = window.SessionWindows.unreadTargets(row, lastState, CONFIG.windowHost);
-    return invoke(command, {
-      id: row.id,
-      targets: targets.length ? targets : [{ http: managerHttpHere() }],
-    })
+    // Менеджер спрашивается только без окон: у мака его нет, а свой трекер есть.
+    if (!targets.length) {
+      if (!managerReachable()) return Promise.resolve('');
+      targets.push({ http: managerHttpHere() });
+    }
+    return invoke(command, { id: row.id, targets })
       .then(() => '')
       .catch((e) => { error = String(e); render(); return String(e); });
   }
@@ -6254,9 +6255,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * и открывает их сам пикер, а места им расставит оконный трекер, когда окна
    * появятся. Знать о восстановлении трекеру для этого не нужно.
    *
-   * Адрес просьбы берётся у снимка: у каждой машины свой префикс топиков, и
-   * уйти она обязана той, что снимок сняла. Транспорт решает Rust
-   * (`transport_for`) по тому же принципу — прямой адрес есть, он и побеждает.
+   * Адрес и машину называет `snapshotOwner`.
    *
    * Пикер гасится до просьбы, как и на фокусе: окна поднимутся на том же
    * экране, и держать поверх них список незачем.

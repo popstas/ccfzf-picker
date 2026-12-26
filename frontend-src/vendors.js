@@ -13,7 +13,7 @@
    *
    * | поле          | кто читает                                              |
    * |---------------|---------------------------------------------------------|
-   * | id            | ключ, id пунктов меню, флаг ccfzf, топик                |
+   * | id            | ключ, id пунктов меню, флаг ccfzf, путь http           |
    * | name          | подписи для человека                                    |
    * | resume        | `resumeCommand` и windows-ветка `buildOpenCommand`      |
    * | attach        | `chooseOpenStrategy`: tmux и zellij                     |

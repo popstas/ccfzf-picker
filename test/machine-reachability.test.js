@@ -156,6 +156,30 @@ test('markUnread молчит, если менеджер недостижим', 
   assert.deepStrictEqual(calls, [], 'без адреса просьба не должна уходить вовсе');
 });
 
+// Мак объявляет `openSession: false`: менеджера, открывающего терминалы, без
+// Windows-машины у него нет вовсе, а свой трекер по http достижим. Отметки
+// идут трекерам окон строки, и спрашивать о менеджере тут нечего.
+test('отметки своему трекеру уходят и без достижимого менеджера', () => {
+  const calls = [];
+  const row = { id: 'a', sessionWindows: [{ host: 'mac' }] };
+  const ctx = {
+    CONFIG: { windowHost: 'mac' },
+    window: { SessionWindows },
+    lastState: {
+      windowHosts: [{ host: 'mac', pid: 11, openSession: false, http: { port: 9722 } }],
+    },
+    row,
+    invoke: (cmd, args) => { calls.push([cmd, args]); return Promise.resolve(); },
+    error: '',
+    render: () => {},
+  };
+  run(['sendMark'], "sendMark('unread_session', row);", ctx);
+  assert.deepStrictEqual(
+    calls.map(([cmd, args]) => [cmd, Array.from(args.targets, (t) => t.http)]),
+    [['unread_session', ['127.0.0.1:9722']]],
+  );
+});
+
 // placeWindows: `http` обязан называть машину раскладываемых окон
 // (`focusHttp(row)`), а не машину менеджера (`managerHttpHere()`) — иначе на
 // маке (`openSession: false`) просьба `place` с маковскими id уехала бы
