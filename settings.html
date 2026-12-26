@@ -49,10 +49,7 @@
   .ts-row select { width: auto; }
   #page hr { margin: 16px 0; border: 0; border-top: 1px solid var(--border); }
   .ts-actions { margin-top: 10px; }
-  .ts-turn-you { color: var(--warn); }
-  .ts-turn-agent, .ts-turn-done { color: var(--ok); }
-  .ts-turn-nobody { color: var(--shell); }
-  .ts-turn-unclear { color: var(--idle); }
+  .ts-row summary b { color: var(--turn); }
   /* Свёрнутая подробность терминала — такое же поле формы, как соседние, и
      отбивка снизу у неё обязана быть та же: без неё следующая строка (выбор
      пресета или галка) прилипает к `<summary>` вплотную и читается его
@@ -125,6 +122,7 @@
 <!-- picker-panels: таблица панелей широкого режима, общая с пикером. -->
 <script src="picker-panels.js"></script>
 <!-- vendors до settings-form: тот берёт из него имена вендоров для подписей. -->
+<script src="turn-colors.js"></script>
 <script src="vendors.js"></script>
 <script src="settings-form.js"></script>
 <script>
@@ -379,7 +377,7 @@
       const turns = Object.entries(TURN_NAMES)
         .map(([value, label]) => `<option value="${value}"${s.turn === value ? ' selected' : ''}>${label}</option>`).join('');
       return `<details class="ts-row" data-ts-row="${i}"${s.open ? ' open' : ''}><summary>`
-        + `<b class="ts-turn-${esc(s.turn)}">${esc(s.name || 'new status')}</b>`
+        + `<b class="${window.TurnColors.turnClass(s.turn, l.turns?.find(t => t.id === s.turn)?.color)}">${esc(s.name || 'new status')}</b>`
         + `<span>${done ? 'Closes the task' : esc(TURN_NAMES[s.turn] || s.turn)}</span><span class="hint">${esc(s.when)}</span></summary>`
         + `<div class="field"><div class="hotkey-row"><input type="text" ${edit('name')} value="${esc(s.name)}" aria-label="Name">`
         + `${done ? '' : `<select ${edit('turn')} aria-label="Whose move">${turns}</select>`}`

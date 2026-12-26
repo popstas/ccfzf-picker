@@ -7,6 +7,9 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.TaskStatus = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  const { turnClass } = typeof module === 'object' && module.exports
+    ? require('./turn-colors')
+    : globalThis.TurnColors;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[c]);
@@ -69,18 +72,18 @@
     return view?.ok && view.task && differs(view) && view.detected.turn !== 'done' && sure(view, min) ? 'save' : 'detect';
   }
 
-  const TURNS = { you: 'you', agent: 'agent', done: 'done', nobody: 'nobody' };
-  const turnClass = turn => `turn-${TURNS[turn] || 'other'}`;
   const conf = p => (typeof p === 'number' ? `<span class="ts-conf">${p.toFixed(2)}</span>` : '');
   const note = s => (s ? `<span class="ts-note" title="${esc(s)}">${esc(s)}</span>` : '');
   const button = (act, label, name) =>
     `<button type="button" class="ts-btn" data-act="${act}"${name == null ? '' : ` data-name="${esc(name)}"`}>${label}</button>`;
-  /** Название цветом хода; `act` делает его кнопкой. */
-  const status = (name, turn, act, extra = '') => (act
-    ? `<button type="button" class="ts-name ${turnClass(turn)}" data-act="${act}" data-name="${esc(name)}">${esc(name)}${extra}</button>`
-    : `<span class="ts-name ${turnClass(turn)}">${esc(name)}${extra}</span>`);
+  /** Цвет статуса — его ответственного; без статуса серый. */
+  const colorClass = s => turnClass(s?.turn, s?.color);
+  /** Название статуса `s` (`{name, turn, color}`) его цветом; `act` делает его кнопкой. */
+  const status = (s, act, extra = '') => (act
+    ? `<button type="button" class="ts-name ${colorClass(s)}" data-act="${act}" data-name="${esc(s.name)}">${esc(s.name)}${extra}</button>`
+    : `<span class="ts-name ${colorClass(s)}">${esc(s.name)}${extra}</span>`);
 
-  const row = (turn, left, title, right = '') => `<div class="ans-status ${turnClass(turn)}">${left}`
+  const row = (s, left, title, right = '') => `<div class="ans-status ${colorClass(s)}">${left}`
     + `<span class="ts-title" title="${esc(title || '')}">${esc(title || '')}</span>`
     + `${right && `<span class="ts-acts">${right}</span>`}</div>`;
 
@@ -104,37 +107,37 @@
     // Пустая строка той же высоты: текст под ней не прыгает, когда придёт ответ.
     if (!reply) {
       return known
-        ? row(known.turn, `${status(known.name, known.turn)}${known.manual ? '' : conf(known.confidence)}`, '')
+        ? row(known, `${status(known)}${known.manual ? '' : conf(known.confidence)}`, '')
         : row(null, '', '');
     }
     if (view.taskWhy) {
-      const shown = d ? `${status(d.name, d.turn)}${conf(d.confidence)}` : '';
-      return row(d?.turn, `${shown}<span class="ts-why">${NO_TASK[view.taskWhy] || esc(view.taskWhy)}</span>`, '');
+      const shown = d ? `${status(d)}${conf(d.confidence)}` : '';
+      return row(d, `${shown}<span class="ts-why">${NO_TASK[view.taskWhy] || esc(view.taskWhy)}</span>`, '');
     }
     const menu = list && can
-      ? `<div class="ans-status ts-menu">${list.filter(s => s.turn !== 'done').map(s => status(s.name, s.turn, 'set')).join('')}</div>`
+      ? `<div class="ans-status ts-menu">${list.filter(s => s.turn !== 'done').map(s => status(s, 'set')).join('')}</div>`
       : '';
     const close = (label = 'Close task') =>
       (can ? (canClose ? button('close', label) : note('close the task in the session window')) : '');
     if (d?.turn === 'done' && sure(view, min)) {
-      return row(d.turn, `${status(d.name, d.turn)}${conf(d.confidence)}`, title, close());
+      return row(d, `${status(d)}${conf(d.confidence)}`, title, close());
     }
     if (differs(view) && !sure(view, min)) {
       // «Готово» в файл не пишется — `--set` на нём отказал бы.
       const top = (d.top || []).filter(s => s.turn !== 'done').slice(0, 3)
-        .map(s => status(s.name, s.turn, can ? 'set' : '', ` ${conf(s.p)}`)).join('');
+        .map(s => status(s, can ? 'set' : '', ` ${conf(s.p)}`)).join('');
       const done = d.turn === 'done' ? close(`Close task ${conf(d.confidence)}`) : '';
       return row(null, `<span class="ts-why">not sure, pick:</span>${done}${top}`, '', t) + menu;
     }
     if (differs(view) && d.turn !== 'done') {
       const save = can ? button('save', 'Save <kbd>t</kbd>', d.name) : '';
-      return row(d.turn, `${status(d.name, d.turn, can ? 'menu' : '')}${conf(d.confidence)}${note(`in file: ${file?.name || 'no status'}`)}`, title, save) + menu;
+      return row(d, `${status(d, can ? 'menu' : '')}${conf(d.confidence)}${note(`in file: ${file?.name || 'no status'}`)}`, title, save) + menu;
     }
-    const shown = status(file?.name || 'no status', file?.turn, can ? 'menu' : '');
+    const shown = status({ ...file, name: file?.name || 'no status' }, can ? 'menu' : '');
     const p = d && same(d.name, file?.name) && !d.manual ? conf(d.confidence) : '';
     const about = view.canUndo ? note(view.previous && `was: ${view.previous}`) : note(file?.detail);
     const undo = view.canUndo && can ? button('undo', 'undo') : '';
-    return row(file?.turn, `${shown}${p}${about}`, title, undo + t) + menu;
+    return row(file, `${shown}${p}${about}`, title, undo + t) + menu;
   }
 
   return { closeTaskText, messageText, requestBody, canDetect, autoMode, keyAction, render };

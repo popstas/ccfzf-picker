@@ -141,7 +141,7 @@ a Mac). Tabs on the left, the page on the right.
   and of the session list. In `config.yaml`: **Show the task status in Answer**
   (`taskStatusShow`, on; off means no line, no `t`, no calls), **Status in the
   session list** (`taskStatusList`: `name` — **Label after the name**, the
-  default; `answer` — **Before the last answer**; `bar` — **Colour bar only**),
+  default; `answer` — **After the project name**; `bar` — **Colour bar only**),
   **Detect when a message opens** (`taskStatusAuto`, off).
   Not in `config.yaml`, but on the session host through `claude-wt`, saved at
   once and greyed out without a connection or with an older `ccfzf`: **Detect at

@@ -38,6 +38,7 @@ async function tab(answers = {}) {
     ...Object.fromEntries(SETTINGS.map(k => [`[data-ts-set="${k}"]`, { type: k === 'minConfidence' ? 'text' : 'checkbox', checked: false, value: '', disabled: false }])),
   };
   const ctx = {
+    window: { TurnColors: require('../frontend-src/turn-colors.js') },
     config: { sshHost: 'agg' },
     esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
     page: { querySelector: sel => boxes[sel] || null },
