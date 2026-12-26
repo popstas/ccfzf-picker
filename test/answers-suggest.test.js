@@ -163,6 +163,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     Date,
   };
   vm.createContext(ctx);
+  ctx.showLast = () => {};
   vm.runInContext(FUNCTIONS.map(sourceOf).join('\n') + fieldOf('replyField') + fieldOf('noteField') + wiring()
     + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}', ctx, { filename: 'sessions.html' });
   ctx.render();

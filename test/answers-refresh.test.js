@@ -26,7 +26,7 @@ function page(frame = frameOf()) {
   const calls = [];
   const pending = [];
   const ctx = {
-    window: { PickerAnswers, ActionHotkey },
+    window: { PickerAnswers, ActionHotkey, AnswersLog: require('../frontend-src/answers-log.js') },
     answersState: PickerAnswers.initialState(frame),
     answersLog: null, answersBusy: false,
     answersEnding: false,
@@ -45,6 +45,7 @@ function page(frame = frameOf()) {
     render: () => {},
   };
   vm.createContext(ctx);
+  ctx.showLast = () => {};
   vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'refreshAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, calls, pending };
 }

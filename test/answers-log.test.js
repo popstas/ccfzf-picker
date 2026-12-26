@@ -75,3 +75,27 @@ test('кадр из лога — только чтение, черновиков
   });
   assert.strictEqual(A.takesText(frame), false);
 });
+
+test('wantsLast: только кадр работающей сессии с notesOk', () => {
+  const working = { kind: 'none', id: 's1', state: 'active', notesOk: true };
+  assert.strictEqual(L.wantsLast(working), true);
+  for (const over of [{ kind: 'review' }, { state: 'closed' }, { state: 'question' }, { notesOk: false }, { id: null }]) {
+    assert.strictEqual(L.wantsLast({ ...working, ...over }), false, JSON.stringify(over));
+  }
+  assert.strictEqual(L.wantsLast(null), false);
+});
+
+test('lastOf: последний пункт списка; у запомненного текста нет; пусто — null', () => {
+  const turn = { id: 'log-3', at: 500, text: 'now', last: true };
+  assert.deepStrictEqual(L.lastOf([...ITEMS, turn]), { entry: 'log-3', at: 500, text: 'now' });
+  // В текущем ходе текста нет — последний ответ прошлого.
+  assert.deepStrictEqual(L.lastOf(ITEMS.slice(0, 3)), { entry: 'log-2', at: 300, text: 'second' });
+  assert.deepStrictEqual(L.lastOf(ITEMS), { entry: 'b2', at: 400, text: null });
+  assert.strictEqual(L.lastOf([]), null);
+});
+
+test('показанный под причиной ответ лога отдельной страницей не идёт, запомненный — идёт', () => {
+  const bare = last => ({ kind: 'none', id: 's1', state: 'active', history: null, last });
+  assert.deepStrictEqual(entries(L.pagesOf(ITEMS, bare({ entry: 'log-2' }))), ['log-1', 'a1', 'b2', 'live']);
+  assert.deepStrictEqual(entries(L.pagesOf(ITEMS, bare({ entry: 'b2' }))), ['log-1', 'a1', 'log-2', 'b2', 'live']);
+});

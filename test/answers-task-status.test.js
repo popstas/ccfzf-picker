@@ -86,6 +86,7 @@ function page({ config = {}, frames } = {}) {
     },
   };
   vm.createContext(ctx);
+  ctx.showLast = () => {};
   vm.runInContext(FUNCTIONS.map(sourceOf).join('\n') + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}' + NO_SUGGEST,
     ctx, { filename: 'sessions.html' });
   ctx.render();

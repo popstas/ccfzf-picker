@@ -32,7 +32,7 @@ const SEEN = { id: 's1', agentSeen: true, lastActivity: 1000 };
 function page({ first = frame({ active: true }), rows = [SEEN], unreadError = null } = {}) {
   const log = { calls: [], notices: [] };
   const ctx = {
-    window: { PickerAnswers, SessionWindows },
+    window: { PickerAnswers, SessionWindows, AnswersLog: require('../frontend-src/answers-log.js') },
     CONFIG: { answersIncludeSeen: true, windowHost: 'win' },
     answersState: PickerAnswers.errorState('Loading…'),
     answersSeq: 0,
@@ -64,6 +64,7 @@ function page({ first = frame({ active: true }), rows = [SEEN], unreadError = nu
     },
   };
   vm.createContext(ctx);
+  ctx.showLast = () => {};
   vm.runInContext(['loadAnswers', 'unreadActive', 'refreshAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'markUnread', 'answersRow']
     .map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   const commands = () => log.calls.map(([cmd]) => cmd);
@@ -84,6 +85,9 @@ test('wantsUnread: кадр окна и строка есть, что бы он�
   assert.strictEqual(PickerAnswers.wantsUnread(frame({ active: true }), undefined), false);
   assert.strictEqual(PickerAnswers.wantsUnread(frame({ active: true }), { id: 's1', agentSeen: false }), true);
   assert.strictEqual(PickerAnswers.wantsUnread(null, SEEN), false);
+  // Кадр работающей сессии (`none`) «непросмотрено» не ставит.
+  assert.strictEqual(PickerAnswers.wantsUnread(frame({ active: true, kind: 'none' }), SEEN), false);
+  assert.strictEqual(PickerAnswers.wantsUnread(frame({ active: true, kind: 'choices' }), SEEN), true);
 });
 
 test('хоткей просит кадр окна, остальные входы — нет', () => {

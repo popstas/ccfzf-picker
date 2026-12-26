@@ -1358,3 +1358,16 @@ test('render: ссылка Obsidian в message, review и details, в вопро
   const asked = A.render(A.initialState(choices), 0, { vault: 'home', asks: [{ q: 1, qv: 'v', at: 1, text: '[[d]]' }] });
   assert.ok(asked.includes('data-note="d"'), asked);
 });
+
+test('работающая сессия: под причиной последнее сообщение с временем, HTML экранирован', () => {
+  const working = { kind: 'none', id: 's1', state: 'active', reason: 'агент работает', notesOk: true, waiting: [] };
+  const bare = A.render(A.initialState(working), 0);
+  assert.ok(!bare.includes('last message'), bare);
+  const at = 1797895160;
+  const hhmm = [new Date(at * 1000).getHours(), new Date(at * 1000).getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
+  const state = A.initialState({ ...working, last: { entry: 'log-1', at, text: '**done** <img src=x>' } });
+  const html = A.render(state, 0);
+  assert.ok(html.includes(`<div class="ans-reason">the agent is working</div><div class="ans-note">last message ${hhmm}</div><div class="ans-msg ans-review">`), html);
+  assert.ok(html.includes('<strong>done</strong> &lt;img src=x&gt;'), html);
+  assert.ok(A.render(A.setReply(state, 'typed'), 0).includes('<strong>done</strong>'));
+});
