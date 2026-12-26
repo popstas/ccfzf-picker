@@ -47,7 +47,10 @@
         #answers .turn-other { --turn: var(--idle); }
         #answers .ts-name { flex: 0 0 auto; margin: 0; padding: 0; font: inherit; font-weight: 600; color: var(--turn); background: none; border: 0; }
         #answers button.ts-name, #answers .ts-btn { cursor: pointer; }
-        #answers .ts-conf { margin-left: -5px; font-weight: normal; color: var(--fg-dim); }
+        #answers .ts-conf { font-weight: normal; color: var(--fg-dim); }
+        /* Уверенность следом за названием стоит ближе, чем остальное в строке; внутри кнопки — своим отступом. */
+        #answers .ans-status > .ts-name + .ts-conf { margin-left: -5px; }
+        #answers .ts-name .ts-conf { margin-left: 5px; }
         #answers .ts-note, #answers .ts-why { overflow: hidden; text-overflow: ellipsis; color: var(--fg-dim); }
         #answers .ts-note { flex: 0 1 auto; max-width: 30%; }
         #answers .ts-why { flex: 0 1 auto; min-width: 0; }
