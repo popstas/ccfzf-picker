@@ -243,6 +243,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }, { lo
     answersZoom: 100,
     CONFIG: { answersIncludeSeen: false, annotateKey: 'Alt+Q', answersAfterSend: 'stay', sshHost: 'far' },
     invoke: async (cmd, args) => {
+      if (cmd === 'poll_now') return {};
       calls.push({ cmd, args });
       if (cmd === 'session_answers') return log();
       return cmd === 'answers_press' ? pressed : list[args.entry || 'a1'];
@@ -256,7 +257,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }, { lo
   };
   vm.createContext(ctx);
   vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'refreshAnswers', 'revealReply', 'sendAnswers', 'notesNow', 'sendingThis',
-    'withOpenNote', 'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers',
+    'withOpenNote', 'closeDraft', 'finishDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers',
     'hasLog', 'askLog', 'loadLog', 'showPage', 'answersPages', 'answersPaged', 'showLast']
     .map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = async (code, key, over = {}) => {

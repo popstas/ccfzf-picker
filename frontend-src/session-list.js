@@ -308,6 +308,8 @@
     const list = Array.isArray(sessions) ? sessions : [];
     const byId = {};
     for (const s of list) if (s && s.id) byId[s.id] = s;
+    // `activeAgent` перебирает всё переданное на каждую строку: ему — только фоновые.
+    const forks = Object.fromEntries(Object.entries(byId).filter(([, s]) => s.kind === 'background'));
     const marks = seen || {};
     // Местное «непросмотрено» страницы (Mark unread), id → epoch-секунды: в
     // памяти, на диск не пишется. См. unreadAt ниже.
@@ -349,7 +351,7 @@
     const rows = [];
     for (const s of list) {
       if (!s || !s.id || s.kind === 'background') continue;
-      const active = agentApi.activeAgent(s, byId);
+      const active = agentApi.activeAgent(s, forks);
       const agent = active.agent;
       // Сессия, у которой спрашивают про окно и про живость, — та, что на
       // самом деле работает. Обычно это она сама; у фонового форка — он.

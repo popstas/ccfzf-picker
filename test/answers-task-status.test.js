@@ -46,6 +46,7 @@ const settle = async () => { await flush(); await flush(); };
 function page({ config = {}, frames } = {}) {
   const calls = [];
   const sent = [];
+  const polls = [];
   const timers = [];
   const box = () => ({ value: '', hidden: true, style: {}, offsetHeight: 40, offsetTop: 0, focus() {}, scrollIntoView() {} });
   const rect = { getBoundingClientRect: () => ({ top: 0, bottom: 10 }) };
@@ -81,6 +82,7 @@ function page({ config = {}, frames } = {}) {
     invoke: (cmd, args) => {
       if (cmd === 'answers_frame') return Promise.resolve(ctx.frames[args.id]);
       if (cmd === 'save_ui') return Promise.resolve(null);
+      if (cmd === 'poll_now') { polls.push(cmd); return Promise.resolve({}); }
       if (cmd === 'answers_press') { sent.push(plain(args.body)); return new Promise(resolve => { ctx.pressed = resolve; }); }
       return new Promise((resolve, reject) => calls.push({ cmd, ...plain(args), resolve, reject }));
     },
@@ -100,7 +102,7 @@ function page({ config = {}, frames } = {}) {
   const reply = async (i, value) => { calls[i].resolve(value); await settle(); };
   const pause = async () => { timers.splice(0).forEach(fn => fn && fn()); await settle(); };
   const html = () => ctx.answersBody.innerHTML;
-  return { ctx, calls, sent, key, t, tab, click, reply, pause, html };
+  return { ctx, calls, sent, polls, key, t, tab, click, reply, pause, html };
 }
 const plain = v => JSON.parse(JSON.stringify(v));
 
@@ -333,4 +335,34 @@ test('отказ чтения порога не держит минуту: сл�
   await p.tab();
   await p.pause();
   assert.strictEqual(p.calls.filter(c => c.cmd === 'task_statuses').length, 2);
+});
+
+// Такт опроса у одного Answer — 10 с, а значок статуса и точка в шапке берутся из списка.
+test('записанный статус задачи просит свежий опрос, чтение и отказ - нет', async () => {
+  const p = page();
+  await p.pause();
+  await p.reply(0, answer('s1', { written: false }));
+  assert.strictEqual(p.polls.length, 0, 'автоматическое чтение');
+  p.t();
+  await settle();
+  await p.reply(1, { ok: false, why: 'busy' });
+  assert.strictEqual(p.polls.length, 0, 'отказ команды');
+  p.click('ts-btn', { act: 'set', name: 'Решить' });
+  p.calls[2].reject('ssh: timeout');
+  await settle();
+  assert.strictEqual(p.polls.length, 0, 'отказ вызова');
+  p.click('ts-btn', { act: 'set', name: 'Решить' });
+  await settle();
+  await p.reply(3, answer('s1', { written: true }));
+  assert.strictEqual(p.polls.length, 1);
+});
+
+test('удачная отправка ответа просит свежий опрос, отказ - нет', async () => {
+  for (const [result, polls] of [[{ result: 'refused', reason: 'busy' }, 0], [{ error: 'stale' }, 0], [{ result: 'sent' }, 1]]) {
+    const p = page();
+    p.ctx.sendAnswers({ id: 's1', version: 'v1', picks: [], notes: 'ок' });
+    p.ctx.pressed(result);
+    await settle();
+    assert.strictEqual(p.polls.length, polls, JSON.stringify(result));
+  }
 });

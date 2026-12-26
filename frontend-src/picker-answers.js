@@ -1158,13 +1158,13 @@
     return items && `<div class="ans-anns">${items}</div>`;
   }
 
-  /** Блок уточнения под вопросом: пока ответа нет — `asking…`, не вышло — причина и `retry`. */
+  /** Блок уточнения под вопросом: заголовок сворачивает; пока ответа нет — `asking…`, не вышло — причина и `retry`. */
   function detailHtml(a, pathOf, sessionOf, vault) {
     const body = a.text ? `<div class="ans-msg">${markdown(a.text, pathOf, sessionOf, vault)}</div>`
       : a.error ? `<div class="ans-err">${esc(a.error)} <button type="button" class="ans-retry" data-at="${esc(a.at)}">retry</button></div>`
         : '<div class="ans-note">asking…</div>';
-    return `<div class="ans-detail"><div class="ans-dhead"><span>${a.ask ? `Details: ${esc(a.ask)}` : 'Details'}</span>`
-      + `<button type="button" class="ans-drop" data-at="${esc(a.at)}" title="Remove details" aria-label="Remove details">×</button></div>${body}</div>`;
+    return `<div class="ans-detail"><button type="button" class="ans-dhead" data-at="${esc(a.at)}" aria-expanded="${!a.folded}">`
+      + `${a.folded ? '▸' : '▾'} ${a.ask ? `Details: ${esc(a.ask)}` : 'Details'}</button>${a.folded ? '' : body}</div>`;
   }
 
   /** Подсказка на время отправки: при кнопке Send рисуется в её строке. */

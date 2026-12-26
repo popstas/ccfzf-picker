@@ -184,7 +184,7 @@ function page(frames = { s1: choices(), s2: review() }) {
   };
   vm.createContext(ctx);
   ctx.showLast = () => {};
-  vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'writeReply', 'editNote', 'closeDraft', 'draftKeydown',
+  vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'writeReply', 'editNote', 'closeDraft', 'finishDraft', 'draftKeydown',
     'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers',
     'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour',
     'withOpenNote', 'carriedKeys', 'moveDraftText', 'notesShown', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')

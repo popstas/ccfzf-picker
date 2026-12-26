@@ -71,6 +71,12 @@ The picker has up to three windows, and all of them can be open at once: the
 - On Windows only one picker runs per user session: a second start exits at once,
   adding no tray icon and no hotkeys, and the running one is left as it is. To
   start another copy, quit the running one from the tray menu first.
+- The session list is read from the aggregator every second only while the list
+  is shown. With only Ask and Answer open it is read every ten seconds, so the
+  session status, ages, cache timer and `@` suggestions there can lag by that
+  much; showing any picker window, a sent answer and a written task status read
+  it at once. The questions and text in Answer come from the window manager and
+  do not wait for it.
 - **`Esc`** closes only the window it is pressed in (in the list the first `Esc`
   still clears the search). Closing after a sent answer, a started task or an
   opened session, and `Alt+F4`, also close that window alone.
@@ -401,11 +407,14 @@ a question moves to it; while everything is answered, **Send** is one more stop
 of `↑` / `↓` after the last question.
 When a question lacks context, press `?` (in any layout) for the current question,
 or click the `?` button next to `✎`: type what is unclear — or nothing, meaning
-"explain in more detail" — and press Enter. `asking…` appears under the question
-and is replaced by the explanation, a `Details: <your words>` block; answering goes
-on meanwhile, several questions can be asked at once, and asking again about the
-same question builds on the earlier details. A failure shows its reason and
-`retry`; `×` removes a block. The explanation is written by a background fork of
+"explain in more detail" — and press Enter. A second click on the same `?` sends
+too (so does a double click), with whatever you have typed. `asking…` appears
+under the question and is replaced by the explanation, a `▾ Details: <your words>`
+block; answering goes on meanwhile, several questions can be asked at once, and
+asking again about the same question builds on the earlier details. A failure
+shows its reason and `retry`. A click on the header line folds a block to
+`▸ Details: <your words>` and back; a folded block stays folded when its answer
+arrives and after a restart. The explanation is written by a background fork of
 the session (`claude-wt session clarify` on the ssh server, same model, no tools,
 nothing saved); the session itself never sees your question or the answer, and
 neither goes into what you send. Details are kept until the answer is sent. It works

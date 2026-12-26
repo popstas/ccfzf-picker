@@ -2,8 +2,12 @@
 
 use std::time::Duration;
 
-/// Показанное окно опрашивается раз в секунду — как было до фонового режима.
+/// Показанный список опрашивается раз в секунду — как было до фонового режима.
 pub const VISIBLE_TICK: Duration = Duration::from_secs(1);
+/// Такт, когда список скрыт, а видны Ask или Answer: им от опроса нужны только
+/// статус сессии, возраст и подсказки `@`, а каждый опрос стоит ssh, прохода
+/// агрегатора и перерисовки скрытого списка.
+pub const PANEL_TICK: Duration = Duration::from_secs(10);
 /// Нижний такт скрытого окна.
 pub const BACKGROUND_MIN: Duration = Duration::from_secs(60);
 /// Потолок бэкоффа. Восемь минут — из задачи; выше подниматься нельзя:
@@ -83,9 +87,14 @@ pub fn burst_sleep(step: usize, elapsed: Duration) -> Duration {
 /// Смена видимости в формулу не входит: её обрабатывает поток, подменяя
 /// `prev`. Поэтому нижняя граница проверяется здесь явно — секундный такт,
 /// доставшийся от показанного окна, не должен удвоиться в две секунды.
-pub fn next_delay(visible: bool, changed: bool, prev: Duration) -> Duration {
-    if visible {
+///
+/// `list` — виден список, `visible` — видно хоть какое-то окно.
+pub fn next_delay(list: bool, visible: bool, changed: bool, prev: Duration) -> Duration {
+    if list {
         return VISIBLE_TICK;
+    }
+    if visible {
+        return PANEL_TICK;
     }
     if changed {
         return BACKGROUND_MIN;
@@ -217,7 +226,8 @@ pub fn next_snooze_due(snooze: &serde_json::Value, after_sec: u64) -> u64 {
 
 /// Что поток узнаёт извне.
 enum Signal {
-    /// Окно показано: отдать кэш немедленно и перейти на секундный такт.
+    /// Окно показано: отдать кэш немедленно и опросить сразу, такт потом — по
+    /// тому, виден ли список.
     Shown,
     /// Окно скрыто: вернуться на минутный такт, а не на накопленный бэкофф —
     /// человек только что смотрел на список, и первый фоновый опрос должен
@@ -318,7 +328,7 @@ fn check_snooze_due(app: &tauri::AppHandle, snooze_due: &AtomicU64) {
 ///
 /// Кусками по `SIGNAL_TICK`, а не одним сном: у скрытого окна срок доходит до
 /// восьми минут, и всё это время поток нечем разбудить, кроме сигнала из
-/// канала. Без сторожа и без активного snooze (показанное окно, выключенный
+/// канала. Без сторожа и без активного snooze (показанный список, выключенный
 /// фон) спим одним куском — лишний системный вызов в секунду там ни за что.
 fn wait_for<F: FnMut()>(
     rx: &Receiver<Signal>,
@@ -388,6 +398,11 @@ impl Poller {
             loop {
                 let (sources, background) = thread_settings.lock().unwrap().clone();
 
+                // Каждый виток, а не по сигналу: список скрыт при открытом
+                // Answer — `Hidden` не приходит, пока видно хоть одно окно. Без
+                // замка на кэше, как в `emit_state`.
+                let list = visible && crate::Win::Picker.visible(&app);
+
                 // Спрашивать некого — единственная проверка ненастроенности.
                 // Раньше их было две, и вторая молчала бы, разойдясь с первой.
                 let idle = sources.is_empty() || (!visible && !background);
@@ -406,9 +421,9 @@ impl Poller {
                         emit_state(&app, &body);
                     }
                 }
-                // Всплеск идёт только у скрытого окна: показанное опрашивает
-                // раз в секунду само, и расписание всплеска замедлило бы его до
-                // трёх. Пауза, а не гашение: `Opened` приходит со страницы
+                // Всплеск идёт, только когда скрыты все окна: показанный список
+                // опрашивает раз в секунду сам, и расписание всплеска замедлило
+                // бы его до трёх. Пауза, а не гашение: `Opened` приходит со страницы
                 // раньше `Hidden` (сперва `spawn_detached`, следом
                 // `hide_picker`), то есть при живом ещё показанном окне, — и
                 // погаси мы всплеск здесь, до дела он не дошёл бы ни разу.
@@ -420,7 +435,7 @@ impl Poller {
                 // надо, им живёт панель openHASP.
                 //
                 // Спрашивается это только у скрытого окна при работающем фоне:
-                // показанное окно и так опрашивает раз в секунду, а
+                // показанное окно опрашивает по своему такту, а
                 // выключенный человеком фон простой воскрешать не вправе — как
                 // и сигнал трекера ниже. Всплеск простой перебивает целиком:
                 // его завело своё же действие человека, и оно младше любого
@@ -492,7 +507,7 @@ impl Poller {
                     // нетронутым и продолжит с того такта, на котором его
                     // прервали.
                     if bursting.is_none() || burst.is_none() {
-                        delay = next_delay(visible, changed, delay);
+                        delay = next_delay(list, visible, changed, delay);
                     }
                 }
 
@@ -515,12 +530,13 @@ impl Poller {
                 } else {
                     delay
                 };
-                // Сторож смотрится только у скрытого окна и только при
-                // работающем фоне: показанное и так опрашивает раз в секунду, а
-                // выключенный человеком фон сигнал воскрешать не вправе. В
-                // простое он тоже молчит: сигнал заведён ради снимка для
-                // проектного хоткея, а хоткей нажимает тот, кого за машиной нет.
-                let watching = !visible && !idle && !away;
+                // Сторож смотрится, пока список не виден (скрыто всё или видны
+                // лишь Ask и Answer), и только при работающем фоне: список и так
+                // опрашивает раз в секунду, а выключенный человеком фон сигнал
+                // воскрешать не вправе. В простое он тоже молчит: сигнал заведён
+                // ради снимка для проектного хоткея, а хоткей нажимает тот, кого
+                // за машиной нет.
+                let watching = !list && !idle && !away;
                 match wait_for(
                     &rx,
                     wait,
@@ -531,7 +547,7 @@ impl Poller {
                     Woke::Got(Signal::Shown) => {
                         visible = true;
                         delay = VISIBLE_TICK;
-                        // Показанное окно опрашивает раз в секунду — всплеску
+                        // Показанное окно опрашивает по своему такту — всплеску
                         // тут делать нечего, и досиживать его незачем.
                         burst = None;
                         // Кэш отдаётся до опроса: ради этого фон и заведён —
@@ -778,24 +794,49 @@ mod tests {
     fn silence_doubles_activity_resets() {
         let mut d = BACKGROUND_MIN;
         for expected in [2u64, 4, 8, 8, 8] {
-            d = next_delay(false, false, d);
+            d = next_delay(false, false, false, d);
             assert_eq!(d, Duration::from_secs(expected * 60), "такт после тишины");
         }
-        assert_eq!(next_delay(false, true, d), BACKGROUND_MIN, "активность сбрасывает");
+        assert_eq!(next_delay(false, false, true, d), BACKGROUND_MIN, "активность сбрасывает");
     }
 
-    /// Показанное окно опрашивается раз в секунду при любой предыстории.
+    /// Показанный список опрашивается раз в секунду при любой предыстории.
     #[test]
-    fn visible_window_always_ticks_every_second() {
-        assert_eq!(next_delay(true, false, BACKGROUND_MAX), VISIBLE_TICK);
-        assert_eq!(next_delay(true, true, VISIBLE_TICK), VISIBLE_TICK);
+    fn visible_list_always_ticks_every_second() {
+        assert_eq!(next_delay(true, true, false, BACKGROUND_MAX), VISIBLE_TICK);
+        assert_eq!(next_delay(true, true, true, VISIBLE_TICK), VISIBLE_TICK);
+    }
+
+    /// Видны только Ask или Answer, в том числе сразу после скрытия списка:
+    /// реже секунды, и активность такт не меняет.
+    #[test]
+    fn ask_and_answers_alone_tick_every_ten_seconds() {
+        assert_eq!(PANEL_TICK, Duration::from_secs(10));
+        for prev in [VISIBLE_TICK, PANEL_TICK, BACKGROUND_MAX] {
+            assert_eq!(next_delay(false, true, false, prev), PANEL_TICK);
+            assert_eq!(next_delay(false, true, true, prev), PANEL_TICK);
+        }
+    }
+
+    /// Текстовый, как соседи: `Hidden` не приходит, пока видно хоть одно окно,
+    /// поэтому скрытие списка замечается только спросом на каждом витке.
+    #[test]
+    fn the_list_is_asked_on_every_turn() {
+        let src = include_str!("poller.rs");
+        let body = src.split_once("        std::thread::spawn(move || {").expect("поток пропал").1;
+        let body = body.split_once("            loop {").expect("цикл пропал").1;
+        let (line, _) = body
+            .split_once("let list = ")
+            .and_then(|(_, rest)| rest.split_once(';'))
+            .expect("видимость списка перестали спрашивать в цикле");
+        assert!(line.contains("Picker.visible(&app)"), "{line}");
     }
 
     /// Секундный такт, доставшийся от показанного окна, не удваивается в
     /// секунды: скрытое окно начинает с минуты, что бы ни стояло до него.
     #[test]
     fn hidden_window_never_ticks_faster_than_a_minute() {
-        assert_eq!(next_delay(false, false, VISIBLE_TICK), BACKGROUND_MIN);
+        assert_eq!(next_delay(false, false, false, VISIBLE_TICK), BACKGROUND_MIN);
     }
 
     use crate::state_source::Source;
@@ -943,7 +984,8 @@ mod tests {
             .1;
         let (body, _) = body.split_once(';').expect("строка не закрыта");
         assert!(body.contains("!idle"), "сторож смотрится только при работающем фоне");
-        assert!(body.contains("!visible"), "показанное окно и так опрашивает раз в секунду");
+        assert!(body.contains("!list"), "список и так опрашивает раз в секунду");
+        assert!(!body.contains("!visible"), "при такте Ask и Answer сторож нужен, как у скрытого окна");
     }
 
     #[test]
