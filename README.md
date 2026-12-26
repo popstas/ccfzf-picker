@@ -97,7 +97,8 @@ and a session opens in the terminal of your choice.
   is silent, `0` when it simply hasn't taken any yet.
 - **Answer questions without raising the window** (Windows) — `Alt+Win+F10`, the
   `?` button on a row or `^K` → **Answer** shows a session's questions in full,
-  with the agent's last message below them. Pressed while a session's window is
+  with the agent's last message below them. `^K` → **Answer** is also offered on
+  a working Claude Code session: the text you type is queued in it. Pressed while a session's window is
   in front, `Alt+Win+F10` shows that session first, and a seen one is marked
   unread; if it has nothing to answer (working, already answered), the order is
   the usual one. Pick options with digits, letters or the mouse (`↑↓` moves

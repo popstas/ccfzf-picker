@@ -63,7 +63,10 @@ windows11-manager, раздел «Контракт».
   `manager refused`. Прочие ошибки, включая обрыв соединения, и таймаут кадра —
   прежним текстом. Таймаут узнаёт тот же `read_timed_out` из `manager_http.rs`.
 
-- **Кнопка «?» и пункт `Answer` — по `canAnswerRow`, только на Windows.**
+- **Кнопка «?» и пункт `Answer` — по `canAnswerRow`, только на Windows.** Пункт
+  `^K` есть ещё у работающей сессии Claude Code (`agentState: active`, решение
+  Стаса 25.12): отдельным условием в `availableActions`, не в `canAnswerRow` —
+  иначе работающие получили бы «?» и попали в счёт ждущих.
   Правило: живая сессия и вопросы в последнем ответе (`agentAsks`) или открытый
   диалог AskUserQuestion (`agentDialog`: непустой `agent.question` при `state`
   `active` или `question` — у диалога разрешения текста нет, так их и

@@ -278,7 +278,11 @@
     // Ответить на вопросы, не поднимая окна (режим ответов). Только Windows:
     // кадр и печать делает windows11-manager своей машины, а он есть только
     // там. Правило — `canAnswerRow`, то же у кнопки «?» в строке.
-    if ((opts || {}).os === 'windows' && canAnswerRow(row)) actions.push({ id: 'answer', label: 'Answer' });
+    // Плюс работающая сессия Claude Code: ответ встаёт в её очередь, а Codex и
+    // agy при работе менеджер отвергает. Не в `canAnswerRow` — тот кормит «?»
+    // и счёт ждущих.
+    const working = row && row.live && row.agentState === 'active' && vendor.id === 'claude';
+    if ((opts || {}).os === 'windows' && (canAnswerRow(row) || working)) actions.push({ id: 'answer', label: 'Answer' });
     if (row && row.agentUpdated && row.agentSeen) actions.push({ id: 'unread', label: 'Mark unread' });
     // Зеркало предыдущего, и условие у него зеркальное же: отмечать
     // просмотренным нечего у строки без записи агента и незачем у той, что уже
