@@ -166,6 +166,19 @@
     return count >= 999500 ? `${(count / 1e6).toFixed(1)}M` : `${Math.round(count / 1000)}k`;
   }
 
+  /** `taskStatus` из `--state` белым списком: чей ход по последнему ответу. Без названия — null. */
+  function taskStatusOf(status) {
+    const name = typeof status?.name === 'string' ? status.name.trim() : '';
+    if (!name) return null;
+    return {
+      name,
+      turn: typeof status.turn === 'string' ? status.turn : '',
+      // `null` — статус вопросам, поставленный без модели.
+      confidence: typeof status.confidence === 'number' ? status.confidence : null,
+      manual: status.manual === true,
+    };
+  }
+
   /**
    * Задача вольта из поля `task` агрегатора: {text, done, vault, more} или null.
    *
@@ -532,6 +545,9 @@
           // только разбор белым списком (taskOf). `null`, а не пустой объект:
           // подписи и строки карточки у такой сессии нет вовсе.
           task: taskOf(s.task),
+          // Чей ход по последнему ответу (`claude-wt task status`). Пока агент
+          // работает, агрегатор поля не шлёт.
+          taskStatus: taskStatusOf(s.taskStatus),
           // Сессия из git worktree — см. worktreeOf.
           worktree: worktreeOf(s.worktree),
           // Цели выкатки, которые сессия держит захватом, — см. deployOf.

@@ -1233,24 +1233,16 @@ test('запасная модель: поле сразу после модели
     ['projectHotkeyBackupModel is not a model name: a b']);
 });
 
-test('вкладка Task status: пять ключей, ключ TypeSafe среди них нет', () => {
+test('вкладка Task status: в config.yaml только показ, вид в списке и автовызов', () => {
   const page = PAGES.find(p => p.id === 'taskStatus');
   assert.strictEqual(page.title, 'Task status');
   assert.deepStrictEqual(page.fields.map(f => [f.id, f.label, f.default]), [
     ['taskStatusShow', 'Show the task status in Answer', true],
+    ['taskStatusList', 'Status in the session list', 'name'],
     ['taskStatusAuto', 'Detect when a message opens', false],
-    ['taskStatusSkipQuestions', 'Skip messages with questions', true],
-    ['taskStatusAutoWrite', 'Update the task file automatically', false],
-    ['taskStatusMinConfidence', 'Minimum confidence to write', 0.6],
   ]);
+  assert.deepStrictEqual(page.fields[1].options.map(o => [o.value, o.label]),
+    [['name', 'Label after the name'], ['answer', 'Before the last answer'], ['bar', 'Colour bar only']]);
   // Ключ едет только командой `task_jev_key`: полем формы он лёг бы в config.yaml.
   assert.ok(!page.fields.some(f => f.type === 'password'));
-});
-
-test('taskStatusMinConfidence: вне 0..1 не сохраняется', () => {
-  const base = configToFields({ sshHost: 'host' });
-  const problems = v => validate({ ...base, taskStatusMinConfidence: v }, {}).filter(p => /taskStatusMinConfidence/.test(p));
-  assert.deepStrictEqual(problems('1.5'), ['taskStatusMinConfidence must be between 0 and 1']);
-  assert.strictEqual(problems('-0.1').length, 1);
-  assert.deepStrictEqual(problems('0,8'), []);
 });

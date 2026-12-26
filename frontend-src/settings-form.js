@@ -109,6 +109,13 @@
     { value: 'stay', label: 'Stay on this session' },
   ];
 
+  /** Как статус задачи виден в строке списка (`taskStatusList`). */
+  const TASK_STATUS_LIST = [
+    { value: 'name', label: 'Label after the name' },
+    { value: 'answer', label: 'Before the last answer' },
+    { value: 'bar', label: 'Colour bar only' },
+  ];
+
   const PROJECT_OPEN_ACTIONS = [
     { value: 'new', label: 'Always start a new session' },
     { value: 'focus', label: 'Raise the last session of the project if it is open' },
@@ -462,15 +469,10 @@
         { id: 'taskStatusShow', label: 'Show the task status in Answer', type: 'bool', default: true,
           hint: 'A line under the header names the task of the session and whose move it is. '
             + 'Off: no line, no t key, no calls.' },
+        { id: 'taskStatusList', label: 'Status in the session list', type: 'choice',
+          default: 'name', options: TASK_STATUS_LIST },
         { id: 'taskStatusAuto', label: 'Detect when a message opens', type: 'bool', default: false,
           hint: 'Once per message. Off: only the t key detects.' },
-        { id: 'taskStatusSkipQuestions', label: 'Skip messages with questions', type: 'bool', default: true,
-          hint: 'A message with questions is not sent to the model on opening; t still works.' },
-        { id: 'taskStatusAutoWrite', label: 'Update the task file automatically', type: 'bool', default: false,
-          hint: 'Off: the detected status is only shown; t or Save writes it to tasks.md.' },
-        { id: 'taskStatusMinConfidence', label: 'Minimum confidence to write', type: 'text',
-          decimal: true, default: 0.6,
-          hint: 'From 0 to 1. Below it nothing is written and the three likely statuses are offered.' },
       ],
     },
     {
@@ -890,8 +892,6 @@
       decimal(fields.answersLineHeight));
     validNumber('answersParagraphSpacing', 0, 4, 'must be between 0 and 4',
       decimal(fields.answersParagraphSpacing));
-    validNumber('taskStatusMinConfidence', 0, 1, 'must be between 0 and 1',
-      decimal(fields.taskStatusMinConfidence));
     const LEVELS = ['contextLevels.bright', 'contextLevels.warn', 'contextLevels.hot'];
     const TOKEN_LEVELS = ['contextTokenLevels.bright', 'contextTokenLevels.warn', 'contextTokenLevels.hot'];
     for (const id of LEVELS) validNumber(id, 0, 100, 'must be between 0 and 100');

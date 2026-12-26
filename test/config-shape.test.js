@@ -727,15 +727,17 @@ test('projectHotkeyShiftModel и projectHotkeyBackupModel: обрезанное 
 });
 
 test('taskStatus*: умолчания, мусор и образец конфига', () => {
-  const keys = { taskStatusShow: true, taskStatusAuto: false, taskStatusSkipQuestions: true, taskStatusAutoWrite: false, taskStatusMinConfidence: 0.6 };
+  const keys = { taskStatusShow: true, taskStatusAuto: false, taskStatusList: 'name' };
   const pick = c => Object.fromEntries(Object.keys(keys).map(k => [k, c[k]]));
   assert.deepStrictEqual(pick(normalizeConfig(null)), keys);
-  assert.deepStrictEqual(pick(normalizeConfig({
-    taskStatusShow: 'no', taskStatusAuto: 'yes', taskStatusSkipQuestions: 0, taskStatusAutoWrite: 1, taskStatusMinConfidence: 1.5,
-  })), keys);
-  assert.deepStrictEqual(pick(normalizeConfig({
-    taskStatusShow: false, taskStatusAuto: true, taskStatusSkipQuestions: false, taskStatusAutoWrite: true, taskStatusMinConfidence: '0,8',
-  })), { taskStatusShow: false, taskStatusAuto: true, taskStatusSkipQuestions: false, taskStatusAutoWrite: true, taskStatusMinConfidence: 0.8 });
+  assert.deepStrictEqual(pick(normalizeConfig({ taskStatusShow: 'no', taskStatusAuto: 'yes', taskStatusList: 'column' })), keys);
+  assert.deepStrictEqual(pick(normalizeConfig({ taskStatusShow: false, taskStatusAuto: true, taskStatusList: 'bar' })),
+    { taskStatusShow: false, taskStatusAuto: true, taskStatusList: 'bar' });
+  assert.strictEqual(normalizeConfig({ taskStatusList: 'answer' }).taskStatusList, 'answer');
+  // Переехали в `settings` машины сессий: в config.yaml их не читают.
+  for (const gone of ['taskStatusSkipQuestions', 'taskStatusAutoWrite', 'taskStatusMinConfidence']) {
+    assert.ok(!(gone in normalizeConfig({ [gone]: true })), gone);
+  }
   const example = fs.readFileSync(path.join(__dirname, '..', 'config.example.yml'), 'utf8');
   for (const [key, value] of Object.entries(keys)) assert.ok(example.includes(`\n${key}: ${value}\n`), `в образце нет ${key}: ${value}`);
 });

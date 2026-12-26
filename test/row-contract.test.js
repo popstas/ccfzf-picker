@@ -2108,7 +2108,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   // разошлась бы с настоящим правилом молча.
   const source = pageFunctions(
     'markToggleId(row)', 'rowKey(session)', 'snoozeOptsFor(row)', 'snoozeBadgeHtml(session, nowSec)',
-    'nameTagsHtml(session, depth)', "sessionNameHtml(session, depth, tail = '', title = '')",
+    'nameTagsHtml(session, depth)', "sessionNameHtml(session, depth, tail = '', title = '', mark = '')",
     'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec)', 'subheadItem(row)',
     'snoozedGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
@@ -2135,6 +2135,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     CONFIG: {
       stale: staleConfig,
       vendorMark: extra.vendorMark,
+      taskStatusList: extra.taskStatusList,
     },
     // Им выбирается заливка значка вендора.
     resolvedTheme: () => extra.theme || 'dark',
@@ -2191,6 +2192,8 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     // на маке, кнопку сторожит session-glyph.test.js.
     answersInRow: () => false,
     deployNameHtml: Glyph.deployNameHtml,
+    taskStatusHtml: Glyph.taskStatusHtml,
+    taskStatusBarHtml: Glyph.taskStatusBarHtml,
     modelNameHtml: Glyph.modelNameHtml,
     vendorNameHtml: Glyph.vendorNameHtml,
     windowHtml: Glyph.windowHtml,
@@ -4016,4 +4019,79 @@ test('snooze: второй экран меню, команды сохранен�
   assert.ok(custom > 0 && custom < SESSIONS_HTML.indexOf("if (e.key === 'ArrowDown') { e.preventDefault(); moveMenu(1); }"));
   // На заголовке snoozed-group контекстное меню не открывается.
   assert.match(SESSIONS_HTML, /session\.kind === 'section' \|\| session\.kind === 'snoozed-group'/);
+});
+
+// Статус задачи в списке (`taskStatus` из --state, вид - `taskStatusList`).
+const TASK_STATUS = { name: 'Решить', turn: 'you', confidence: 0.93, at: '2026-12-26T10:00:00Z' };
+const statusRow = (way, over = {}, toggles = { showAnswer: true, showTask: true }, extra = {}) => {
+  const state = { ok: true, sessions: [aggregatorSession({ agent: { state: 'idle', summary: 'сделано' }, ...over })] };
+  return renderSessionRows(state, '', { ...toggles }, null, false, { taskStatusList: way, ...extra })
+    .items.find(i => i.key.startsWith('s:')).html;
+};
+const CHILD = { headId: 'aaaa0000-0000-4000-8000-000000000040', head: 'lead' };
+const TITLE = { showAnswer: true, showTask: true, showTaskTitle: true };
+const VAULT_TASK = { task: { text: 'Задача про тесты', vault: 'home' } };
+const nameLine = html => html.slice(html.indexOf('<div class="name">'), html.indexOf('</div>', html.indexOf('<div class="name">')));
+const metaLine = html => html.slice(html.indexOf('<div class="meta">'));
+
+test('статус задачи: метка после имени и «?», до задачи; в строке с заголовком - в первой строке', () => {
+  const extra = { childRows: 'compact' };
+  for (const [over, toggles] of [[{}, undefined], [CHILD, undefined], [VAULT_TASK, TITLE], [{ agent: {} }, undefined]]) {
+    const html = statusRow('name', { ...over, taskStatus: TASK_STATUS }, toggles, extra);
+    assert.match(nameLine(html), /<span class="tstat turn-you" title="Решить · 0\.93">Решить<\/span>/, html);
+    assert.strictEqual(html.split('tstat').length, 2, 'метка одна');
+  }
+  const asked = statusRow('name', { ...VAULT_TASK, agent: { asks: true }, taskStatus: TASK_STATUS });
+  assert.ok(asked.indexOf('class="asks') < asked.indexOf('tstat') && asked.indexOf('tstat') < asked.indexOf('class="task'), asked);
+});
+
+test('статус задачи: перед последним ответом, без ответа - первым в колонках', () => {
+  const html = statusRow('answer', { taskStatus: TASK_STATUS });
+  assert.match(html, /<div class="summary"><span class="tstat turn-you" title="Решить · 0\.93">Решить<\/span> · сделано<\/div>/);
+  assert.doesNotMatch(nameLine(html), /tstat/);
+  const titled = statusRow('answer', { ...VAULT_TASK, taskStatus: TASK_STATUS }, TITLE);
+  assert.match(titled, /<div class="summary"><span class="tstat/);
+  for (const bare of [
+    statusRow('answer', { ...CHILD, taskStatus: TASK_STATUS }, undefined, { childRows: 'compact' }),
+    statusRow('answer', { agent: {}, taskStatus: TASK_STATUS }),
+    statusRow('answer', { taskStatus: TASK_STATUS }, { showAnswer: false }),
+  ]) {
+    assert.match(metaLine(bare), /^<div class="meta"><span class="tstat turn-you"/, bare);
+    assert.strictEqual(bare.split('tstat').length, 2);
+  }
+});
+
+test('статус задачи: полоса слева с названием в подсказке', () => {
+  for (const [over, toggles, extra] of [[{}, undefined, {}], [CHILD, undefined, { childRows: 'compact' }], [VAULT_TASK, TITLE, {}], [{ agent: {} }, undefined, {}]]) {
+    const html = statusRow('bar', { ...over, taskStatus: TASK_STATUS }, toggles, extra);
+    assert.match(html, /^<div class="row [^"]*has-bar[^"]*"[^>]*><span class="tstat-bar turn-you" title="Решить · 0\.93"><\/span>/, html);
+    assert.doesNotMatch(html, /class="tstat /);
+  }
+});
+
+test('статус задачи: без поля taskStatus строка прежняя байт в байт', () => {
+  for (const [over, toggles] of [[{}, undefined], [CHILD, undefined], [VAULT_TASK, TITLE], [{ agent: {} }, undefined]]) {
+    const before = statusRow(undefined, over, toggles, { childRows: 'compact' });
+    for (const way of ['name', 'answer', 'bar']) {
+      assert.strictEqual(statusRow(way, over, toggles, { childRows: 'compact' }), before, way);
+    }
+    // Старый ccfzf поля не шлёт, кривое значение строкой не считается.
+    assert.strictEqual(statusRow('name', { ...over, taskStatus: 'junk' }, toggles, { childRows: 'compact' }), before);
+  }
+});
+
+test('статус задачи: длинное название режется у метки, цел title; html экранирован', () => {
+  const name = '<img src=x onerror=alert(1)> очень длинное название статуса';
+  for (const way of ['name', 'answer', 'bar']) {
+    const html = statusRow(way, { taskStatus: { name, turn: 'moon' } });
+    assert.doesNotMatch(html, /<img/, way);
+    assert.match(html, /turn-other/, way);
+    assert.match(html, /title="&lt;img src=x onerror=alert\(1\)&gt; очень длинное название статуса"/, way);
+  }
+  const label = statusRow('name', { taskStatus: { name: 'Очень длинное название статуса задачи', turn: 'you' } });
+  assert.match(label, />Очень длинное назван…<\/span>/);
+});
+
+test('статус задачи: шапка Answer рисует имя без метки', () => {
+  assert.match(SESSIONS_HTML, /\$\{sessionNameHtml\(row, 0\)\}<\/div>/);
 });

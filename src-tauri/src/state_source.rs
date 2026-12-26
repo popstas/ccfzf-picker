@@ -589,6 +589,7 @@ fn task_status_remote(id: &str, mode: &str, write: bool, force: bool, min_confid
         "read" => String::new(),
         "set" => " --set".into(),
         "undo" => " --undo".into(),
+        "auto" => " --detect --auto".into(),
         "detect" => {
             let force = if force { " --force" } else { "" };
             let write = if write { format!(" --write --min-confidence {min_confidence}") } else { String::new() };
@@ -690,6 +691,8 @@ mod tests {
         // Чтению флаги записи не достаются: `claude-wt` отказал бы на них разбором.
         assert_eq!(line("read", true, true), format!("{base}'"));
         assert_eq!(line("detect", false, false), format!("{base} --detect'"));
+        // `--auto` берёт настройки своей машины: флагов записи к нему не клеят.
+        assert_eq!(line("auto", true, true), format!("{base} --detect --auto'"));
         assert_eq!(line("detect", true, false), format!("{base} --detect --write --min-confidence 0.6'"));
         assert_eq!(line("detect", true, true), format!("{base} --detect --force --write --min-confidence 0.6'"));
         assert_eq!(line("set", true, true), format!("{base} --set'"));

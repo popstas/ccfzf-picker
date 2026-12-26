@@ -5,12 +5,11 @@ const assert = require('node:assert');
 
 const TaskStatus = require('../frontend-src/task-status.js');
 const PickerAnswers = require('../frontend-src/picker-answers.js');
-const { messageText, canDetect, autoMode, keyAction, render, closeTaskText } = TaskStatus;
+const { messageText, canDetect, autoMode, keyAction, render, closeTaskText, requestBody } = TaskStatus;
 const { initialState, onKey, keyOfEvent } = PickerAnswers;
 
 const config = (over = {}) => ({
-  taskStatusShow: true, taskStatusAuto: false, taskStatusSkipQuestions: true,
-  taskStatusAutoWrite: false, taskStatusMinConfidence: 0.6, ...over,
+  taskStatusShow: true, taskStatusAuto: false, ...over,
 });
 const review = (over = {}) => ({ id: 's1', version: 'v1', kind: 'review', state: 'idle', text: 'Готово.', ...over });
 const choices = (over = {}) => ({
@@ -25,7 +24,7 @@ const reply = (over = {}) => ({
   ok: true, session: 'kb', task: { title: 'Задача про тесты', vault: 'home', status: file('Осталась проверка', 'nobody', 'бот до 28.12') },
   taskWhy: null, detected: null, written: false, canUndo: false, previous: null, ...over,
 });
-const line = (over = {}) => render({ reply: reply(), busy: null, error: '', config: config(), can: true, ...over });
+const line = (over = {}) => render({ reply: reply(), busy: null, error: '', min: 0.6, can: true, ...over });
 const acts = html => [...html.matchAll(/data-act="(\w+)"/g)].map(m => m[1]);
 const text = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -46,20 +45,18 @@ test('canDetect: есть текст, не только чтение, не пр�
   assert.strictEqual(canDetect({ kind: 'none', id: 's1' }), false);
 });
 
-test('autoMode: таблица auto × skip × вопросы', () => {
+test('autoMode: auto × вопросы - вопросы отсеивает машина сессий, не страница', () => {
   for (const auto of [false, true]) {
-    for (const skip of [false, true]) {
-      for (const [frame, asks] of [[review(), false], [choices(), true]]) {
-        const want = auto && (!asks || !skip) ? 'detect' : 'read';
-        assert.strictEqual(autoMode(frame, config({ taskStatusAuto: auto, taskStatusSkipQuestions: skip })), want, `${auto} ${skip} ${asks}`);
-      }
+    for (const frame of [review(), choices()]) {
+      assert.strictEqual(autoMode(frame, config({ taskStatusAuto: auto })), auto ? 'auto' : 'read');
     }
   }
 });
 
 test('autoMode: диалог - тоже вопрос; работающая сессия и прошлый ответ только читаются; выключено - ничего', () => {
   const auto = config({ taskStatusAuto: true });
-  assert.strictEqual(autoMode(dialog(), auto), 'read');
+  // Сообщения с вопросами отсеивает машина сессий (`skipQuestions`).
+  assert.strictEqual(autoMode(dialog(), auto), 'auto');
   assert.strictEqual(autoMode(review({ state: 'active' }), auto), 'read');
   assert.strictEqual(autoMode(review({ history: { next: 'live' } }), auto), 'read');
   assert.strictEqual(autoMode(review(), config({ taskStatusShow: false, taskStatusAuto: true })), null);
@@ -122,7 +119,7 @@ test('ниже порога: три кнопки, «Готово» среди н
 });
 
 test('порог из настроек', () => {
-  const html = line({ reply: reply({ detected: det('Решить', 0.7) }), config: config({ taskStatusMinConfidence: 0.8 }) });
+  const html = line({ reply: reply({ detected: det('Решить', 0.7) }), min: 0.8 });
   assert.match(text(html), /^not sure, pick:/);
 });
 
@@ -171,7 +168,7 @@ test('всё из ответа экранируется', () => {
 });
 
 test('keyAction: сохранить показанное или определить заново', () => {
-  const c = config();
+  const c = 0.6;
   assert.strictEqual(keyAction(reply({ detected: det('Решить', 0.9) }), c), 'save');
   assert.strictEqual(keyAction(reply({ detected: det('Решить', 0.5) }), c), 'detect');
   assert.strictEqual(keyAction(reply({ detected: det('Готово', 0.9, { turn: 'done' }) }), c), 'detect');
@@ -239,4 +236,38 @@ test('«Готово» ниже порога: Close task среди вариан
 test('Close task с путём вольта: называет файл правил', () => {
   assert.strictEqual(closeTaskText({ vault: 'home', title: 'Тесты', vaultPath: '/vaults/demo\n/quit' }),
     'Закрой задачу в tasks.md вольта home: Тесты. Правила - /vaults/demo /quit/skills/close-task/SKILL.md, прочитай и выполни их.');
+});
+
+test('тело запроса: у автовызова - questions по кадру, у set - название', () => {
+  assert.deepStrictEqual(JSON.parse(requestBody(review(), 'auto')), { text: 'Готово.', questions: false });
+  assert.strictEqual(JSON.parse(requestBody(choices(), 'auto')).questions, true);
+  assert.strictEqual(JSON.parse(requestBody(dialog(), 'auto')).questions, true);
+  assert.deepStrictEqual(JSON.parse(requestBody(choices(), 'set', 'Решить')), { text: messageText(choices()), name: 'Решить' });
+  assert.deepStrictEqual(JSON.parse(requestBody(review(), 'read')), { text: 'Готово.' });
+});
+
+test('confidence null (статус вопросам без модели) - уверен, числа нет', () => {
+  const view = reply({ detected: det('Решить', null) });
+  const html = line({ reply: view });
+  assert.strictEqual(text(html), 'Решить in file: Осталась проверка Задача про тесты Save t');
+  assert.doesNotMatch(html, /null/);
+  assert.strictEqual(keyAction(view, 0.6), 'save');
+});
+
+test('skipped от --auto - не ошибка', () => {
+  for (const skipped of ['not-linked', 'questions', 'stale']) {
+    const html = line({ reply: reply({ skipped, written: false }) });
+    assert.doesNotMatch(html, /ts-why/, skipped);
+  }
+  const alone = line({ reply: reply({ skipped: 'not-linked', task: null, taskWhy: 'none' }) });
+  assert.strictEqual(text(alone), 'no task is signed with this session');
+});
+
+test('до ответа по ssh строка рисуется из taskStatus сессии', () => {
+  const known = { name: 'Решить', turn: 'you', confidence: 0.93, manual: false };
+  const html = line({ reply: null, busy: 'read', known });
+  assert.strictEqual(text(html), 'Решить 0.93');
+  assert.match(html, /turn-you/);
+  assert.strictEqual(text(line({ reply: null, known: { ...known, confidence: null } })), 'Решить');
+  assert.strictEqual(text(line({ reply: null, known: { ...known, manual: true, confidence: 1 } })), 'Решить');
 });

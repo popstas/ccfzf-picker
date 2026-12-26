@@ -35,8 +35,8 @@
     font: inherit;
   }
   .hint { color: var(--fg-dim); margin-top: 3px; }
-  /* Task status: две галки под «Detect when a message opens» и список статусов. */
-  .field:has([data-field="taskStatusSkipQuestions"]), .field:has([data-field="taskStatusAutoWrite"]) { margin-left: 22px; }
+  /* Task status: настройки определения с машины сессий и список статусов. */
+  .field:has([data-ts-set="onlyLinked"]) { margin-left: 22px; }
   #task-status-key input { flex: 1; min-width: 0; }
   .ts-row { border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; margin-bottom: 4px; }
   #page .ts-row { margin-bottom: 4px; }
@@ -301,9 +301,52 @@
   // сессий (`claude-wt task ...`), в config.yaml и `fields` их нет.
   const taskTab = {
     list: null, error: '', note: '', keyNote: '', confirm: false, dirty: false, keyPending: null,
-    // `writing` — идёт Save/Reset; `seq` отбрасывает чтение, начатое до записи.
-    writing: false, seq: 0,
+    // `writing` — идущая запись файла статусов, `listWriting` — это Save/Reset списка;
+    // `seq` отбрасывает чтение, начатое до записи. `saved` — записанное на той
+    // стороне, `settings` — то, что на галках, `setting` — сколько их записей не дошло.
+    writing: null, listWriting: false, seq: 0, saved: null, settings: null, setting: 0, setNote: '',
   };
+
+  // `settings` файла статусов на машине сессий: их читает и хук конца хода.
+  const TASK_DETECT = [
+    ['atTurnEnd', 'Detect at the end of every agent turn',
+      'Claude Code sessions: the status reaches the session list without opening Answer. The answer goes to TypeSafe with secrets masked.'],
+    ['onlyLinked', 'Only sessions linked to a task', 'Applies to both automatic detections; t works for any session.'],
+    ['skipQuestions', 'Skip messages with questions',
+      'Automatic detection gives such a message the deciding status without asking the model. t still asks.'],
+    ['autoWrite', 'Update the task file automatically', 'Off: the detected status is only shown; t or Save writes it to tasks.md.'],
+  ];
+
+  function taskDetectHtml() {
+    const box = ([key, label, hint]) => `<div class="field"><label><input type="checkbox" data-ts-set="${key}"> ${label}</label>`
+      + `<div class="hint">${hint}</div></div>`;
+    return '<div class="field"><label><b>Detection</b></label><div class="hint">Stored on the session host, saved at once.</div>'
+      + '<div class="hint" data-ts-setnote></div></div>'
+      + TASK_DETECT.map(box).join('')
+      + '<div class="field"><label>Minimum confidence to write</label><input type="text" data-ts-set="minConfidence">'
+      + '<div class="hint">From 0 to 1. Below it nothing is written, the three likely statuses are offered '
+      + 'and the session list shows no status.</div></div>';
+  }
+
+  function taskDetectNote() {
+    if (taskTab.setNote) return taskTab.setNote;
+    if (!taskTab.list) return taskTab.error || 'loading…';
+    return taskTab.settings ? '' : 'update ccfzf';
+  }
+
+  function paintTaskDetect() {
+    const values = taskTab.settings;
+    for (const key of [...TASK_DETECT.map(([name]) => name), 'minConfidence']) {
+      const input = page.querySelector(`[data-ts-set="${key}"]`);
+      if (!input) continue;
+      input.disabled = !values;
+      if (input.type === 'checkbox') input.checked = Boolean(values?.[key]);
+      // Набираемое в поле порога ответ команды не стирает.
+      else if (input !== document.activeElement) input.value = values ? String(values[key]) : '';
+    }
+    const note = page.querySelector('[data-ts-setnote]');
+    if (note) note.textContent = taskDetectNote();
+  }
 
   function taskKeyPlaceholder() {
     const tail = taskTab.list?.keyTail;
@@ -347,7 +390,8 @@
     const orphans = (l.orphans || [])
       .map(o => `<div class="hint">${esc(o.count)} open tasks still use "${esc(o.name)}"</div>`).join('');
     const reset = taskTab.confirm
-      ? `Replace the list with the built-in one? ${button('reset-yes', 'Reset')}${button('reset-no', 'Cancel')}`
+      ? 'Replace the list with the built-in one and reset the detection settings above (end-of-turn detection off)? '
+        + `${button('reset-yes', 'Reset')}${button('reset-no', 'Cancel')}`
       : button('reset', 'Reset to defaults');
     return `${head}<div class="field"><label>Your name in agent messages</label>`
       + `<input type="text" data-ts-edit="owner" value="${esc(l.owner)}">`
@@ -367,6 +411,7 @@
   }
 
   function paintTaskStatus() {
+    paintTaskDetect();
     paintTaskKey();
     const box = page.querySelector('#task-status-list');
     if (box) box.innerHTML = taskListHtml();
@@ -384,6 +429,44 @@
     const open = new Set((taskTab.list?.statuses || []).filter(s => s.open).map(s => s.id));
     taskTab.list = { ...reply, statuses: reply.statuses.map(s => ({ ...s, open: open.has(s.id) })) };
     taskTab.error = '';
+    taskTab.saved = reply;
+    if (!taskTab.setting) taskTab.settings = reply.settings || null;
+    taskTab.setNote = '';
+  }
+
+  /** Записи списка и настроек идут по одной: каждая несёт файл целиком. */
+  async function writeTaskStatuses(action, body) {
+    while (taskTab.writing) await taskTab.writing;
+    taskTab.seq++;
+    taskTab.writing = askTaskStatuses('task_statuses', { action, body: body() });
+    const reply = await taskTab.writing;
+    if (reply.ok) taskTab.saved = reply;
+    taskTab.writing = null;
+    return reply;
+  }
+
+  /** Настройки определения уезжают сразу, как прочие галки окна; список — записанный, без недописанных правок. */
+  async function taskSettingSet(key, value) {
+    if (!taskTab.settings) return;
+    if (key === 'minConfidence') {
+      const text = String(value).trim().replace(',', '.');
+      if (!text || !(Number(text) >= 0 && Number(text) <= 1)) {
+        taskTab.setNote = 'must be between 0 and 1';
+        return paintTaskDetect();
+      }
+      value = Number(text);
+    }
+    taskTab.settings = { ...taskTab.settings, [key]: value };
+    taskTab.setNote = '';
+    paintTaskDetect();
+    taskTab.setting++;
+    const reply = await writeTaskStatuses('save', () => JSON.stringify({
+      owner: taskTab.saved.owner, statuses: taskTab.saved.statuses, settings: taskTab.settings,
+    }));
+    taskTab.setting--;
+    taskTab.setNote = reply.ok ? 'saved' : reply.why || reply.error || 'failed';
+    if (!taskTab.setting) taskTab.settings = taskTab.saved.settings;
+    paintTaskDetect();
   }
 
   /** Список читается на каждый заход на вкладку; несохранённые правки он не трогает. */
@@ -396,6 +479,7 @@
       if (reply.ok) applyTaskStatuses(reply);
       else {
         taskTab.list = null;
+        taskTab.settings = null;
         taskTab.error = reply.why || reply.error || 'no answer';
       }
     }
@@ -433,15 +517,14 @@
       taskTab.dirty = true;
     } else if (act === 'reset' || act === 'reset-no') {
       taskTab.confirm = act === 'reset';
-    } else if ((act === 'save' || act === 'reset-yes') && !taskTab.writing) {
+    } else if ((act === 'save' || act === 'reset-yes') && !taskTab.listWriting) {
       // `id` и `date` статуса уходят как пришли; `open` — дело этой страницы.
       const body = act === 'save' ? JSON.stringify({ owner: l.owner, statuses: list.map(({ open, ...s }) => s) }) : '';
       const wasDirty = taskTab.dirty;
       taskTab.dirty = false;
-      taskTab.writing = true;
-      taskTab.seq++;
-      const reply = await askTaskStatuses('task_statuses', { action: act === 'save' ? 'save' : 'reset', body });
-      taskTab.writing = false;
+      taskTab.listWriting = true;
+      const reply = await writeTaskStatuses(act === 'save' ? 'save' : 'reset', () => body);
+      taskTab.listWriting = false;
       taskTab.confirm = false;
       if (!reply.ok) {
         taskTab.dirty = taskTab.dirty || wasDirty;
@@ -497,6 +580,9 @@
   });
   page.addEventListener('change', (e) => {
     if (e.target.matches('select[data-ts-edit]')) paintTaskStatus();
+    else if (e.target.matches('[data-ts-set]')) {
+      taskSettingSet(e.target.dataset.tsSet, e.target.type === 'checkbox' ? e.target.checked : e.target.value);
+    }
   });
   page.addEventListener('focusout', (e) => {
     if (e.target.matches('[data-ts="key"]')) saveTaskKey(e.target);
@@ -1257,12 +1343,14 @@
       : current === 'log' ? logBodyHtml()
       : current === 'general' ? generalBodyHtml(def.fields)
       : current === 'taskStatus' ? def.fields.map(fieldHtml).join('')
+        + `<div id="task-status-detect">${taskDetectHtml()}</div>`
         + `<div id="task-status-key">${taskKeyHtml()}</div><hr><div id="task-status-list">${taskListHtml()}</div>`
       : (current === 'mqtt' ? mqttIntroHtml() : '')
         + def.fields.map(fieldHtml).join('')
         + (current === 'paths' ? actionsListHtml() : '');
     page.innerHTML = body
       + '<div id="bar"><button id="save">Save</button><span id="status"></span></div>';
+    if (current === 'taskStatus') paintTaskDetect();
 
     // Опрос лога живёт ровно столько, сколько видна его вкладка: `renderPage`
     // сносит узлы прошлой страницы, и таймер, её переживший, дёргал бы

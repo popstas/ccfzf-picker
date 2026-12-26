@@ -15,7 +15,10 @@ function sourceOf(re, what) {
 }
 const fn = name => sourceOf(new RegExp(`\\n {2}(?:async )?function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`), name);
 const FUNCTIONS = ['taskKeyPlaceholder', 'taskKeyNote', 'taskListHtml', 'paintTaskKey', 'paintTaskStatus', 'loadTaskStatuses', 'applyTaskStatuses', 'askTaskStatuses',
-  'taskStatusAction', 'taskStatusEdit', 'saveTaskKey', 'testTaskKey'];
+  'taskStatusAction', 'taskStatusEdit', 'saveTaskKey', 'testTaskKey',
+  'writeTaskStatuses', 'taskDetectHtml', 'taskDetectNote', 'paintTaskDetect', 'taskSettingSet'];
+const SETTINGS = ['atTurnEnd', 'onlyLinked', 'skipQuestions', 'autoWrite', 'minConfidence'];
+const settings = (over = {}) => ({ atTurnEnd: false, onlyLinked: false, skipQuestions: true, autoWrite: false, minConfidence: 0.6, ...over });
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const statuses = () => [
@@ -23,7 +26,7 @@ const statuses = () => [
   { id: 'later', name: 'Отложена', turn: 'nobody', when: 'потом', detail: 'что', date: 'name' },
   { id: 'done', name: 'Готово', turn: 'done', when: 'всё', detail: '', date: null },
 ];
-const list = (over = {}) => ({ ok: true, owner: 'Ann', statuses: statuses(), custom: false, keyTail: 'a1b2', orphans: [], ...over });
+const list = (over = {}) => ({ ok: true, owner: 'Ann', statuses: statuses(), custom: false, keyTail: 'a1b2', orphans: [], settings: settings(), ...over });
 
 /** Вкладка с подставными командами; `answers[cmd:action]` — ответ или функция. */
 async function tab(answers = {}) {
@@ -31,11 +34,14 @@ async function tab(answers = {}) {
   // Поле ключа и подпись под ним — живые узлы, список — перерисовываемый.
   const boxes = {
     '#task-status-list': { innerHTML: '' }, '[data-ts="key"]': { value: '', placeholder: '' }, '[data-ts-keynote]': { textContent: '' },
+    '[data-ts-setnote]': { textContent: '' },
+    ...Object.fromEntries(SETTINGS.map(k => [`[data-ts-set="${k}"]`, { type: k === 'minConfidence' ? 'text' : 'checkbox', checked: false, value: '', disabled: false }])),
   };
   const ctx = {
     config: { sshHost: 'agg' },
     esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
     page: { querySelector: sel => boxes[sel] || null },
+    document: { activeElement: null },
     invoke: async (cmd, args) => {
       calls.push({ cmd, ...args });
       const reply = answers[`${cmd}:${args.action}`];
@@ -43,12 +49,16 @@ async function tab(answers = {}) {
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(sourceOf(/\n {2}const taskTab = \{[\s\S]*?\n {2}\};\n/, 'taskTab') + FUNCTIONS.map(fn).join('\n'),
+  vm.runInContext(sourceOf(/\n {2}const taskTab = \{[\s\S]*?\n {2}\};\n/, 'taskTab')
+    + sourceOf(/\n {2}const TASK_DETECT = \[[\s\S]*?\n {2}\];\n/, 'TASK_DETECT') + FUNCTIONS.map(fn).join('\n'),
     ctx, { filename: 'settings.html' });
   await ctx.loadTaskStatuses();
   const sent = cmd => calls.filter(c => c.cmd === cmd);
   const html = () => [boxes['[data-ts="key"]'].placeholder, boxes['[data-ts-keynote]'].textContent, boxes['#task-status-list'].innerHTML].join('\n');
-  return { ctx, calls, sent, html, boxes };
+  const set = key => boxes[`[data-ts-set="${key}"]`];
+  const note = () => boxes['[data-ts-setnote]'].textContent;
+  const writes = () => sent('task_statuses').filter(c => c.action === 'save').map(c => JSON.parse(c.body));
+  return { ctx, calls, sent, html, boxes, set, note, writes };
 }
 
 test('загрузка: список, имя и хвост ключа', async () => {
@@ -184,4 +194,77 @@ test('чтение списка, начатое до записи, её резу
   loads[1](list({ owner: 'Old' }));
   await reload;
   assert.match(t.html(), /value="Saved"/);
+});
+
+test('настройки определения: значения с машины сессий, изменение уезжает сразу и без недописанных правок списка', async () => {
+  const t = await tab({ 'task_statuses:load': list(), 'task_statuses:save': list({ settings: settings({ atTurnEnd: true }) }) });
+  assert.deepStrictEqual(SETTINGS.map(k => t.set(k).disabled), [false, false, false, false, false]);
+  assert.deepStrictEqual([t.set('atTurnEnd').checked, t.set('skipQuestions').checked, t.set('minConfidence').value], [false, true, '0.6']);
+  t.ctx.taskStatusEdit('owner', 'Bob');
+  await t.ctx.taskSettingSet('atTurnEnd', true);
+  assert.deepStrictEqual(t.writes(), [{ owner: 'Ann', statuses: statuses(), settings: settings({ atTurnEnd: true }) }]);
+  assert.strictEqual(t.set('atTurnEnd').checked, true);
+  assert.strictEqual(t.note(), 'saved');
+  assert.ok(!t.calls.some(c => c.cmd === 'save_config'));
+  // Набранное в списке на месте.
+  await t.ctx.taskStatusAction('reset-no');
+  assert.match(t.html(), /value="Bob"/);
+});
+
+test('две галки подряд: записи по очереди, вторая несёт обе', async () => {
+  const done = [];
+  const t = await tab({ 'task_statuses:load': list(), 'task_statuses:save': () => new Promise(resolve => done.push(resolve)) });
+  const first = t.ctx.taskSettingSet('atTurnEnd', true);
+  const second = t.ctx.taskSettingSet('onlyLinked', true);
+  await flush();
+  assert.strictEqual(done.length, 1);
+  done[0](list({ settings: settings({ atTurnEnd: true }) }));
+  await flush();
+  assert.strictEqual(t.set('onlyLinked').checked, true, 'ответ первой записи не снимает вторую галку');
+  assert.deepStrictEqual(t.writes()[1].settings, settings({ atTurnEnd: true, onlyLinked: true }));
+  done[1](list({ settings: settings({ atTurnEnd: true, onlyLinked: true }) }));
+  await Promise.all([first, second]);
+});
+
+test('порог: запятая читается, вне 0..1 не уезжает', async () => {
+  const t = await tab({ 'task_statuses:load': list(), 'task_statuses:save': list({ settings: settings({ minConfidence: 0.8 }) }) });
+  for (const bad of ['1.5', '-1', '', 'x']) {
+    await t.ctx.taskSettingSet('minConfidence', bad);
+    assert.match(t.note(), /between 0 and 1/, bad);
+  }
+  assert.strictEqual(t.writes().length, 0);
+  await t.ctx.taskSettingSet('minConfidence', '0,8');
+  assert.strictEqual(t.writes()[0].settings.minConfidence, 0.8);
+});
+
+test('отказ записи настройки: галка возвращается, причина видна', async () => {
+  const t = await tab({ 'task_statuses:load': list(), 'task_statuses:save': { ok: false, why: 'no answer in 20 s' } });
+  t.set('atTurnEnd').checked = true;
+  await t.ctx.taskSettingSet('atTurnEnd', true);
+  assert.strictEqual(t.set('atTurnEnd').checked, false);
+  assert.strictEqual(t.note(), 'no answer in 20 s');
+});
+
+test('без связи и со старым ccfzf галки недоступны, причина видна', async () => {
+  const old = list();
+  delete old.settings;
+  for (const [reply, why] of [[{ ok: false, why: 'no route to host' }, /no route to host/], [old, /update ccfzf/]]) {
+    const t = await tab({ 'task_statuses:load': reply });
+    assert.deepStrictEqual(SETTINGS.map(k => t.set(k).disabled), [true, true, true, true, true]);
+    assert.match(t.note(), why);
+    await t.ctx.taskSettingSet('atTurnEnd', true);
+    assert.strictEqual(t.writes().length, 0);
+  }
+});
+
+test('Reset предупреждает про настройки определения и показывает новые значения', async () => {
+  const t = await tab({
+    'task_statuses:load': list({ settings: settings({ atTurnEnd: true }) }),
+    'task_statuses:reset': list({ settings: settings() }),
+  });
+  assert.strictEqual(t.set('atTurnEnd').checked, true);
+  await t.ctx.taskStatusAction('reset');
+  assert.match(t.html(), /detection settings/);
+  await t.ctx.taskStatusAction('reset-yes');
+  assert.strictEqual(t.set('atTurnEnd').checked, false);
 });
