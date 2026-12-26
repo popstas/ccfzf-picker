@@ -401,7 +401,7 @@ test('открывает он тем же, чем открывает Enter на 
   const shared = SESSIONS_HTML.match(/\n {2}async function openProjectHere\([\s\S]*?\n {2}\}\n/);
   assert.ok(shared, 'openProjectHere не найдена в sessions.html');
   // Подъём окна — та же пара: поиск окна этого каталога здесь и общая
-  // focusSession, в которой написаны гашение до публикации и отметка
+  // focusSession, в которой написаны гашение до просьбы и отметка
   // «просмотрено».
   assert.match(shared[0], /ProjectList\.projectFocusRow\(/, shared[0]);
   assert.match(shared[0], /focusSession\(/, shared[0]);

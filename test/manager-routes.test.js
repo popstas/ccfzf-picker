@@ -1,7 +1,7 @@
 // Пути просьб живут в двух файлах на двух языках: `ROUTES` в
 // `src-tauri/src/manager_http.rs` называет путь, `ROUTES` в
 // `windows11-manager/src/http-server.js` его слушает. Общего источника правды
-// нет — как нет его и у имён команд MQTT, — и согласие держит этот сторож.
+// нет, и согласие держит этот сторож.
 //
 // Ловит он тихий отказ: разошедшийся путь даёт 404, пикер показывает
 // «менеджер отказал», и от лежащей службы это неотличимо.
@@ -32,13 +32,12 @@ const RECEIVER = path.join(
   __dirname, '..', '..', 'windows11-manager', 'src', 'http-server.js',
 );
 
-/** Пары «хвост топика → путь» из таблицы ROUTES в Rust. */
+/** Пути из таблицы ROUTES в Rust. */
 function ourRoutes() {
   const src = fs.readFileSync(MANAGER_HTTP_RS, 'utf8');
   const table = src.match(/pub const ROUTES[^=]*=\s*\[([\s\S]*?)\];/);
   assert.ok(table, 'таблица ROUTES не найдена в manager_http.rs');
-  return [...table[1].matchAll(/\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)/g)]
-    .map(m => ({ topic: m[1], route: m[2] }));
+  return [...table[1].matchAll(/"([^"]+)"/g)].map(m => ({ route: m[1] }));
 }
 
 /** Таблица вендоров приёмника; у менеджера прежней версии её нет. */
@@ -70,10 +69,10 @@ test('каждый путь пикера слушает приёмник', async
     return;
   }
   const listened = await receiverRoutes();
-  for (const { topic, route } of ourRoutes()) {
+  for (const { route } of ourRoutes()) {
     assert.ok(
       listened.has(route),
-      `путь ${route} (топик ${topic}) приёмник не слушает; известные: ${[...listened].join(', ')}`,
+      `путь ${route} приёмник не слушает; известные: ${[...listened].join(', ')}`,
     );
   }
 });
@@ -81,10 +80,10 @@ test('каждый путь пикера слушает приёмник', async
 test('двенадцать просьб — двенадцать путей, и все разные', () => {
   const routes = ourRoutes();
   assert.equal(routes.length, 12, 'просьб к менеджеру двенадцать');
-  assert.equal(new Set(routes.map(r => r.route)).size, 12, 'два топика уехали на один путь');
+  assert.equal(new Set(routes.map(r => r.route)).size, 12, 'две просьбы уехали на один путь');
 });
 
-/** Путь вопроса о терминале — отдельной константой: топика у него нет. */
+/** Путь вопроса о терминале — отдельной константой: это вопрос с ответом. */
 function ourTerminalRoute() {
   const src = fs.readFileSync(MANAGER_HTTP_RS, 'utf8');
   const m = src.match(/pub const TERMINAL_ROUTE: &str = "([^"]+)";/);

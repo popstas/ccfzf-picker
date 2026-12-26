@@ -8,16 +8,13 @@
 //! терминал, а авторизации у http нет. Поэтому из адреса трекера
 //! (`windowHosts[].http`, `"host:port"`) берётся только порт, а хост всегда
 //! `127.0.0.1` — режим работает лишь на той же машине, что и менеджер.
-//!
-//! MQTT здесь не годится: у публикации нет ответа, а без кадра нечего
-//! рисовать.
 
 use std::time::Duration;
 
 /// Путь кадра: без `id` — первая в `waiting` менеджера, с `id` — эта сессия.
 ///
-/// Пути режима ответов не в `ROUTES` (`manager_http.rs`): топика MQTT у него
-/// нет. Слушает их не `ROUTES` в `windows11-manager/src/http-server.js`, а
+/// Пути режима ответов не в `ROUTES` (`manager_http.rs`): это вопросы с
+/// ответом. Слушает их не `ROUTES` в `windows11-manager/src/http-server.js`, а
 /// константы `SESSION_ANSWERS*` там же; сверяет — `test/manager-routes.test.js`.
 pub const FRAME_ROUTE: &str = "/claude-wt/session-answers";
 /// Путь отправки выбора: путь кадра и `/press` (сверяет тот же сторож).

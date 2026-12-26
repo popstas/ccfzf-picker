@@ -171,7 +171,7 @@
     if (res && res.status < 500 && !res.ok) throw `the server refused the request: ${res.status}`;
     if (!reply) {
       // Служба могла успеть передать отправку менеджеру — повторять нельзя.
-      if (cmd === 'new_session_mqtt') throw 'timed out: the server is not reachable';
+      if (cmd === 'new_session') throw 'timed out: the server is not reachable';
       throw cmd === 'answers_press' ? `the server is not reachable - ${MAY_BE_TYPED}` : 'the server is not reachable';
     }
     if (!reply.ok) throw reply.error;
@@ -204,7 +204,7 @@
           return { taskStatusShow: false };
         });
     }
-    if (cmd === 'new_session_mqtt') return remote(cmd, args).then((value) => { started = args.name; return value; });
+    if (cmd === 'new_session') return remote(cmd, args).then((value) => { started = args.name; return value; });
     return remote(cmd, args);
   }
 

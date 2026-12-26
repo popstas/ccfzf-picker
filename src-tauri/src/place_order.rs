@@ -2,7 +2,7 @@
 //!
 //! Хоткей плитки жмут ровно тогда, когда пикер скрыт, а у скрытого окна
 //! WebView2 усыпляет страницу целиком: спросить у неё `placeIds` нельзя, как
-//! нельзя спросить и имя терминала (`mqtt::terminal_name`) — та же причина и
+//! нельзя спросить и имя терминала (`requests::terminal_name`) — та же причина и
 //! тот же размен. Пустой список слать тоже нельзя: пустой `ids` и есть
 //! сегодняшнее поведение трекеров, ради ухода от которого хоткей и забирается
 //! себе — каждый из них раскладывает окна своим порядком.
@@ -11,11 +11,10 @@
 //! `recentKey` и `missingLast` из `frontend-src/session-groups.js`, отбор окна
 //! своей машины из `frontend-src/session-windows.js`, подстановка полей
 //! фонового форка из `frontend-src/session-agent.js`. Прецедент такой копии в
-//! проекте один — `terminal_name` в `mqtt.rs`, — и держит его текстовый сторож
+//! проекте один — `terminal_name` в `requests.rs`, — и держит его текстовый сторож
 //! (`test/terminal-name.test.js`); здесь сторож такой же
 //! (`test/place-order.test.js`), и по той же причине: разошедшийся порядок
-//! поведением не поймать вовсе — окна просто встанут не так, а ответа у
-//! публикации нет.
+//! поведением не поймать вовсе — окна просто встанут не так.
 //!
 //! **Три расхождения с `^K` известны и приняты**, потому что чинятся они
 //! только переносом всей сборки строк в Rust:
@@ -750,9 +749,9 @@ pub fn group_ids(state: &Value, config_host: &str, sort: &str) -> Vec<Vec<String
     out.into_iter().map(|(_, g)| g).collect()
 }
 
-/// Запись **своей** машины в списке трекеров — общий поиск для `tracker_base`
-/// и `tracker_http`: те же три условия и тот же откат на верхние поля ответа
-/// для старого агрегатора, который список `windowHosts` не отдаёт вовсе.
+/// Запись **своей** машины в списке трекеров: живой трекер с этим именем, с
+/// откатом на верхние поля ответа для старого агрегатора, который список
+/// `windowHosts` не отдаёт вовсе.
 fn own_tracker_entry(state: &Value, config_host: &str) -> Option<Value> {
     let mine = config_host.trim().to_lowercase();
     if mine.is_empty() {
@@ -778,37 +777,15 @@ fn own_tracker_entry(state: &Value, config_host: &str) -> Option<Value> {
     })
 }
 
-/// Топик машины, на которой стоят раскладываемые окна.
-///
-/// Адрес называет трекер, а не конфиг пикера, — то же правило, что у подъёма
-/// окна: трекеров несколько, у каждого свой префикс. Пустая строка значит
-/// «спроси свой конфиг»: старый трекер `mqttBase` не называет вовсе, и на
-/// такой ветке `resolve_base` откатывается на `<config.base>/windows`.
-pub fn tracker_base(state: &Value, config_host: &str) -> String {
-    match own_tracker_entry(state, config_host) {
-        Some(e) => e
-            .get("mqttBase")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string(),
-        None => String::new(),
-    }
-}
-
 /// Адрес прямой просьбы к трекеру своей машины — `"host:port"` или пусто.
 ///
 /// Хост всегда `127.0.0.1`: машина своя, а имени из записи сеть может не знать
 /// (и менеджер маршруты ответов принимает только с loopback). Пара на странице —
 /// `httpEndpointOf` в `session-windows.js`.
 ///
-/// Тот же поиск записи, что у `tracker_base`, и те же три условия. Отдельная
-/// функция, а не второе поле у первой: базу спрашивают и там, где адрес не
-/// нужен, — а лишний возврат пришлось бы игнорировать в каждом вызове.
-///
-/// Маковский трекер поля `http` не пишет вовсе — попадает в «пусто» той же
-/// дорогой, какой попал бы старый трекер без него: ни здесь, ни в
-/// `transport_for` нет ни одного условия про систему.
+/// Маковский трекер прежней версии поля `http` не пишет вовсе — попадает в
+/// «пусто» той же дорогой, какой попал бы любой трекер без него: условий про
+/// систему здесь нет.
 pub fn tracker_http(state: &Value, config_host: &str) -> String {
     let port = own_tracker_entry(state, config_host)
         .and_then(|e| e.get("http")?.get("port")?.as_i64());
@@ -871,12 +848,6 @@ mod tests {
                 .collect();
             assert_eq!(tile_ids(state, host, mode, &off()), want, "сортировка {mode}");
         }
-        // Адрес просьбы — из той же фикстуры: топик называет трекер своей
-        // машины, а не конфиг пикера.
-        assert_eq!(
-            tracker_base(state, host),
-            f["expectedBase"].as_str().unwrap()
-        );
     }
 
     /// Правило «чей ребёнок» — то же, что у дерева страницы. Вход общий с
@@ -1261,40 +1232,13 @@ mod tests {
         assert_eq!(tile_ids(&s, "pc", "recent", &off()), vec!["a".to_string()]);
     }
 
-    /// Адрес просьбы называет трекер своей машины, а не конфиг пикера:
-    /// у каждого трекера свой префикс топиков.
-    #[test]
-    fn the_topic_comes_from_our_own_tracker() {
-        let s = json!({
-            "windowHosts": [
-                { "host": "mac", "pid": 7, "mqttBase": "home/mac/windows" },
-                { "host": "pc", "pid": 9, "mqttBase": "home/pc/windows" },
-            ],
-            "sessions": [],
-        });
-        assert_eq!(tracker_base(&s, "pc"), "home/pc/windows");
-        assert_eq!(tracker_base(&s, "mac"), "home/mac/windows");
-    }
-
-    /// Трекер адреса не назвал — пустая строка, то есть «спроси свой конфиг».
-    /// Ронять просьбу нельзя: на старом трекере пикер обязан вести себя как
-    /// прежде.
-    #[test]
-    fn a_tracker_without_an_address_falls_back_to_the_config() {
-        let old = json!({ "windowHost": "pc", "windowPid": 42, "sessions": [] });
-        assert_eq!(tracker_base(&old, "pc"), "");
-        let dead = json!({ "windowHosts": [{ "host": "pc", "pid": 0, "mqttBase": "home/pc/windows" }] });
-        assert_eq!(tracker_base(&dead, "pc"), "");
-    }
-
-    /// `tracker_http` ищет ту же запись, что и `tracker_base`, и берёт из неё
-    /// порт: своя машина достижима по loopback, без имени и DNS.
+    /// `tracker_http` берёт из записи своего трекера порт: своя машина достижима по loopback, без имени и DNS.
     #[test]
     fn tracker_http_finds_the_address_of_our_own_tracker() {
         let s = json!({
             "windowHosts": [
-                { "host": "mac", "pid": 7, "mqttBase": "home/mac/windows" },
-                { "host": "pc", "pid": 9, "mqttBase": "home/pc/windows", "http": { "port": 9722 } },
+                { "host": "mac", "pid": 7 },
+                { "host": "pc", "pid": 9, "http": { "port": 9722 } },
             ],
             "sessions": [],
         });
@@ -1312,7 +1256,7 @@ mod tests {
     }
 
     /// Кривой или нулевой порт — то же самое, что отсутствующее поле: пустая
-    /// строка, «спроси свой конфиг».
+    /// строка.
     #[test]
     fn tracker_http_refuses_a_malformed_port() {
         let s = json!({
@@ -1330,7 +1274,7 @@ mod tests {
     }
 
     /// Тот же трекер, что «не наш» или мёртвый (pid = 0), для `tracker_http`
-    /// тоже не существует — то же правило, что у `tracker_base`.
+    /// не существует.
     #[test]
     fn tracker_http_is_empty_without_a_live_tracker() {
         let dead = json!({

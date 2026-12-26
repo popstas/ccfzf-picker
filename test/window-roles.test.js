@@ -255,7 +255,7 @@ test('причина отказа открытия видна в кадре', as
 });
 
 test('отказ после гашения возвращает окно Answer, список не закрывая', async () => {
-  for (const [action, fail] of [['focus', 'focus_window_mqtt'], ['manager', 'open_session_mqtt'], ['desktop', 'open_desktop_session']]) {
+  for (const [action, fail] of [['focus', 'focus_window'], ['manager', 'open_session'], ['desktop', 'open_desktop_session']]) {
     const p = opening({ action, fail });
     await p.go();
     assert.deepStrictEqual(p.log.invoked.at(-1), ['open_answers', { id: 's1', keepList: true }], action);
@@ -264,7 +264,7 @@ test('отказ после гашения возвращает окно Answer,
 });
 
 test('в списке отказ открытия идёт прежней дорогой — строкой отказа', async () => {
-  const p = opening({ role: 'picker', action: 'focus', fail: 'focus_window_mqtt' });
+  const p = opening({ role: 'picker', action: 'focus', fail: 'focus_window' });
   await p.ctx.openSession({ id: 's1', cwd: '/x' });
   assert.match(p.ctx.error, /boom/);
   assert.deepStrictEqual(p.log.notices, []);

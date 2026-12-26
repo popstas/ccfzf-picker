@@ -6,14 +6,13 @@ const {
   chooseProjectOpenAction,
 } = OpenTransport;
 
-test('свой хост, брокер настроен — открываем через менеджер', () => {
+test('свой хост, адрес есть — открываем через менеджер', () => {
   assert.equal(chooseOpenTransport({ host: 'PC-WIN' }, 'pc-win', true), 'manager');
 });
 
-test('свой хост, брокер НЕ настроен — открываем локально', () => {
-  // Без брокера просьбе некуда уйти: 'manager' здесь означает публикацию в
-  // MQTT, и на машине без mqtt: в конфиге Enter обязан остаться прежним —
-  // wt.exe, а не ошибка «mqtt не настроен» там, где раньше всё работало.
+test('свой хост, адреса нет — открываем локально', () => {
+  // Без адреса просьбе некуда уйти: на такой машине Enter открывает терминал
+  // сам (wt.exe), а не отвечает отказом.
   assert.equal(chooseOpenTransport({ host: 'PC-WIN' }, 'pc-win', false), 'local');
   assert.equal(chooseOpenTransport({ host: 'PC-WIN' }, 'pc-win', undefined), 'local');
 });
@@ -22,7 +21,7 @@ test('регистр и пробелы не мешают', () => {
   assert.equal(chooseOpenTransport({ host: ' pc-win ' }, 'PC-Win', true), 'manager');
 });
 
-test('чужой хост — открываем локально независимо от брокера', () => {
+test('чужой хост — открываем локально независимо от адреса', () => {
   assert.equal(chooseOpenTransport({ host: 'PC-WIN' }, 'macbook', true), 'local');
   assert.equal(chooseOpenTransport({ host: 'PC-WIN' }, 'macbook', false), 'local');
 });
@@ -44,10 +43,9 @@ test('pid трекера на выбор не влияет', () => {
   assert.equal(chooseOpenTransport({ host: 'pc-win', pid: 0 }, 'pc-win', true), 'manager');
 });
 
-// Ровно тот случай, ради которого всё делалось: брокера нет, а менеджер
-// достижим напрямую. До этой правки Enter молча открывал локальный терминал,
-// теряя профиль Windows Terminal из claudeWt.projects.
-test('менеджер выбирается по достижимости, а не по брокеру', () => {
+// Достижимый менеджер открывает сам: местный терминал потерял бы профиль
+// Windows Terminal из claudeWt.projects.
+test('менеджер выбирается по достижимости', () => {
   const manager = { host: 'windows-box' };
   assert.equal(OpenTransport.chooseOpenTransport(manager, 'windows-box', true), 'manager');
   assert.equal(OpenTransport.chooseOpenTransport(manager, 'windows-box', false), 'local');
@@ -68,7 +66,7 @@ const SESSION_ROW_KINDS = ['interactive', 'snapshot-session'];
 // зелийной сессии с префиксом).
 const NON_SESSION_ROW_KINDS = ['project', 'snapshot', 'zellij'];
 
-test('обычная сессия и сессия из снимка — трекер на чужой машине, брокер настроен — да', () => {
+test('обычная сессия и сессия из снимка — трекер на чужой машине, адрес есть — да', () => {
   for (const kind of SESSION_ROW_KINDS) {
     assert.equal(
       canOpenRemote({ kind, id: 's1' }, OTHER_HOST_MANAGER, CONFIG_HOST, true),
@@ -78,10 +76,9 @@ test('обычная сессия и сессия из снимка — трек
   }
 });
 
-// Fix 3: без брокера пункт меню вёл бы прямиком в «mqtt не настроен» из
-// main.rs — тот же случай, что и с Enter на своей машине без mqtt: строка
-// глазами выглядит как рабочее действие, а срабатывает отказом.
-test('брокер НЕ настроен — нет, даже на чужой машине с настоящей сессией', () => {
+// Без адреса пункт меню вёл бы прямиком в отказ: строка глазами выглядит как
+// рабочее действие, а срабатывает ошибкой.
+test('адреса нет — нет, даже на чужой машине с настоящей сессией', () => {
   for (const kind of SESSION_ROW_KINDS) {
     assert.equal(
       canOpenRemote({ kind, id: 's1' }, OTHER_HOST_MANAGER, CONFIG_HOST, false),
@@ -145,7 +142,7 @@ const WINDOWLESS = { kind: 'interactive', id: 's1' };
 const WINDOWLESS_WITH_CWD = { kind: 'interactive', id: 's1', cwd: '/p/site' };
 
 // Fix 1: подъём уже открытого окна обязан идти прежней дорогой. Только она
-// гасит пикер до публикации и выдаёт трекеру право на передний план; ветка
+// гасит пикер до просьбы и выдаёт трекеру право на передний план; ветка
 // менеджера не делает ни того, ни другого, и подъём отчитался бы об успехе
 // при мигнувшей кнопке на таскбаре.
 test('окно открыто и пикер умеет его поднять — фокус, а не менеджер', () => {
@@ -249,9 +246,9 @@ test('пустой или пробельный каталог — то же, ч�
   );
 });
 
-test('каталог не отменяет ни чужого хоста, ни отсутствия брокера', () => {
+test('каталог не отменяет ни чужого хоста, ни отсутствия адреса', () => {
   // Обе проверки стоят раньше и остаются на месте: на маке менеджера не
-  // существует, а без брокера просьбе некуда уйти.
+  // существует, а без адреса просьбе некуда уйти.
   assert.equal(
     chooseEnterAction(WINDOWLESS_WITH_CWD, 'resume', OTHER_HOST_MANAGER, CONFIG_HOST, true),
     'local',
@@ -294,7 +291,7 @@ test('трекер знает сессию, но поднять окно пик�
   );
 });
 
-test('свой хост, но брокера нет — локально: просьбе некуда уйти', () => {
+test('свой хост, но адреса нет — локально: просьбе некуда уйти', () => {
   assert.equal(
     chooseEnterAction(WINDOWED, 'resume', THIS_HOST_MANAGER, CONFIG_HOST, false),
     'local',
@@ -361,15 +358,14 @@ test('вид строки на выбор не влияет — важен то�
   }
 });
 
-test('чужая машина и ненастроенный брокер — открываем сами', () => {
+test('чужая машина или нет адреса — открываем сами', () => {
   const row = { kind: 'project', cwd: '/p/site' };
   assert.equal(chooseProjectOpenAction(row, { host: 'PC-WIN' }, 'macbook', true), 'local');
   assert.equal(chooseProjectOpenAction(row, { host: 'PC-WIN' }, 'pc-win', false), 'local');
 });
 
 test('каталога нет — просить не о чем', () => {
-  // Без каталога просьба умерла бы в журнале менеджера молча: ответа у
-  // публикации нет. Прежняя местная дорога хотя бы скажет человеку об отказе.
+  // Без каталога просьба умерла бы в журнале менеджера. Прежняя местная дорога хотя бы скажет человеку об отказе.
   const manager = { host: 'PC-WIN' };
   assert.equal(chooseProjectOpenAction({ kind: 'project', cwd: '  ' }, manager, 'pc-win', true), 'local');
   assert.equal(chooseProjectOpenAction({ kind: 'project' }, manager, 'pc-win', true), 'local');
@@ -378,7 +374,7 @@ test('каталога нет — просить не о чем', () => {
 
 test('строка зелийной сессии не уезжает к менеджеру со своим id', () => {
   // `zellij:home` — не id сессии, и менеджер ответил бы `unknown session` в
-  // свой лог, а пикер бы этого не увидел: у публикации нет ответа. Держится
+  // свой лог. Держится
   // это на позитивном списке SESSION_ID_ROW_KINDS: «починить» его на
   // негативный значило бы отправлять туда каждый новый вид строки.
   const row = { id: 'zellij:home', kind: 'zellij', zellij: 'home' };
@@ -415,13 +411,12 @@ test('пункт «Open on <host>» предлагается только при
 // машине, а решает это признак `sameMachine` в теле вызова. Забудь его страница
 // — и галка «Open sessions on active display» перестала бы работать молча:
 // отсутствующий ключ Rust читает как «не своя машина», просьба уходит, окно
-// открывается, просто не там. Поймать это поведением нечем — ответа у
-// публикации нет, — отсюда сторож по тексту страницы.
+// открывается, просто не там. Поймать это поведением нечем — отсюда сторож по тексту страницы.
 test('страница называет своей машину, у которой спрашивает курсор', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const page = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
-  const call = page.slice(page.indexOf("invoke('open_session_mqtt'"));
+  const call = page.slice(page.indexOf("invoke('open_session'"));
   const body = call.slice(0, call.indexOf('});'));
   assert.match(body, /sameMachine:/);
   // Тем же правилом, а не своим: второе разошлось бы с первым, и пункт «Open

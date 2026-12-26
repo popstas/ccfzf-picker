@@ -25,7 +25,7 @@
    * | strictState   | проверки `pid` и `agent` в `state-shape.js`             |
    * | continueItem  | пункт «Continue in …» у закрытой сессии                 |
    * | mark          | метка вендора у имени и слово в стоге поиска            |
-   * | launch        | пункт «Open in …», `ccfzf --<id>-new`, `vendor_new_mqtt`|
+   * | launch        | пункт «Open in …», `ccfzf --<id>-new`, `vendor_new`     |
    *
    * Запись с `launch: true` требует строки в `ROUTES` (manager_http.rs) —
    * сторожит `test/vendors.test.js`.

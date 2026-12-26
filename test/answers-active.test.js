@@ -56,7 +56,7 @@ function page({ first = frame({ active: true }), rows = [SEEN], unreadError = nu
     error: '',
     invoke: async (cmd, args) => {
       log.calls.push([cmd, plain(args)]);
-      if (cmd === 'unread_session_mqtt') {
+      if (cmd === 'unread_session') {
         if (unreadError) throw unreadError;
         return null;
       }
@@ -114,7 +114,7 @@ test('хоткей просит кадр окна, остальные входы
 test('сессии окна — «непросмотрено», затем кадр по id', async () => {
   const p = page();
   await p.ctx.loadAnswers(null, { active: true });
-  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session_mqtt', 'answers_frame']);
+  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session', 'answers_frame']);
   assert.deepStrictEqual(p.log.calls[0][1], { id: null, includeSeen: true, active: true });
   assert.strictEqual(p.log.calls[1][1].id, 's1');
   assert.deepStrictEqual(p.log.calls[2][1], { id: 's1', includeSeen: true, active: false });
@@ -144,13 +144,13 @@ test('строки у сессии нет — unread не шлётся, кадр
 test('отставшая строка «не просмотрено» unread не отменяет', async () => {
   const p = page({ rows: [{ ...SEEN, agentSeen: false }] });
   await p.ctx.loadAnswers(null, { active: true });
-  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session_mqtt', 'answers_frame']);
+  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session', 'answers_frame']);
 });
 
 test('отказ unread — в статус, кадр остаётся и не перечитывается', async () => {
   const p = page({ unreadError: 'manager is down' });
   await p.ctx.loadAnswers(null, { active: true });
-  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session_mqtt']);
+  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session']);
   assert.deepStrictEqual(p.log.notices, ['Mark unread failed: manager is down']);
   assert.strictEqual(p.ctx.answersState.frame.id, 's1');
 });
@@ -160,9 +160,9 @@ test('ушли с кадра, пока шёл unread, — чужой кадр н
   const send = p.ctx.invoke;
   p.ctx.invoke = async (cmd, args) => {
     // Tab во время отправки: следующий запрос кадра увёл номер вперёд.
-    if (cmd === 'unread_session_mqtt') p.ctx.answersSeq++;
+    if (cmd === 'unread_session') p.ctx.answersSeq++;
     return send(cmd, args);
   };
   await p.ctx.loadAnswers(null, { active: true });
-  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session_mqtt']);
+  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session']);
 });

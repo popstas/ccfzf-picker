@@ -486,27 +486,6 @@
       ],
     },
     {
-      id: 'mqtt',
-      title: 'MQTT',
-      fields: [
-        { id: 'mqtt.enabled', label: 'Use MQTT', type: 'bool', default: true,
-          hint: 'Off: no broker connection, requests go over http only. The settings below are kept.' },
-        { id: 'mqtt.host', label: 'MQTT broker', type: 'text',
-          hint: 'A host name, or an address: mqtt://host:1883, mqtts://host:8883 for TLS.' },
-        { id: 'mqtt.port', label: 'Broker port', type: 'number',
-          hint: 'A port in the address wins. Without either: 1883, or 8883 for mqtts.' },
-        { id: 'mqtt.user', label: 'User', type: 'text' },
-        { id: 'mqtt.password', label: 'Password', type: 'password',
-          hint: 'Empty means keep the current one.' },
-        { id: 'mqtt.base', label: 'Topic prefix', type: 'text' },
-        // Пусто — корни Mozilla, вшитые в пикер (`transport` в mqtt.rs):
-        // Let's Encrypt проходит без файла. Поле — на самоподписанный брокер.
-        { id: 'mqtt.ca', label: 'CA certificate', type: 'text',
-          hint: 'Path to a PEM file, for mqtts only. When set, only it is trusted. '
-            + 'Leave empty for a public certificate such as Let\'s Encrypt.' },
-      ],
-    },
-    {
       id: 'paths',
       title: 'Paths',
       fields: [
@@ -634,14 +613,10 @@
 
   /** Значение конфига в том виде, в каком его держит поле формы. */
   function toField(field, value) {
-    // Пароль в форму не кладётся вовсе: он ездил бы через мост в webview на
-    // каждое открытие настроек, а показывать его незачем. Пустое поле значит
-    // «оставить прежний» — так и написано в подсказке.
-    if (field.type === 'password') return '';
     if (value === undefined || value === null) return emptyFor(field);
     if (field.type === 'bool') {
       // Здесь Rust читает не bool как умолчание — галка обязана показать то же.
-      if (field.id === 'stale.enabled' || field.id === 'mqtt.enabled') {
+      if (field.id === 'stale.enabled') {
         return typeof value === 'boolean' ? value : emptyFor(field);
       }
       return Boolean(value);
@@ -673,7 +648,7 @@
     if (field.type === 'number' || field.type === 'range') {
       // Пустая (или из пробелов) строка — это «не трогали», а не число 0:
       // `Number('')` даёт 0, и без этой проверки стёртое поле порта тихо
-      // сохранилось бы как mqtt.port: 0 — недопустимый порт брокера.
+      // сохранилось бы нулём, которого человек не набирал.
       const trimmed = String(value == null ? '' : value).trim();
       if (!trimmed) return undefined;
       const n = Number(trimmed);
@@ -752,10 +727,8 @@
   /**
    * Патч: только то, что человек и правда поменял.
    *
-   * Не весь конфиг, потому что окно знает не про все ключи, и не «всё, что
-   * есть в форме», потому что пустой пароль значит «оставить прежний», а не
-   * «стереть». Стёртый пароль брокера заметить можно только по молчащему
-   * Enter на чужой машине.
+   * Не весь конфиг, потому что окно знает не про все ключи: чего в форме нет,
+   * то остаётся в файле как было.
    *
    * Договор по типам: `fields` может нести значения в любом виде, какой
    * отдаёт вызывающая сторона, — «родном» (число, bool, массив, как из
@@ -777,10 +750,6 @@
     const patch = {};
     for (const field of FIELDS) {
       const value = fields[field.id];
-      if (field.type === 'password') {
-        if (String(value || '')) put(patch, field.id, String(value));
-        continue;
-      }
       const converted = fromField(field, value);
       if (converted === undefined) continue;
       const convertedBefore = fromField(field, before[field.id]);
@@ -798,22 +767,6 @@
    * Отсюда и список — два случая, каждый из которых иначе виден только
    * пальцами: неработающий список, неотзывающаяся клавиша.
    */
-  /** Понятен ли адрес брокера; пустой — да: это «брокера нет», а не ошибка. */
-  function brokerAddressOk(value) {
-    const raw = String(value == null ? '' : value).trim();
-    if (!raw) return true;
-    const m = /^(?:([^:/]*):\/\/)?(.*)$/.exec(raw);
-    if (m[1] !== undefined && !['mqtt', 'mqtts'].includes(m[1].toLowerCase())) return false;
-    const rest = m[2].endsWith('/') ? m[2].slice(0, -1) : m[2];
-    const colon = rest.lastIndexOf(':');
-    const host = colon < 0 ? rest : rest.slice(0, colon);
-    if (colon >= 0) {
-      const port = rest.slice(colon + 1);
-      if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) return false;
-    }
-    return host !== '' && !/[\s/@?#:[\]]/.test(host);
-  }
-
   // Образец имени модели — копия `MODEL_PATTERN` из open-strategy.js и
   // `valid_model` из project_hotkeys.rs: окно настроек open-strategy.js не
   // грузит. Сверяет копии тест «образец имени модели совпадает с open-strategy».
@@ -871,13 +824,6 @@
         if (!key || key !== hotkeyApi.comboKey(effective[j])) continue;
         problems.push(`${effective[i]} is set for two hotkeys — only one of them will work`);
       }
-    }
-    // Адрес брокера — по правилу `parse_address` в mqtt.rs, копией: Rust
-    // непонятый адрес молча выключает брокер, и сказать об этом можно только
-    // здесь, пока человек ещё смотрит на поле. Сверяет обе копии один и тот
-    // же список случаев — в тестах mqtt.rs и settings-form.test.js.
-    if (!brokerAddressOk(fields['mqtt.host'])) {
-      problems.push('mqtt.host must be a host name, mqtt://host[:port] or mqtts://host[:port]');
     }
     const validNumber = (id, min, max, message, raw = fields[id]) => {
       // Частичные вызовы validate в тестах старых полей не обязаны знать про

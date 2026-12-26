@@ -4,8 +4,8 @@ const { taskbarHideSets } = require('../frontend-src/taskbar-hide');
 
 // Строки — как их строит buildSessionList: карточка на окно, своё окно
 // карточки в `windows`, все окна сессии в `sessionWindows`.
-const NB = { host: 'nb', mqttBase: 'home/nb/windows' };
-const MAC = { host: 'mac', mqttBase: 'home/mac/windows' };
+const NB = { host: 'nb' };
+const MAC = { host: 'mac' };
 const STATE = { windowHosts: [{ host: 'nb', http: { port: 9722 } }, { host: 'mac' }] };
 const card = (id, w = NB, over = {}) => ({
   id, agentState: 'idle', agentSeen: true, windows: [w], sessionWindows: [w], ...over,
@@ -32,7 +32,7 @@ test('погашенная сессия своей машины в наборе,
     card('c', NB, { fresh: true }),
   ], STATE, opts());
   assert.deepStrictEqual(only(sets), [{
-    target: { base: 'home/nb/windows', http: '127.0.0.1:9722' },
+    target: { http: '127.0.0.1:9722' },
     body: { sessions: ['a'] },
   }]);
 });
@@ -85,7 +85,7 @@ test('id по порядку', () => {
 test('включено и прятать нечего — цель с пустым списком', () => {
   // Пустой набор — тоже набор: heartbeat держит службу в курсе, что прятать нечего.
   const sets = taskbarHideSets([], STATE, opts());
-  assert.deepStrictEqual(only(sets), [{ target: { base: '', http: '127.0.0.1:9722' }, body: { sessions: [] } }]);
+  assert.deepStrictEqual(only(sets), [{ target: { http: '127.0.0.1:9722' }, body: { sessions: [] } }]);
 });
 
 test('нет трекера своей машины или не названа своя машина — пустая карта', () => {

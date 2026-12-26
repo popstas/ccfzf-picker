@@ -222,7 +222,7 @@ test('долгое касание — только answer, seen или unread, r
 });
 
 test('пункты меню: raise поднимает окно, seen и unread уходят службе, answer — ссылкой', async () => {
-  for (const [id, cmd] of [['raise', 'focus_window_mqtt'], ['seen', 'seen_session_mqtt'], ['unread', 'unread_session_mqtt'], ['info', null]]) {
+  for (const [id, cmd] of [['raise', 'focus_window'], ['seen', 'seen_session'], ['unread', 'unread_session'], ['info', null]]) {
     const p = await pickerPage();
     await p.hold(bySession(1));
     if (!p.menu().includes(id)) {
