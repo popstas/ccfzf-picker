@@ -156,7 +156,7 @@ a Mac). Tabs on the left, the page on the right.
   after the dash, order). **Responsible** is whose move a status means: a colour
   (click the square and pick one of nine; used in the session list and in
   Answer), a name and the number of statuses; **+ Add responsible** adds one,
-  **Delete** works only for one with no statuses. By default: You (amber), Agent
+  **Delete** works only for one with no statuses, and never for the last one. By default: You (amber), Agent
   (the project's grey), Other (purple), Nobody (cyan), Unclear (dim grey);
   finished is always green. With an older `ccfzf` the section says `update
   ccfzf`. Both lists are saved by **Save statuses**, not automatically; **Reset

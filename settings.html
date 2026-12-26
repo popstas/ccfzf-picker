@@ -390,7 +390,7 @@
         + ` aria-label="Colour of ${esc(t.name)}: ${color}"></button>`
         + `<input type="text" class="turn-c-${color}" data-ts-edit="turn-name" data-ts-i="${i}" value="${esc(t.name)}" aria-label="Responsible name">`
         + `<span class="hint">${count ? `${count} status${count === 1 ? '' : 'es'}` : 'no statuses'}</span>`
-        + `<button type="button" data-ts="turn-delete" data-ts-i="${i}"${count ? ' disabled' : ''}>Delete</button></div>${palette}`;
+        + `<button type="button" data-ts="turn-delete" data-ts-i="${i}"${count || l.turns.length === 1 ? ' disabled' : ''}>Delete</button></div>${palette}`;
     }).join('');
     return `${head}<div class="hint">Whose move a status means. Colours are used in the session list and in Answer.</div></div>`
       + `${rows}<div class="field ts-actions"><button type="button" data-ts="turn-add">+ Add responsible</button></div><hr>`;
@@ -414,7 +414,7 @@
         .map(([value, label]) => `<option value="${esc(value)}"${s.turn === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
       return `<details class="ts-row" data-ts-row="${i}"${s.open ? ' open' : ''}><summary>`
         + `<b class="${window.TurnColors.turnClass(s.turn, l.turns?.find(t => t.id === s.turn)?.color)}">${esc(s.name || 'new status')}</b>`
-        + `<span>${done ? 'Closes the task' : esc(names[s.turn] || s.turn)}</span><span class="hint">${esc(s.when)}</span></summary>`
+        + `<span data-ts-whose="${esc(s.turn)}">${done ? 'Closes the task' : esc(names[s.turn] || s.turn)}</span><span class="hint">${esc(s.when)}</span></summary>`
         + `<div class="field"><div class="hotkey-row"><input type="text" ${edit('name')} value="${esc(s.name)}" aria-label="Name">`
         + `${done ? '' : `<select ${edit('turn')} aria-label="Whose move">${turns}</select>`}`
         + `${button('up', '↑', i)}${button('down', '↓', i)}${done ? '' : button('delete', 'Delete', i)}</div></div>`
@@ -559,7 +559,8 @@
       l.turns.push({ id: `turn-${n}`, name: '', color: 'grey' });
       taskTab.dirty = true;
     } else if (act === 'turn-delete') {
-      if (list.some(s => s.turn === l.turns[i].id)) return;
+      // Последний остаётся: пустой список ccfzf не берёт.
+      if (l.turns.length === 1 || list.some(s => s.turn === l.turns[i].id)) return;
       l.turns.splice(i, 1);
       taskTab.dirty = true;
     } else if (act === 'turn-palette') {
@@ -637,10 +638,11 @@
     const el = e.target.closest('[data-ts-edit]');
     if (!el) return;
     taskStatusEdit(el.dataset.tsEdit, el.value, Number(el.dataset.tsI));
-    // Имя ответственного в выборе у статусов — на месте: перерисовка по уходу с поля съела бы клик.
+    // Имя ответственного в строках статусов — на месте: перерисовка по уходу с поля съела бы клик.
     if (el.dataset.tsEdit === 'turn-name') {
       const { id } = taskTab.list.turns[el.dataset.tsI];
-      for (const option of page.querySelectorAll(`select[data-ts-edit="turn"] option[value="${CSS.escape(id)}"]`)) option.textContent = el.value;
+      const own = CSS.escape(id);
+      for (const node of page.querySelectorAll(`select[data-ts-edit="turn"] option[value="${own}"], [data-ts-whose="${own}"]`)) node.textContent = el.value;
     }
   });
   page.addEventListener('change', (e) => {

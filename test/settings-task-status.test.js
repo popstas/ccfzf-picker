@@ -373,7 +373,7 @@ test('имя ответственного с разметкой и кавычк�
   assert.doesNotMatch(t.html(), /<img/);
   assert.match(t.html(), /value="&lt;img src=x&gt; &quot;q"/);
   assert.match(t.html(), /<option value="you" selected>&lt;img src=x&gt; &quot;q<\/option>/);
-  assert.match(t.html(), /<span>&lt;img src=x&gt; &quot;q<\/span>/);
+  assert.match(t.html(), /<span data-ts-whose="you">&lt;img src=x&gt; &quot;q<\/span>/);
 });
 
 test('галка определения не несёт недописанных turns; Reset называет список ответственных', async () => {
@@ -383,4 +383,11 @@ test('галка определения не несёт недописанных
   assert.ok(!('turns' in t.writes()[0]));
   await t.ctx.taskStatusAction('reset');
   assert.match(t.html(), /the responsible list/);
+});
+
+test('последний ответственный не удаляется: пустой список ccfzf не берёт, а новому статусу нужен ход', async () => {
+  const t = await tab({ 'task_statuses:load': list({ turns: turns().slice(0, 1), statuses: [] }) });
+  assert.deepStrictEqual(responsible(t.html()), [['You', 'no statuses', false]]);
+  await t.ctx.taskStatusAction('turn-delete', 0);
+  assert.strictEqual(responsible(t.html()).length, 1);
 });
