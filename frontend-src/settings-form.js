@@ -297,6 +297,8 @@
             + 'into the idle child session to refresh its prompt cache. Needs Auto-compact on.' },
         { id: 'autoCompact.extendAfter', label: 'Send "." after idle for, minutes', type: 'number', default: 52,
           hint: 'From 1 to 55: Claude Code compacts on its own at minute 56.' },
+        { id: 'autoCompact.extendThreshold', label: 'Send "." from context used, %', type: 'number', default: 10,
+          hint: 'Below the compact threshold a child only gets "." and is never compacted.' },
       ],
     },
     // Строка внизу пикера: блоки слева и usage лимитов Claude. Выключатели
@@ -863,7 +865,10 @@
     validNumber('autoCompact.threshold', 1, 100, 'must be from 1 to 100');
     validNumber('autoCompact.after', 1, 59, 'must be from 1 to 59');
     validNumber('autoCompact.extendAfter', 1, 55, 'must be from 1 to 55');
-    for (const id of ['autoCompact.threshold', 'autoCompact.after', 'autoCompact.extendAfter']) wholeNumber(id);
+    validNumber('autoCompact.extendThreshold', 1, 100, 'must be from 1 to 100');
+    for (const id of ['autoCompact.threshold', 'autoCompact.after', 'autoCompact.extendAfter', 'autoCompact.extendThreshold']) {
+      wholeNumber(id);
+    }
     // Ступени идут вверх. Перепутанные не ломают отрисовку (`contextLevel`
     // берёт самую тревожную из достигнутых), но младшая тогда не показалась
     // бы никогда — а человек, ставивший её, ждёт обратного. Выключенные

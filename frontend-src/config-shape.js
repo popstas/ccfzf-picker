@@ -199,8 +199,9 @@
     // него те же, что у `normalizeAutoCompact` ниже. Выключен, пока человек
     // сам не попросил: режим печатает в чужие окна. Умолчания — решение Стаса
     // 27.11.2026. `extend` — вместо сжатия слать `.` ребёнку живого head на
-    // `extendAfter` минутах простоя (решение 19.12.2026).
-    autoCompact: { enabled: false, threshold: 16, after: 58, extend: false, extendAfter: 52 },
+    // `extendAfter` минутах простоя (решение 19.12.2026), с контекстом от
+    // `extendThreshold` (решение 26.12.2026).
+    autoCompact: { enabled: false, threshold: 16, after: 58, extend: false, extendAfter: 52, extendThreshold: 10 },
     // Блоки слева в статуслайне — переключатель сортировки и подсказка про
     // меню строки. Оба показаны, пока человек не выключил: так статуслайн
     // выглядел до выключателей. Здесь, а не в ui.json, сознательно (coord
@@ -491,6 +492,7 @@
       after: wholeIn(src.after, 1, 59, d.after),
       extend: src.extend === true,
       extendAfter: wholeIn(src.extendAfter, 1, 55, d.extendAfter),
+      extendThreshold: wholeIn(src.extendThreshold, 1, 100, d.extendThreshold),
     };
   }
 
