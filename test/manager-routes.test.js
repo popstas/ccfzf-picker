@@ -32,6 +32,21 @@ const RECEIVER = path.join(
   __dirname, '..', '..', 'windows11-manager', 'src', 'http-server.js',
 );
 
+// Второй приёмник — трекер мака: путь там разбирает `route()`.
+const MAC_RECEIVER = path.join(
+  __dirname, '..', '..', 'macos-windows-manager', 'crates', 'mwm-core', 'src', 'request.rs',
+);
+
+/** Что мак обязан слушать: три просьбы и три набора, которые шлют всем трекерам. */
+const MAC_ROUTES = [
+  '/claude-wt/focus',
+  '/claude-wt/session-unread',
+  '/claude-wt/session-seen',
+  '/claude-wt/place',
+  '/claude-wt/cache-warn',
+  '/claude-wt/taskbar-hide',
+];
+
 /** Пути из таблицы ROUTES в Rust. */
 function ourRoutes() {
   const src = fs.readFileSync(MANAGER_HTTP_RS, 'utf8');
@@ -152,4 +167,17 @@ test('пути режима ответов приёмник слушает', (t)
     src.includes('const SESSION_ANSWERS_WAITING = `${SESSION_ANSWERS}/waiting`;'),
     `путь списка ${waiting} приёмник не слушает: SESSION_ANSWERS_WAITING не равен \`\${SESSION_ANSWERS}/waiting\``,
   );
+});
+
+test('пути трекера мака совпадают с нашими', (t) => {
+  const ours = new Set(ourRoutes().map(r => r.route));
+  for (const route of MAC_ROUTES) assert.ok(ours.has(route), `${route} пикер не шлёт`);
+  if (!fs.existsSync(MAC_RECEIVER)) {
+    t.skip('macos-windows-manager рядом нет — сверять не с чем');
+    return;
+  }
+  const body = fs.readFileSync(MAC_RECEIVER, 'utf8').match(/pub fn route\([\s\S]*?\n}\n/);
+  assert.ok(body, 'route() не найдена в request.rs: репозиторий мака на ветке без http-сервера?');
+  const listened = [...body[0].matchAll(/"(\/claude-wt\/[^"]+)"/g)].map(m => m[1]);
+  assert.deepStrictEqual(listened.sort(), [...MAC_ROUTES].sort(), 'пути мака разошлись');
 });
