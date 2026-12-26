@@ -4,6 +4,11 @@ body.phone { height: 100dvh; border: 0; border-radius: 0; touch-action: manipula
 body.phone :is(#search, #statusline) { display: none !important; }
 body.phone #answers { padding: 8px 10px; overflow-x: hidden; overflow-wrap: anywhere; }
 body.phone #answers .ans-head { flex-wrap: wrap; }
+/* Имя сессии видно целиком — кому отвечаешь; метки и счётчики уходят ниже. */
+body.phone #answers .ans-row { flex-wrap: wrap; row-gap: 2px; }
+body.phone #answers .ans-row .text { flex: 1 1 calc(100% - 40px); }
+body.phone #answers .ans-row .name { flex-wrap: wrap; overflow: visible; white-space: normal; }
+body.phone #answers .ans-row .name .label { overflow: visible; white-space: normal; }
 
 /* Подсказки клавиш: клавиатуры нет, их дело делают кнопки. */
 body.phone #answers .ans-keys { display: none; }
