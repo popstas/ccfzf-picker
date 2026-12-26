@@ -190,8 +190,7 @@ and a session opens in the terminal of your choice.
   you have not seen yet (`9+` from ten on), refreshed every five seconds; the
   tooltip names the number. While there are any, a left click opens Answer on the
   longest-waiting one, and a click again closes it; with none it shows the list.
-  Needs windows11-manager on the same machine. A lost MQTT broker is a red dot in
-  the upper right corner.
+  Needs windows11-manager on the same machine.
 - **Tray icon colour** — black on a light Windows taskbar and white on a dark
   one, or fixed to `White` or `Black` in the settings, apart from the theme.
 - **Start a task without opening a terminal** (Windows) — every project hotkey
@@ -247,7 +246,7 @@ and a session opens in the terminal of your choice.
   `Alt+←/→` changes its width and `Alt+↑/↓` its height; the size is remembered.
   Answers mode keeps its own size, changed by the same keys.
 - **Configurable without editing files** — a settings window for hotkeys,
-  columns, panel layout, window size and MQTT.
+  columns, panel layout and window size.
 - **Works with the window closed** — background polling keeps the list ready and
   the aggregator's dump fresh for Home Assistant and openHASP.
 
@@ -266,7 +265,6 @@ flowchart TB
   picker["ccfzf-picker<br/>(required)"]
   w11["windows11-manager<br/>(Windows)"]
   mwm["macos-windows-manager<br/>(macOS)"]
-  broker["MQTT broker"]
   ha["Home Assistant<br/>+ openHASP panel"]
 
   claude --> ccfzf
@@ -276,15 +274,12 @@ flowchart TB
   w11 -. "tracker file:<br/>windows, snapshots, hotkeys" .-> ccfzf
   mwm -. "tracker file:<br/>windows, snapshots" .-> ccfzf
   picker -. "http: open, raise,<br/>restore, tile" .-> w11
-  picker -. "raise, tile" .-> broker
-  broker -.-> mwm
-  broker -.-> w11
-  w11 -. "session slots" .-> broker
-  broker -.-> ha
-  ha -. "tap a slot: raise" .-> broker
+  picker -. "http: raise, tile" .-> mwm
+  w11 -. "session slots" .-> ha
+  ha -. "tap a slot: raise" .-> w11
 
   classDef optional stroke-dasharray: 5 5
-  class hooks,w11,mwm,broker,ha optional
+  class hooks,w11,mwm,ha optional
 ```
 
 | Part | Install it when | What it adds |
@@ -292,10 +287,9 @@ flowchart TB
 | **ccfzf-picker** | always | The session list of this machine (`localSource: true`), search and modes, the projects panel, status circles, the prompt-cache timer, Enter to resume in a terminal or in Claude Desktop, `^O` to open the folder in an editor, the `^K` menu, wide mode, the settings window. The bundled aggregator needs `bash` and `python3` on Linux and macOS, `python` on `PATH` on Windows. |
 | **[ccfzf]** on another machine | the agents run elsewhere | That machine's sessions, read over ssh (`sshHost`); there it is also an fzf picker in the terminal. One remote machine, merged with this one's list. `*words` searches the text of its Claude sessions. |
 | **Agent hooks** (part of ccfzf) | you want more than the status | The last prompt and the agent's last reply under each row, context used, cost, the permission request a session waits on, the PR link, a `?` by the name of a live session when its last reply has questions for you, a session kept live across `/clear`. They need `bash` and `jq`, so not on native Windows. Without hooks the status, the agent's question, the cache timer and the compaction mark still come — read from the transcript tail. |
-| **[windows11-manager]** | Windows | Terminal windows bound to sessions: the window letter in the row, Enter raises the open window instead of starting a second one, sessions open in their Windows Terminal profile, per-project hotkeys, layout snapshots that restore, tile / cascade / group layouts, seen and unread marks shared with the tracker and the taskbar button, taskbar buttons of dimmed sessions hidden by the `hide dimmed windows` checkbox, and the WezTerm bell sound its `wezterm.lua` plays, muted from the picker's status line for every session or only for child sessions. Its file reaches the aggregator through a shared folder; it talks to the picker over http, no broker needed. |
-| **[macos-windows-manager]** | macOS | Terminal windows bound to sessions, tile and cascade layouts, layout snapshots (the picker restores them itself, session by session). Its file reaches the aggregator over ssh, and the bundled one as well. Raising a window on Enter and tiling from the picker need an MQTT broker; without one the tracker still binds windows, and lays them out from its tray menu. |
-| **MQTT broker** | macOS window raising, or the panel | The transport to the macOS tracker and for the Home Assistant export, and a fallback to the Windows one when it gives no http address. `Use MQTT` in the settings turns the connection off and keeps the settings. |
-| **Home Assistant + openHASP** | a wall panel | Sessions as rows on a touch panel; a tap raises the session's window. Published by windows11-manager over MQTT. |
+| **[windows11-manager]** | Windows | Terminal windows bound to sessions: the window letter in the row, Enter raises the open window instead of starting a second one, sessions open in their Windows Terminal profile, per-project hotkeys, layout snapshots that restore, tile / cascade / group layouts, seen and unread marks shared with the tracker and the taskbar button, taskbar buttons of dimmed sessions hidden by the `hide dimmed windows` checkbox, and the WezTerm bell sound its `wezterm.lua` plays, muted from the picker's status line for every session or only for child sessions. Its file reaches the aggregator through a shared folder; it talks to the picker over http. |
+| **[macos-windows-manager]** | macOS | Terminal windows bound to sessions, tile and cascade layouts, layout snapshots (the picker restores them itself, session by session). Its file reaches the aggregator over ssh, and the bundled one as well. The picker asks it over http to raise a window on Enter and to tile; with a tracker that announces no http address it still binds windows, and lays them out from its tray menu. |
+| **Home Assistant + openHASP** | a wall panel | Sessions as rows on a touch panel; a tap raises the session's window. Published by windows11-manager. |
 
 **windows-mqtt is not part of the stack any more.** Everything it used to do for
 sessions moved into windows11-manager and the picker; install it only for its
@@ -366,9 +360,8 @@ Three things worth knowing before reaching for the file:
 - `pathMap` maps remote directories onto local ones, which is what turns on the
   folder-opening actions from `actions`.
 - A matching `windowHost` plus a reachable manager is what enables window
-  raising, layout snapshots and tiling — reachable meaning either the tracker
-  announced a direct address, or `mqtt` is configured (and not switched off with
-  `mqtt.enabled: false`) as a fallback.
+  raising, layout snapshots and tiling — reachable meaning the tracker announced
+  its http address. An `mqtt:` block left in an old config is ignored.
 
 The picker also keeps a local log of which of its features you use; nothing is
 sent anywhere - see
@@ -381,7 +374,7 @@ sent anywhere - see
 
 The gear in the status line (or `Ctrl+,` / `Cmd+,`) opens a settings window with
 tabs for General, Auto-compact, Statusline, Window popup, Columns, Layout
-panels, Hotkeys, Answers, Task status, MQTT and Paths.
+panels, Hotkeys, Answers, Task status and Paths.
 Edits save themselves and apply at once, hotkeys included — no restart.
 
 Note that saving rewrites `config.yaml` in full and **does not preserve its
@@ -392,7 +385,7 @@ comments**, keeping the previous version as `config.yaml.bak`.
 ## Documentation
 
 - [docs/interface.md](docs/interface.md) — panels, the session row, keys, status line
-- [docs/configuration.md](docs/configuration.md) — `config.yaml`, local sources, path mapping, MQTT
+- [docs/configuration.md](docs/configuration.md) — `config.yaml`, local sources, path mapping
 - [docs/settings.md](docs/settings.md) — the settings window
 - [docs/web.md](docs/web.md) — Answer, Ask and Picker on a phone, as web apps
 - [docs/architecture.md](docs/architecture.md) — source layout, build and tests
