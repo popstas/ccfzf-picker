@@ -232,3 +232,10 @@ test('окно ввода задачи: Ctrl+Enter — после Enter и то�
   assert.strictEqual(withModel[withModel.findIndex(r => r.startsWith('Enter ')) + 1], 'Ctrl+Enter — Start it on opus');
   assert.ok(!rows('').some(r => r.startsWith('Ctrl+Enter')));
 });
+
+test('t статуса задачи в справке - только когда строка статуса включена', () => {
+  const { buildKeyReference } = require('../frontend-src/key-reference');
+  const keys = opts => buildKeyReference(opts).find(s => s.title === 'Answers mode').rows.map(r => r.key);
+  assert.ok(keys({ answersHere: true, taskStatus: true }).includes('t'));
+  assert.ok(!keys({ answersHere: true }).includes('t'));
+});

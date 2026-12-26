@@ -705,3 +705,20 @@ windows11-manager, раздел «Контракт».
   Send` нет; `q`, `w`, `e`, Tab, Esc, `↑/↓` работают. Сторож всего трёх правил —
   `test/answers-history.test.js`.
 
+
+- **Строка статуса задачи под шапкой** (`claude-wt task status`, ccfzf
+  `docs/claude-wt.md`). Разметка и выбор действия — `frontend-src/task-status.js`,
+  вызовы и память — `sessions.html` (`taskStatus*`). Ответ команды помнится по
+  `id` и `version` кадра: опоздавший не нарисуется на чужом, а `Tab` назад не
+  зовёт заново. Автовызов — через 300 мс после кадра и только если `answersState`
+  ещё тот же: у погашенного окна его нет. Без текста сообщения (`none`) строки и
+  вызова нет: команда отказывает на пустом `text`. Прошлый ответ — `history.kind`
+  `log`, `history.next` или `readOnly`: статус читается, кнопок нет. Название
+  задачи в отправку `Close task` идёт одной строкой без управляющих знаков и
+  обычным текстом, а не `/close-task`: команду с `/` менеджер у codex и agy не
+  принимает. С `task.vaultPath` в ответе
+  текст называет файл `<vaultPath>/skills/close-task/SKILL.md`: у сессии вне
+  вольта скилла нет. Ниже порога `done` стоит вариантом `Close task` в «not
+  sure, pick:». Ключ TypeSafe нигде на странице и в `config.yaml` не остаётся.
+  Сторожа — `test/task-status.test.js`, `test/answers-task-status.test.js`,
+  `test/settings-task-status.test.js`.

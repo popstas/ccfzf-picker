@@ -1810,6 +1810,45 @@ async fn clarify_question(source: String, id: String, body: String) -> Result<se
         .map_err(|e| format!("clarify task failed: {e}"))?
 }
 
+/// Статус задачи сессии (строка под шапкой окна Answer): `claude-wt task
+/// status` на машине источника. Ответ команды — странице как есть.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn task_status(
+    source: String,
+    id: String,
+    mode: String,
+    write: bool,
+    force: bool,
+    min_confidence: f64,
+    body: String,
+) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    tauri::async_runtime::spawn_blocking(move || {
+        state_source::task_status(&source, &id, &mode, write, force, min_confidence, &body)
+    })
+    .await
+    .map_err(|e| format!("task status failed: {e}"))?
+}
+
+/// Список статусов для вкладки Task status: `claude-wt task statuses`.
+#[tauri::command]
+async fn task_statuses(source: String, action: String, body: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    tauri::async_runtime::spawn_blocking(move || state_source::task_statuses(&source, &action, &body))
+        .await
+        .map_err(|e| format!("task statuses failed: {e}"))?
+}
+
+/// Ключ TypeSafe: `claude-wt task jev-key`. Ключ нигде здесь не хранится и не пишется в лог.
+#[tauri::command]
+async fn task_jev_key(source: String, action: String, key: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    tauri::async_runtime::spawn_blocking(move || state_source::task_jev_key(&source, &action, &key))
+        .await
+        .map_err(|e| format!("jev key task failed: {e}"))?
+}
+
 /// Отдать фронтенду то, что уже известно, и подтолкнуть опрос.
 ///
 /// Зовётся один раз, сразу после подписки на событие `state`: поток мог
@@ -4751,7 +4790,7 @@ fn main() {
             restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
             new_session_mqtt, vendor_new_mqtt,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
-            set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
+            set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, task_status, task_statuses, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh

@@ -43,6 +43,7 @@ const FILES = [
   'frontend-src/picker-mode.js',
   'frontend-src/picker-answers.js',
   'frontend-src/answers-log.js',
+  'frontend-src/task-status.js',
   'frontend-src/project-list.js',
   'frontend-src/zellij-list.js',
   'frontend-src/picker-list-sync.js',

@@ -132,6 +132,20 @@ a Mac). Tabs on the left, the page on the right.
   command the shield button of a question sends too. **Review text line height** (1.5;
   from 0.8 to 3) and **Paragraph spacing** (1.2; from 0 to 4, in em, twice as
   much above headings) — a comma works as the decimal point.
+- **Task status** — the [task status line](interface.md#task-status) of answers
+  mode. In `config.yaml`: **Show the task status in Answer** (`taskStatusShow`,
+  on; off means no line, no `t`, no calls), **Detect when a message opens**
+  (`taskStatusAuto`, off), **Skip messages with questions**
+  (`taskStatusSkipQuestions`, on), **Update the task file automatically**
+  (`taskStatusAutoWrite`, off: the detected status is only shown), **Minimum
+  confidence to write** (`taskStatusMinConfidence`, 0.6, from 0 to 1). Not in
+  `config.yaml`, but on the session host through `claude-wt`: the **TypeSafe API
+  key** (sent on Enter or on leaving the field, never read back; only its last 4
+  characters are shown; **Test** makes one request), **Your name in agent
+  messages** (it replaces `{owner}` in status descriptions) and the list of statuses (name, whose move, when it fits, what to
+  write after the dash, order). The list is saved by **Save statuses**, not
+  automatically; **Reset to defaults** asks first. Renaming or deleting a status
+  does not rewrite old lines: the tab counts the open tasks that still use it.
 - **MQTT** — the broker that carries window raising, layout snapshots and
   opening a session on the machine with the window tracker. The broker field
   takes a bare host name or an address: `mqtts://host:8883` connects over TLS,

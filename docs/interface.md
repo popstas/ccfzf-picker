@@ -383,6 +383,35 @@ A reply that starts with `/` or `!`, with no option picked, is refused, because
 Claude Code would run it. **Allow replies starting with /** on the Answers
 settings tab (`answersAllowCommands`) lets the `/` ones through as commands;
 quoted text you selected stays in quotes and is never run.
+### Task status
+
+A line under the header of an answer shows the task of the session and whose move
+it is: amber — yours, green — the agent's (or the task is done), blue — nobody's,
+grey — unclear. The task is the open item of a vault `tasks.md` signed with this
+session's name; its status is the `Статус:` sub-item. The line appears for
+sessions on the ssh server that have a message to judge.
+
+- **`t`** (or the `t` button) asks the model to judge the last message and writes
+  the status. When the line already shows a detected status that differs from the
+  file, `t` saves it (**Save** `t`); when the file already holds it, `t` detects
+  again. `t` does not work on past answers (`Ctrl+↑`, read-only ones) or while a
+  reply field is open.
+- Below the confidence threshold nothing is written: `not sure, pick:` offers the
+  three likely statuses. If the model says the task is finished, **Close task**
+  is one of the choices.
+- After a write the line shows `was: <previous>` and **undo**.
+- Clicking the status name opens the list of all statuses; picking one writes it.
+- On a finished task the line offers **Close task**: it sends the session a plain
+  text request to close the task, for every agent. With a recent ccfzf the text
+  also names the vault's `close-task` rules file, so a session outside the vault
+  can follow it. The button is missing when the panel cannot take a reply.
+- With no task signed with the session, or two of them, the status is shown but
+  never written.
+- With **Detect when a message opens** on, the model is asked once per message,
+  0.3 s after it opens; not for working sessions, past answers or, with **Skip
+  messages with questions**, messages with questions. A failure stays on the line
+  and is not retried; `t` retries.
+
 When the agent's last message is too long to fit on screen, the questions are
 repeated below it, so you can answer without scrolling back up. A quote in the
 agent's text (lines starting with `>`) is shown with a bar on the left. `http://` and
@@ -439,6 +468,8 @@ made for the previous session are kept. `Esc` closes it and drops that pin. The 
 reached over http opens nothing, and Answers shows the reason, with pin as it
 was. Over MQTT there is no reply, so nothing is reported. A manager of an earlier
 version ignores "only raise" and opens a terminal for that session.
+
+`t` judges or saves the [task status](#task-status) of the session on screen.
 
 `s` puts the session on screen aside: it opens the same list of periods as
 [Snooze](#snooze), with the same keys. Picking one snoozes the session, marks it

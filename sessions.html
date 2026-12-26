@@ -39,6 +39,29 @@
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
+        /* Строка статуса задачи: высота занята и пустой, текст под ней не прыгает. Цвет — чей ход. */
+        #answers .ans-status { display: flex; align-items: center; gap: 10px; height: 30px; margin-bottom: 8px; padding: 0 8px; white-space: nowrap; background: var(--surface); border-left: 3px solid var(--turn, var(--idle)); border-radius: 0 6px 6px 0; }
+        #answers .turn-you { --turn: var(--warn); }
+        #answers .turn-agent, #answers .turn-done { --turn: var(--ok); }
+        #answers .turn-nobody { --turn: var(--shell); }
+        #answers .turn-other { --turn: var(--idle); }
+        #answers .ts-name { flex: 0 0 auto; margin: 0; padding: 0; font: inherit; font-weight: 600; color: var(--turn); background: none; border: 0; }
+        #answers button.ts-name, #answers .ts-btn { cursor: pointer; }
+        #answers .ts-conf { font-weight: normal; color: var(--fg-dim); }
+        /* Уверенность следом за названием стоит ближе, чем остальное в строке; внутри кнопки — своим отступом. */
+        #answers .ans-status > .ts-name + .ts-conf { margin-left: -5px; }
+        #answers .ts-name .ts-conf { margin-left: 5px; }
+        #answers .ts-note, #answers .ts-why { overflow: hidden; text-overflow: ellipsis; color: var(--fg-dim); }
+        #answers .ts-note { flex: 0 1 auto; max-width: 30%; }
+        #answers .ts-why { flex: 0 1 auto; min-width: 0; }
+        #answers .ts-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+        #answers .ts-acts { display: flex; flex: 0 0 auto; gap: 8px; }
+        #answers .ts-btn { padding: 1px 10px; font: inherit; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+        #answers .ts-btn:hover, #answers button.ts-name:hover { background: var(--row-active); }
+        #answers .ts-btn kbd { font-family: monospace; color: var(--fg-dim); }
+        /* Список статусов и три вероятных: названия переносятся, строка растёт. */
+        #answers .ts-menu { flex-wrap: wrap; height: auto; padding: 4px 8px; }
+        #answers .ts-menu .ts-name, #answers .ts-why ~ .ts-name { padding: 1px 8px; border: 1px solid var(--turn); border-radius: 6px; }
         #answers .ans-history { margin-left: auto; }
         #answers .ans-q { margin: 6px 0 8px; padding-left: 8px; border-left: 2px solid transparent; }
         #answers .ans-q.current { border-left-color: var(--warn); }
@@ -1430,6 +1453,7 @@
 <script src="picker-mode.js"></script>
 <script src="picker-answers.js"></script>
 <script src="answers-log.js"></script>
+<script src="task-status.js"></script>
 <script src="project-list.js"></script>
 <script src="picker-list-sync.js"></script>
 <script src="picker-sections.js"></script>
@@ -1560,6 +1584,14 @@
   // вернётся прошлый кадр. Флаг отправки держит одну за раз — второй Enter
   // напечатал бы ответ дважды.
   let answersState = null;
+  // Статус задачи под шапкой Answer. Ответы команды помнятся по кадру (id и
+  // version): опоздавший не нарисуется на чужом, а возврат по Tab не зовёт заново.
+  const taskStatusMemory = new Map();
+  const taskStatusBusy = new Map();
+  let taskStatusTimer = 0;
+  let taskStatusTimerKey = '';
+  let taskStatusList = null;
+  let taskStatusMenu = '';
   let answersSeq = 0;
   // Прошлые ответы сессии из лога: `{ id, items, live, failed }`, `items` null —
   // грузится. Живёт до другой сессии, отправки, `^R` и нового захода в Answer.
@@ -4692,7 +4724,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   }
 
-  async function sendAnswers(body) {
+  async function sendAnswers(body, { generated = false } = {}) {
     if (answersBusy) return;
     // Тело, а не `true`: по нему applyAnswers узнаёт кадр, который уходит.
     answersBusy = body;
@@ -4700,7 +4732,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Ровно те комментарии, что уходят: добавленные позже `sent` не тронет.
     // Ключ — с кадра, с которого шлют: в теле нет `history.id`.
     const key = window.PickerAnswers.draftKey(answersState.frame);
-    const sentNotes = body.notes ? answersNotes.get(key) || [] : [];
+    // `generated` (`Close task`) — не набранное человеком: черновики после `sent` остаются.
+    const sentNotes = body.notes && !generated ? answersNotes.get(key) || [] : [];
     // Не ушло: набранное дальше идёт за сессией, а не за сообщением.
     const carry = () => {
       if (answersNotes.get(key)?.length || answersReplies.get(key)) answersCarry.add(key);
@@ -4722,7 +4755,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (reply && reply.result === 'sent') {
         answersNotes.set(key, (answersNotes.get(key) || []).filter(n => !sentNotes.includes(n)));
         // Текст уходит только в `notes`: выбор пункта диалога ждущее не отправлял.
-        if (body.notes) {
+        if (body.notes && !generated) {
           answersReplies.delete(key);
           answersCarry.delete(key);
         }
@@ -5077,6 +5110,120 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!record || !askable(record.q)) return;
     dropAsk(at);
     askDetails(record.q, record.ask);
+  }
+
+  function taskStatusKey(frame) {
+    return `${frame?.id} ${frame?.version}`;
+  }
+
+  /** Машина с `claude-wt` для сессии или пусто: у местного источника строки нет. */
+  function taskStatusSource(id) {
+    const source = answersRow(id)?.source || CONFIG.sshHost;
+    return source && source !== 'local' ? source : '';
+  }
+
+  /** Строка статуса кадра на экране (`key` — работает ли `t`); заодно взводит автовызов. */
+  function taskStatusView() {
+    const frame = answersState.frame || {};
+    if (!window.TaskStatus.autoMode(frame, CONFIG) || !taskStatusSource(frame.id)) return { html: '', key: false };
+    const key = taskStatusKey(frame);
+    const memory = taskStatusMemory.get(key);
+    if (key !== taskStatusTimerKey) {
+      clearTimeout(taskStatusTimer);
+      taskStatusTimer = 0;
+      taskStatusTimerKey = key;
+      taskStatusMenu = '';
+    }
+    // Пауза — чтобы быстрые Tab не спрашивали по каждой пройденной сессии.
+    if (!memory && !taskStatusBusy.has(key) && !taskStatusTimer) taskStatusTimer = setTimeout(() => autoTaskStatus(key), 300);
+    const can = window.TaskStatus.canDetect(frame);
+    const html = window.TaskStatus.render({
+      ...memory,
+      busy: taskStatusBusy.get(key)?.mode || (memory ? null : 'read'),
+      config: CONFIG,
+      can,
+      canClose: window.PickerAnswers.takesText(frame) && frame.notesOk === true,
+      list: taskStatusMenu === key ? taskStatusList : null,
+    });
+    return { html, key: can };
+  }
+
+  function autoTaskStatus(key) {
+    taskStatusTimer = 0;
+    // За паузу кадр сменился или окно погашено (`answersState` снят) — не зовём.
+    const frame = answersState?.frame;
+    if (!frame || taskStatusKey(frame) !== key || !taskStatusSource(frame.id)) return;
+    const mode = window.TaskStatus.autoMode(frame, CONFIG);
+    if (mode) runTaskStatus(frame, mode, { write: mode === 'detect' && CONFIG.taskStatusAutoWrite });
+  }
+
+  async function runTaskStatus(frame, mode, { write = false, force = false, name } = {}) {
+    const key = taskStatusKey(frame);
+    // Идущее чтение не держит `t` и клики: его ответ отбросится по метке.
+    const running = taskStatusBusy.get(key);
+    if (running && (running.mode !== 'read' || mode === 'read')) return;
+    const token = { mode };
+    taskStatusBusy.set(key, token);
+    const before = taskStatusMemory.get(key);
+    renderKeeping();
+    let result;
+    try {
+      const reply = await invoke('task_status', {
+        source: taskStatusSource(frame.id), id: frame.id, mode, write, force, minConfidence: CONFIG.taskStatusMinConfidence,
+        body: JSON.stringify({ text: window.TaskStatus.messageText(frame), name }),
+      });
+      result = { reply };
+    } catch (e) {
+      result = { reply: before?.reply, error: String(e) };
+    }
+    if (taskStatusBusy.get(key) !== token) return;
+    taskStatusBusy.delete(key);
+    taskStatusMemory.set(key, result);
+    if (answersState) renderKeeping();
+  }
+
+  /** `t`: записать показанный определённый статус или определить заново. */
+  function taskStatusT() {
+    const frame = answersState.frame;
+    if (!CONFIG.taskStatusShow || !window.TaskStatus.canDetect(frame) || !taskStatusSource(frame.id)) return;
+    const memory = taskStatusMemory.get(taskStatusKey(frame));
+    if (!memory?.error && window.TaskStatus.keyAction(memory?.reply, CONFIG) === 'save') {
+      runTaskStatus(frame, 'set', { name: memory.reply.detected.name });
+    } else runTaskStatus(frame, 'detect', { write: true, force: true });
+  }
+
+  /** Кнопки строки статуса и список по клику на названии. */
+  async function taskStatusClick(act, name) {
+    const frame = answersState.frame;
+    if (act === 't') return taskStatusT();
+    if (act === 'close') return closeTask();
+    if (act === 'undo') return runTaskStatus(frame, 'undo');
+    if (act === 'save' || act === 'set') {
+      taskStatusMenu = '';
+      return runTaskStatus(frame, 'set', { name });
+    }
+    const key = taskStatusKey(frame);
+    taskStatusMenu = taskStatusMenu === key ? '' : key;
+    renderKeeping();
+    if (!taskStatusMenu) return;
+    // Список читается на каждое открытие: его правят в настройках и на другой машине.
+    let reply;
+    try {
+      reply = await invoke('task_statuses', { source: taskStatusSource(frame.id), action: 'load', body: '' });
+    } catch (e) {
+      reply = { ok: false, why: String(e) };
+    }
+    if (reply?.ok) taskStatusList = reply.statuses;
+    else showNotice(`Task statuses: ${reply?.why || reply?.error || 'no answer'}`);
+    if (answersState) renderKeeping();
+  }
+
+  /** `Close task`: просьба закрыть задачу той же отправкой, что ответ `r`. */
+  function closeTask() {
+    const frame = answersState.frame;
+    const task = taskStatusMemory.get(taskStatusKey(frame))?.reply?.task;
+    if (!task || !window.PickerAnswers.takesText(frame) || frame.notesOk !== true) return;
+    sendAnswers({ ...window.PickerAnswers.sendOf(frame), picks: [], notes: window.TaskStatus.closeTaskText(task) }, { generated: true });
   }
 
   /**
@@ -5442,6 +5589,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (out.send) sendAnswers(out.send);
     else if (out.end) endFromAnswers(out.end);
     else if (out.snooze) openAnswersSnooze(out.snooze);
+    else if (out.status) taskStatusT();
     else if (out.go === 'next' || out.go === 'prev') {
       goToNeighbour(answersState.frame, id, out.go === 'next' ? 1 : -1, { closeOnLast: !!out.seen });
     }
@@ -5517,7 +5665,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q');
+    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session, note, vault } = el.dataset;
@@ -5543,6 +5691,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Диалог первым кликом отправляет, второй ему не нужен.
     if (second && !(opt && frame.kind === 'choices' && prev && !prev.sent
       && prev.id === frame.id && prev.version === frame.version && prev.key === key)) return;
+    if (el.classList.contains('ts-btn') || el.classList.contains('ts-name')) {
+      if (el.dataset.act) taskStatusClick(el.dataset.act, el.dataset.name);
+      return;
+    }
     if (el.classList.contains('ans-edit')) {
       editNote(Number(el.dataset.note), el);
       return;
@@ -5636,7 +5788,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersPanel.style.display = '';
     // Строка кадра — ради путей в тексте хода: относительные считаются от её каталога.
     const row = answersRow(answersState.frame?.id);
+    // Без модуля — стенды тестов, которым строка статуса не нужна.
+    const status = window.TaskStatus ? taskStatusView() : { html: '', key: false };
     const html = window.PickerAnswers.render(answersState, Date.now(), {
+      statusHtml: status.html,
+      statusKey: status.key,
       notes: notesShown(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
       pathOf: raw => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap),
       sessionOf: answersSessionOf,
@@ -6749,6 +6905,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       historyHotkey: CONFIG.historyHotkey,
       answersHotkey: CONFIG.answersHotkey,
       answersHere: answersHere(),
+      taskStatus: CONFIG.taskStatusShow,
       askModifiers: CONFIG.ask.modifiers,
       askModel: altModel(),
       annotateKey: CONFIG.annotateKey,
