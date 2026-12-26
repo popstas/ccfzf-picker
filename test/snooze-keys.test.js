@@ -167,7 +167,7 @@ function page(frame, { rows = [{ id: 's1', label: 'row one', cwd: '/p' }], seenF
   vm.createContext(ctx);
   assert.ok(KEYDOWN, 'обработчик keydown не найден в sessions.html');
   assert.ok(CODE_TO_ACTION, 'CODE_TO_ACTION не найден в sessions.html');
-  vm.runInContext(CODE_TO_ACTION[0] + ['markSeen', 'markSeenNow', 'runAction', 'notesNow', 'sendingThis', 'answersRow', 'goToNeighbour', 'applyAnswers', 'answersKeydown',
+  vm.runInContext(CODE_TO_ACTION[0] + ['markSeen', 'markSeenNow', 'sendMark', 'actionIconHtml', 'showMenu', 'menuBack', 'runAction', 'notesNow', 'sendingThis', 'answersRow', 'goToNeighbour', 'applyAnswers', 'answersKeydown',
     'snoozeRow', 'closeMenu', 'renderSnoozeMenu', 'openAnswersSnooze', 'snoozeFromMenu', 'nextAfterSnooze',
     'openSnoozeCustom', 'runMenuAction', 'moveMenu'].map(sourceOf).join('\n') + KEYDOWN[0], ctx, { filename: 'sessions.html' });
   const press = (code, k = code, mods = {}) => {
@@ -475,7 +475,7 @@ test('отложенная с непросмотренным итогом ухо
   };
   vm.createContext(ctx);
   vm.runInContext(['rowsOf', 'staleSettings', 'snoozeOptsFor', 'dimmedAt', 'refreshSnoozeResolved',
-    'taskbarHideEnabled', 'sendWindowSets', 'resendWindowSets', 'markSeen', 'markSeenNow', 'snoozeRow']
+    'taskbarHideEnabled', 'sendWindowSets', 'resendWindowSets', 'markSeen', 'markSeenNow', 'sendMark', 'snoozeRow']
     .map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   ctx.resendWindowSets();
   ctx.snoozeRow(ctx.rowsOf(state)[0], 3600);

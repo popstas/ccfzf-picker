@@ -16,6 +16,12 @@ const UNREACHABLE = 'the PC is not reachable';
 const MAY_BE_TYPED = 'the answer may still be in the input box, check the session window';
 const POLL_TTL = 3000;
 
+/** Отказ менеджера: статус и `error` из тела, если он там есть. */
+function refused(route, code, body) {
+  const reason = typeof body?.error === 'string' ? body.error.trim() : '';
+  return new Error(`manager refused ${route}: status ${code}${reason && `: ${reason}`}`);
+}
+
 function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs = 5000, pressTimeoutMs = 10000, openTimeoutMs = 10000 }) {
   /** Один запрос к менеджеру, без повторов: второй раз напечатал бы ответ дважды. */
   function send(route, payload, ms) {
@@ -50,7 +56,10 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
     });
   }
 
-  async function manager(route, path, payload, ms) {
+  async function manager(path, payload, ms) {
+    // Маршрут — из пути, а не вторым аргументом: по нему решается, мог ли
+    // ответ уже напечататься, и разойтись с путём он не должен.
+    const route = path.split('?')[0];
     let reply;
     try {
       reply = await send(path, payload, ms);
@@ -73,8 +82,7 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
     }
     // У 409 в теле `error: 'stale'` и свежий кадр: страница рисует его.
     if (code === 200 || code === 409) return body;
-    const reason = typeof body?.error === 'string' ? body.error.trim() : '';
-    throw new Error(`manager refused ${route}: status ${code}${reason && `: ${reason}`}`);
+    throw refused(route, code, body);
   }
 
   /** Просьба, у ответа на которую читают только отказ (как `manager_http.rs`). Без повторов. */
@@ -89,10 +97,7 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
     }
     let body;
     try { body = JSON.parse(reply.text); } catch { /* тела не по контракту решает статус */ }
-    if (reply.code !== 200) {
-      const reason = typeof body?.error === 'string' ? body.error.trim() : '';
-      throw new Error(`manager refused ${route}: status ${reply.code}${reason && `: ${reason}`}`);
-    }
+    if (reply.code !== 200) throw refused(route, reply.code, body);
     return body;
   }
 
@@ -130,11 +135,11 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
       }
       if (includeSeen) query.push('includeSeen=1');
       const path = query.length ? `${FRAME_ROUTE}?${query.join('&')}` : FRAME_ROUTE;
-      return manager(FRAME_ROUTE, path, undefined, frameTimeoutMs);
+      return manager(path, undefined, frameTimeoutMs);
     },
 
     async answers_press({ body }) {
-      return manager(PRESS_ROUTE, PRESS_ROUTE, JSON.stringify(body ?? null), pressTimeoutMs);
+      return manager(PRESS_ROUTE, JSON.stringify(body ?? null), pressTimeoutMs);
     },
 
     async session_answers({ id }) {
@@ -169,7 +174,7 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
     },
 
     async seen_session_mqtt({ id }) {
-      await manager(SEEN_ROUTE, SEEN_ROUTE, JSON.stringify({ id }), frameTimeoutMs);
+      await manager(SEEN_ROUTE, JSON.stringify({ id }), frameTimeoutMs);
     },
   };
 }

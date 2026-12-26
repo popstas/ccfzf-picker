@@ -40,35 +40,19 @@ pub const NOT_SUPPORTED: &str = "the manager does not know answers mode - update
 /// Кривой адрес отвергается **до** запроса, как в `manager_http.rs`: попытка
 /// по мусору выглядела бы как «менеджер не отвечает».
 pub fn loopback_endpoint(http: &str) -> Option<(String, u16)> {
-    let (host, port) = http.trim().rsplit_once(':')?;
-    let port: u16 = port.trim().parse().ok()?;
-    if host.trim().is_empty() || port == 0 {
-        return None;
-    }
+    let (_, port) = crate::manager_http::parse_endpoint(http)?;
     Some(("127.0.0.1".to_string(), port))
 }
 
-/// Процентное кодирование значения запроса: id — uuid, но в URL он попадает
-/// со страницы, и `&`/`#` в нём не должны менять смысл запроса.
-fn encode_query(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for b in value.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
 fn frame_url(port: u16, id: Option<&str>, include_seen: bool, hwnd: Option<isize>, entry: Option<&str>) -> String {
+    // Id — uuid, но в URL он попадает со страницы, и `&`/`#` в нём не должны
+    // менять смысл запроса.
     let mut query = Vec::new();
     if let Some(id) = id.map(str::trim).filter(|s| !s.is_empty()) {
-        query.push(format!("id={}", encode_query(id)));
+        query.push(format!("id={}", crate::local_path::percent(id)));
     }
     if let Some(entry) = entry.map(str::trim).filter(|s| !s.is_empty()) {
-        query.push(format!("entry={}", encode_query(entry)));
+        query.push(format!("entry={}", crate::local_path::percent(entry)));
     }
     if let Some(hwnd) = hwnd {
         query.push(format!("hwnd={hwnd}"));
@@ -96,11 +80,7 @@ fn reply_of(route: &str, code: u16, body: &str) -> Result<serde_json::Value, Str
             .map_err(|e| format!("manager sent an unreadable {route} reply: {e}")),
         404 => Err(NOT_SUPPORTED.to_string()),
         _ => {
-            let reason = serde_json::from_str::<serde_json::Value>(body)
-                .ok()
-                .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(|s| s.trim().to_string()))
-                .filter(|s| !s.is_empty());
-            Err(match reason {
+            Err(match crate::manager_http::reason_of(body) {
                 Some(r) => format!("manager refused {route}: status {code}: {r}"),
                 None => format!("manager refused {route}: status {code}"),
             })
@@ -202,8 +182,8 @@ fn own_endpoint(raw: &serde_json::Value, state: &serde_json::Value) -> String {
 
 pub(crate) fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, String> {
     let raw = crate::load_config()?;
-    let state = poller.snapshot().get("state").cloned().unwrap_or(serde_json::Value::Null);
-    Ok(own_endpoint(&raw, &state))
+    // Без `cloned()`: state — сотни килобайт, а трей спрашивает адрес каждые 5 с.
+    Ok(own_endpoint(&raw, &poller.snapshot()["state"]))
 }
 
 /// Кадр для страницы. Запрос блокирующий, поэтому уходит в пул: синхронная

@@ -188,13 +188,12 @@
       let remote = null;
       for (const raw of o.groups || []) {
         if (!groupInMode(raw, mode)) continue;
-        const matchedSessions = filterApi.filterSessions(
-          [{ ...raw, sessions: Array.isArray(raw.sessions) ? raw.sessions : [] }], query,
-        )[0]?.sessions || [];
+        const matching = sessions => filterApi.filterSessions([{ ...raw, sessions }], query)[0]?.sessions || [];
+        const matchedSessions = matching(Array.isArray(raw.sessions) ? raw.sessions : []);
         const subs = [];
         for (const [key, label] of SUBLISTS) {
           if (!Array.isArray(raw[key]) || !raw[key].length) continue;
-          const matched = filterApi.filterSessions([{ ...raw, sessions: raw[key] }], query)[0]?.sessions || [];
+          const matched = matching(raw[key]);
           if (matched.length) subs.push({ key, label, sessions: matched });
         }
         if (searching && !matchedSessions.length && !subs.length) continue;

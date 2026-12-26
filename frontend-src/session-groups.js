@@ -214,6 +214,11 @@
     return sessions.sort((a, b) => compareSessions(a, b, mode));
   }
 
+  // Кто уходит в подсписки `Closed` и `Snoozed`. Спрашивают и группировка, и
+  // отсевы payload: разойдись они, строка отсеялась бы раньше своего подсписка.
+  const inClosed = (opts, r) => Boolean(!r.live && opts.isClosed?.(r));
+  const inSnoozed = (opts, r) => Boolean(r.live && !r.windowHost && opts.isSnoozed?.(r));
+
   /**
    * Живые сессии — одной группой сверху, остальные — под общим заголовком.
    *
@@ -240,8 +245,6 @@
     const rest = [];
     for (const s of sessions) (s.kind === 'zellij' ? zellij : rest).push(s);
     sessions = rest;
-    const isSnoozed = typeof opts.isSnoozed === 'function' ? opts.isSnoozed : null;
-    const isClosed = typeof opts.isClosed === 'function' ? opts.isClosed : null;
     const open = [];
     const closed = [];
     const snoozed = [];
@@ -250,10 +253,10 @@
     for (const s of sessions) {
       // Закрытая с непрочитанным итогом — в `Closed`, а не в History. Живая
       // остаётся среди живых, что бы ни говорила очередь.
-      if (isClosed && !s.live && isClosed(s)) { closed.push(s); continue; }
+      if (inClosed(opts, s)) { closed.push(s); continue; }
       // Отложенные локальные живые сессии (и их потомки) уходят в подсписок
       // `Snoozed` внутри `Local sessions` — в том числе если у них нет окна.
-      if (isSnoozed && s.live && !s.windowHost && isSnoozed(s)) { snoozed.push(s); continue; }
+      if (inSnoozed(opts, s)) { snoozed.push(s); continue; }
       // Живая без окна при `onlyWindow` уходит своей группой, а не пропадает
       // (см. `windowlessGroup`).
       if (opts.onlyWindow && s.live && !hasWindow(s)) { windowless.push(s); continue; }
@@ -299,7 +302,7 @@
     // Живые без окна — за последней типовой секцией: вопрос у той секции «окна
     // нет», а не тип.
     if (opts.groupByProjectType) {
-      const typed = open.length ? typeGroups(open, opts.typeOrder) : [];
+      const typed = typeGroups(open, opts.typeOrder);
       const subGroups = subs.map(([key, label, list]) => ({
         desktop: null, key, label, sessions: list, remote: false, host: '', typeBlock: true,
       }));
@@ -307,21 +310,21 @@
     }
     // Сразу под своими живыми, раньше чужих машин: окна нет — значит, и
     // машины окна нет, и сессия почти всегда своя (`windowlessGroup`).
-    const active = open.length ? activeGroups(open) : [];
+    // Пустой `open` даёт пустую группу `live` — подсписки лягут в неё.
+    const active = activeGroups(open);
     if (subs.length) {
       let liveGroup = active.find(g => g.key === 'live');
       if (!liveGroup) {
-        const hasRemote = active.some(g => g.remote === true);
+        // Группы `live` нет, только когда все живые — на чужих машинах.
         liveGroup = {
-          desktop: null, key: 'live',
-          label: hasRemote ? 'Active local sessions' : 'Active sessions',
+          desktop: null, key: 'live', label: 'Active local sessions',
           sessions: [], remote: false, host: '',
         };
         active.unshift(liveGroup);
       }
       for (const [key, , list] of subs) liveGroup[key] = list;
     }
-    active.splice(active[0] && active[0].key === 'live' ? 1 : 0, 0, ...bare);
+    active.splice(active[0].key === 'live' ? 1 : 0, 0, ...bare);
     return [...active, ...past, ...tail];
   }
 
@@ -618,8 +621,7 @@
     });
     // Закрытые с непрочитанным итогом переживают `onlyLive` и `hide dimmed`:
     // с настройками по умолчанию группы `Closed` иначе не было бы.
-    const isClosed = typeof opts.isClosed === 'function' ? opts.isClosed : null;
-    const keptClosed = r => Boolean(isClosed && !r.live && isClosed(r));
+    const keptClosed = r => inClosed(opts, r);
     if (opts.onlyLive) rows = rows.filter(r => r.live || keptClosed(r));
     // Историю `onlyWindow` не трогает, и это не поблажка, а определение: окна
     // у закрытой сессии нет и быть не может, так что отсев «покажи то, что
@@ -641,10 +643,9 @@
     // гаснут никогда. Отложенные локальные живые сессии пропускаются дальше:
     // при включённом `hide dimmed` свёрнутый подсписок `Snoozed` остаётся
     // виден одной строкой (решение 21.12).
-    const isSnoozed = typeof opts.isSnoozed === 'function' ? opts.isSnoozed : null;
     if (opts.hideStale && typeof opts.isDimmed === 'function') {
       rows = rows.filter(r => !opts.isDimmed(r) || keptClosed(r)
-        || Boolean(isSnoozed && isSnoozed(r) && r.live && !r.windowHost));
+        || inSnoozed(opts, r));
     }
     // Отсевы выше — про сессии агента, и на зелийные строки они не
     // распространяются: окна у зелийной сессии нет никогда, и onlyWindow
@@ -654,8 +655,8 @@
     // свою секцию (`windowlessGroup`), а не из списка.
     const groups = groupSessions([...labelSessions(rows), ...zellij], mode, {
       onlyWindow: !!opts.onlyWindow,
-      isSnoozed,
-      isClosed,
+      isSnoozed: opts.isSnoozed,
+      isClosed: opts.isClosed,
       // Раскладка, а не отсев: запрос и префикс её не отменяют.
       groupByProjectType: opts.groupByProjectType === true,
       // Порядок типов, который человек выставил перетаскиванием (order.types).

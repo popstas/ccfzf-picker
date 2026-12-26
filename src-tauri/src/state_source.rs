@@ -270,17 +270,22 @@ fn search_stdin(query: &str, alt: &str) -> String {
     format!("{}\n{}\n", line(query), line(alt))
 }
 
+/// stdout удавшегося запуска ccfzf, иначе его статус и stderr.
+fn stdout_of(out: std::process::Output) -> Result<Vec<u8>, String> {
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
+    }
+    Ok(out.stdout)
+}
+
 /// Поиск по транскриптам машины источника (`ccfzf --search`).
 ///
 /// Запрос — слова человека, поэтому едет через stdin по той же причине, что и
 /// комментарий (`set_comment`).
 pub fn search_transcripts(source: &Source, query: &str, alt: &str) -> Result<serde_json::Value, String> {
     let out = output_with_stdin(source, search_args(source), &search_stdin(query, alt))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
-    }
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --search: {e}"))
+    serde_json::from_slice(&stdout_of(out)?).map_err(|e| format!("bad json from ccfzf --search: {e}"))
 }
 
 fn answers_args(source: &Source, id: &str) -> Vec<String> {
@@ -322,11 +327,7 @@ fn skills_args(source: &Source) -> Vec<String> {
 /// Каталог едет через stdin по той же причине, что и комментарий (`set_comment`).
 pub fn list_skills(source: &Source, cwd: &str) -> Result<serde_json::Value, String> {
     let out = output_with_stdin(source, skills_args(source), &format!("{cwd}\n"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
-    }
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --skills: {e}"))
+    serde_json::from_slice(&stdout_of(out)?).map_err(|e| format!("bad json from ccfzf --skills: {e}"))
 }
 
 fn session_name_args(source: &Source, head: bool) -> Vec<String> {
@@ -339,11 +340,7 @@ fn session_name_args(source: &Source, head: bool) -> Vec<String> {
 /// Текст едет через stdin по той же причине, что и комментарий (`set_comment`).
 pub fn suggest_session_name(source: &Source, text: &str, head: bool) -> Result<serde_json::Value, String> {
     let out = output_with_stdin(source, session_name_args(source, head), text)?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
-    }
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --session-name: {e}"))
+    serde_json::from_slice(&stdout_of(out)?).map_err(|e| format!("bad json from ccfzf --session-name: {e}"))
 }
 
 /// Записать комментарий к сессии на машине её источника.
@@ -364,11 +361,7 @@ pub fn set_comment(source: &Source, id: &str, text: &str, from: &str) -> Result<
         return Err("not a session id".into());
     }
     let out = output_with_stdin(source, comment_args(source, id, from), text)?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
-    }
-    Ok(())
+    stdout_of(out).map(drop)
 }
 
 /// Аргументы флага автокомпакта — та же форма, что у `comment_args`.
@@ -386,11 +379,7 @@ pub fn set_auto_compact(source: &Source, id: &str, on: bool) -> Result<(), Strin
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("failed to start: {e}"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("ccfzf exited with {}: {}", out.status, err.trim()));
-    }
-    Ok(())
+    stdout_of(out).map(drop)
 }
 
 /// Удалённая команда автокомпакта — одной строкой для удалённого шелла.
@@ -463,18 +452,11 @@ const END_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
 /// ветвится страница. Ответа нет — `error: "no-answer"` с кодом выхода и
 /// хвостом вывода, чтобы человек увидел, что сказал ssh.
 pub fn end_outcome(code: Option<i32>, output: &str) -> serde_json::Value {
-    let json = output
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|l| l.starts_with('{'))
-        .and_then(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-        .filter(|v| v.get("ok").and_then(|o| o.as_bool()).is_some());
+    let json = crate::auto_compact::json_line(output).filter(|v| v.get("ok").and_then(|o| o.as_bool()).is_some());
     if let Some(v) = json {
         return v;
     }
-    let status = code.map_or("killed by a signal".to_string(), |c| format!("exit {c}"));
-    let tail: String = output.trim().lines().last().unwrap_or("").chars().take(200).collect();
+    let (status, tail) = crate::auto_compact::no_answer(code, output);
     serde_json::json!({"ok": false, "error": "no-answer", "why": format!("{status}: {tail}")})
 }
 

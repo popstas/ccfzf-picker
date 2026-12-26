@@ -131,7 +131,6 @@ test('advanceSnooze переводит истёкшие в woken с мигани
   });
   assert.strictEqual(res.changed, true);
   // Закрытая сессия не просыпается и не мигает, даже если срок вышел.
-  assert.deepStrictEqual(res.expiredIds, ['due', 'exact']);
   assert.deepStrictEqual(res.state, {
     active: { future: NOW + 60 },
     woken: {
@@ -143,7 +142,6 @@ test('advanceSnooze переводит истёкшие в woken с мигани
   // Повторный прогон в ту же секунду без изменений.
   const again = advanceSnooze(res.state, NOW, { pruneAfterSec: 3600 });
   assert.strictEqual(again.changed, false);
-  assert.deepStrictEqual(again.expiredIds, []);
 });
 
 test('resolveSnoozed распространяет snooze на потомков произвольной глубины, а wakeAt — только на главную', () => {

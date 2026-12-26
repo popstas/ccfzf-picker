@@ -185,7 +185,7 @@ test('ui.json: черновики, запущенное и масштаб пер
     drafts: { '/a': { text: 'раз\nдва', on: { background: false } } },
     pending: [{ name: 'home-2', cwd: '/h', text: 't', on: {}, at: 5 }],
   };
-  const saved = uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'off', ask);
+  const saved = uiStateToSave({ sort: 'recent', ask });
   assert.deepStrictEqual(saved.ask, ask);
   assert.deepStrictEqual(normalizeUiState(JSON.parse(JSON.stringify(saved)), {}).ask, ask);
   assert.deepStrictEqual(normalizeUiState({}, {}).ask, { zoom: 100, drafts: {}, pending: [] });

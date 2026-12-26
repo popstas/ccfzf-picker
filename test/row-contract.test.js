@@ -1982,7 +1982,7 @@ test('строка меню красится тем же, чем строка с
 test('строка меню начинается со слота значка', () => {
   const row = SESSIONS_HTML.match(/<div class="action-row\$\{[\s\S]*?<\/div>`/);
   assert.ok(row, 'шаблон строки меню не найден — тест сторожит не то');
-  const icon = row[0].indexOf('${iconHtml}');
+  const icon = row[0].indexOf('${actionIconHtml(action)}');
   const label = row[0].indexOf('<span class="action-label"');
   assert.notStrictEqual(icon, -1, 'у строки меню нет слота значка');
   assert.ok(icon < label, 'слот значка идёт перед подписью');
@@ -3529,8 +3529,8 @@ test('sessionItem передаёт режим звонка в кружок до�
 // первая ставит «сейчас», вторая снимает; seen.json при этом пишется как
 // раньше, а местная туда не попадает.
 test('markUnread ставит местную отметку, markSeenNow снимает', async () => {
-  const src = ['markUnread', 'markSeenNow'].map((name) => {
-    const m = SESSIONS_HTML.match(new RegExp(`\\n {2}function ${name}\\(row\\) \\{[\\s\\S]*?\\n {2}\\}\\n`));
+  const src = ['markUnread', 'markSeenNow', 'sendMark'].map((name) => {
+    const m = SESSIONS_HTML.match(new RegExp(`\\n {2}function ${name}\\([\\w, ]*row\\) \\{[\\s\\S]*?\\n {2}\\}\\n`));
     assert.ok(m, `${name} не найдена в sessions.html — тест сторожит не то`);
     return m[0];
   }).join('\n');

@@ -278,8 +278,8 @@
    * мало: `Shift+1` — это ответ «1», и клавиша комментария отняла бы его.
    */
   function parseAnnotateKey(str) {
-    const parsed = parseHotkey(str);
-    if (!parsed || !(parsed.ctrl || parsed.alt || parsed.meta) || isReserved(parsed)) return null;
+    const parsed = parseCloseSessionKey(str);
+    if (!parsed) return null;
     const zoomReset = parsed.code === 'Digit0' && (parsed.ctrl || parsed.meta) && !parsed.alt && !parsed.shift;
     return zoomReset ? null : parsed;
   }

@@ -111,10 +111,7 @@
    * - старые `woken` (`nowSec - at >= pruneAfterSec`) вычищаются.
    */
   function advanceSnooze(state, nowSec, opts = {}) {
-    const src = normalizeSnoozeState(state);
-    const active = { ...src.active };
-    const woken = {};
-    for (const [id, entry] of Object.entries(src.woken)) woken[id] = { ...entry };
+    const { active, woken } = normalizeSnoozeState(state);
     const closed = opts && opts.closedIds
       ? (opts.closedIds instanceof Set ? opts.closedIds : new Set(opts.closedIds))
       : null;
@@ -122,7 +119,6 @@
     const now = typeof nowSec === 'number' && Number.isFinite(nowSec) ? nowSec : 0;
 
     let changed = false;
-    const expiredIds = [];
 
     for (const [id, until] of Object.entries(active)) {
       if (closed && closed.has(id)) {
@@ -133,7 +129,6 @@
       if (now > 0 && until <= now) {
         delete active[id];
         woken[id] = { at: until, blink: true };
-        expiredIds.push(id);
         changed = true;
       }
     }
@@ -150,8 +145,7 @@
       }
     }
 
-    expiredIds.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    return { state: { active, woken }, changed, expiredIds };
+    return { state: { active, woken }, changed };
   }
 
   /**

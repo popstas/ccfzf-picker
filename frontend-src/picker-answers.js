@@ -861,6 +861,7 @@
       });
       if (names.size) asking.push({ n: q.n, a, names: [...names] });
     }
+    if (!asking.length) return [];
     // Блоки — из готовой разметки: уходит то, что показано.
     // Срезаются пустые строки по краям, но не отступ первой строки команды.
     const commands = [...markdown(message).matchAll(/<code>([^<]*)<\/code><\/pre>/g)].map(m => unesc(m[1]).replace(/^(?:\s*\n)+|\s+$/g, ''));
@@ -1058,6 +1059,7 @@
     const pre = () => out.push(`<pre>${COPY_BUTTON}<code>${code.lines.join('\n')}</code></pre>`);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+      let tbl;
       if (code) {
         const t = line.trim();
         // С четырёх пробелов это содержимое, а не конец, — кроме блока в
@@ -1088,13 +1090,12 @@
         while (indents.length && indents[indents.length - 1] >= li[1].length) indents.pop();
         item = { depth: Math.min(3, indents.push(li[1].length) - 1), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
       } else if (item && /^\s/.test(line)) item.text.push(line.trim());
-      else if (table(lines, i, pathOf, sessionOf, vault)) {
+      else if ((tbl = table(lines, i, pathOf, sessionOf, vault))) {
         // Таблица прерывает абзац; в пункте (с отступом) её нет — выше.
-        const t = table(lines, i, pathOf, sessionOf, vault);
         flush();
         indents = [];
-        out.push(t.html);
-        i = t.next - 1;
+        out.push(tbl.html);
+        i = tbl.next - 1;
       }
       else {
         if (item) flush();
@@ -1245,8 +1246,8 @@
       const written = new Set(notes.filter(isOwn).map(x => x.q));
       const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || (written.has(q.n) ? '' : '_')}${written.has(q.n) ? '+' : ''}`).join(' ');
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден. Свои ответы видны в строке `answer:`.
-      const comments = notes.length - notes.filter(isOwn).length;
-      const count = comments ? ` + ${comments} comment${comments > 1 ? 's' : ''}` : '';
+      const comments = replyCount(notes.filter(n => !isOwn(n)));
+      const count = comments && ` + ${comments}`;
       if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button>${sending ? `<span class="ans-sending">${SENDING}</span>` : ''}</div>`);
       ask = parts.join('');
       out.push(ask);
