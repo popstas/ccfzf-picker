@@ -20,8 +20,8 @@ windows11-manager, раздел «Контракт».
 - **Адрес — `127.0.0.1` и порт своего трекера, а не `managerHttpHere()`.**
   Маршруты печатают в терминал, авторизации у http нет, поэтому менеджер
   принимает их только с loopback и с `Host: 127.0.0.1`: чужой хост дал бы 403.
-  Порт берёт Rust тем же `place_order::tracker_http(state, windowHost)`, что у
-  `manager_terminal`; страничный `managerHttpHere()` через `openManager` на
+  Адрес берёт Rust тем же `place_order::tracker_http(state, windowHost)`, что у
+  `manager_terminal` (он и отдаёт `127.0.0.1:<порт>`); страничный `managerHttpHere()` через `openManager` на
   машине без своего трекера отдаёт адрес чужой машины (на этом уже ловили
   `placeWindows`). Своего трекера с http нет — отказ «this machine's manager
   has no http address» в панели, MQTT не пробуется: у публикации нет ответа, а

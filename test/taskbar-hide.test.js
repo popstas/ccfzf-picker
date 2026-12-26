@@ -32,7 +32,7 @@ test('погашенная сессия своей машины в наборе,
     card('c', NB, { fresh: true }),
   ], STATE, opts());
   assert.deepStrictEqual(only(sets), [{
-    target: { base: 'home/nb/windows', http: 'nb:9722' },
+    target: { base: 'home/nb/windows', http: '127.0.0.1:9722' },
     body: { sessions: ['a'] },
   }]);
 });
@@ -85,7 +85,7 @@ test('id по порядку', () => {
 test('включено и прятать нечего — цель с пустым списком', () => {
   // Пустой набор — тоже набор: heartbeat держит службу в курсе, что прятать нечего.
   const sets = taskbarHideSets([], STATE, opts());
-  assert.deepStrictEqual(only(sets), [{ target: { base: '', http: 'nb:9722' }, body: { sessions: [] } }]);
+  assert.deepStrictEqual(only(sets), [{ target: { base: '', http: '127.0.0.1:9722' }, body: { sessions: [] } }]);
 });
 
 test('нет трекера своей машины или не названа своя машина — пустая карта', () => {

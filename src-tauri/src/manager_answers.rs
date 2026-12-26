@@ -41,15 +41,6 @@ fn press_timeout(resumable: bool) -> Duration {
 /// нет», а «обновите менеджер». Видит человек — по-английски.
 pub const NOT_SUPPORTED: &str = "the manager does not know answers mode - update windows11-manager";
 
-/// Порт из `"host:port"`, хост — всегда `127.0.0.1`.
-///
-/// Кривой адрес отвергается **до** запроса, как в `manager_http.rs`: попытка
-/// по мусору выглядела бы как «менеджер не отвечает».
-pub fn loopback_endpoint(http: &str) -> Option<(String, u16)> {
-    let (_, port) = crate::manager_http::parse_endpoint(http)?;
-    Some(("127.0.0.1".to_string(), port))
-}
-
 fn frame_url(port: u16, id: Option<&str>, include_seen: bool, hwnd: Option<isize>, entry: Option<&str>) -> String {
     // Id — uuid, но в URL он попадает со страницы, и `&`/`#` в нём не должны
     // менять смысл запроса.
@@ -94,8 +85,11 @@ fn reply_of(route: &str, code: u16, body: &str) -> Result<serde_json::Value, Str
     }
 }
 
+/// Порт из адреса `tracker_http`; хост маршруты берут свой, `127.0.0.1`.
+/// Кривой адрес отвергается **до** запроса, как в `manager_http.rs`: попытка
+/// по мусору выглядела бы как «менеджер не отвечает».
 fn endpoint_or_refusal(http: &str, route: &str) -> Result<u16, String> {
-    loopback_endpoint(http)
+    crate::manager_http::parse_endpoint(http)
         .map(|(_, port)| port)
         .ok_or_else(|| match http.trim() {
             "" => "this machine's manager has no http address".to_string(),
@@ -233,19 +227,6 @@ pub async fn answers_press(
 mod tests {
     use super::*;
 
-    /// Хост из адреса трекера не берётся никогда: маршрут слушает только
-    /// loopback, и чужой хост дал бы 403 вместо кадра.
-    #[test]
-    fn loopback_endpoint_keeps_only_the_port() {
-        assert_eq!(loopback_endpoint("192.168.18.24:9722"), Some(("127.0.0.1".into(), 9722)));
-        assert_eq!(loopback_endpoint(" windows-box:9722 "), Some(("127.0.0.1".into(), 9722)));
-        assert_eq!(loopback_endpoint("bad"), None);
-        assert_eq!(loopback_endpoint(""), None);
-        assert_eq!(loopback_endpoint(":9722"), None);
-        assert_eq!(loopback_endpoint("host:0"), None);
-        assert_eq!(loopback_endpoint("host:abc"), None);
-    }
-
     /// Менеджер прежней версии маршрута не знает — человеку говорится, что
     /// обновить, а не «status 404».
     #[test]
@@ -346,7 +327,7 @@ mod tests {
             {"host": "winbox", "pid": 10, "canFocus": true, "http": {"port": 9722}},
             {"host": "macbox", "pid": 11, "canFocus": true, "http": {"port": 9800}}
         ]});
-        assert_eq!(own_endpoint(&serde_json::json!({"windowHost": "winbox"}), &state), "winbox:9722");
+        assert_eq!(own_endpoint(&serde_json::json!({"windowHost": "winbox"}), &state), "127.0.0.1:9722");
         assert_eq!(own_endpoint(&serde_json::json!({"windowHost": "other"}), &state), "");
         assert_eq!(own_endpoint(&serde_json::json!({}), &state), "");
     }

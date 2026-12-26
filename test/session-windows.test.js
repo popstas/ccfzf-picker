@@ -191,7 +191,28 @@ test('httpFor находит адрес по машине окна', () => {
     ],
   };
   const row = { id: 'aaa', window: { host: 'windows-box' } };
-  assert.equal(SessionWindows.httpFor(row, state, 'windows-box'), 'windows-box:9722');
+  assert.equal(SessionWindows.httpFor(row, state, 'windows-box'), '127.0.0.1:9722');
+});
+
+// Себе ходят по loopback, без имени и DNS; соседу — по адресу, который трекер
+// назвал сам (`http.host`), а без него по имени машины.
+test('httpForHost: своя машина — loopback, чужая — http.host или host, без порта — пусто', () => {
+  const state = {
+    windowHosts: [
+      { host: 'NB', pid: 9, http: { port: 9722, host: 'nb.example' } },
+      { host: 'pc', pid: 7, http: { port: 9800 } },
+      { host: 'blank', pid: 5, http: { port: 9801, host: ' ' } },
+      { host: 'mac', pid: 3, http: null },
+    ],
+  };
+  const { httpForHost, managerHttp } = SessionWindows;
+  assert.equal(httpForHost(state, 'nb', ' nb '), '127.0.0.1:9722');
+  assert.equal(httpForHost(state, 'nb', 'mac'), 'nb.example:9722');
+  assert.equal(httpForHost(state, 'pc', 'nb'), 'pc:9800');
+  assert.equal(httpForHost(state, 'blank', 'nb'), 'blank:9801');
+  assert.equal(httpForHost(state, 'mac', 'mac'), '');
+  assert.equal(managerHttp(state, 'nb'), '127.0.0.1:9722');
+  assert.equal(managerHttp(state, 'other'), 'nb.example:9722');
 });
 
 // Трекер прежней версии поля не пишет — пустая строка значит «иди прежней
@@ -219,8 +240,8 @@ test('unreadTargets даёт паре машин свой транспорт к�
     id: 'aaa',
     sessionWindows: [{ host: 'windows-box', mqttBase: '' }, { host: 'mac-host', mqttBase: 'home/mac/windows' }],
   };
-  assert.deepEqual(SessionWindows.unreadTargets(row, state), [
-    { base: '', http: 'windows-box:9722' },
+  assert.deepEqual(SessionWindows.unreadTargets(row, state, 'windows-box'), [
+    { base: '', http: '127.0.0.1:9722' },
     { base: 'home/mac/windows', http: '' },
   ]);
 });

@@ -404,6 +404,7 @@ mod tests {
         assert_eq!(parse_endpoint("windows-box"), None);
         assert_eq!(parse_endpoint("windows-box:0"), None);
         assert_eq!(parse_endpoint("windows-box:abc"), None);
+        assert_eq!(parse_endpoint(":9722"), None);
     }
 
     /// Пути не наши: их слушает уже написанный сервер на той стороне
