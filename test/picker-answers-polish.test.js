@@ -3,6 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const A = require('../frontend-src/picker-answers');
+const keysOf = require('./keys-of');
 
 const waiting = ids => ids.map(id => ({ id, name: id }));
 const frame = (over = {}) => ({
@@ -98,7 +99,7 @@ test('endReasonText: известные коды — коротко по-анг�
 
 test('подсказки: w close рядом с q seen во всех кадрах с id, на «Loading…» и без id — нет', () => {
   for (const f of [frame(), choices(), dialog(), none()]) {
-    assert.ok(A.render(A.initialState(f), 0).includes('q seen · w close'), f.kind);
+    assert.ok(keysOf(A.render(A.initialState(f), 0)).includes('q seen · w close'), f.kind);
   }
   assert.ok(!A.render(A.errorState('x'), 0).includes('w close'));
   assert.ok(!A.render(A.loadingState(A.initialState(frame()), 's2'), 0).includes('w close'));

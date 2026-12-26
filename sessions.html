@@ -111,7 +111,7 @@
         #answers .ans-line { margin-top: 8px; scroll-margin-bottom: 5px; padding: 3px 0 3px 8px; border-left: 2px solid transparent; font-family: monospace; color: var(--fg-strong); }
         #answers .ans-line.current { border-left-color: var(--warn); }
         #answers .ans-line.current .ans-send { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn); }
-        #answers .ans-keys { margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
+        #answers .ans-keys { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
         #answers .ans-reason { color: var(--fg-muted); margin: 10px 0; }
         #answers .ans-hint { margin-top: 6px; color: var(--warn); }
         /* Повтор вопросов под длинным текстом: отступ и граница, как у текста хода. */
@@ -121,6 +121,8 @@
         #answers .ans-opt.picked:hover { background: var(--row-active); }
         #answers .ans-send { margin-left: 10px; padding: 2px 12px; font: inherit; cursor: pointer; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
         #answers .ans-send:hover { background: var(--row-active); }
+        #answers .ans-false { padding: 1px 8px; font: inherit; cursor: pointer; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+        #answers .ans-false:hover { color: var(--fg-strong); background: var(--row-active); }
         #answers .ans-sending { margin-left: 8px; color: var(--warn); }
         /* Последний комментарий агента под вопросами: markdown из picker-answers.js. */
         #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; overflow-wrap: anywhere; }
@@ -225,6 +227,7 @@
         .ask-proj { margin-right: 6px; color: var(--fg-strong); background: var(--surface); }
         .ask-proj .winicon { margin: 0; }
         .ask-dot { display: grid; place-items: center; width: 16px; height: 16px; font-size: 10px; font-weight: 700; color: var(--fg-strong); background: var(--row-active); border-radius: 3px; }
+        /* Иконка клавиш — общая для окна ask и режима ответов. */
         .ask-help { display: grid; place-items: center; width: 18px; height: 18px; margin-left: auto; align-self: flex-end; font-size: 11px; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 50%; cursor: help; }
         #ask-menu { flex: 0 0 auto; width: 300px; margin: 0 14px 12px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
         #ask-filter { width: calc(100% - 12px); margin: 2px 6px 4px; padding: 4px 6px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; outline: 0; }
@@ -1606,6 +1609,8 @@
   // вернётся прошлый кадр. Флаг отправки держит одну за раз — второй Enter
   // напечатал бы ответ дважды.
   let answersState = null;
+  // Отказ записи ложного вызова, пришедший в уже закрытое окно: покажет следующий показ.
+  let falseCallFailed = '';
   // Статус задачи под шапкой Answer. Ответы команды помнятся по кадру (id и
   // version): опоздавший не нарисуется на чужом, а возврат по Tab не зовёт заново.
   const taskStatusMemory = new Map();
@@ -4431,6 +4436,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // Кадр окна, из которого нажали, просит только хоткей.
     loadAnswers(id || null, { active: byHotkey });
+    if (falseCallFailed) { showNotice(falseCallFailed); falseCallFailed = ''; }
   }
 
   async function loadAnswers(id, { active = false, entry } = {}) {
@@ -5618,6 +5624,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * `Shift+Q`: текст кадра в файл ложных вызовов на машине сессий
+   * (`claude-wt session false-call`). Переход записи не ждёт; не вышло — строкой
+   * в статусе, сессия всё равно просмотрена.
+   */
+  function reportFalseCall(id, body) {
+    const row = answersRow(id);
+    invoke('session_false_call', { source: (row && row.source) || CONFIG.sshHost, id, body: JSON.stringify(body) })
+      .then(r => (r?.ok ? '' : r?.why || r?.error || 'no answer'), err => String(err))
+      .then(why => {
+        if (!why) return;
+        const text = `False call not saved: ${why}`;
+        // На последней окно уже закрыто, и четыре секунды статуса прошли бы вхолостую.
+        if (answersState) showNotice(text);
+        else falseCallFailed = text;
+      });
+  }
+
+  /**
    * `s`: экран сроков из `^K`. Главного меню под ним нет (`actions` не
    * передаются), поэтому «назад» его закрывает и оставляет кадр как был.
    */
@@ -5677,6 +5701,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersDone.add(out.seen);
       seenFromAnswers(out.seen);
     }
+    if (out.falseCall) reportFalseCall(out.seen, out.falseCall);
     if (out.send) sendAnswers(out.send);
     else if (out.end) endFromAnswers(out.end);
     else if (out.snooze) openAnswersSnooze(out.snooze);
@@ -5756,7 +5781,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-false, .ans-opt, .ans-q, .ts-btn, .ts-name');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session, note, vault } = el.dataset;
@@ -5816,6 +5841,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // а выделенное в другом месте открытию не помеха.
     if (el.classList.contains('ans-own')) {
       openOwn(Number(el.dataset.q));
+      return;
+    }
+    // Выше сторожа выделения, как ✎: кнопка выделенного не снимает.
+    if (el.classList.contains('ans-false')) {
+      applyAnswers(window.PickerAnswers.onClick(answersState, { falseCall: true }));
       return;
     }
     const send = el.classList.contains('ans-send');

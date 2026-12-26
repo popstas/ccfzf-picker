@@ -298,6 +298,21 @@ question, or moving to it, also scrolls **Send** into view (unless the current
 question would then be pushed off screen). In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
+
+The keys of a panel are not spelled out on it: hover the `?` icon at the right of
+the line under the questions (under the text on a finished answer). That line
+shows only the **⇧Q false call** button, `draft` when a reply is typed but not
+sent, and the number of comments while the reply field is open.
+`q` marks the session seen and moves to the next waiting one. **`Shift+Q`** or the
+button is for a session that should not have called you: it does the same and
+saves the panel's text — the answer, the questions with their options, or the
+dialog — to the false-call file on the aggregator machine
+(`claude-wt session false-call` over ssh; the file is
+`~/.ccfzf/stats/false-calls.jsonl`). It works in any layout; in a reply or comment
+field it types the letter. There is no button on `Loading…` and on older answers.
+If the text is not saved, the status line says why (`update ccfzf` for an older
+one), and the session is seen anyway; if the window has already closed on the
+last session, the reason shows the next time Answer opens.
 The panel header is the session's list row: its name and marks, and on the right
 the context used, the prompt cache timer, the message count and the age, with the
 colours and the `context` / `cache` / `prompts` switches of the list (a session
@@ -508,9 +523,9 @@ the panel says so.
 
 A Claude Code session that closed itself (`claude-wt session close --self`) with
 a final summary stays in Answer until it is read, for up to 7 days. It comes
-after all live sessions, its header says `session closed`, and the keys are
-`q seen · e reopen · ^R refresh · Tab next · Esc close` plus the paging keys:
-`w`, `s`, `t`, `r` and `Enter` answer `the session is closed`. `q` marks it read;
+after all live sessions, its header says `session closed`, and the keys under `?`
+are `q seen · e reopen · ^R refresh · Tab next · Esc close · Shift+Q false call`
+plus the paging keys: `w`, `s`, `t`, `r` and `Enter` answer `the session is closed`. `q` marks it read;
 so does its window having come to the front after the summary — just showing it
 in Answer does not. `e` reopens it the way `Enter` opens its row in the list (a
 session that is no longer in the list says so). Reopened, it is an ordinary

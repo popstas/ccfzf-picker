@@ -163,6 +163,10 @@ and a session opens in the terminal of your choice.
   `w` ends a session that is not working (`claude-wt session end` on the aggregator
   machine) and moves on the same way; `e` jumps to the session's window;
   `s` snoozes the session for a chosen time, marks it seen and moves on.
+  `Shift+Q` or **⇧Q false call** is for a session that should not have called you:
+  it does what `q` does and saves the message to a file on the aggregator machine
+  (`claude-wt session false-call`, needs a recent ccfzf).
+  The keys of the panel are listed under the `?` icon at its bottom right.
   The panel header is the session's list row, with its context, cache timer,
   message count and age on the right.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,

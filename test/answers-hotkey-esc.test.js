@@ -49,7 +49,7 @@ function page({ frames = {} } = {}) {
     answersBusy: false,
     answersEnding: false,
     answersSeq: 0,
-    answersDone: new Set(),
+    answersDone: new Set(), falseCallFailed: '',
     answersNotes: new Map(),
     answersPicks: new Map(),
     answersReplies: new Map(),
