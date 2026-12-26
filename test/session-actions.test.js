@@ -1099,3 +1099,10 @@ test('phoneActions: из меню строки — только answer, seen и�
   assert.deepStrictEqual(phoneActions(full, { canRaise: false }).map(a => a.id), ['answer', 'unread', 'seen', 'info']);
   assert.strictEqual(phoneActions(full, { canRaise: true }).find(a => a.id === 'raise').label, 'Raise window on the PC');
 });
+
+test('настроенное на компьютере действие с id `raise` остаётся своим действием', () => {
+  const calls = runActionCalls({ id: 'abc123' }, 'raise', {
+    CONFIG: { actions: [{ id: 'raise', argv: ['x'] }], pathMap: [] },
+  });
+  assert.deepStrictEqual(calls, [['spawn_detached']]);
+});

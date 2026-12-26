@@ -7673,7 +7673,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const action = actionsFor(row).find(a => a.id === id);
     if (!action) return;
     // Пункт есть только в меню телефона (`phoneActions`); отказ покажет focusSession.
-    if (id === 'raise') {
+    if (id === 'raise' && phoneList()) {
       focusSession(row, true);
       return;
     }

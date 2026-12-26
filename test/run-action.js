@@ -8,7 +8,7 @@ const Vendors = require('../frontend-src/vendors');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
-function runActionCalls(row, id) {
+function runActionCalls(row, id, extra = {}) {
   const source = SESSIONS_HTML.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(source, 'runAction не найден');
   const calls = [];
@@ -18,8 +18,13 @@ function runActionCalls(row, id) {
     window: { Vendors },
     vendorNewHere: (r, vendor) => calls.push(['vendorNewHere', vendor]),
     openSession: () => calls.push(['openSession']),
+    phoneList: () => false,
+    focusSession: () => calls.push(['focusSession']),
+    invoke: (cmd) => { calls.push([cmd]); return Promise.resolve(); },
     row,
+    ...extra,
   };
+  ctx.window.PathMap ||= { buildActionArgv: () => ['x'], mapRowPath: () => '' };
   vm.createContext(ctx);
   vm.runInContext(`${source[0]}\nrunAction(row, ${JSON.stringify(id)});`, ctx, { filename: 'sessions.html' });
   // Массивы из vm-контекста несут чужие прототипы, а deepStrictEqual их сверяет.
