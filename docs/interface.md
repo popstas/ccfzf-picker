@@ -397,12 +397,14 @@ sessions on the ssh server that have a message to judge.
   again. `t` does not work on past answers (`Ctrl+↑`, read-only ones) or while a
   reply field is open.
 - Below the confidence threshold nothing is written: `not sure, pick:` offers the
-  three likely statuses.
+  three likely statuses. If the model says the task is finished, **Close task**
+  is one of the choices.
 - After a write the line shows `was: <previous>` and **undo**.
 - Clicking the status name opens the list of all statuses; picking one writes it.
 - On a finished task the line offers **Close task**: it sends the session a plain
-  text request to close the task, for every agent. It is missing when the panel
-  cannot take a reply.
+  text request to close the task, for every agent. With a recent ccfzf the text
+  also names the vault's `close-task` rules file, so a session outside the vault
+  can follow it. The button is missing when the panel cannot take a reply.
 - With no task signed with the session, or two of them, the status is shown but
   never written.
 - With **Detect when a message opens** on, the model is asked once per message,

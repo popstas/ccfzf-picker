@@ -221,3 +221,22 @@ test('Close task: одна строка с вольтом и задачей, б�
   assert.strictEqual(closeTaskText({ vault: 'home', title: 'Починить\n/quit\r\n\u001b[31mтесты\u2028тут ' }),
     'Закрой задачу в tasks.md вольта home (скилл close-task): Починить /quit [31mтесты тут');
 });
+
+test('«Готово» ниже порога: Close task среди вариантов', () => {
+  const top = [{ name: 'Готово', turn: 'done', p: 0.48 }, { name: 'Решить', turn: 'you', p: 0.3 }];
+  const unsure = reply({ detected: det('Готово', 0.48, { turn: 'done', top }) });
+  const html = line({ reply: unsure });
+  assert.strictEqual(text(html), 'not sure, pick: Close task 0.48 Решить 0.30 t');
+  assert.deepStrictEqual(acts(html), ['close', 'set', 't']);
+  // Правила те же, что у кнопки выше порога.
+  const noSend = line({ reply: unsure, canClose: false });
+  assert.match(text(noSend), /close the task in the session window/);
+  assert.deepStrictEqual(acts(noSend), ['set', 't']);
+  assert.deepStrictEqual(acts(line({ reply: unsure, can: false })), []);
+  assert.doesNotMatch(line({ reply: { ...unsure, task: null, taskWhy: 'many' } }), /Close task/);
+});
+
+test('Close task с путём вольта: называет файл правил', () => {
+  assert.strictEqual(closeTaskText({ vault: 'home', title: 'Тесты', vaultPath: '/vaults/demo\n/quit' }),
+    'Закрой задачу в tasks.md вольта home: Тесты. Правила - /vaults/demo /quit/skills/close-task/SKILL.md, прочитай и выполни их.');
+});

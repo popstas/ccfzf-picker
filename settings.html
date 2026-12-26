@@ -351,7 +351,7 @@
       : button('reset', 'Reset to defaults');
     return `${head}<div class="field"><label>Your name in agent messages</label>`
       + `<input type="text" data-ts-edit="owner" value="${esc(l.owner)}">`
-      + '<div class="hint">Agents address you by this name; detection is noticeably worse without it.</div></div>'
+      + '<div class="hint">Agents address you by this name; detection is noticeably worse without it. {owner} is replaced with your name.</div></div>'
       + `${rows}${orphans}<div class="field ts-actions">${button('add', '+ Add status')} ${reset} ${button('save', 'Save statuses')}`
       + `${taskTab.note && ` <span class="hint">${esc(taskTab.note)}</span>`}</div>`
       + '<div class="hint">One list for all machines and agents, stored on the session host. '

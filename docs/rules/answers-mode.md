@@ -716,6 +716,9 @@ windows11-manager, раздел «Контракт».
   `log`, `history.next` или `readOnly`: статус читается, кнопок нет. Название
   задачи в отправку `Close task` идёт одной строкой без управляющих знаков и
   обычным текстом, а не `/close-task`: команду с `/` менеджер у codex и agy не
-  принимает. Ключ TypeSafe нигде на странице и в `config.yaml` не остаётся.
+  принимает. С `task.vaultPath` в ответе
+  текст называет файл `<vaultPath>/skills/close-task/SKILL.md`: у сессии вне
+  вольта скилла нет. Ниже порога `done` стоит вариантом `Close task` в «not
+  sure, pick:». Ключ TypeSafe нигде на странице и в `config.yaml` не остаётся.
   Сторожа — `test/task-status.test.js`, `test/answers-task-status.test.js`,
   `test/settings-task-status.test.js`.

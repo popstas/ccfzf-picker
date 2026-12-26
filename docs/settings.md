@@ -142,7 +142,7 @@ a Mac). Tabs on the left, the page on the right.
   `config.yaml`, but on the session host through `claude-wt`: the **TypeSafe API
   key** (sent on Enter or on leaving the field, never read back; only its last 4
   characters are shown; **Test** makes one request), **Your name in agent
-  messages** and the list of statuses (name, whose move, when it fits, what to
+  messages** (it replaces `{owner}` in status descriptions) and the list of statuses (name, whose move, when it fits, what to
   write after the dash, order). The list is saved by **Save statuses**, not
   automatically; **Reset to defaults** asks first. Renaming or deleting a status
   does not rewrite old lines: the tab counts the open tasks that still use it.
