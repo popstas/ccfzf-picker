@@ -56,7 +56,7 @@ function page() {
     notesShown: () => [],
     clarifyRefusal: () => '',
     syncAgain: () => {},
-    paintNotes: () => {},
+    placeQuoted: () => {}, paintNotes: () => {},
     syncReplyBox: () => {},
     paintAnswersSuggest: () => {},
     requestWindowIcons: () => {},

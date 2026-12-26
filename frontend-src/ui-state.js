@@ -257,11 +257,11 @@
       }));
     const picks = normalizePicks(raw.picks);
     const reply = isFilled(raw.reply) ? raw.reply : '';
-    // Уточнения вопросов (`?`) — только с ответом: ожидающие и ошибки живут в памяти страницы.
+    // Уточнения вопросов и цитат (`?`) — только с ответом: ожидающие и ошибки живут в памяти страницы.
     const asks = (Array.isArray(raw.asks) ? raw.asks : [])
-      .filter(a => a && Number.isFinite(a.q) && Number.isFinite(a.at) && isFilled(a.text))
+      .filter(a => a && (Number.isFinite(a.q) || isFilled(a.quote)) && Number.isFinite(a.at) && isFilled(a.text))
       .map(a => ({
-        q: a.q,
+        ...(Number.isFinite(a.q) ? { q: a.q } : { quote: a.quote, near: Number.isFinite(a.near) ? a.near : 0 }),
         ...boundTo(a),
         ask: typeof a.ask === 'string' ? a.ask : '',
         at: a.at,

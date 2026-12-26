@@ -5059,9 +5059,50 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Блок уточнения не цитируется: исходная сессия его не видела.
       if (area.closest('.ans-detail')) continue;
       const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
-      for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push(n);
+      // Блоки уточнений цитат стоят внутри текста хода (`placeQuoted`).
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement?.closest('.ans-detail')) nodes.push(n);
     }
     return nodes;
+  }
+
+  /** Уточнения выделенного (`?`), видимые на кадре. */
+  function quotedNow() {
+    const frame = answersState?.frame;
+    return window.PickerAnswers.asksFor(answersAsks.get(window.PickerAnswers.draftKey(frame)), frame).filter(a => a.quote);
+  }
+
+  /** Где уточнённая цитата в `nodes`: под текстом и, если это вопрос, в его копии `.ans-again`. */
+  function quotedPlaces(nodes, ask) {
+    const copy = nodes.findIndex(n => n.parentElement.closest('.ans-again'));
+    return window.PickerAnswers.quotePlaces(nodes.map(n => n.data), copy < 0 ? nodes.length : copy, ask.quote, ask.near);
+  }
+
+  /**
+   * Блоки уточнений цитат — из контейнера в конце под место цитаты: в пункт
+   * списка, иначе следом за абзацем, блоком или вариантом. Цитата не нашлась —
+   * блок остаётся в конце.
+   */
+  function placeQuoted() {
+    const asks = quotedNow();
+    if (!asks.length) return;
+    const nodes = answersTextNodes();
+    for (const ask of asks) {
+      const block = answersBody.querySelector(`.ans-quoted > [data-at="${ask.at}"]`);
+      if (!block) continue;
+      quotedPlaces(nodes, ask).forEach((found, i) => {
+        const el = nodes[found.to[0]].parentElement;
+        const node = i ? block.cloneNode(true) : block;
+        const item = el.closest('.md-li');
+        if (item) {
+          item.lastElementChild.append(node);
+          return;
+        }
+        let after = el.closest('p, pre, blockquote, .md-table, .md-h, .ans-opt, .ans-qtext');
+        if (!after) return;
+        while (after.nextElementSibling?.classList.contains('ans-detail')) after = after.nextElementSibling;
+        after.after(node);
+      });
+    }
   }
 
   /**
@@ -5071,16 +5112,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function paintNotes() {
     if (!window.CSS?.highlights) return;
     const marks = answersDraft ? [...notesNow(), answersDraft] : notesNow();
-    if (!['choices', 'review'].includes(answersState?.frame?.kind) || !marks.length) {
+    const asks = quotedNow();
+    if (!['choices', 'review'].includes(answersState?.frame?.kind) || !(marks.length || asks.length)) {
       window.CSS.highlights.delete('ans-note');
       return;
     }
     const nodes = answersTextNodes();
     const texts = nodes.map(n => n.data);
     const ranges = [];
-    for (const mark of marks) {
-      const found = window.PickerAnswers.findQuote(texts, mark.quote, mark.at);
-      if (!found) continue;
+    const places = [
+      ...marks.map(mark => window.PickerAnswers.findQuote(texts, mark.quote, mark.at)).filter(Boolean),
+      ...asks.flatMap(ask => quotedPlaces(nodes, ask)),
+    ];
+    for (const found of places) {
       const range = document.createRange();
       range.setStart(nodes[found.from[0]], found.from[1]);
       range.setEnd(nodes[found.to[0]], found.to[1]);
@@ -5089,13 +5133,27 @@ const infoBackdrop = document.getElementById('info-backdrop');
     window.CSS.highlights.set('ans-note', new window.Highlight(...ranges));
   }
 
+  /** Выделенное в вопросах, вариантах и тексте хода; пусто или захвачено другое — null. */
+  function selectedQuote() {
+    const selection = window.getSelection();
+    const quote = window.PickerAnswers.quoteText(String(selection));
+    if (!quote) return null;
+    const range = selection.getRangeAt(0);
+    const nodes = answersTextNodes();
+    const spans = nodes.map(n => (range.intersectsNode(n)
+      ? [n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : n.data.length]
+      : null));
+    // Захвачено что-то кроме вопросов, вариантов и текста хода — не цитата.
+    const at = window.PickerAnswers.quoteStart(nodes.map(n => n.data), spans, quote);
+    return at === null ? null : { quote, at, range };
+  }
+
   /** Клавиша `annotateKey`: комментарий под выделенным, без выделения — свой ответ на текущий вопрос. */
   function annotateSelection() {
     const refusal = window.PickerAnswers.annotateRefusal(answersState.frame);
-    const selection = window.getSelection();
-    const quote = window.PickerAnswers.quoteText(String(selection));
+    const selected = window.PickerAnswers.quoteText(String(window.getSelection()));
     if (refusal === null || sendingThis()) return;
-    if (!quote) {
+    if (!selected) {
       const f = answersState.frame;
       if (f.kind !== 'choices' || f.readOnly) return;
       if (refusal) {
@@ -5106,21 +5164,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
       openOwn(answersState.current);
       return;
     }
-    const range = selection.getRangeAt(0);
-    const nodes = answersTextNodes();
-    const spans = nodes.map(n => (range.intersectsNode(n)
-      ? [n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : n.data.length]
-      : null));
-    // Захвачено что-то кроме вопросов, вариантов и текста хода — не цитата.
-    const at = window.PickerAnswers.quoteStart(nodes.map(n => n.data), spans, quote);
-    if (at === null) return;
+    const cited = selectedQuote();
+    if (!cited) return;
     if (refusal) {
       answersState = { ...answersState, hint: refusal };
       render();
       return;
     }
     globalThis.used?.('answers.comment');
-    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote, at }, range);
+    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote: cited.quote, at: cited.at }, cited.range);
   }
 
   /**
@@ -5149,7 +5201,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function openDraft(draft, anchor, text = '') {
     answersDraft = draft;
     answersBox.value = text;
-    const own = draft.q !== undefined && (draft.clarify ? `Ask for details on ${draft.q}` : `Own answer to ${draft.q}`);
+    const own = draft.q !== undefined ? (draft.clarify ? `Ask for details on ${draft.q}` : `Own answer to ${draft.q}`)
+      : draft.clarify && 'Ask about the selected text';
     const what = own || (draft.quote ? 'Comment' : 'Reply');
     answersBox.ariaLabel = own || (draft.quote ? 'Comment on the selected text' : 'Your reply');
     answersBox.placeholder = `${what} - Enter ${draft.clarify ? 'asks' : 'saves'}, Shift+Enter new line, Esc cancels`;
@@ -5174,14 +5227,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return !source || source === 'local' ? 'details need a session on the ssh server' : '';
   }
 
-  /** Можно ли сейчас спросить по вопросу `n`; почему нельзя — в подсказке. */
-  function askable(n) {
+  /** Уточнение про то же: ту же цитату или тот же вопрос `n`. */
+  function sameAsk(a, n, quote) {
+    return quote ? a.quote === quote : a.q === n;
+  }
+
+  /** Можно ли сейчас спросить по вопросу `n` или по цитате `quote`; почему нельзя — в подсказке. */
+  function askable(n, quote) {
     const frame = answersState.frame || {};
-    const q = frame.kind === 'choices' && !frame.readOnly && (frame.questions || []).find(x => x.n === n);
-    if (!q || sendingThis()) return false;
+    const q = !quote && frame.kind === 'choices' && (frame.questions || []).find(x => x.n === n);
+    const about = quote ? frame.kind === 'choices' || frame.kind === 'review' : q;
+    if (!about || frame.readOnly || sendingThis()) return false;
     const key = window.PickerAnswers.draftKey(frame);
-    const waiting = window.PickerAnswers.asksFor(answersAsks.get(key), frame).some(a => a.q === n && !a.text && !a.error);
-    const why = clarifyRefusal(frame) || (q.text == null && 'text not parsed - nothing to explain') || (waiting && 'already asking');
+    const waiting = window.PickerAnswers.asksFor(answersAsks.get(key), frame).some(a => sameAsk(a, n, quote) && !a.text && !a.error);
+    const why = clarifyRefusal(frame) || (q && q.text == null && 'text not parsed - nothing to explain') || (waiting && 'already asking');
     if (!why) return true;
     answersState = { ...answersState, hint: why };
     render();
@@ -5198,27 +5257,51 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (block) openDraft({ key, q: n, clarify: true }, block);
   }
 
+  /** Клавиша `?`: с выделением — то же поле под ним, без — под вопросом `n` (в `review` его нет). */
+  function askKey(n) {
+    const cited = selectedQuote();
+    if (!cited) {
+      if (n !== null) openClarify(n);
+      else {
+        answersState = { ...answersState, hint: 'select text first' };
+        render();
+      }
+      return;
+    }
+    const { quote, at, range } = cited;
+    if (!askable(n, quote)) return;
+    globalThis.used?.('answers.clarify-text');
+    openDraft({ key: window.PickerAnswers.draftKey(answersState.frame), quote, at, clarify: true }, range);
+    // Прежняя подсказка («select text first») уже неправда; поле держится за узел над ним.
+    if (answersState.hint) {
+      answersState = { ...answersState, hint: '' };
+      renderKeeping();
+    }
+  }
+
   /**
-   * Спросить подробности по вопросу `n`: `asking…` сразу, ответ форка придёт
-   * сам — ждать его страница не останавливается.
+   * Спросить подробности по вопросу `n` или по выделенному (`cited`): `asking…`
+   * сразу, ответ форка придёт сам — ждать его страница не останавливается.
    */
-  function askDetails(n, ask) {
+  function askDetails(n, ask, cited) {
     const frame = answersState.frame;
-    const record = window.PickerAnswers.askRecord(frame, n, ask);
+    const record = window.PickerAnswers.askRecord(frame, n, ask, cited);
     if (!record) return;
-    const q = frame.questions.find(x => x.n === n);
     const key = window.PickerAnswers.draftKey(frame);
     const list = answersAsks.get(key) || [];
-    const earlier = window.PickerAnswers.asksFor(list, frame).filter(a => a.q === n && a.text)
+    const earlier = window.PickerAnswers.asksFor(list, frame).filter(a => sameAsk(a, n, cited?.quote) && a.text)
       .map(a => ({ ask: a.ask, text: a.text }));
     answersAsks.set(key, [...list, record]);
     renderKeeping();
     const row = answersRow(frame.id);
-    const options = (q.options || []).map(o => ({ letter: o.letter, text: o.text }));
+    const q = !cited && frame.questions.find(x => x.n === n);
+    // Цитата идёт в `question`: без него команда отказывает, `n` и `options` ей не обязательны.
+    const about = cited ? { question: `Человек читает твоё сообщение и выделил в нём:\n«${cited.quote}»` }
+      : { n, question: q.text, options: (q.options || []).map(o => ({ letter: o.letter, text: o.text })) };
     invoke('clarify_question', {
       source: (row && row.source) || CONFIG.sshHost,
       id: frame.id,
-      body: JSON.stringify({ n, question: q.text, options, ask, earlier }),
+      body: JSON.stringify({ ...about, ask, earlier }),
     }).then(
       reply => (reply?.ok ? { text: reply.text } : { error: reply?.why || reply?.error || 'no answer' }),
       err => ({ error: String(err) }),
@@ -5255,10 +5338,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function retryAsk(at) {
     const key = window.PickerAnswers.draftKey(answersState.frame);
     const record = (answersAsks.get(key) || []).find(a => a.at === at);
-    if (!record || !askable(record.q)) return;
+    if (!record || !askable(record.q, record.quote)) return;
     // На диске записи с ошибкой нет — сохранять удаление нечего.
     answersAsks.set(key, answersAsks.get(key).filter(a => a !== record));
-    askDetails(record.q, record.ask);
+    askDetails(record.q, record.ask, record.quote && { quote: record.quote, near: record.near });
   }
 
   function taskStatusKey(frame) {
@@ -5411,7 +5494,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * прыгает; открытое поле остаётся под своим вопросом и там же на экране.
    */
   function renderKeeping() {
-    const nodes = () => [...answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-line, .ans-msg, .ans-anns')]
+    // Текст хода — по блокам: уточнение цитаты встаёт внутрь него.
+    const nodes = () => [...answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-line, .ans-msg > *, .ans-anns')]
       .filter(n => !n.closest('.ans-detail'));
     const top = answersPanel.scrollTop;
     const boxTop = parseFloat(answersBox.style.top);
@@ -5554,12 +5638,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Enter в поле (`send`) или Esc: закрыть его и сделать, что оно просило. */
   function finishDraft(send) {
-    const { q, clarify } = answersDraft;
+    const { q, clarify, quote, at } = answersDraft;
     const text = answersBox.value.trim();
     // Сохранённый свой ответ уводит к неотвеченному; пустой (удаление) и Esc — нет.
     const answered = send && q !== undefined && !clarify && text;
     closeDraft(send);
-    if (clarify && send) askDetails(q, text);
+    if (clarify && send) askDetails(q, text, quote && { quote, near: at });
     else if (answered) applyAnswers(window.PickerAnswers.ownAnswered(answersState, q, notesNow()));
     else render();
   }
@@ -5832,7 +5916,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // После перерисовки: поле встаёт под свежую строку ответа.
     if (out.write) writeReply();
-    if (out.clarify !== undefined) openClarify(out.clarify);
+    if (out.clarify !== undefined) askKey(out.clarify);
   }
 
   /**
@@ -6031,6 +6115,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (html !== answersHtml) {
       answersBody.innerHTML = html;
       answersHtml = html;
+      // До `syncAgain` и `paintNotes`: блоки меняют высоту и места.
+      placeQuoted();
     }
     // Величины шапки — мимо сравниваемой разметки: кеш и возраст меняются сами,
     // и переписывать из-за них всю панель нельзя. `shown` живёт на узле, поэтому
