@@ -575,13 +575,13 @@ test('hideDimmedFromTaskbar: умолчание false, только строго
 // значило бы показывать человеку не то, по чему шлётся `/compact`.
 test('autoCompact: умолчание — выключен, 16% и 58 минут', () => {
   assert.deepStrictEqual(normalizeConfig({}).autoCompact,
-    { enabled: false, threshold: 16, after: 58, extend: false, extendAfter: 52 });
+    { enabled: false, threshold: 16, after: 58, extend: false, extendAfter: 52, extendThreshold: 10 });
 });
 
 test('autoCompact: правильные значения проходят как есть', () => {
   assert.deepStrictEqual(
-    normalizeConfig({ autoCompact: { enabled: true, threshold: 30, after: '50', extend: true, extendAfter: '40' } }).autoCompact,
-    { enabled: true, threshold: 30, after: 50, extend: true, extendAfter: 40 },
+    normalizeConfig({ autoCompact: { enabled: true, threshold: 30, after: '50', extend: true, extendAfter: '40', extendThreshold: '12' } }).autoCompact,
+    { enabled: true, threshold: 30, after: 50, extend: true, extendAfter: 40, extendThreshold: 12 },
   );
 });
 
@@ -607,6 +607,9 @@ test('autoCompact: мусор берёт умолчания, включает т
     assert.strictEqual(normalizeConfig({ autoCompact: { extendAfter: bad } }).autoCompact.extendAfter, 52, String(bad));
   }
   assert.strictEqual(normalizeConfig({ autoCompact: { extend: 'yes' } }).autoCompact.extend, false);
+  for (const bad of [0, 101, 'x', 10.5]) {
+    assert.strictEqual(normalizeConfig({ autoCompact: { extendThreshold: bad } }).autoCompact.extendThreshold, 10, String(bad));
+  }
 });
 
 // Выключатели блоков статуслайна живут в config.yaml, а не в ui.json, — и это

@@ -14,7 +14,8 @@
 //!
 //! Продление кеша (решение 19.12.2026): ребёнку, у которого выше по дереву head
 //! есть живой и не тусклый предок, вместо `/compact` на `extendAfter` минутах
-//! набирается `.` (`claude-wt session extend`).
+//! набирается `.` (`claude-wt session extend`). Порог контекста у точки свой,
+//! `extendThreshold` (решение 26.12.2026).
 
 // Имя машины — в сравнимый вид (`norm_host`): одна сторона из файла трекера,
 // другая набрана руками. Формула общая с хоткеями проектов.
@@ -26,6 +27,7 @@ use std::collections::{HashMap, HashSet};
 /// Срок кэша промпта. После него сжатие уже не дешевле — сессию не трогаем.
 pub const CACHE_TTL_SEC: i64 = 3600;
 const DEFAULT_THRESHOLD: i64 = 16;
+const DEFAULT_EXTEND_THRESHOLD: i64 = 10;
 const DEFAULT_AFTER: i64 = 58;
 const DEFAULT_EXTEND_AFTER: i64 = 52;
 /// Позже не бывает: на 56-й минуте простоя Claude Code сжимает сам.
@@ -52,6 +54,9 @@ pub struct Settings {
     pub extend: bool,
     /// Минуты простоя, на которых слать `.`.
     pub extend_after: i64,
+    /// Проценты контекста, с которых кеш стоит продлевать: `.` намного дешевле
+    /// новой записи кеша, поэтому порог свой и ниже `threshold`.
+    pub extend_threshold: i64,
     /// Пороги тусклости предка; `enabled` всегда — галка `dim stale` не
     /// читается, иначе со снятой галкой продление шло бы без конца. `now_s`
     /// подставляется при расчёте.
@@ -84,6 +89,7 @@ pub fn settings_from(config: &Value) -> Settings {
         after: whole_in(field("after"), 1, 59, DEFAULT_AFTER),
         extend: field("extend").and_then(|v| v.as_bool()) == Some(true),
         extend_after: whole_in(field("extendAfter"), 1, MAX_EXTEND_AFTER, DEFAULT_EXTEND_AFTER),
+        extend_threshold: whole_in(field("extendThreshold"), 1, 100, DEFAULT_EXTEND_THRESHOLD),
         stale: Stale::from_config(config, true, 0.0),
     }
 }
@@ -174,9 +180,9 @@ fn windows_of(session: &Value) -> Vec<&Value> {
     session.get("window").filter(|w| w.is_object()).into_iter().collect()
 }
 
-/// Общий отбор `/compact` и продления: живая сессия Claude с законченным ходом
-/// и контекстом от порога. Возвращает id и проценты контекста.
-fn eligible<'a>(session: &'a Value, s: &Settings) -> Option<(&'a str, f64)> {
+/// Общий отбор `/compact` и продления: живая сессия Claude с законченным ходом.
+/// Возвращает id и проценты контекста — порог у каждого действия свой.
+fn eligible(session: &Value) -> Option<(&str, f64)> {
     if session.get("live").and_then(|v| v.as_bool()) != Some(true) {
         return None;
     }
@@ -201,7 +207,7 @@ fn eligible<'a>(session: &'a Value, s: &Settings) -> Option<(&'a str, f64)> {
         return None;
     }
     let context = number(agent.and_then(|a| a.get("contextPct")))?;
-    (context >= s.threshold as f64).then_some((id, context))
+    Some((id, context))
 }
 
 fn flag_off(session: &Value) -> bool {
@@ -221,8 +227,8 @@ pub fn extend_candidates(state: &Value, s: &Settings, window_host: &str, now: i6
         .into_iter()
         .flatten()
         .filter(|session| !flag_off(session) && skip_reason(session, window_host).is_none())
-        .filter_map(|session| eligible(session, s))
-        .filter(|(id, _)| held.contains(*id))
+        .filter_map(eligible)
+        .filter(|(id, context)| *context >= s.extend_threshold as f64 && held.contains(*id))
         .map(|(id, _)| id.to_string())
         .collect()
 }
@@ -299,7 +305,7 @@ impl Memory {
         };
         let candidates = extend_candidates(state, s, window_host, now);
         for session in sessions {
-            let Some((id, context)) = eligible(session, s) else { continue };
+            let Some((id, context)) = eligible(session) else { continue };
             // Часы — `cacheAt`, а не `updated`: idle-уведомление и хук `fail`
             // двигают `updated` без запроса к API (правило «Таймер кеша
             // промпта», docs/rules/list-rows.md).
@@ -311,7 +317,9 @@ impl Memory {
             if idle >= CACHE_TTL_SEC || flag_off(session) || self.done.get(id) == Some(&cache_at) {
                 continue;
             }
-            let compact_due = idle >= s.after * 60;
+            // Ниже `threshold` — только точка: ни отказ, ни погасший предок `/compact`
+            // такой сессии не приносят.
+            let compact_due = context >= s.threshold as f64 && idle >= s.after * 60;
             let action = if candidates.contains(id) {
                 // `/compact` не опережает `.`: пока точка не пробована, он
                 // придержан и после `after`.
@@ -350,7 +358,8 @@ impl Memory {
     }
 
     /// Чем кончилась `.` за этот простой. Закрытую не повторяют, а `/compact`
-    /// ждёт [`EXTEND_HOLD_SEC`]; незакрытая повторяется до `after`.
+    /// ждёт [`EXTEND_HOLD_SEC`]; незакрытая повторяется до `after`, а ниже
+    /// `threshold`, где сжатия нет, — пока жив кеш.
     pub fn settle_extend(&mut self, id: &str, cache_at: i64, closed: bool, now: i64) {
         let hold = closed.then(|| now + EXTEND_HOLD_SEC);
         self.dots.insert(id.to_string(), (cache_at, hold));
@@ -484,9 +493,9 @@ pub(crate) fn no_answer(code: Option<i32>, output: &str) -> (String, String) {
 /// Исход `claude-wt session extend … --json`. `settled` здесь — закрыта ли
 /// точка: не повторяют ушедшую (0) и ту, про которую неизвестно (3 и ответ без
 /// JSON, так же отвечает claude-wt без этой команды) — она могла встать в поле.
-/// Отказ 1/2 значит «не набрано», и такт пробует снова до `after`, что бы ни
-/// стояло в `reason`. `what` с префиксом: строки `/compact` того же простоя
-/// глушиться не должны.
+/// Отказ 1/2 значит «не набрано», и такт пробует снова, что бы ни стояло в
+/// `reason` (до каких пор — см. [`Memory::settle_extend`]). `what` с префиксом:
+/// строки `/compact` того же простоя глушиться не должны.
 pub fn extend_outcome(name: &str, id: &str, code: Option<i32>, output: &str, detail: &str) -> Outcome {
     let Answer { json, reason, why } = answer(output);
     let who = format!("{name} ({})", short(id));
@@ -624,6 +633,7 @@ mod tests {
             after: 58,
             extend: false,
             extend_after: 52,
+            extend_threshold: 10,
             stale: Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, ..Stale::default() },
         }
     }
@@ -1003,7 +1013,7 @@ mod tests {
         let stale_head = head(json!({"agent": {"updated": NOW - 3 * 3600}}));
         let cases = [
             ("head погас", stale_head, json!({})),
-            ("мало контекста", head(json!({})), json!({"agent": {"contextPct": 15}})),
+            ("мало контекста", head(json!({})), json!({"agent": {"contextPct": 9}})),
             ("флаг выключен", head(json!({})), json!({"autoCompact": false})),
             ("окно не здесь", head(json!({})), json!({"window": {"host": "other-host", "app": "wezterm-gui.exe"}})),
             ("codex", head(json!({})), json!({"vendor": "codex"})),
@@ -1094,6 +1104,75 @@ mod tests {
         let mut m = Memory::default();
         m.settle(ID, NOW - 52 * MIN);
         assert!(at(&mut m, &family(52 * MIN), &on_extend(), NOW).is_empty());
+    }
+
+    #[test]
+    fn nastroyki_poroga_prodleniya() {
+        let of = |v: Value| settings_from(&json!({"autoCompact": {"extendThreshold": v}})).extend_threshold;
+        assert_eq!(settings_from(&Value::Null).extend_threshold, 10);
+        for bad in [json!(0), json!(101), json!(10.5), json!("x")] {
+            assert_eq!(of(bad), 10);
+        }
+        assert_eq!((of(json!(1)), of(json!("40")), of(json!(100))), (1, 40, 100));
+    }
+
+    /// Ребёнок с контекстом между порогами: продлевать есть смысл, сжимать — нет.
+    fn small(idle: i64) -> Value {
+        json!({"sessions": [head(json!({})), kid(idle, json!({"agent": {"contextPct": 14}}))]})
+    }
+
+    #[test]
+    fn mezhdu_porogami_tochka() {
+        assert!(fresh(&small(52 * MIN - 1), &on_extend()).is_empty());
+        assert_eq!(fresh(&small(52 * MIN), &on_extend()), [Action::Extend]);
+        assert_eq!(fresh(&small(58 * MIN), &on_extend()), [Action::Extend], "на 58-й без /compact");
+        assert!(extend_candidates(&small(MIN), &on_extend(), "this-host", NOW).contains(ID), "метка autoExtend");
+        let alone = json!({"sessions": [kid(58 * MIN, json!({"agent": {"contextPct": 14}}))]});
+        assert!(fresh(&alone, &on_extend()).is_empty(), "без живого предка ничего");
+        assert!(fresh(&small(58 * MIN), &on()).is_empty(), "продление выключено");
+    }
+
+    #[test]
+    fn mezhdu_porogami_otkaz_tochki_bez_compact() {
+        let cache_at = NOW - 52 * MIN;
+        for s in [on_extend(), Settings { after: 30, ..on_extend() }] {
+            let mut m = Memory::default();
+            m.settle_extend(ID, cache_at, false, NOW);
+            assert_eq!(at(&mut m, &small(52 * MIN), &s, NOW + MIN), [Action::Extend], "повтор");
+            assert_eq!(at(&mut m, &small(52 * MIN), &s, NOW + 6 * MIN), [Action::Extend], "и после after");
+        }
+    }
+
+    #[test]
+    fn mezhdu_porogami_posle_tochki_bez_compact() {
+        let early = Settings { after: 30, ..on_extend() };
+        let mut m = Memory::default();
+        m.settle_extend(ID, NOW - 52 * MIN, true, NOW);
+        assert!(at(&mut m, &small(52 * MIN), &early, NOW + EXTEND_HOLD_SEC).is_empty());
+        assert!(at(&mut m, &small(52 * MIN), &on_extend(), NOW + 6 * MIN).is_empty());
+        // Предок погас — точка пропадает, а сжатие не приходит ей на смену.
+        let stale_head = head(json!({"agent": {"updated": NOW - 3 * 3600}}));
+        let orphan = json!({"sessions": [stale_head, kid(58 * MIN, json!({"agent": {"contextPct": 14}}))]});
+        assert!(at(&mut m, &orphan, &on_extend(), NOW).is_empty());
+        assert!(fresh(&orphan, &on_extend()).is_empty());
+    }
+
+    /// Строк Skip между порогами не бывает: раньше эти сессии молчали.
+    #[test]
+    fn mezhdu_porogami_bez_propuskov() {
+        let patch = json!({"agent": {"contextPct": 14}, "window": {"host": "this-host", "app": "WindowsTerminal.exe"}});
+        for sessions in [vec![head(json!({})), kid(58 * MIN, patch.clone())], vec![kid(58 * MIN, patch)]] {
+            assert!(plan(sessions.clone()).is_empty());
+            let state = json!({"sessions": sessions});
+            assert!(Memory::default().plan(&state, &on_extend(), "this-host", NOW).is_empty());
+        }
+    }
+
+    #[test]
+    fn porog_prodleniya_vyshe_poroga_compact() {
+        let s = Settings { extend_threshold: 30, ..on_extend() };
+        assert!(fresh(&family(52 * MIN), &s).is_empty(), "20% ниже порога продления");
+        assert_eq!(fresh(&family(58 * MIN), &s), [Action::Compact]);
     }
 
     #[test]

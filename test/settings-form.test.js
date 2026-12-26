@@ -885,7 +885,7 @@ test('autoCompact: своя вкладка, умолчания совпадаю�
   assert.ok(page, 'вкладки autocompact нет');
   assert.deepStrictEqual(page.fields.map(f => f.id),
     ['autoCompact.enabled', 'autoCompact.threshold', 'autoCompact.after',
-      'autoCompact.extend', 'autoCompact.extendAfter']);
+      'autoCompact.extend', 'autoCompact.extendAfter', 'autoCompact.extendThreshold']);
   const fields = configToFields({});
   const shape = normalizeConfig({}).autoCompact;
   assert.strictEqual(fields['autoCompact.enabled'], shape.enabled);
@@ -893,6 +893,7 @@ test('autoCompact: своя вкладка, умолчания совпадаю�
   assert.strictEqual(fields['autoCompact.after'], shape.after);
   assert.strictEqual(fields['autoCompact.extend'], shape.extend);
   assert.strictEqual(fields['autoCompact.extendAfter'], shape.extendAfter);
+  assert.strictEqual(fields['autoCompact.extendThreshold'], shape.extendThreshold);
 });
 
 test('autoCompact: порог 1…100 и минуты 1…59, только целые', () => {
@@ -918,6 +919,17 @@ test('autoCompact: минуты продления 1…55, только целы
   assert.ok(bad('0'));
   assert.ok(bad('56'));
   assert.ok(bad('52.5'));
+});
+
+test('autoCompact: порог продления 1…100, только целые', () => {
+  const base = { ...configToFields({}), sshHost: 'host' };
+  const bad = v => validate({ ...base, 'autoCompact.extendThreshold': v })
+    .some(p => p.startsWith('autoCompact.extendThreshold'));
+  assert.ok(!bad('1'));
+  assert.ok(!bad('100'));
+  assert.ok(bad('0'));
+  assert.ok(bad('101'));
+  assert.ok(bad('10.5'));
 });
 
 test('autoCompact: галка продления уходит в патч одним ключом', () => {

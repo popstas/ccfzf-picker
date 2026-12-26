@@ -298,13 +298,16 @@ contextLevels:
 # head есть живой и не тусклый (пороги `stale` и свёрнутое окно) предок, на
 # `extendAfter` минутах простоя ребёнку набирается `.` через
 # `claude-wt session extend`. `extendAfter` — целое 1–55: на 56-й минуте Claude
-# Code сжимает сам. Работает только при `enabled: true`.
+# Code сжимает сам. `extendThreshold` — порог контекста для `.`, целое 1–100:
+# ребёнок между ним и `threshold` получает `.`, но не `/compact`. Работает
+# только при `enabled: true`.
 autoCompact:
   enabled: false
   threshold: 16
   after: 58
   extend: false
   extendAfter: 52
+  extendThreshold: 10
 
 # Блоки слева в статуслайне: переключатель сортировки (`⇅ cost`) и подсказка
 # про меню строки (`^K / right click`). Оба показаны по умолчанию; false

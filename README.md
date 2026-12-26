@@ -81,8 +81,10 @@ and a session opens in the terminal of your choice.
   child session with a live, not dimmed parent up its head tree gets `.`
   instead: after 52 idle minutes (`extendAfter`, at most 55) and again every
   cache period, and it does not blink before its cache expires. Dimmed means a
-  minimized window or the **dim stale** thresholds, ticked or not. If the `.`
-  cannot be sent, `/compact` goes out as usual.
+  minimized window or the **dim stale** thresholds, ticked or not. The `.` has
+  its own context threshold, `extendThreshold` (10%): a child between it and
+  16% gets `.` but never `/compact`. If the `.` cannot be sent, `/compact` goes
+  out as usual for a session that has enough context for it.
 - **`^O` opens the folder in your editor** — Zed, VS Code or Cursor, whichever
   is installed, or the one you pick in settings. With Zed, **Use SSH Remote**
   opens remote sessions over SSH instead of a network drive, so Zed notices
