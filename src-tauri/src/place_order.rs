@@ -670,7 +670,8 @@ pub fn head_parents(state: &Value, config_host: &str, sort: &str) -> std::collec
 ///
 /// Цепочка идёт до корня: мёртвый или тусклый head при свежем деде связь не
 /// рвёт. Окно предка на этой машине не обязательно — без него спрашивается
-/// только возраст. Тусклость самой строки не смотрится.
+/// только возраст. Тусклость самой строки не смотрится. Отложенный предок —
+/// слово человека, а не догадка по возрасту: под ним свежий дед не держит.
 pub fn under_live_ancestor(state: &Value, config_host: &str, stale: &Stale) -> HashSet<String> {
     let rows = all_rows(state, &config_host.trim().to_lowercase(), "recent");
     let parent = parent_index(&rows);
@@ -680,6 +681,11 @@ pub fn under_live_ancestor(state: &Value, config_host: &str, stale: &Stale) -> H
     };
     let mut out = HashSet::new();
     for (i, row) in rows.iter().enumerate() {
+        // `snoozed_set` спускается по дереву: в нём родитель — значит, отложен
+        // кто-то выше строки.
+        if parent[i].is_some_and(|p| snoozed_set.contains(&rows[p].id)) {
+            continue;
+        }
         // После `parent_index` циклов нет, и подъём конечен.
         let mut up = parent[i];
         while let Some(u) = up {

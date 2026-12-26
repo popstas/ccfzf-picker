@@ -1041,6 +1041,7 @@ mod tests {
         let three = json!({"sessions": [grand, boss, kid(52 * MIN, json!({}))]});
         assert!(held(&three, &settings_at(&config, &Value::Null, NOW)));
         assert!(!held(&three, &snoozed(OTHER, NOW + MIN)), "отложен дед");
+        assert!(!held(&three, &snoozed(HEAD, NOW + MIN)), "отложен head, свежий дед не держит");
     }
 
     #[test]
