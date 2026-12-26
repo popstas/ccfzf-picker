@@ -1146,9 +1146,14 @@ fn target_monitor(
         .or_else(|| window.current_monitor().ok().flatten())
 }
 
-/// Логический размер монитора.
+/// Логический размер рабочей области монитора — без панели задач, строки меню
+/// и Dock.
 ///
-/// `size()` физический, поэтому делится на `scale_factor()`: `set_size` ниже
+/// Не весь экран (решение Стаса 26.12): место считается по рабочей области, и
+/// 99% полного экрана рядом с панелью задач сбоку уходили под неё — а
+/// запиненное окно не topmost, поднять его над панелью нечем.
+///
+/// Размер физический, поэтому делится на `scale_factor()`: `set_size` ниже
 /// принимает логический. Отрицательный, нулевой и NaN масштаб — это «монитор
 /// не назвался»: делить на такое нельзя, а зажимать не по чему.
 fn monitor_logical_size(monitor: &tauri::window::Monitor) -> Option<(f64, f64)> {
@@ -1156,7 +1161,7 @@ fn monitor_logical_size(monitor: &tauri::window::Monitor) -> Option<(f64, f64)> 
     if scale <= 0.0 || scale.is_nan() {
         return None;
     }
-    let size = monitor.size();
+    let size = monitor.work_area().size;
     Some((size.width as f64 / scale, size.height as f64 / scale))
 }
 
@@ -7229,6 +7234,16 @@ actions:
         let (w, h) = fit_to_screen(WIDE_SIZE, (3440.0, 800.0));
         assert_eq!(w, WIDE_SIZE.0);
         assert!(h < 800.0, "высота {h} не зажалась под экран 800");
+    }
+
+    /// Размер и место считаются от одного и того же — рабочей области. От полного
+    /// экрана 99% ширины уходили под панель задач сбоку.
+    #[test]
+    fn the_size_comes_from_the_work_area() {
+        let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
+        let body = src.split_once("fn monitor_logical_size(").unwrap().1.split_once("\n}").unwrap().0;
+        assert!(body.contains("monitor.work_area().size"));
+        assert!(!body.contains("monitor.size()"));
     }
 
     /// Тот самый мак: рабочая область 1415×923 при масштабе 2 и Dock слева
