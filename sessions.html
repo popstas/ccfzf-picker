@@ -4590,6 +4590,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (!busy) answersState = { ...answersState, hint: `no ${older ? 'older' : 'newer'} answers` };
     }
     render();
+    // Догрузку сообщения этот запрос перебил — взять его из уже прочитанного списка.
+    await showLast();
   }
 
   /** Соседняя страница: ответ из лога рисуется сразу, пункт и `live` — кадр менеджера. */
@@ -4654,7 +4656,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Работающая сессия: сообщение читается заново (и по Refresh телефона), а пока
     // читается, прежнее на месте — иначе кадр прыгнул бы к началу.
     const working = window.AnswersLog.wantsLast(next.frame);
-    if (working) answersLog = null;
+    // И когда она за это время доработала: список лога с тех пор устарел.
+    if (working || window.AnswersLog.wantsLast(was)) answersLog = null;
     const shown = working && was.id === next.frame.id ? { ...next.frame, last: was.last } : next.frame;
     answersState = withDrafts({ ...next, frame: answersPaged(shown) });
     render();
@@ -4905,7 +4908,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
         return;
       }
       const was = answersState.frame || {};
-      answersState = withDrafts({ ...out.state, frame: answersPaged(out.state.frame) });
+      // Работающая сессия: прежнее сообщение на месте, пока лог перечитывается.
+      let got = out.state.frame;
+      if (was.last && got?.id === was.id && window.AnswersLog.wantsLast(got)) got = { ...got, last: was.last };
+      answersState = withDrafts({ ...out.state, frame: answersPaged(got) });
       stayed = !out.go;
       // Телефон: вопросы внизу, и прокрутка стоит на них — новый кадр читается с начала.
       const now = answersState.frame || {};

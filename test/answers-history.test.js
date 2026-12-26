@@ -724,3 +724,37 @@ test('пока ^R перечитывает лог, прежнее сообщен
   await new Promise(setImmediate);
   assert.strictEqual(lastText(p.ctx), 'two');
 });
+
+test('Ctrl+↑ до прихода сообщения: листать некуда — сообщение всё равно встаёт', async () => {
+  const gives = [];
+  const items = [{ id: 'log-1', at: 1, text: 'only', last: true }];
+  const p = workingPage({ log: () => new Promise(resolve => gives.push(() => resolve({ id: 's1', items }))) });
+  p.open();
+  await new Promise(setImmediate);
+  await p.older();
+  gives[1]();
+  await new Promise(setImmediate);
+  gives[0]();
+  await new Promise(setImmediate);
+  assert.deepStrictEqual([lastText(p.ctx), p.ctx.answersState.hint], ['only', 'no older answers']);
+});
+
+test('сессия доработала, Refresh телефона: прежний список лога не держится', async () => {
+  const p = workingPage();
+  await p.open();
+  p.ctx.invoke = async () => review({ entry: 'live', history: null });
+  await p.ctx.refreshAnswers();
+  assert.deepStrictEqual([p.ctx.answersState.frame.kind, p.ctx.answersLog], ['review', null]);
+});
+
+test('после отправки прежнее сообщение на месте, пока лог перечитывается', async () => {
+  let hold = false;
+  const log = () => (hold ? new Promise(() => {}) : { id: 's1', items: LOG });
+  const p = workingPage({ log, pressed: { result: 'sent', queued: true, frame: working() } });
+  await p.open();
+  hold = true;
+  p.ctx.answersReply = p.box;
+  p.ctx.answersState = A.setReply(p.ctx.answersState, 'go');
+  await p.press('Enter', 'Enter');
+  assert.deepStrictEqual([p.ctx.answersState.hint, lastText(p.ctx)], ['queued', 'second answer']);
+});
