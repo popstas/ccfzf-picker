@@ -136,6 +136,14 @@ test('брокер считается настроенным только с а�
   assert.strictEqual(has(undefined), false);
 });
 
+test('mqtt.enabled: false выключает брокер, не bool — нет', () => {
+  const has = (enabled) => normalizeConfig({ mqtt: { enabled, host: 'b', base: 'x' } }).mqtt.configured;
+  assert.strictEqual(has(false), false);
+  for (const enabled of [true, undefined, null, 'false', 0]) {
+    assert.strictEqual(has(enabled), true, String(enabled));
+  }
+});
+
 test('имя машины чистится от пробелов, мусор выключает фокус', () => {
   // Пробел вокруг имени — самая частая опечатка в yaml, и она сделала бы поле
   // непустым, но несовпадающим: фокус молча не работал бы, а причина не видна.
