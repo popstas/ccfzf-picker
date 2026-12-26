@@ -34,7 +34,7 @@ const review = (id, version = 'v1', over = {}) => ({
   id, version, name: id, state: 'idle', kind: 'review', text: `Ответ ${id}.`, notesOk: true, waiting: ids.map(i => ({ id: i })), ...over,
 });
 const answer = (id, over = {}) => ({
-  ok: true, session: id, task: { title: `Задача ${id}`, status: { name: 'В работе', turn: 'agent', detail: id } },
+  ok: true, session: id, task: { title: `Задача ${id}`, vault: 'home', status: { name: 'В работе', turn: 'agent', detail: id } },
   taskWhy: null, detected: null, written: false, canUndo: false, previous: null, ...over,
 });
 const done = id => answer(id, { detected: { name: 'Готово', turn: 'done', confidence: 0.9, manual: false, top: [] } });
@@ -216,7 +216,7 @@ test('местный источник: claude-wt там нет, строки н�
   assert.doesNotMatch(p.html(), /ans-status/);
 });
 
-test('Close task шлёт /close-task один раз с allowCommands; черновики не теряются', async () => {
+test('Close task шлёт текст с задачей один раз, без разрешения команд; черновики не теряются', async () => {
   const p = page();
   const notes = [{ quote: 'Ответ', comment: 'мой комментарий', at: 0 }];
   p.ctx.answersNotes.set('s1', notes);
@@ -224,11 +224,12 @@ test('Close task шлёт /close-task один раз с allowCommands; черн
   await p.reply(0, done('s1'));
   p.click('ts-btn', { act: 'close' });
   p.click('ts-btn', { act: 'close' });
-  assert.deepStrictEqual(p.sent, [{ id: 's1', version: 'v1', picks: [], notes: '/close-task', allowCommands: true }]);
-  assert.strictEqual(p.ctx.CONFIG.answersAllowCommands, false);
+  assert.deepStrictEqual(p.sent, [{
+    id: 's1', version: 'v1', picks: [], notes: 'Закрой задачу в tasks.md вольта home (скилл close-task): Задача s1',
+  }]);
   p.ctx.pressed({ result: 'sent', frame: { kind: 'none', id: 's1', version: 'v2', waiting: [] } });
   await settle();
-  assert.deepStrictEqual(plain(p.ctx.answersNotes.get('s1')), notes, 'набранное в ход команды не ушло и не пропало');
+  assert.deepStrictEqual(plain(p.ctx.answersNotes.get('s1')), notes, 'набранное в эту отправку не ушло и не пропало');
 });
 
 test('обновление строки не меняет scrollTop и не сносит набранный ответ', async () => {
@@ -263,4 +264,14 @@ test('undo зовёт команду этим же кадром', async () => {
   await p.reply(0, answer('s1', { canUndo: true, previous: 'Решить' }));
   p.click('ts-btn', { act: 'undo' });
   assert.deepStrictEqual([p.calls[1].mode, p.calls[1].id], ['undo', 's1']);
+});
+
+test('Close task есть у всех агентов', async () => {
+  for (const vendor of ['claude', 'codex', 'agy']) {
+    const p = page();
+    p.ctx.lastState = { sessions: [{ id: 's1', vendor }] };
+    await p.pause();
+    await p.reply(0, done('s1'));
+    assert.match(p.html(), /data-act="close"/, vendor);
+  }
 });

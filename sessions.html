@@ -4721,7 +4721,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   }
 
-  async function sendAnswers(body, { command = false } = {}) {
+  async function sendAnswers(body, { generated = false } = {}) {
     if (answersBusy) return;
     // Тело, а не `true`: по нему applyAnswers узнаёт кадр, который уходит.
     answersBusy = body;
@@ -4729,8 +4729,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Ровно те комментарии, что уходят: добавленные позже `sent` не тронет.
     // Ключ — с кадра, с которого шлют: в теле нет `history.id`.
     const key = window.PickerAnswers.draftKey(answersState.frame);
-    // `command` (`/close-task`) — не набранное: черновики после `sent` остаются.
-    const sentNotes = body.notes && !command ? answersNotes.get(key) || [] : [];
+    // `generated` (`Close task`) — не набранное человеком: черновики после `sent` остаются.
+    const sentNotes = body.notes && !generated ? answersNotes.get(key) || [] : [];
     // Не ушло: набранное дальше идёт за сессией, а не за сообщением.
     const carry = () => {
       if (answersNotes.get(key)?.length || answersReplies.get(key)) answersCarry.add(key);
@@ -4744,7 +4744,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
     try {
       const reply = await invoke('answers_press', {
-        body: window.PickerAnswers.pressBody(body, CONFIG.answersIncludeSeen, command || CONFIG.answersAllowCommands),
+        body: window.PickerAnswers.pressBody(body, CONFIG.answersIncludeSeen, CONFIG.answersAllowCommands),
       });
       // Дальше синхронно: принятый кадр вправе забрать набранное.
       answersBusy = false;
@@ -4752,7 +4752,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (reply && reply.result === 'sent') {
         answersNotes.set(key, (answersNotes.get(key) || []).filter(n => !sentNotes.includes(n)));
         // Текст уходит только в `notes`: выбор пункта диалога ждущее не отправлял.
-        if (body.notes && !command) {
+        if (body.notes && !generated) {
           answersReplies.delete(key);
           answersCarry.delete(key);
         }
@@ -5215,11 +5215,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersState) renderKeeping();
   }
 
-  /** `Close task`: `/close-task` той же отправкой, что ответ `r`, команды разрешены только ей. */
+  /** `Close task`: просьба закрыть задачу той же отправкой, что ответ `r`. */
   function closeTask() {
     const frame = answersState.frame;
-    if (!window.PickerAnswers.takesText(frame) || frame.notesOk !== true) return;
-    sendAnswers({ ...window.PickerAnswers.sendOf(frame), picks: [], notes: '/close-task' }, { command: true });
+    const task = taskStatusMemory.get(taskStatusKey(frame))?.reply?.task;
+    if (!task || !window.PickerAnswers.takesText(frame) || frame.notesOk !== true) return;
+    sendAnswers({ ...window.PickerAnswers.sendOf(frame), picks: [], notes: window.TaskStatus.closeTaskText(task) }, { generated: true });
   }
 
   /**

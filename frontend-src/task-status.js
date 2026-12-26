@@ -11,6 +11,16 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[c]);
 
+  /**
+   * Что `Close task` отправляет сессии: обычным текстом, а не `/close-task` —
+   * команду с `/` менеджер у codex и agy не принимает. Название задачи из файла
+   * вольта: переводы строк и управляющие знаки в отправку не идут.
+   */
+  function closeTaskText(task) {
+    const line = s => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
+    return `Закрой задачу в tasks.md вольта ${line(task?.vault)} (скилл close-task): ${line(task?.title)}`;
+  }
+
   const hasQuestions = f => f?.kind === 'choices' || f?.kind === 'dialog';
 
   /** Весь текст сообщения кадра: его читает модель и по нему помнят ответ. */
@@ -90,7 +100,8 @@
       ? `<div class="ans-status ts-menu">${list.filter(s => s.turn !== 'done').map(s => status(s.name, s.turn, 'set')).join('')}</div>`
       : '';
     if (d?.turn === 'done' && sure(view, config)) {
-      return row(d.turn, `${status(d.name, d.turn)}${conf(d.confidence)}`, title, can && canClose ? button('close', 'Close task') : '');
+      return row(d.turn, `${status(d.name, d.turn)}${conf(d.confidence)}`, title,
+        can ? (canClose ? button('close', 'Close task') : note('close the task in the session window')) : '');
     }
     if (differs(view) && !sure(view, config)) {
       // «Готово» в файл не пишется — `--set` на нём отказал бы.
@@ -109,5 +120,5 @@
     return row(file?.turn, `${shown}${p}${about}`, title, undo + t) + menu;
   }
 
-  return { messageText, canDetect, autoMode, keyAction, render };
+  return { closeTaskText, messageText, canDetect, autoMode, keyAction, render };
 });

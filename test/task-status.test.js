@@ -5,7 +5,7 @@ const assert = require('node:assert');
 
 const TaskStatus = require('../frontend-src/task-status.js');
 const PickerAnswers = require('../frontend-src/picker-answers.js');
-const { messageText, canDetect, autoMode, keyAction, render } = TaskStatus;
+const { messageText, canDetect, autoMode, keyAction, render, closeTaskText } = TaskStatus;
 const { initialState, onKey, keyOfEvent } = PickerAnswers;
 
 const config = (over = {}) => ({
@@ -209,4 +209,15 @@ test('подсказка t status - только когда t работает',
 test('строка статуса встаёт под шапкой', () => {
   const html = PickerAnswers.render(initialState(review({ name: 'kb' })), 0, { statusHtml: '<div class="ans-status">S</div>' });
   assert.match(html, /<div class="ans-head">.*?<\/div><div class="ans-status">S<\/div>/);
+});
+
+test('готово, а команду отправить нельзя: вместо кнопки - куда идти', () => {
+  const html = line({ reply: reply({ detected: det('Готово', 0.91, { turn: 'done' }) }), canClose: false });
+  assert.strictEqual(text(html), 'Готово 0.91 Задача про тесты close the task in the session window');
+  assert.deepStrictEqual(acts(html), []);
+});
+
+test('Close task: одна строка с вольтом и задачей, без переводов строк и управляющих', () => {
+  assert.strictEqual(closeTaskText({ vault: 'home', title: 'Починить\n/quit\r\n\u001b[31mтесты\u2028тут ' }),
+    'Закрой задачу в tasks.md вольта home (скилл close-task): Починить /quit [31mтесты тут');
 });
