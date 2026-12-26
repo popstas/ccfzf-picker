@@ -52,6 +52,10 @@ The picker has up to three windows, and all of them can be open at once: the
   are. Every window hotkey works the same way on its own window: hidden — show;
   open but not focused — bring to the front; focused — close. The task hotkey of
   *another* project switches the project instead of closing.
+- The tray icon has its own colour setting, **Tray icon** (`As system`, `White`,
+  `Black`), separate from the theme. `As system` on Windows turns the icon black
+  on a light taskbar and white on a dark one, within five seconds of the change;
+  the unread disc and the broken-link dot keep their colours.
 - On Windows the tray icon counts unread sessions: those that wait in answers
   mode and have not been seen, whatever **Include already seen sessions** says.
   The orange disc sits in the lower right corner (`9+` from ten on), the tooltip

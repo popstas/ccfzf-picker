@@ -252,6 +252,11 @@ pickerSize:
 # без ожидания конфига.
 theme: system
 
+# Цвет значка в трее: `system`, `white` или `black`; от `theme` не зависит.
+# `system` на Windows — по цвету панели задач, на маке значок красит система.
+# Умолчание — `system`.
+trayIconColor: system
+
 # Чем строка списка помечает после имени сессии codex и agy: `icon` — значком
 # вендора (тем же, что в меню ^K), `text` — словом `codex` / `agy`.
 vendorMark: icon   # icon | text

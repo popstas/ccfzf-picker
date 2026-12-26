@@ -10,7 +10,11 @@ a Mac). Tabs on the left, the page on the right.
   window).
 - **Window popup** — the theme first: `As system` (the default, following the
   desktop), `Dark` or `Light`. It repaints both windows at once, this one
-  included, without reopening them. Right after it, how the list marks Codex
+  included, without reopening them. Under it, `Tray icon` (`trayIconColor`):
+  `As system` (the default), `White` or `Black`, chosen apart from the theme and
+  applied on save. `As system` on Windows follows the taskbar — a black icon on a
+  light one, white otherwise — and picks up a change within five seconds; on a
+  Mac the menu bar paints the icon itself. Then, how the list marks Codex
   and Antigravity sessions after their name (`vendorMark`): `Vendor icon` (the
   default — the OpenAI and Antigravity logos, the same as in the `^K` menu) or
   `Word (codex, agy)`; the tooltip is the same either way. Then width and height per layout, narrow and
