@@ -116,15 +116,19 @@ test('Enter до ответа на новый запрос не открывае
 });
 
 test('New session, Open terminal, Open on <host> и Open in Codex/Antigravity в удалённом каталоге тоже называют причину', () => {
-  const run = (row, id) => {
+  const run = (row, id, config = { actions: [] }) => {
     const seen = [];
     const context = {
-      CONFIG: { actions: [] }, actionsFor: () => [{ id }], sessionName: r => r.label,
+      CONFIG: config, actionsFor: () => [{ id }], sessionName: r => r.label,
       showNotice: () => seen.push('gone'),
       newSessionHere: () => seen.push('new'), openTerminalHere: () => seen.push('terminal'),
       openViaManager: () => seen.push('open-remote'),
       vendorNewHere: (r, vendor) => seen.push(`${vendor}-new`),
-      window: { Vendors: require('../frontend-src/vendors') },
+      invoke: () => { seen.push('configured'); return Promise.resolve(); },
+      window: {
+        Vendors: require('../frontend-src/vendors'),
+        PathMap: { buildActionArgv: () => ['x'], mapRowPath: () => '' },
+      },
     };
     vm.createContext(context);
     vm.runInContext(pageFunction('showGone') + pageFunction('runAction'), context);
@@ -135,4 +139,7 @@ test('New session, Open terminal, Open on <host> и Open in Codex/Antigravity в
     assert.deepStrictEqual(run({ id: 'a', label: 'x', cwd: '/gone', missing: true }, id), ['gone'], id);
     assert.deepStrictEqual(run({ id: 'a', label: 'x', cwd: '/here' }, id), [id], id);
   }
+  // Настроенное действие с тем же id главнее встроенного и тут.
+  const own = { actions: [{ id: 'codex-new' }] };
+  assert.deepStrictEqual(run({ id: 'a', label: 'x', cwd: '/gone', missing: true }, 'codex-new', own), ['configured']);
 });
