@@ -27,6 +27,12 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// Нажатие ждёт дольше: менеджер до ответа ждёт вставку в окно сессии (его
 /// срок всего нажатия — 6 с), плюс лаг сети.
 const PRESS_TIMEOUT: Duration = Duration::from_secs(10);
+/// Кадр `resumable`: менеджер поднимает закрытую сессию и до 25 с ждёт отметки хука.
+const RESUME_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn press_timeout(resumable: bool) -> Duration {
+    if resumable { RESUME_TIMEOUT } else { PRESS_TIMEOUT }
+}
 
 /// Отказ менеджера прежней версии: маршрута у него нет, и 404 — не «сессии
 /// нет», а «обновите менеджер». Видит человек — по-английски.
@@ -95,7 +101,7 @@ fn agent(timeout: Duration) -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(timeout).redirects(0).build()
 }
 
-fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serde_json::Value, String> {
+fn finish(route: &str, timeout: Duration, sent: Result<ureq::Response, ureq::Error>) -> Result<serde_json::Value, String> {
     match sent {
         Ok(resp) => {
             let code = resp.status();
@@ -111,7 +117,7 @@ fn finish(route: &str, sent: Result<ureq::Response, ureq::Error>) -> Result<serd
         // Молчание на нажатие — не отказ: ответ мог уже напечататься.
         Err(other) if route == PRESS_ROUTE && crate::manager_http::read_timed_out(&other) => Err(format!(
             "no reply from the manager in {} s - the answer may still be in the input box, check the session window",
-            PRESS_TIMEOUT.as_secs()
+            timeout.as_secs()
         )),
         Err(other) => Err(format!("manager refused {route}: {other}")),
     }
@@ -133,7 +139,7 @@ pub fn frame(
 ) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, FRAME_ROUTE)?;
     let agent = agent(TIMEOUT);
-    finish(FRAME_ROUTE, agent.get(&frame_url(port, id, include_seen, hwnd, entry)).call())
+    finish(FRAME_ROUTE, TIMEOUT, agent.get(&frame_url(port, id, include_seen, hwnd, entry)).call())
 }
 
 /// `waiting` для значка трея. Менеджер прежней версии маршрута не знает (404) —
@@ -141,7 +147,7 @@ pub fn frame(
 pub fn waiting(http: &str) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, WAITING_ROUTE)?;
     let url = format!("http://127.0.0.1:{port}{WAITING_ROUTE}");
-    match finish(WAITING_ROUTE, agent(TIMEOUT).get(&url).call()) {
+    match finish(WAITING_ROUTE, TIMEOUT, agent(TIMEOUT).get(&url).call()) {
         Err(e) if e == NOT_SUPPORTED => frame(http, None, false, None, None),
         reply => reply,
     }
@@ -150,12 +156,14 @@ pub fn waiting(http: &str) -> Result<serde_json::Value, String> {
 /// Отправить выбор `{id, version, picks}` (и `includeSeen`, когда страница его
 /// положила). Тело уходит как есть: проверяет его менеджер (400 с причиной на
 /// кривое).
-pub fn press(http: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+pub fn press(http: &str, body: &serde_json::Value, resumable: bool) -> Result<serde_json::Value, String> {
     let port = endpoint_or_refusal(http, PRESS_ROUTE)?;
-    let agent = agent(PRESS_TIMEOUT);
+    let timeout = press_timeout(resumable);
+    let agent = agent(timeout);
     let url = format!("http://127.0.0.1:{port}{PRESS_ROUTE}");
     finish(
         PRESS_ROUTE,
+        timeout,
         agent.post(&url).set("Content-Type", "application/json").send_string(&body.to_string()),
     )
 }
@@ -204,9 +212,10 @@ pub async fn answers_frame(
 pub async fn answers_press(
     poller: tauri::State<'_, crate::poller::Poller>,
     body: serde_json::Value,
+    resumable: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     let http = endpoint_now(&poller)?;
-    tauri::async_runtime::spawn_blocking(move || press(&http, &body))
+    tauri::async_runtime::spawn_blocking(move || press(&http, &body, resumable == Some(true)))
         .await
         .map_err(|e| format!("answers_press task failed: {e}"))?
 }
@@ -389,7 +398,7 @@ mod tests {
     fn a_silent_manager_is_not_called_a_refusal() {
         use std::io::{Error, ErrorKind};
         let failed = |route, kind| {
-            finish(route, Err(ureq::Error::from(Error::new(kind, "os error 10060")))).unwrap_err()
+            finish(route, PRESS_TIMEOUT, Err(ureq::Error::from(Error::new(kind, "os error 10060")))).unwrap_err()
         };
         assert_eq!(
             failed(PRESS_ROUTE, ErrorKind::TimedOut),
@@ -401,12 +410,19 @@ mod tests {
         assert!(failed(FRAME_ROUTE, ErrorKind::TimedOut).starts_with("manager refused "));
     }
 
+    /// `resumable` ждёт дольше: менеджер поднимает сессию и до 25 с ждёт отметки хука.
+    #[test]
+    fn a_resumable_press_waits_longer() {
+        assert_eq!(press_timeout(false), Duration::from_secs(10));
+        assert_eq!(press_timeout(true), Duration::from_secs(30));
+    }
+
     /// Без адреса и с кривым адресом — отказ до сети, текстом для статуслайна.
     #[test]
     fn no_or_malformed_address_is_refused_before_any_network() {
         assert_eq!(frame("", None, false, None, None), Err("this machine's manager has no http address".into()));
         assert_eq!(
-            press("bad", &serde_json::json!({})),
+            press("bad", &serde_json::json!({}), false),
             Err("manager address is malformed: bad (route /claude-wt/session-answers/press)".into()),
         );
     }

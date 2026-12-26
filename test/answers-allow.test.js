@@ -149,7 +149,7 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
     document: { activeElement: null },
     CONFIG: { answersAfterSend: 'stay' },
     answersState: initialState(s1),
-    answersSeq: 0, answersLog: null, answersBusy: false, answersEnding: false, answersDone: new Set(),
+    answersSeq: 0, answersLog: null, answersBusy: false, answersReopening: new Set(), answersEnding: false, answersDone: new Set(),
     answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0, answersHtml: '',
     answersDraft: null, answersLastOpt: null, replyShown: false,

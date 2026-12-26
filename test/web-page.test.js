@@ -252,7 +252,7 @@ function answersPage(frame) {
     CONFIG: { annotateKey: 'Alt+Q' },
     answersState: PickerAnswers.initialState(frame),
     answersDone: new Set(), answersPicks: new Map(), answersReplies: new Map(),
-    answersDraft: null, answersBusy: false, answersEnding: null,
+    answersDraft: null, answersBusy: false, answersReopening: new Set(), answersEnding: null,
     answersNotes: new Map(),
     answersReply: { focus: () => {} },
     shownModeAndQuery: () => ({ mode: 'answers' }),

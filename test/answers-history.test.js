@@ -226,7 +226,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }, { lo
     answersLog: null,
     answersRow: () => row,
     answersState: A.initialState(first),
-    answersBusy: false,
+    answersBusy: false, answersReopening: new Set(),
     answersEnding: false,
     answersSeq: 0,
     answersLastSeq: 0,
