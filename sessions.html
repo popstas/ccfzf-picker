@@ -4006,7 +4006,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function saveSnoozeState() {
     return invoke('save_snooze', { snooze: snoozeState })
       .then(tellMarks)
-      .catch((e) => { error = String(e); render(); });
+      .catch((e) => {
+        error = String(e);
+        // Панель ответов `error` не показывает: snooze пропал бы молча.
+        if (answersState) showNotice(`Snooze not saved: ${error}`);
+        render();
+      });
   }
 
   /** Поставить JS-таймер до ближайшего истечения snooze. */
