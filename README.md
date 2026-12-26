@@ -185,10 +185,10 @@ and a session opens in the terminal of your choice.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
   Tab moves on and keeps what you typed). A Claude Code session that closed itself
   (`claude-wt session close --self`) keeps its final summary here, marked
-  `session closed`, until you press `q` — or not at all if you looked at its
+  `closed`, until you press `q` — or not at all if you looked at its
   window after the summary — for up to 7 days; `e` reopens it, and there is
-  nothing to close or snooze. You can still reply: a closed Claude Code session
-  shows `reply reopens it in background`, and sending starts it again minimized,
+  nothing to close or snooze. You can still reply to a closed Claude Code session:
+  sending starts it again minimized,
   without touching focus, with your answer as its first message (only on its
   latest message; a recent windows11-manager). The same goes for a closed session
   shown because it has no window. `N sessions waiting` counts it, after the

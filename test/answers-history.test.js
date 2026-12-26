@@ -168,7 +168,7 @@ test('шапка и строка клавиш при total > 1', () => {
   const html = A.render(state());
   assert.ok(html.includes(`answer 2 of 3 · ${hhmm(1797895160)}</span>`), html);
   assert.ok(keysOf(html).includes('Ctrl+↑ older · Ctrl+↓ newer'));
-  assert.ok(A.render(A.initialState(review())).includes(`answer 2 of 3 · ${hhmm(1797895160)} · summary</span>`));
+  assert.ok(A.render(A.initialState(review())).includes(`answer 2 of 3 · ${hhmm(1797895160)}</span>`));
   const none = A.initialState({ kind: 'none', id: 's1', entry: 'live', history: history({ at: null }) });
   assert.ok(A.render(none).includes('answer 2 of 3</span>'));
   assert.ok(A.render(none).includes('Ctrl+↑ older'));
