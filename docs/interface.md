@@ -71,7 +71,9 @@ The picker has up to three windows, and all of them can be open at once: the
   adding no tray icon and no hotkeys, and the running one is left as it is. To
   start another copy, quit the running one from the tray menu first.
 - The session list is read from the aggregator every second only while the list
-  is shown. With only Ask and Answer open it is read every ten seconds, so the
+  is shown — over one long `ssh` connection when the host's `ccfzf` offers a
+  stream, by a separate request each time otherwise or when the stream breaks.
+  With only Ask and Answer open it is read every ten seconds, so the
   session status, ages, cache timer and `@` suggestions there can lag by that
   much; showing any picker window, a sent answer and a written task status read
   it at once. The questions and text in Answer come from the window manager and

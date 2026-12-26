@@ -37,6 +37,7 @@ mod requests;
 mod single_instance;
 mod state_memo;
 mod state_source;
+mod state_stream;
 mod tracker_signal;
 mod tray_unread;
 mod usage;

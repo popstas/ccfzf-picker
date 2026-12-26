@@ -220,6 +220,14 @@ pub fn fetch(
     serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --state: {e}"))
 }
 
+/// Долгий клиент службы вместо опроса (`state_stream.rs`): строка ответа раз в
+/// `interval` секунд. Звать только источник, объявивший `follow`.
+pub fn follow_command(ssh_host: &str, interval: u64) -> std::process::Command {
+    let mut cmd = ssh(ssh_host);
+    cmd.arg(format!("ccfzf --follow --interval {interval}"));
+    cmd
+}
+
 /// Общие опции ssh для обоих вызовов.
 ///
 /// Второй список опций разошёлся бы с первым молча: отказ ssh виден только

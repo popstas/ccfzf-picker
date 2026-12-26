@@ -88,11 +88,11 @@ fn merge_list(out: &mut Map<String, Value>, incoming: &Value, list: &str, key: &
 /// Верхние поля берутся у первого источника, включая легаси-пару
 /// `windowHost`/`windowPid` (окно одно на весь ответ у старого агрегатора):
 /// второй источник этой дороги не касается.
-pub fn merge_states(parts: &[(Source, Value)]) -> Value {
+pub fn merge_states<V: std::borrow::Borrow<Value>>(parts: &[(Source, V)]) -> Value {
     let mut tagged: Vec<Value> = parts
         .iter()
         .map(|(source, state)| {
-            let mut copy = state.clone();
+            let mut copy = state.borrow().clone();
             tag(&mut copy, &source.label());
             copy
         })
