@@ -8,6 +8,13 @@ pub const VISIBLE_TICK: Duration = Duration::from_secs(1);
 /// статус сессии, возраст и подсказки `@`, а каждый опрос стоит ssh, прохода
 /// агрегатора и перерисовки скрытого списка.
 pub const PANEL_TICK: Duration = Duration::from_secs(10);
+/// Такт местного источника: каждый его вызов — запуск python на этой машине
+/// (125-141 мс процессора на ноутбуке), а раз в секунду меняться там нечему.
+/// Своё действие, показ, `poll_now` и трекер спрашивают его вне очереди.
+pub const LOCAL_TICK: Duration = Duration::from_secs(10);
+/// Как часто неизменный поток всё же сливается заново: метки продления
+/// (`auto_compact::mark_extend`) меняются со временем, а не с ответом.
+const MARKS_REFRESH: Duration = Duration::from_secs(30);
 /// Нижний такт скрытого окна.
 pub const BACKGROUND_MIN: Duration = Duration::from_secs(60);
 /// Потолок бэкоффа. Восемь минут — из задачи; выше подниматься нельзя:
@@ -128,7 +135,11 @@ pub fn fingerprint(state: &serde_json::Value) -> String {
 }
 
 use crate::state_source::Source;
+use crate::state_stream::{self, Streams, Took};
 use crate::tracker_signal;
+use serde_json::Value;
+use std::borrow::Borrow;
+use std::collections::HashMap;
 
 /// Сложить ответы источников в пару «состояние, текст отказа».
 ///
@@ -138,9 +149,7 @@ use crate::tracker_signal;
 ///
 /// Отказ называет источник поимённо: `local: ccfzf not found` и
 /// `remote-host: exited with 255` — разные беды, и чинят их в разных местах.
-pub fn combine(
-    parts: Vec<(Source, Result<serde_json::Value, String>)>,
-) -> (Option<serde_json::Value>, String) {
+pub fn combine<V: Borrow<Value>>(parts: Vec<(Source, Result<V, String>)>) -> (Option<Value>, String) {
     let mut good = Vec::new();
     let mut errors = Vec::new();
     for (source, part) in parts {
@@ -171,16 +180,96 @@ pub fn poll_once(
     fresh_dump: bool,
     memo: &Mutex<crate::state_memo::Memo>,
 ) -> (Option<serde_json::Value>, String) {
-    let parts = sources
+    combine(sources.iter().map(|s| (s.clone(), ask(s, fresh_dump, memo))).collect())
+}
+
+fn ask(source: &Source, fresh_dump: bool, memo: &Mutex<crate::state_memo::Memo>) -> Result<Value, String> {
+    crate::state_memo::fetch_with(memo, source, |key| crate::state_source::fetch(source, fresh_dump, key))
+}
+
+/// Кого спрашивать этим витком. На сигнал и всплеск (`planned` — ложь) — всех;
+/// плановым тактом ssh — пока у него нет живого потока, местный — раз в
+/// `LOCAL_TICK`, а между этим в слиянии стоит прошлый его ответ.
+pub(crate) fn due_sources<'a>(
+    sources: &'a [Source],
+    planned: bool,
+    local_asked: Option<std::time::Instant>,
+    now: std::time::Instant,
+    streams: &Streams,
+) -> Vec<&'a Source> {
+    sources
         .iter()
-        .map(|s| {
-            let part = crate::state_memo::fetch_with(memo, s, |key| {
-                crate::state_source::fetch(s, fresh_dump, key)
-            });
-            (s.clone(), part)
+        .filter(|s| {
+            !planned
+                || match s {
+                    Source::Local => local_asked.map_or(true, |at| now.duration_since(at) >= LOCAL_TICK),
+                    Source::Ssh(_) => streams.answer(s).is_none(),
+                }
         })
-        .collect();
-    combine(parts)
+        .collect()
+}
+
+/// Что слить: у спрошенного только что — его ответ, у остальных — ответ живого
+/// потока, а без потока — последний спрошенный.
+pub(crate) fn parts_of<'a>(
+    sources: &[Source],
+    polled: &'a HashMap<String, Result<Value, String>>,
+    streams: &'a Streams,
+    fetched: &[&Source],
+) -> Vec<(Source, Result<&'a Value, String>)> {
+    sources
+        .iter()
+        .filter_map(|s| {
+            let live = streams.answer(s).filter(|_| !fetched.contains(&s));
+            let part = match live {
+                Some(v) => Ok(v),
+                None => polled.get(&s.label())?.as_ref().map_err(Clone::clone),
+            };
+            Some((s.clone(), part))
+        })
+        .collect()
+}
+
+/// Слить ответы, запомнить и отдать окнам. `true` — документ изменился.
+fn accept(
+    app: &tauri::AppHandle,
+    parts: Vec<(Source, Result<&Value, String>)>,
+    visible: bool,
+    cache: &Mutex<Cache>,
+    prev_fingerprint: &mut Option<String>,
+    sent: &mut Option<Stamp>,
+) -> bool {
+    let (state, error) = combine(parts);
+    let Some(mut state) = state else {
+        cache.lock().unwrap().error = error;
+        // Показанному окну об отказе говорим сразу; скрытому — некому, и оно
+        // узнает при показе.
+        if visible {
+            publish(app, cache, sent, false);
+        }
+        // Отказ — это «не изменилось»: сеть, лежащая десять минут, не повод
+        // десять минут долбить ssh.
+        return false;
+    };
+    let fp = fingerprint(&state);
+    let changed = prev_fingerprint.as_deref() != Some(fp.as_str());
+    *prev_fingerprint = Some(fp.clone());
+    crate::project_hotkeys::apply_from_state(app, &state);
+    // После отпечатка: метка меняется со временем, и бэкофф она сбивать не
+    // должна. Битый конфиг — без меток, о нём говорит статуслайн.
+    if let Ok(config) = crate::load_config() {
+        let snooze = crate::load_json("snooze.json").unwrap_or_default();
+        crate::auto_compact::mark_extend(&mut state, &config, &snooze, crate::auto_compact::now_sec());
+    }
+    let print = format!("{fp}\n{}", extend_marks(&state));
+    {
+        let mut cache = cache.lock().unwrap();
+        cache.state = Some(state);
+        cache.error = error;
+        cache.print = print;
+    }
+    publish(app, cache, sent, false);
+    changed
 }
 
 /// Освежить дампы всех источников, ничего себе не забирая.
@@ -241,6 +330,12 @@ enum Signal {
     /// Обновлён дедлайн snooze: перезапустить сон с секундным нарезанием,
     /// не ломая расписание опросов и не запуская лишний ssh.
     Snooze,
+    /// Строка потока или его конец (`state_stream.rs`). Расписания не сдвигает.
+    Stream(state_stream::Event),
+    /// Сменились настройки: потоки закрыть и опросить заново.
+    Config,
+    /// Пикер поменял что-то в списке сам: спросить все источники вне очереди.
+    Acted,
 }
 
 /// Последнее, что известно об агрегаторе.
@@ -252,6 +347,48 @@ enum Signal {
 struct Cache {
     state: Option<serde_json::Value>,
     error: String,
+    /// Отпечаток `state` без «сейчас», но с метками продления: по нему решается,
+    /// слать ли окнам документ заново (`needs_state`).
+    print: String,
+}
+
+/// Чем один отправленный `state` отличается от другого.
+type Stamp = (String, String);
+
+/// Слать ли окнам полный `state`. `false` — с прошлой отправки изменилось только
+/// «сейчас», и хватит `tick`. `force` — показ окна, `poll_now`, смена настроек.
+fn needs_state(sent: &mut Option<Stamp>, now: Stamp, force: bool) -> bool {
+    let full = force || sent.as_ref() != Some(&now);
+    *sent = Some(now);
+    full
+}
+
+/// Метки `autoExtend` (`auto_compact::mark_extend`): ставятся после отпечатка и
+/// меняются со временем, а странице о них узнать надо.
+fn extend_marks(state: &serde_json::Value) -> String {
+    let marked = state.get("sessions").and_then(|v| v.as_array()).into_iter().flatten()
+        .filter(|s| s.get("autoExtend").and_then(|v| v.as_bool()) == Some(true));
+    marked.filter_map(|s| s.get("id").and_then(|v| v.as_str())).collect::<Vec<_>>().join(" ")
+}
+
+/// Тело `tick`: время ответа — странице по нему решать, стар ли список.
+fn tick_body(cache: &Cache) -> serde_json::Value {
+    serde_json::json!({ "generated": cache.state.as_ref().and_then(|s| s.get("generated")).cloned() })
+}
+
+/// Отдать окнам то, что в кэше: документ, а неизменный — одним `tick`. Замок на
+/// кэше отпускается до отправки: `is_visible` ждёт главного потока, а тот берёт
+/// тот же замок в `snapshot`.
+fn publish(app: &tauri::AppHandle, cache: &Mutex<Cache>, sent: &mut Option<Stamp>, force: bool) {
+    let (event, body) = {
+        let cache = cache.lock().unwrap();
+        if needs_state(sent, (cache.print.clone(), cache.error.clone()), force) {
+            ("state", payload(&cache))
+        } else {
+            ("tick", tick_body(&cache))
+        }
+    };
+    emit_windows(app, event, &body);
 }
 
 /// Отправитель под мьютексом, а не голый.
@@ -289,11 +426,17 @@ fn state_targets(visible: [bool; 3]) -> impl Iterator<Item = crate::Win> {
         .map(|(win, _)| win)
 }
 
-/// Дорога `state` из потока опроса. Звать без замка на кэше: `is_visible` ждёт
-/// главного потока, а тот берёт тот же замок в `snapshot`.
-fn emit_state(app: &tauri::AppHandle, body: &serde_json::Value) {
+/// Имя события окна: `state-picker`, `tick-ask`… Своё у каждого: Tauri 2 исполняет
+/// нагрузку в каждом webview со слушателем имени, кому бы `emit_to` ни слал, и
+/// скрытые Ask и Answer разбирали бы весь список на каждом такте.
+fn window_event(kind: &str, win: crate::Win) -> String {
+    format!("{kind}-{}", win.label())
+}
+
+/// Дорога `state` и `tick` из потока опроса. Звать без замка на кэше (`publish`).
+fn emit_windows(app: &tauri::AppHandle, kind: &str, body: &serde_json::Value) {
     for win in state_targets(crate::Win::ALL.map(|w| w.visible(app))) {
-        let _ = app.emit_to(win.label(), "state", body);
+        let _ = app.emit_to(win.label(), &window_event(kind, win), body);
     }
 }
 
@@ -302,6 +445,8 @@ enum Woke {
     Got(Signal),
     Elapsed,
     Tracker,
+    /// Поток умер или замолчал: его источник опрашивается тотчас.
+    StreamDown,
     Gone,
 }
 
@@ -330,28 +475,43 @@ fn check_snooze_due(app: &tauri::AppHandle, snooze_due: &AtomicU64) {
 /// восьми минут, и всё это время поток нечем разбудить, кроме сигнала из
 /// канала. Без сторожа и без активного snooze (показанный список, выключенный
 /// фон) спим одним куском — лишний системный вызов в секунду там ни за что.
-fn wait_for<F: FnMut()>(
+///
+/// `streaming` — есть запущенные потоки: тишину в них тоже замечает этот сон.
+/// `on` зовётся на каждом куске (`None`) и на каждую весть потока; `true` —
+/// поток умер, пора проснуться.
+fn wait_for<F: FnMut(Option<state_stream::Event>) -> bool>(
     rx: &Receiver<Signal>,
     wait: Duration,
     mut watcher: Option<&mut tracker_signal::Watcher>,
     snooze_due: &AtomicU64,
-    mut on_snooze_tick: F,
+    streaming: bool,
+    mut on: F,
 ) -> Woke {
     let deadline = std::time::Instant::now() + wait;
     loop {
-        on_snooze_tick();
+        // Сперва всё, что накопилось, пока поток опроса сидел в ssh: иначе
+        // тишину мерили бы по неразобранным строкам и убивали живой поток.
+        let queued = rx.try_recv().ok();
+        let idle = queued.is_none();
+        if idle && on(None) {
+            return Woke::StreamDown;
+        }
         let left = deadline.saturating_duration_since(std::time::Instant::now());
-        if left.is_zero() {
+        if idle && left.is_zero() {
             return Woke::Elapsed;
         }
         let has_snooze = snooze_due.load(Ordering::Relaxed) > 0;
-        let slice = if watcher.is_some() || has_snooze { left.min(SIGNAL_TICK) } else { left };
-        match rx.recv_timeout(slice) {
+        let slice = if watcher.is_some() || has_snooze || streaming { left.min(SIGNAL_TICK) } else { left };
+        match queued.map_or_else(|| rx.recv_timeout(slice), Ok) {
             Ok(Signal::Snooze) => continue,
+            Ok(Signal::Stream(event)) => {
+                if on(Some(event)) {
+                    return Woke::StreamDown;
+                }
+            }
             Ok(signal) => return Woke::Got(signal),
             Err(RecvTimeoutError::Disconnected) => return Woke::Gone,
             Err(RecvTimeoutError::Timeout) => {
-                on_snooze_tick();
                 if let Some(w) = watcher.as_deref_mut() {
                     if w.changed() {
                         return Woke::Tracker;
@@ -379,10 +539,25 @@ impl Poller {
         let thread_settings = Arc::clone(&settings);
         let thread_memo = Arc::clone(&memo);
         let thread_snooze_due = Arc::clone(&next_snooze_due);
+        let stream_tx = tx.clone();
         std::thread::spawn(move || {
+            let mut streams = Streams::new(Box::new(move |source, interval, id| {
+                let Source::Ssh(host) = source else { return Err("not an ssh source".to_string()) };
+                let (tx, label) = (stream_tx.clone(), source.label());
+                state_stream::ssh_follow(host, interval, move |msg| {
+                    let _ = tx.send(Signal::Stream(state_stream::Event { label: label.clone(), id, msg }));
+                })
+            }));
+            // Последний спрошенный ответ по источнику: с ним сливается строка потока.
+            let mut polled: HashMap<String, Result<Value, String>> = HashMap::new();
+            // Когда кэш собран из строки потока; после опроса `None`.
+            let mut merged_at: Option<std::time::Instant> = None;
+            let mut local_asked: Option<std::time::Instant> = None;
+            let mut scheduled = false;
             let mut visible = false;
             let mut delay = BACKGROUND_MIN;
             let mut prev_fingerprint: Option<String> = None;
+            let mut sent: Option<Stamp> = None;
             // Номер шага и момент действия. Якорь, а не флаг: опрос
             // отмеряется от `Opened`, и чем бы поток ни разбудили посреди
             // расписания, точки опроса не сдвигаются.
@@ -400,12 +575,16 @@ impl Poller {
 
                 // Каждый виток, а не по сигналу: список скрыт при открытом
                 // Answer — `Hidden` не приходит, пока видно хоть одно окно. Без
-                // замка на кэше, как в `emit_state`.
+                // замка на кэше, как в `publish`.
                 let list = visible && crate::Win::Picker.visible(&app);
 
                 // Спрашивать некого — единственная проверка ненастроенности.
                 // Раньше их было две, и вторая молчала бы, разойдясь с первой.
                 let idle = sources.is_empty() || (!visible && !background);
+                // Потоки — только пока видно окно: списку раз в секунду, одним
+                // Ask или Answer — как их опросу.
+                let interval = visible.then(|| if list { VISIBLE_TICK } else { PANEL_TICK }.as_secs());
+                streams.sync(&sources, interval, std::time::Instant::now());
                 if sources.is_empty() {
                     let mut cache = thread_cache.lock().unwrap();
                     // Текст общий на все три места, где он виден человеку
@@ -415,10 +594,9 @@ impl Poller {
                     cache.error =
                         "no source: set the host with sessions, or turn on sessions from this machine"
                             .to_string();
+                    drop(cache);
                     if visible {
-                        let body = payload(&cache);
-                        drop(cache);
-                        emit_state(&app, &body);
+                        publish(&app, &thread_cache, &mut sent, false);
                     }
                 }
                 // Всплеск идёт, только когда скрыты все окна: показанный список
@@ -462,43 +640,29 @@ impl Poller {
                     }
                 } else if !idle && due {
                     let fresh_dump = bursting.is_some();
-                    let (state, error) = poll_once(&sources, fresh_dump, &thread_memo);
-                    let changed = match state {
-                        Some(mut state) => {
-                            let fp = fingerprint(&state);
-                            let changed = prev_fingerprint.as_deref() != Some(fp.as_str());
-                            prev_fingerprint = Some(fp);
-                            crate::project_hotkeys::apply_from_state(&app, &state);
-                            // После отпечатка: метка меняется со временем, и
-                            // бэкофф она сбивать не должна. Битый конфиг —
-                            // без меток, о нём говорит статуслайн.
-                            if let Ok(config) = crate::load_config() {
-                                let snooze = crate::load_json("snooze.json").unwrap_or_default();
-                                crate::auto_compact::mark_extend(&mut state, &config, &snooze, crate::auto_compact::now_sec());
+                    let now = std::time::Instant::now();
+                    let planned = scheduled && bursting.is_none();
+                    let due = due_sources(&sources, planned, local_asked, now, &streams);
+                    if due.contains(&&Source::Local) {
+                        local_asked = Some(now);
+                    }
+                    let mut changed = false;
+                    if !due.is_empty() {
+                        for source in &due {
+                            let part = ask(source, fresh_dump, &thread_memo);
+                            if let Ok(answer) = &part {
+                                streams.note(source, answer);
                             }
-                            let mut cache = thread_cache.lock().unwrap();
-                            cache.state = Some(state);
-                            cache.error = error;
-                            let body = payload(&cache);
-                            drop(cache);
-                            emit_state(&app, &body);
-                            changed
+                            polled.insert(source.label(), part);
                         }
-                        None => {
-                            let mut cache = thread_cache.lock().unwrap();
-                            cache.error = error;
-                            // Показанному окну об отказе говорим сразу;
-                            // скрытому — некому, и оно узнает при показе.
-                            if visible {
-                                let body = payload(&cache);
-                                drop(cache);
-                                emit_state(&app, &body);
-                            }
-                            // Отказ — это «не изменилось»: сеть, лежащая
-                            // десять минут, не повод десять минут долбить ssh.
-                            false
-                        }
-                    };
+                        let parts = parts_of(&sources, &polled, &streams, &due);
+                        changed = accept(&app, parts, visible, &thread_cache, &mut prev_fingerprint, &mut sent);
+                        merged_at = None;
+                    } else if visible && sources.iter().all(|s| streams.answer(s).is_none()) {
+                        // Спрашивать некого (один местный между своими тактами),
+                        // а поток не тикает: время странице всё равно идёт.
+                        publish(&app, &thread_cache, &mut sent, false);
+                    }
                     if let Some((step, started)) = bursting {
                         // Шаг съеден: следующий отмеряется от того же якоря.
                         burst = burst_next(step).map(|(next, _)| (next, started));
@@ -538,13 +702,50 @@ impl Poller {
                 // ради снимка для проектного хоткея, а хоткей нажимает тот, кого
                 // за машиной нет.
                 let watching = !list && !idle && !away;
-                match wait_for(
+                let streaming = streams.running();
+                let woke = wait_for(
                     &rx,
                     wait,
                     if watching { Some(&mut watcher) } else { None },
                     &thread_snooze_due,
-                    || check_snooze_due(&app, &thread_snooze_due),
-                ) {
+                    streaming,
+                    |event| {
+                        check_snooze_due(&app, &thread_snooze_due);
+                        let now = std::time::Instant::now();
+                        let Some(event) = event else { return streams.expire(now) };
+                        let took = streams.take(event, now);
+                        // Плановый такт никого не отдаст: местный ждёт своих
+                        // десяти секунд, остальные на потоках.
+                        let all_streaming =
+                            sources.iter().all(|s| *s == Source::Local || streams.answer(s).is_some());
+                        match took {
+                            Took::Down => return true,
+                            Took::Nothing => {}
+                            // Остальные источники опрашиваются по такту — тот и отдаст.
+                            Took::Same if !all_streaming => {}
+                            Took::Same if merged_at.is_some_and(|at| at.elapsed() < MARKS_REFRESH) => {
+                                // Изменилось одно `generated`: без слияния и копий.
+                                // Самое старое, как у слияния: местный ответ отстаёт
+                                // от потока на свои секунды.
+                                let parts = parts_of(&sources, &polled, &streams, &[]);
+                                let generated = crate::merge_state::oldest_generated(parts.iter().filter_map(|p| p.1.as_ref().ok().copied()));
+                                if let (Some(state), Some(g)) = (thread_cache.lock().unwrap().state.as_mut(), generated) {
+                                    state["generated"] = g.clone();
+                                }
+                                publish(&app, &thread_cache, &mut sent, false);
+                            }
+                            Took::Same | Took::Changed => {
+                                let parts = parts_of(&sources, &polled, &streams, &[]);
+                                accept(&app, parts, visible, &thread_cache, &mut prev_fingerprint, &mut sent);
+                                // Отброшенная старая строка дешёвой дороги не открывает.
+                                merged_at = all_streaming.then_some(now);
+                            }
+                        }
+                        false
+                    },
+                );
+                scheduled = matches!(woke, Woke::Elapsed | Woke::StreamDown);
+                match woke {
                     Woke::Got(Signal::Shown) => {
                         visible = true;
                         delay = VISIBLE_TICK;
@@ -553,10 +754,7 @@ impl Poller {
                         burst = None;
                         // Кэш отдаётся до опроса: ради этого фон и заведён —
                         // список рисуется, не дожидаясь ssh.
-                        let cache = thread_cache.lock().unwrap();
-                        let body = payload(&cache);
-                        drop(cache);
-                        emit_state(&app, &body);
+                        publish(&app, &thread_cache, &mut sent, true);
                     }
                     Woke::Got(Signal::Hidden) => {
                         visible = false;
@@ -567,16 +765,19 @@ impl Poller {
                         // посланный страницей следом, расписания не сдвинет.
                         burst = Some((0, std::time::Instant::now()));
                     }
-                    Woke::Got(Signal::Nudge) => {
-                        let cache = thread_cache.lock().unwrap();
-                        let body = payload(&cache);
-                        drop(cache);
-                        emit_state(&app, &body);
+                    Woke::Got(Signal::Nudge) => publish(&app, &thread_cache, &mut sent, true),
+                    // Вести потока разбирает `wait_for`.
+                    Woke::Got(Signal::Snooze | Signal::Stream(_)) => {}
+                    Woke::Got(Signal::Config) => {
+                        streams.reset();
+                        polled.clear();
+                        publish(&app, &thread_cache, &mut sent, true);
                     }
-                    Woke::Got(Signal::Snooze) => {}
                     // Трекер сказал, что состав окон изменился: опрос на
                     // следующем витке, без всякой задержки.
-                    Woke::Tracker | Woke::Elapsed => {}
+                    // Опрос всех — на следующем витке: такт не плановый.
+                    Woke::Got(Signal::Acted) => {}
+                    Woke::Tracker | Woke::Elapsed | Woke::StreamDown => {}
                     Woke::Gone => return,
                 }
             }
@@ -601,6 +802,13 @@ impl Poller {
         self.signal(Signal::Nudge);
     }
 
+    /// Своё действие изменило строку: местный источник иначе ждал бы до
+    /// `LOCAL_TICK`, и следующий ответ с прошлым его списком стёр бы правку.
+    /// Не `nudge`: тот отдаёт кэш, в котором правки ещё нет.
+    pub fn acted(&self) {
+        self.signal(Signal::Acted);
+    }
+
     /// Пикер открыл что-то, кончающееся терминалом.
     pub fn opened(&self) {
         self.signal(Signal::Opened);
@@ -622,7 +830,7 @@ impl Poller {
     pub fn set_config(&self, sources: Vec<Source>, background: bool) {
         *self.settings.lock().unwrap() = (sources, background);
         self.memo.lock().unwrap().clear();
-        self.signal(Signal::Nudge);
+        self.signal(Signal::Config);
     }
 
     /// Что известно прямо сейчас — для команды `poll_now`.
@@ -635,7 +843,7 @@ impl Poller {
     /// за сигнал лишь после идущего опроса по ssh.
     pub fn send_snapshot(&self, app: &tauri::AppHandle, win: crate::Win) {
         if win != crate::Win::Picker {
-            let _ = app.emit_to(win.label(), "state", self.snapshot());
+            let _ = app.emit_to(win.label(), &window_event("state", win), self.snapshot());
         }
     }
 
@@ -687,13 +895,93 @@ mod tests {
         assert_eq!(targets([true, true, true]), [Picker, Ask, Answers]);
     }
 
-    /// Мимо `emit_state` и `send_snapshot` `state` не уходит.
+    /// Мимо `publish` и `send_snapshot` `state` не уходит.
     #[test]
     fn state_has_no_other_senders() {
         let code = include_str!("poller.rs").split_once("mod tests {").unwrap().0;
-        assert_eq!(code.matches(r#", "state", "#).count(), 2);
-        assert!(!code.contains(r#"emit("state""#));
-        assert!(!include_str!("main.rs").contains(r#", "state", "#));
+        assert_eq!(code.matches(r#""state", payload("#).count(), 1);
+        assert_eq!(code.matches(r#"window_event("state", win), self.snapshot()"#).count(), 1);
+        for old in [r#", "state", "#, r#"emit("state""#, r#", "tick", "#] {
+            assert!(!code.contains(old), "событие без метки окна слышат все три: {old}");
+            assert!(!include_str!("main.rs").contains(old));
+        }
+    }
+
+    /// Имена у окон разные, и страница подписана только на своё (`ROLE`).
+    #[test]
+    fn no_window_hears_another_windows_state() {
+        use crate::Win::{Answers, Ask, Picker};
+        assert_eq!(window_event("state", Picker), "state-picker");
+        assert_eq!(window_event("state", Ask), "state-ask");
+        assert_eq!(window_event("tick", Answers), "tick-answers");
+        let page = include_str!("../../sessions.html");
+        for kind in ["state", "tick"] {
+            assert!(page.contains(&format!("listen(`{kind}-${{ROLE}}`")), "{kind}: подписка не по метке окна");
+            assert!(!page.contains(&format!("listen('{kind}")), "{kind}: подписка с именем, общим для окон");
+        }
+    }
+
+    #[test]
+    fn an_unchanged_document_is_sent_once_and_then_ticks() {
+        let mut sent = None;
+        let stamp = |print: &str, error: &str| (print.to_string(), error.to_string());
+        let same: Vec<bool> = (0..10).map(|_| needs_state(&mut sent, stamp("a", ""), false)).collect();
+        assert_eq!(same, [true, false, false, false, false, false, false, false, false, false]);
+        // Изменилась сессия, отказ, его конец, метка продления — документ заново.
+        for now in [stamp("b", ""), stamp("b", "ssh"), stamp("b", ""), stamp("b\nid", "")] {
+            assert!(needs_state(&mut sent, now, false));
+        }
+        assert!(needs_state(&mut sent, stamp("b\nid", ""), true), "показ и poll_now — всегда документ");
+    }
+
+    #[test]
+    fn queued_lines_are_read_before_the_silence_is_measured() {
+        let (tx, rx) = channel();
+        let line = || Signal::Stream(state_stream::Event { label: "h".into(), id: 1, msg: state_stream::Msg::Down });
+        tx.send(line()).unwrap();
+        tx.send(line()).unwrap();
+        let mut order = Vec::new();
+        let woke = wait_for(&rx, Duration::ZERO, None, &AtomicU64::new(0), true, |event| {
+            order.push(event.is_some());
+            false
+        });
+        assert!(matches!(woke, Woke::Elapsed));
+        assert_eq!(order, [true, true, false]);
+    }
+
+    #[test]
+    fn the_local_source_is_asked_every_ten_seconds_and_at_once_on_a_signal() {
+        let streams = Streams::new(Box::new(|_, _, _| Err("no stream".into())));
+        let sources = [Source::Ssh("h".into()), Source::Local];
+        let start = std::time::Instant::now();
+        let (mut local_asked, mut local, mut ssh) = (None, 0, 0);
+        for i in 0..30 {
+            let now = start + Duration::from_secs(i);
+            for source in due_sources(&sources, true, local_asked, now, &streams) {
+                if *source == Source::Local {
+                    local_asked = Some(now);
+                    local += 1;
+                } else {
+                    ssh += 1;
+                }
+            }
+        }
+        assert_eq!((local, ssh), (3, 30));
+        // `opened()`, `poll_now`, показ, трекер, всплеск — тотчас.
+        let now = start + Duration::from_secs(30);
+        assert_eq!(due_sources(&sources, false, Some(now), now, &streams).len(), 2);
+    }
+
+    #[test]
+    fn extend_marks_name_the_marked_sessions_only() {
+        let state = serde_json::json!({"sessions": [{"id": "a", "autoExtend": true}, {"id": "b"}]});
+        assert_eq!(extend_marks(&state), "a");
+    }
+
+    #[test]
+    fn a_tick_carries_the_time_of_the_answer_only() {
+        let cache = Cache { state: Some(serde_json::json!({"generated": 7, "sessions": []})), ..Cache::default() };
+        assert_eq!(tick_body(&cache), serde_json::json!({"generated": 7}));
     }
 
     /// Показ: снимок — до `show()` и до события, по которому страница открывает
@@ -864,7 +1152,7 @@ mod tests {
             (Source::Ssh("remote-host".into()), Err("exited with 255".to_string())),
             (Source::Local, Err("ccfzf not found".to_string())),
         ];
-        let (state, error) = combine(parts);
+        let (state, error) = combine::<serde_json::Value>(parts);
         assert!(state.is_none());
         assert!(error.contains("remote-host") && error.contains("local"), "{error}");
     }

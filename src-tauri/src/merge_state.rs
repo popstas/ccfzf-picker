@@ -78,6 +78,15 @@ fn merge_list(out: &mut Map<String, Value>, incoming: &Value, list: &str, key: &
     out.insert(list.to_string(), Value::Array(acc));
 }
 
+/// `generated` самого старого ответа.
+pub(crate) fn oldest_generated<'a>(answers: impl Iterator<Item = &'a Value>) -> Option<&'a Value> {
+    answers
+        .filter_map(|v| v.get("generated"))
+        .filter_map(|g| g.as_f64().map(|t| (t, g)))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, g)| g)
+}
+
 /// Слить ответы в документ прежней формы.
 ///
 /// Форма не меняется намеренно: страница живёт полями `lastState`
@@ -88,11 +97,11 @@ fn merge_list(out: &mut Map<String, Value>, incoming: &Value, list: &str, key: &
 /// Верхние поля берутся у первого источника, включая легаси-пару
 /// `windowHost`/`windowPid` (окно одно на весь ответ у старого агрегатора):
 /// второй источник этой дороги не касается.
-pub fn merge_states(parts: &[(Source, Value)]) -> Value {
+pub fn merge_states<V: std::borrow::Borrow<Value>>(parts: &[(Source, V)]) -> Value {
     let mut tagged: Vec<Value> = parts
         .iter()
         .map(|(source, state)| {
-            let mut copy = state.clone();
+            let mut copy = state.borrow().clone();
             tag(&mut copy, &source.label());
             copy
         })
@@ -126,12 +135,7 @@ pub fn merge_states(parts: &[(Source, Value)]) -> Value {
     // значение первого куска — его верхние поля легли в `out` целиком. В ответ
     // уходит само значение куска, а не пересобранное число: целое остаётся
     // целым, дробь — дробью.
-    let oldest = tagged
-        .iter()
-        .filter_map(|v| v.get("generated"))
-        .filter_map(|g| g.as_f64().map(|t| (t, g)))
-        .min_by(|a, b| a.0.total_cmp(&b.0));
-    if let Some((_, g)) = oldest {
+    if let Some(g) = oldest_generated(tagged.iter()) {
         out.insert("generated".to_string(), g.clone());
     }
 
@@ -204,6 +208,13 @@ mod tests {
     fn generated_is_the_oldest_part() {
         let out = merge_states(&[(remote(), state(20, &["a"])), (Source::Local, state(10, &["b"]))]);
         assert_eq!(out["generated"], 10);
+    }
+
+    /// То же для тика без слияния: там берётся из кусков по ссылкам.
+    #[test]
+    fn the_oldest_generated_of_the_parts() {
+        let (a, b, c) = (state(20, &[]), state(10, &[]), serde_json::json!({}));
+        assert_eq!(super::oldest_generated([&a, &b, &c].into_iter()), Some(&serde_json::json!(10)));
     }
 
     /// `defaultModel` — от первого ответившего источника: сессии пары с Shift

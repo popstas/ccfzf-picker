@@ -3622,9 +3622,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       hideStale: toggles.hideStale,
     });
     // hide dimmed прячет ровно то, что погашено (dimmedAt). Время — на момент
-    // пересборки; строка, перешедшая порог в тишине, спрячется на следующем
-    // изменившемся ответе — ровно тогда, когда и погаснет: периодической
-    // перерисовки у страницы нет ни для того, ни для другого.
+    // пересборки; строка, перешедшая порог в тишине, спрячется на ближайшем
+    // tick: applyTick зовёт regroup, когда набор погашенных сменился.
     const nowSec = Math.floor(Date.now() / 1000);
     refreshSnoozeResolved(nowSec);
     const isDimmed = dimmedAt(nowSec);
@@ -3837,6 +3836,44 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * свёрнутого умеет усыплять страницу целиком — фон на setInterval замолчал
    * бы молча. Здесь остаётся только разбор ответа, тот же, что был.
    */
+  // Отказ из последнего ответа — им tick стирает отказ, поставленный самой
+  // страницей: тот же срок жизни, что был, пока ответ приезжал каждый такт.
+  let answerError = '';
+  // Набор погашенных, под который собран список (`dimmedKey`).
+  let shownDimmed = '';
+
+  /** Что из строк погашено сейчас — только пока `hide dimmed` их прячет. */
+  function dimmedKey() {
+    if (ROLE !== 'picker' || !toggles.hideStale || !Array.isArray(lastState.sessions)) return '';
+    const isDimmed = dimmedAt(Math.floor(Date.now() / 1000));
+    return rowsOf(lastState).filter(isDimmed).map(row => row.id).join(' ');
+  }
+
+  /**
+   * Документ не изменился, прошло только время (`publish` в `poller.rs`). Ответ
+   * не разбирается и группы не пересобираются: всё, что считается от «сейчас»
+   * (возрасты, таймер кеша, гашение), перерисовывает render, а syncList правит
+   * только изменившиеся строки.
+   */
+  function applyTick(tick) {
+    // Под перетаскиванием пропускается, а не придерживается: следующий через такт.
+    if (drag || !Array.isArray(lastState.sessions)) return;
+    // Время ответа — по нему returnLostTask решает, мог ли список знать о задаче.
+    lastState.generated = tick.generated;
+    error = answerError;
+    const woke = advanceSnoozeNow({ silent: true });
+    // Мигание кеша и панель задач: набор меняется со временем, повтор — раз в пять минут.
+    sendWindowSets(lastState);
+    const dimmed = dimmedKey();
+    if (woke || dimmed !== shownDimmed) {
+      shownDimmed = dimmed;
+      regroup();
+    } else render();
+    returnLostTask();
+    paintAsk();
+    countReopenAnswer();
+  }
+
   function applyState(payload) {
     // Пока человек тащит заголовок, список не перерисовывается. Подача тикает
     // раз в секунду, planListSync правит изменившиеся элементы — и
@@ -3847,13 +3884,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const state = payload && payload.state;
     if (!state) {
       // Отказ без единого удачного ответа — показывать нечего, кроме отказа.
-      if (payload && payload.error) error = String(payload.error);
+      if (payload && payload.error) error = answerError = String(payload.error);
       render();
       return;
     }
     const problems = window.StateShape.validateState(state);
     if (problems.length) {
-      error = problems[0];
+      error = answerError = problems[0];
       render();
       return;
     }
@@ -3868,7 +3905,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     //
     // Отказ ssh стоит первым: он про то, что список устарел целиком, а
     // остальные — про отдельные записи в нём.
-    error = (payload && payload.error ? String(payload.error) : '')
+    error = answerError = (payload && payload.error ? String(payload.error) : '')
       || window.StateShape.projectProblems(state)[0]
       || window.StateShape.snapshotProblems(state)[0] || '';
     lastSessions = state.sessions;
@@ -3883,20 +3920,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
     advanceSnoozeNow({ closedIds: closedSnoozeIds(state, payload), silent: true });
     sendWindowSets(state);
     regroup();
+    shownDimmed = dimmedKey();
     forgetSentTasks();
     returnLostTask();
     paintAsk();
-    // Пункт трея «Reopen disconnected sessions» ждёт свежего ответа и, если
-    // разорванных в нём нет, прогрева признака (см. requestReopenDisconnected).
-    if (reopenWait && --reopenWait.left <= 0) {
-      const targets = reopenTargets(state);
-      if (targets.length || Date.now() >= reopenWait.until) {
-        const wait = reopenWait;
-        reopenWait = null;
-        clearTimeout(wait.timer);
-        reopenDisconnected(targets);
-      }
-    }
+    countReopenAnswer();
+  }
+
+  /**
+   * Пункт трея «Reopen disconnected sessions» ждёт свежих ответов (`state` или
+   * `tick`) и, если разорванных нет, прогрева признака (см.
+   * requestReopenDisconnected).
+   */
+  function countReopenAnswer() {
+    if (!reopenWait || --reopenWait.left > 0) return;
+    const targets = reopenTargets(lastState);
+    if (!targets.length && Date.now() < reopenWait.until) return;
+    const wait = reopenWait;
+    reopenWait = null;
+    clearTimeout(wait.timer);
+    reopenDisconnected(targets);
   }
 
   /*
@@ -9639,7 +9682,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
 
     // Ответ агрегатора приезжает событием: опросом распоряжается Rust.
-    await listen('state', (event) => applyState(event.payload));
+    await listen(`state-${ROLE}`, (event) => applyState(event.payload));
+    // Тот же ответ при неизменном документе — только время.
+    await listen(`tick-${ROLE}`, (event) => applyTick(event.payload));
     await listen('closed-waiting', (event) => applyClosedWaiting(event.payload));
     // Истёк срок snooze (поллер будит страницу, даже если JS-таймер спал).
     await listen('snooze-due', () => advanceSnoozeNow());

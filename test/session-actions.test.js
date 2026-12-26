@@ -110,10 +110,15 @@ test('пункт трея Reopen ждёт свежего ответа и отк�
   // Гасится один раз, после цикла: иначе строки со второй собирались бы в
   // скрытой, то есть усыплённой, странице.
   assert.match(fn[0], /\n {4}invoke\('hide_picker'\);\n {2}\}\n$/);
-  const apply = html.match(/\n {2}function applyState\(payload\) \{[\s\S]*?\n {2}\}\n/)[0];
-  assert.match(apply, /reopenWait && --reopenWait\.left <= 0/);
+  // Ответом считается и `state`, и `tick`: у неизменного списка приходят только они.
+  for (const name of ['applyState\\(payload\\)', 'applyTick\\(tick\\)']) {
+    const body = html.match(new RegExp(`\\n {2}function ${name} \\{[\\s\\S]*?\\n {2}\\}\\n`))[0];
+    assert.match(body, /countReopenAnswer\(\);/);
+  }
+  const count = html.match(/\n {2}function countReopenAnswer\(\) \{[\s\S]*?\n {2}\}\n/)[0];
+  assert.match(count, /!reopenWait \|\| --reopenWait\.left > 0/);
   // Пустой список до прогрева признака — ещё не «нет разорванных».
-  assert.match(apply, /targets\.length \|\| Date\.now\(\) >= reopenWait\.until/);
+  assert.match(count, /!targets\.length && Date\.now\(\) < reopenWait\.until/);
   assert.match(html, /reopenWait = \{\s*left: 2,\s*until: Date\.now\(\) \+ REOPEN_WARMUP_MS,/);
   const open = html.match(/\n {2}async function openSession\(row, opts = \{\}\) \{[\s\S]*?\n {2}\}\n/)[0];
   assert.match(open, /if \(!opts\.keepShown\) invoke\('hide_picker'\);/);

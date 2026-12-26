@@ -366,7 +366,8 @@ up. Every field is documented by a comment in `config.example.yml`.
 Three things worth knowing before reaching for the file:
 
 - `localSource: true` adds a second source — the picker runs `ccfzf --state` on
-  this machine as well, without ssh, and shows both lists as one.
+  this machine as well, without ssh, and shows both lists as one. This machine's
+  list is read every ten seconds, and at once after your own action in the picker.
 - `pathMap` maps remote directories onto local ones, which is what turns on the
   folder-opening actions from `actions`.
 - A matching `windowHost` plus a reachable manager is what enables window

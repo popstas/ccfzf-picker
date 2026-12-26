@@ -37,6 +37,7 @@ mod requests;
 mod single_instance;
 mod state_memo;
 mod state_source;
+mod state_stream;
 mod tracker_signal;
 mod tray_unread;
 mod usage;
@@ -1708,6 +1709,7 @@ async fn blocking<T: Send + 'static>(
 /// на всё это время.
 #[tauri::command]
 async fn set_comment(
+    app: tauri::AppHandle,
     source: String,
     id: String,
     text: String,
@@ -1716,7 +1718,9 @@ async fn set_comment(
     let source = state_source::Source::from_label(&source);
     blocking("comment", move || {
         state_source::set_comment(&source, &id, &text, &from)
-    }).await
+    }).await?;
+    app.state::<poller::Poller>().acted();
+    Ok(())
 }
 
 /// Поиск по транскриптам (`*слова` в строке поиска).
@@ -1756,9 +1760,11 @@ async fn suggest_session_name(source: String, text: String, head: bool) -> Resul
 /// `--state` полем `autoCompact: false`. `async` — по той же причине, что у
 /// `set_comment`: ssh идёт до пяти секунд.
 #[tauri::command]
-async fn set_auto_compact(source: String, id: String, on: bool) -> Result<(), String> {
+async fn set_auto_compact(app: tauri::AppHandle, source: String, id: String, on: bool) -> Result<(), String> {
     let source = state_source::Source::from_label(&source);
-    blocking("auto-compact", move || state_source::set_auto_compact(&source, &id, on)).await
+    blocking("auto-compact", move || state_source::set_auto_compact(&source, &id, on)).await?;
+    app.state::<poller::Poller>().acted();
+    Ok(())
 }
 
 /// Закрыть сессию (`w` режима ответов): `claude-wt session end` на машине
