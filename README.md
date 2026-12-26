@@ -187,7 +187,11 @@ and a session opens in the terminal of your choice.
   (`claude-wt session close --self`) keeps its final summary here, marked
   `session closed`, until you press `q` — or not at all if you looked at its
   window after the summary — for up to 7 days; `e` reopens it, and there is
-  nothing to close, reply to or snooze. `N sessions waiting` counts it, after the
+  nothing to close or snooze. You can still reply: a closed Claude Code session
+  shows `reply reopens it in background`, and sending starts it again minimized,
+  without touching focus, with your answer as its first message (only on its
+  latest message; a recent windows11-manager). The same goes for a closed session
+  shown because it has no window. `N sessions waiting` counts it, after the
   live ones. Until then the list keeps it in a `Closed` group right before
   `Snoozed`, even with only live sessions shown. Needs ccfzf and
   windows11-manager recent enough to report closed sessions.

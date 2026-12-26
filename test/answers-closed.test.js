@@ -9,6 +9,7 @@ const vm = require('node:vm');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const AnswersLog = require('../frontend-src/answers-log.js');
+const TaskStatus = require('../frontend-src/task-status.js');
 const keysOf = require('./keys-of');
 const SessionWindows = require('../frontend-src/session-windows.js');
 const { countWaiting } = require('../frontend-src/session-actions.js');
@@ -107,6 +108,7 @@ function fromAnswers(sessions, frame) {
     rowsOf: state => state.sessions,
     answersState: { frame },
     openSession: row => calls.push(['open', row.id]),
+    answersReopening: new Set(),
     focusSession: row => calls.push(['focus', row.id]),
     showNotice: text => calls.push(['notice', text]),
     render: () => {},
@@ -191,4 +193,185 @@ test('страница из лога закрытой сессии остаёт�
   assert.strictEqual(frame.closed, true);
   assert.strictEqual(PickerAnswers.onKey(PickerAnswers.initialState(frame), 'w').end, undefined);
   assert.ok(!('closed' in AnswersLog.logFrame({ entry: 'log-1' }, { id: 'a' }, pages)));
+});
+
+// ── `resumable`: Send поднимает закрытую сессию и отдаёт ей ответ ──────────
+
+// Как по контракту менеджера: без `readOnly` и `reason`, с `notesOk`.
+const RESUMABLE = { id: 'c1', version: 'v1', kind: 'review', closed: true, resumable: true, notesOk: true, text: 'Done.', waiting: [] };
+const QUESTIONS = [1, 2].map(n => ({ n, text: `q${n}`, options: [{ letter: 'a', text: 'x' }, { letter: 'b', text: 'y' }] }));
+const resumable = (over = {}) => PickerAnswers.initialState({ ...RESUMABLE, ...over });
+const asking = (over = {}) => resumable({ kind: 'choices', questions: QUESTIONS, ...over });
+
+test('resumable: r и Enter открывают поле ответа, Enter в нём отправляет', () => {
+  for (const state of [resumable(), resumable({ kind: 'none', text: undefined })]) {
+    for (const key of ['r', 'Enter']) assert.deepStrictEqual(PickerAnswers.onKey(state, key).state.reply, { text: '' }, key);
+    const sent = PickerAnswers.onKey(PickerAnswers.setReply(state, 'go on'), 'Enter').send;
+    assert.deepStrictEqual(sent, { id: 'c1', version: 'v1', picks: [], notes: 'go on' });
+  }
+});
+
+test('resumable: буквы, цифры, комментарии и Send', () => {
+  let state = PickerAnswers.onKey(asking(), 'a').state;
+  state = PickerAnswers.onKey(state, '2').state;
+  assert.deepStrictEqual(state.picks, [{ n: 1, letter: 'a' }, { n: 2, letter: 'b' }]);
+  const notes = [{ quote: 'q1', comment: 'why', at: 1 }];
+  assert.strictEqual(PickerAnswers.annotateRefusal(state.frame), '');
+  assert.strictEqual(PickerAnswers.onKey(state, 'r').write, true);
+  const send = { id: 'c1', version: 'v1', picks: state.picks, notes: 'q1 - why' };
+  assert.deepStrictEqual(PickerAnswers.onKey(state, 'Enter', notes).send, send);
+  assert.deepStrictEqual(PickerAnswers.onClick(state, { send: true }, notes).send, send);
+});
+
+test('resumable: w, s, t — только подсказка, и без метки closed у кадра', () => {
+  for (const state of [asking(), resumable({ closed: undefined })]) {
+    for (const key of ['w', 's', 't']) {
+      assert.deepStrictEqual(PickerAnswers.onKey(state, key),
+        { state: { ...state, hint: 'the session is closed' }, handled: true }, key);
+    }
+  }
+});
+
+test('resumable: метка с пояснением и клавиши без w, s, t', () => {
+  const label = /ans-closed">session closed<\/span><span class="ans-waiting">reply reopens it in background<\/span>/;
+  for (const state of [resumable(), resumable({ closed: undefined })]) {
+    const html = PickerAnswers.render(state, 0, { statusKey: true });
+    assert.match(html, label);
+    assert.strictEqual(keysOf(html), 'q seen · e reopen · ^R refresh · Tab next · Enter or r reply · Esc close · Shift+Q false call');
+  }
+  assert.match(keysOf(PickerAnswers.render(asking())), /q seen · e reopen · \^R refresh · Tab next · Esc close · r reply/);
+  assert.doesNotMatch(PickerAnswers.render(closed()), /reopens it/);
+});
+
+test('resumable: на время отправки — reopening the session… у кнопки Send', () => {
+  const text = 'reopening the session…';
+  assert.strictEqual(PickerAnswers.sendingText(RESUMABLE), text);
+  assert.strictEqual(PickerAnswers.sendingText(FRAME), PickerAnswers.SENDING);
+  const html = PickerAnswers.render({ ...asking(), hint: text });
+  assert.match(html, /<span class="ans-sending">reopening the session…<\/span>/);
+  assert.doesNotMatch(html, /ans-hint/);
+});
+
+test('resumable: отказ и unclear на кадре без поля не стирают набранное с экрана', () => {
+  // `none` «сессия запускается» после unclear: текст и выбор остаются на прежнем кадре.
+  const launching = { id: 'c1', version: 'v2', kind: 'none', reason: 'сессия запускается', waiting: [] };
+  for (const result of ['unclear', 'refused']) {
+    const state = { ...asking(), picks: [{ n: 1, letter: 'a' }] };
+    const out = PickerAnswers.onResult(state, { result, reason: 'сессия запускается', frame: launching }, 'next', PickerAnswers.sendOf(state.frame));
+    assert.deepStrictEqual(out, { state: { ...state, hint: 'the session is starting' } }, result);
+  }
+  // Кадр, на котором отвечают, берётся от менеджера, поле остаётся.
+  const typed = PickerAnswers.setReply(resumable(), 'go on');
+  const fresh = { ...RESUMABLE, version: 'v2' };
+  const out = PickerAnswers.onResult(typed, { result: 'refused', reason: 'x', frame: fresh }, 'next');
+  assert.deepStrictEqual([out.state.frame.version, out.state.reply], ['v2', { text: 'go on' }]);
+});
+
+test('щит не поднимает закрытую сессию', () => {
+  assert.strictEqual(PickerAnswers.allowRefusal(RESUMABLE, 'c1'), 'the session is closed');
+});
+
+/** Страница с настоящими `sendAnswers` и соседями; `press` — ответы менеджера по очереди. */
+function sending(frame) {
+  const calls = [];
+  const waiting = [];
+  const ctx = {
+    window: { PickerAnswers, AnswersLog },
+    CONFIG: { answersAfterSend: 'stay' },
+    answersState: PickerAnswers.initialState(frame),
+    answersBusy: false, answersReopening: new Set(), answersDone: new Set(), answersLog: null, answersDraft: null,
+    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(),
+    answersAsks: new Map(), answersAllowed: new Map(),
+    render: () => {}, keepDraft: () => {}, showNotice: () => {}, revealReply: () => {}, showLast: () => {},
+    answersPaged: f => f, withDrafts: s => s,
+    invoke: (cmd, args) => (cmd !== 'answers_press' ? Promise.resolve(null)
+      : new Promise(resolve => { calls.push(JSON.parse(JSON.stringify(args))); waiting.push(resolve); })),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['sendingThis', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  const body = (id = 'c1') => ({ id, version: 'v1', picks: [], notes: 'go' });
+  return { ctx, calls, waiting, body };
+}
+
+test('страница: resumable просит долгий срок и не занимает отправку другим сессиям', async () => {
+  const { ctx, calls, waiting, body } = sending(RESUMABLE);
+  const first = ctx.sendAnswers(body());
+  assert.strictEqual(ctx.answersState.hint, 'reopening the session…');
+  assert.strictEqual(ctx.sendingThis(), true);
+  ctx.sendAnswers(body());
+  assert.deepStrictEqual(calls, [{ body: body(), resumable: true }]);
+
+  // Пока первая поднимается, соседней живой отвечают обычным сроком.
+  ctx.answersState = PickerAnswers.initialState({ id: 'a', version: 'v1', kind: 'review', notesOk: true });
+  assert.strictEqual(ctx.sendingThis(), false);
+  const second = ctx.sendAnswers(body('a'));
+  assert.deepStrictEqual(calls[1], { body: body('a') });
+  assert.strictEqual(ctx.answersState.hint, PickerAnswers.SENDING);
+
+  // Ответ первой не освобождает чужую отправку.
+  waiting[0]({ result: 'sent', resumed: true, frame: { id: 'c1', kind: 'none', waiting: [] } });
+  await first;
+  assert.strictEqual(ctx.sendingThis(), true);
+  assert.strictEqual(ctx.answersReopening.size, 0);
+  waiting[1]({ result: 'sent', frame: { id: 'a', kind: 'none', waiting: [] } });
+  await second;
+  assert.strictEqual(ctx.answersBusy, false);
+});
+
+test('страница: unclear и отказ оставляют выбор и комментарии', async () => {
+  for (const result of ['unclear', 'refused']) {
+    const { ctx, waiting, body } = sending({ ...RESUMABLE, kind: 'choices', questions: QUESTIONS });
+    ctx.answersState = { ...ctx.answersState, picks: [{ n: 1, letter: 'a' }] };
+    ctx.answersPicks.set('c1', { picks: ctx.answersState.picks });
+    ctx.answersNotes.set('c1', [{ quote: '', comment: 'go', at: 0 }]);
+    const done = ctx.sendAnswers(body());
+    waiting[0]({ result, reason: 'x', frame: { id: 'c1', version: 'v2', kind: 'none', waiting: [] } });
+    await done;
+    assert.deepStrictEqual(ctx.answersState.picks, [{ n: 1, letter: 'a' }], result);
+    assert.strictEqual(ctx.answersPicks.size, 1, result);
+    assert.strictEqual(ctx.answersNotes.get('c1').length, 1, result);
+    assert.strictEqual(ctx.answersReopening.size, 0, result);
+  }
+});
+
+test('страница: пока сессия поднимается, её кадр не перечитывают и не листают', async () => {
+  const { ctx } = sending({ ...RESUMABLE, history: { prev: 'log-1', kind: 'log' } });
+  ctx.answersReopening.add('c1');
+  ctx.answersEnding = false;
+  ctx.hasLog = () => true;
+  vm.runInContext(['askLog', 'refreshAnswers'].map(sourceOf).join('\n'), ctx);
+  assert.strictEqual(ctx.askLog(true), true);
+  await ctx.refreshAnswers();
+  assert.strictEqual(ctx.answersState.hint, '');
+});
+
+test('статус задачи на resumable не определяют и не меняют: ни t, ни Close task, ни автовызова', () => {
+  const frame = { ...RESUMABLE, resumable: true };
+  assert.strictEqual(TaskStatus.canDetect({ ...frame, resumable: undefined }), true);
+  assert.strictEqual(TaskStatus.canDetect(frame), false);
+  assert.strictEqual(TaskStatus.autoMode(frame, { taskStatusShow: true, taskStatusAuto: true }), 'read');
+});
+
+test('страница: e, пока сессия поднимается, второй копии не открывает', () => {
+  const calls = [];
+  run(['openFromAnswers', 'answersRow'], "openFromAnswers('c1')", {
+    answersReopening: new Set(['c1']),
+    lastState: { sessions: [{ id: 'c1' }] }, rowsOf: state => state.sessions,
+    answersState: { frame: RESUMABLE },
+    openSession: () => calls.push('open'), focusSession: () => calls.push('focus'),
+    showNotice: text => calls.push(text), render: () => {},
+  });
+  assert.deepStrictEqual(calls, ['the session is starting']);
+});
+
+test('причины отказа и unclear у resumable переводятся', () => {
+  const to = [
+    ['сессия не подтвердила ответ за 25 с: посмотрите на её окно', 'the session did not confirm the reply in 25 s: check its window'],
+    ['сессия запускается', 'the session is starting'],
+    ['сессия, возможно, ещё работает, а окна нет: сессия не поднята', 'the session may still be running without a window: not reopened'],
+    ['ответ длиннее 8192 байт', 'the reply is longer than 8192 bytes'],
+    // Хвост — подробность запуска, как есть.
+    ['сессия не запущена: spawn ENOENT', 'the session did not start: spawn ENOENT'],
+  ];
+  for (const [from, want] of to) assert.strictEqual(PickerAnswers.reasonText(from), want);
 });

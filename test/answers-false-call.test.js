@@ -119,7 +119,7 @@ function page({ frame = review(), rows = [], reply = () => Promise.resolve({ ok:
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'next', sshHost: 'agg' },
     answersState: initialState(frame),
     falseCallFailed: '', ROLE: 'answers', search: { value: '/a ' }, showMode: () => {},
-    answersBusy: false, answersEnding: false, answersLastOpt: null, answersDraft: null,
+    answersBusy: false, answersReopening: new Set(), answersEnding: false, answersLastOpt: null, answersDraft: null,
     answersDone: new Set(), answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(),
     keepDraft: () => {},
     answersBox: box(), answersReply: box(),

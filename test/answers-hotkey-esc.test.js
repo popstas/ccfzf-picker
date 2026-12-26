@@ -46,7 +46,7 @@ function page({ frames = {} } = {}) {
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'next' },
     answersState: null,
-    answersBusy: false,
+    answersBusy: false, answersReopening: new Set(),
     answersEnding: false,
     answersSeq: 0,
     answersDone: new Set(), falseCallFailed: '',

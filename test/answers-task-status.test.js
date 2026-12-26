@@ -59,7 +59,7 @@ function page({ config = {}, frames } = {}) {
       taskStatusShow: true, taskStatusAuto: false, ...config,
     },
     answersState: initialState(all.s1),
-    answersSeq: 0, answersLog: null, answersBusy: false, answersEnding: false, answersDone: new Set(),
+    answersSeq: 0, answersLog: null, answersBusy: false, answersReopening: new Set(), answersEnding: false, answersDone: new Set(),
     answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0, answersHtml: '', answersDraft: null, answersLastOpt: null, replyShown: false,
     taskStatusMemory: new Map(), taskStatusBusy: new Map(), taskStatusTimer: 0, taskStatusTimerKey: '', taskStatusList: null, taskStatusMenu: '',
