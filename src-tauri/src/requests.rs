@@ -286,10 +286,8 @@ pub(crate) fn restore_payload(id: &str, session_ids: &[String]) -> String {
 /// есть смысл поля: порядок знает только тот, кто список показывает, и на
 /// стороне трекера его не восстановить.
 ///
-/// Пустой список ключа не получает вовсе: у приёмника «нет ключа» значит «все
-/// ведомые окна, порядком той машины», а `"ids": []` он прочитал бы как
-/// «разложить ноль окон». Та же разница между «все» и «никого», что у
-/// `restore_payload`, и стоит она целой раскладки.
+/// Пустой список — отказ: тело без `ids` приёмник читает как «все ведомые окна,
+/// порядком той машины», то есть разложил бы всё вместо ничего.
 ///
 /// Незнакомая раскладка — отказ до запроса: приёмник её отбрасывает
 /// молча, и ошибка выглядела бы сработавшей просьбой. Страница шлёт только
@@ -299,7 +297,7 @@ pub(crate) fn place_payload(mode: &str, ids: &[String]) -> Result<String, String
         return Err(format!("unknown layout mode: {mode}"));
     }
     if ids.is_empty() {
-        return Ok(serde_json::json!({ "mode": mode }).to_string());
+        return Err(format!("nothing to {mode}"));
     }
     Ok(serde_json::json!({ "mode": mode, "ids": ids }).to_string())
 }
@@ -715,12 +713,12 @@ mod tests {
         assert_eq!(body, r#"{"ids":["aaa","bbb"],"mode":"tile"}"#);
     }
 
-    // Пустой список значит «все ведомые окна, порядком той машины», и говорит
-    // это отсутствие ключа: `"ids": []` приёмник прочитал бы как «разложить
-    // ноль окон». То же правило, что у `restore_payload`.
+    // Тело без `ids` трекер читает как «все открытые окна»: пустой список с
+    // нашей стороны значит «раскладывать нечего», и просьбы быть не должно.
     #[test]
-    fn place_body_without_ids_means_all_windows() {
-        assert_eq!(place_payload("cascade", &[]).unwrap(), r#"{"mode":"cascade"}"#);
+    fn an_empty_list_is_refused_not_read_as_all_windows() {
+        assert_eq!(place_payload("cascade", &[]), Err("nothing to cascade".to_string()));
+        assert_eq!(place_payload("tile", &[]), Err("nothing to tile".to_string()));
     }
 
     // Незнакомую раскладку приёмник отбрасывает молча — расставить окна наугад

@@ -499,7 +499,7 @@ mod tests {
             ("/claude-wt/session-open", open_new("bad", "cwd", "name", "", placement)),
             ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", "", placement, false)),
             ("/claude-wt/snapshot-restore", restore("bad", "id", &[])),
-            ("/claude-wt/place", place("bad", "tile", &[])),
+            ("/claude-wt/place", place("bad", "tile", &["id".to_string()])),
             ("/claude-wt/cache-warn", cache_warn("bad", "{}")),
             ("/claude-wt/project-type", project_type("bad", "{}")),
             ("/claude-wt/taskbar-hide", taskbar_hide("bad", "{}")),

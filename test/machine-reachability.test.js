@@ -217,6 +217,34 @@ test('placeWindows шлёт адрес машины окон, а не адрес
   });
 });
 
+// Плитка под фильтром, где остались только тусклые строки (или ни одного окна
+// этой машины): тело без `ids` трекер читает как «все открытые окна» и
+// раскладывает всё — поймано на nb 2026-12-26.
+for (const [mode, note] of [['tile', 'nothing to tile'], ['cascade', 'nothing to cascade']]) {
+  test(`placeWindows с пустым списком (${mode}) не просит и не прячет пикер`, async () => {
+    const calls = [];
+    const notices = [];
+    const ctx = {
+      invoke: (cmd) => { calls.push(cmd); return Promise.resolve(); },
+      window: { SessionWindows: { placeIds: () => [] } },
+      rows: [],
+      lastState: {},
+      CONFIG: { windowHost: 'pc-win' },
+      staleSettings: () => ({ enabled: true }),
+      snoozeOptsFor: () => undefined,
+      focusHttp: () => '127.0.0.1:9722',
+      showNotice: (text) => notices.push(text),
+      error: '',
+      render: () => {},
+      row: { id: 'a' },
+    };
+    vm.createContext(ctx);
+    await vm.runInContext(`${sourceOf('placeWindows')}\nplaceWindows(row, '${mode}');`, ctx);
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(notices, [note]);
+  });
+}
+
 // Shift+клик и «Mark seen» (Стас 16.11.2026): местной отметки мало — оранжевую
 // кнопку окна в панели задач держит служба windows11-manager. Просьба уходит
 // тем же путём, что у markUnread: те же цели, тот же откат на адрес менеджера.

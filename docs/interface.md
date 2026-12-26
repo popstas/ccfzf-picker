@@ -157,7 +157,9 @@ unclear; a finished task is green.
 
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. Dimmed rows are also
-excluded from a tile layout.
+excluded from a tile layout. With nothing left to arrange, the tracker is not
+asked and the picker stays open: the status line says `nothing to tile` (or
+`nothing to cascade`).
 
 Sessions sharing a name are told apart by a mark: the machine name first, and if
 that matches too, the tail of the id.
