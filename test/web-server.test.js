@@ -202,6 +202,16 @@ test('связь оборвалась после отправки — ответ
   assert.strictEqual((await invoke(port, 'answers_frame', {})).json.error, 'the PC is not reachable');
 });
 
+test('нечитаемый ответ на отправку предупреждает, что ответ мог напечататься', async (t) => {
+  const server = http.createServer((req, res) => { req.resume(); res.end('{"result":'); });
+  const managerPort = await listen(server);
+  t.after(() => close(server));
+  const { port } = await setup(t, { managerPort });
+  const press = await invoke(port, 'answers_press', { body: { id: UUID, picks: [] } });
+  assert.match(press.json.error, /unreadable .*press reply.*may still be in the input box/);
+  assert.doesNotMatch((await invoke(port, 'answers_frame', {})).json.error, /input box/);
+});
+
 test('менеджер не слушает — the PC is not reachable', async (t) => {
   const spare = http.createServer();
   const managerPort = await listen(spare);

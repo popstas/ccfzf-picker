@@ -81,9 +81,9 @@ To revoke every signed-in device, change `WEB_KEY` and
 
 ## What works on the phone
 
-Tap an option, then **Send**. The bar at the bottom: **Reply** (your own text;
-the button turns into **Send** or **Save** while the field is open), **Next**,
-**Seen**, **Refresh**.
+Tap an option, then **Send**. The bar at the bottom: **Reply** (your own text),
+**Next**, **Seen**, **Refresh**. While a text field is open the bar holds **Send**
+(or **Save**) and **Cancel**.
 
 Only answering is available: closing a session, opening its window or files,
 task status and the session list stay on the desktop. A message is never sent

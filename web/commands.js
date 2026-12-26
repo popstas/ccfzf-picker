@@ -64,7 +64,9 @@ function createCommands({ managerPort, runCcfzf, frameTimeoutMs = 5000, pressTim
     try {
       body = JSON.parse(text);
     } catch (err) {
-      if (code === 200 || code === 409) throw new Error(`manager sent an unreadable ${route} reply: ${err.message}`);
+      // Отправку менеджер уже принял: без предупреждения человек напечатал бы ответ второй раз.
+      const typed = route === PRESS_ROUTE ? ` - ${MAY_BE_TYPED}` : '';
+      if (code === 200 || code === 409) throw new Error(`manager sent an unreadable ${route} reply: ${err.message}${typed}`);
     }
     // У 409 в теле `error: 'stale'` и свежий кадр: страница рисует его.
     if (code === 200 || code === 409) return body;

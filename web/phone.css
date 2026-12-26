@@ -27,11 +27,12 @@ body.phone :is(#ans-box, #ans-reply) { font-size: max(16px, calc(var(--ans-zoom,
 body.phone #phone-bar { display: flex; flex: 0 0 auto; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
 body.phone :is(#phone-bar, #phone-done) button { min-height: 48px; font: inherit; font-size: 16px; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 body.phone #phone-bar button { flex: 1 1 0; min-width: 0; }
-/* Открытое поле: вместо Reply — Send или Save, они жмут Enter. */
-body.phone #phone-bar :is(.pb-send, .pb-save),
-body.phone:has(#ans-reply:not([hidden]), #ans-box:not([hidden])) #phone-bar .pb-reply { display: none; }
+/* Открытое поле: только Send или Save (жмут Enter) и Cancel (Esc) — прочее при нём молчит. */
+body.phone #phone-bar :is(.pb-send, .pb-save, .pb-cancel),
+body.phone:has(#ans-reply:not([hidden]), #ans-box:not([hidden])) #phone-bar button { display: none; }
 body.phone:has(#ans-reply:not([hidden])) #phone-bar .pb-send,
-body.phone:has(#ans-box:not([hidden])) #phone-bar .pb-save { display: block; }
+body.phone:has(#ans-box:not([hidden])) #phone-bar .pb-save,
+body.phone:has(#ans-reply:not([hidden]), #ans-box:not([hidden])) #phone-bar .pb-cancel { display: block; }
 
 body.phone #phone-done:not([hidden]) { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); color: var(--fg); font-size: 16px; }
 body.phone #phone-done button { padding: 0 32px; }

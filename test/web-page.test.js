@@ -35,6 +35,8 @@ test('отданная страница: shim.js раньше всех скри�
   assert.ok(html.indexOf('interactive-widget=resizes-content') > 0, 'панель не должна уезжать под клавиатуру');
   assert.ok(html.lastIndexOf('</style>', html.indexOf('href="phone.css"')) > 0, 'phone.css после своих стилей');
   assert.match(html, /<div id="phone-bar">[\s\S]*data-key="r"[\s\S]*data-key="Tab"[\s\S]*data-key="q"/);
+  // Esc на телефоне нет: без кнопки из открытого поля не выйти, не отправив.
+  assert.match(html, /class="pb-cancel" data-key="Escape"/);
 });
 
 /** `shim.js` в vm с подставными браузерными объектами; `reply` — ответ службы. */
@@ -228,4 +230,11 @@ test('кнопка Reply: на review открывает поле ответа, 
   choices.ctx.pressAnswersKey('r');
   assert.deepStrictEqual(choices.wrote, ['write']);
   assert.strictEqual(choices.ctx.answersState.reply, null);
+});
+
+test('кнопка Cancel закрывает поле ответа без отправки', () => {
+  const { ctx } = answersPage({ version: 'r1', id: 's1', kind: 'review', text: 'Done.', notesOk: true, waiting: [] });
+  ctx.pressAnswersKey('r');
+  ctx.pressAnswersKey('Escape');
+  assert.strictEqual(ctx.answersState.reply, null);
 });
