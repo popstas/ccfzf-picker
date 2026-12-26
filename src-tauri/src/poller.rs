@@ -725,7 +725,10 @@ impl Poller {
                             Took::Same if !all_streaming => {}
                             Took::Same if merged_at.is_some_and(|at| at.elapsed() < MARKS_REFRESH) => {
                                 // Изменилось одно `generated`: без слияния и копий.
-                                let generated = sources.iter().find_map(|s| streams.answer(s)?.get("generated"));
+                                // Самое старое, как у слияния: местный ответ отстаёт
+                                // от потока на свои секунды.
+                                let parts = parts_of(&sources, &polled, &streams, &[]);
+                                let generated = crate::merge_state::oldest_generated(parts.iter().filter_map(|p| p.1.as_ref().ok().copied()));
                                 if let (Some(state), Some(g)) = (thread_cache.lock().unwrap().state.as_mut(), generated) {
                                     state["generated"] = g.clone();
                                 }
