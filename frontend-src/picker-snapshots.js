@@ -98,7 +98,7 @@
    * Сессии, у которых окно открыто прямо сейчас.
    *
    * Считается по тому же ответу агрегатора, что и весь список: поле `window`
-   * приезжает от оконного трекера. Отдельного вызова, как в windows-mqtt, тут
+   * приезжает от оконного трекера. Отдельного вызова тут
    * не нужно — всё уже пришло.
    */
   function openIdsFromState(state) {
@@ -142,8 +142,8 @@
    * пропадает из `windowHosts` — отличить «трекер не запущен» от «файл не
    * доезжает» отсюда нечем, и подпись честно называет обе.
    *
-   * `reachable` спрашивает страница: достижимость зависит от конфига брокера,
-   * которого у этого модуля нет.
+   * `reachable` спрашивает страница: достижимость зависит от адреса менеджера,
+   * который собирает session-windows.js.
    */
   function snapshotsUnavailable(state, configHost, reachable) {
     // Признак ответа тот же, что у подписей страницы: непустой `sessions`.
@@ -164,22 +164,9 @@
       return { count: 'unavailable', note: `The window tracker on ${name} can't raise windows.` };
     }
     if (!reachable) {
-      return { count: 'no route', note: `Can't restore here: no http or MQTT route to ${name}.` };
+      return { count: 'no route', note: `Can't restore here: no http address for ${name}.` };
     }
     return null;
-  }
-
-  /**
-   * Куда просить о восстановлении этого снимка.
-   *
-   * Адрес называет снимок, а не машина-менеджер: у каждой машины свой префикс
-   * топиков, и просьба обязана уйти той, что снимок сняла. Пустая строка значит
-   * «спроси свой конфиг» — так пикер вёл себя до появления поля, и так он
-   * обязан вести себя со старым агрегатором.
-   */
-  function snapshotBase(snapshot) {
-    const base = snapshot && typeof snapshot.mqttBase === 'string' ? snapshot.mqttBase.trim() : '';
-    return base;
   }
 
   /**
@@ -322,7 +309,7 @@
 
   return {
     buildSnapshotRows, snapshotCount, openIdsFromState, formatSnapshotTime,
-    snapshotDay, dayLabel, projectBasename, snapshotsHere, snapshotBase,
+    snapshotDay, dayLabel, projectBasename, snapshotsHere,
     snapshotsUnavailable,
   };
 });

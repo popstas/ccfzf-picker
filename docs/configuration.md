@@ -57,9 +57,11 @@ outside the shared tree does not get them either.
 ## Layout snapshots
 
 If `windowHost` matches the machine where the windows are and that machine's
-manager is reachable — either a direct address from the tracker, or `mqtt`
-configured as a fallback — the picker gains snapshot mode — `/s` in the search
-line.
+manager is reachable — the tracker announced its http address — the picker gains
+snapshot mode — `/s` in the search line.
+
+Everything the picker asks of a window manager goes over http. An `mqtt:` block
+left in `config.yaml` by an earlier version is ignored and kept as it is.
 
 A layout snapshot is remembered by the window tracker once the set of open
 sessions has settled. Enter on the header raises the whole layout, Enter on a

@@ -50,7 +50,7 @@ function endOf(script, { sessions = [], projectOpenAction = 'focus' } = {}) {
   const ctx = {
     ROLE: 'picker',
     CONFIG: {
-      windowHost: 'mac', mqtt: { configured: true }, projectOpenAction,
+      windowHost: 'mac', projectOpenAction,
       sshHost: 'remote-host',
     },
     lastSessions: sessions,

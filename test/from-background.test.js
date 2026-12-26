@@ -26,7 +26,7 @@ function page(windowFields = {}) {
   const log = [];
   const ctx = {
     phoneList: () => false,
-    CONFIG: { windowHost: 'box', actions: [], mqtt: { configured: true } },
+    CONFIG: { windowHost: 'box', actions: [] },
     PICKER_OS: 'windows',
     window: {
       SessionActions,
@@ -71,7 +71,7 @@ test('подпись и действие берутся из поля background
   assert.strictEqual(p.label(), 'From background');
   await p.press();
   // Отметка снимается раньше подъёма; пикер не гаснет, blur держит pin `once`.
-  assert.deepStrictEqual(p.log, ['background:false', 'set_pin', 'focus_window_mqtt']);
+  assert.deepStrictEqual(p.log, ['background:false', 'set_pin', 'focus_window']);
   assert.strictEqual(p.label(), 'To background');
 });
 
@@ -81,7 +81,7 @@ test('второй ^B до прихода состояния достаёт ок
   assert.deepStrictEqual(p.log, ['background:true']);
   assert.strictEqual(p.label(), 'From background');
   await p.press();
-  assert.deepStrictEqual(p.log.slice(1), ['background:false', 'set_pin', 'focus_window_mqtt']);
+  assert.deepStrictEqual(p.log.slice(1), ['background:false', 'set_pin', 'focus_window']);
   // Состояние ещё старое — третье нажатие снова уводит.
   assert.strictEqual(p.label(), 'To background');
 });
@@ -105,16 +105,16 @@ test('свой pin подъём из фона не трогает', async () => 
   const p = page({ background: true });
   p.ctx.pin = 'always';
   await p.press();
-  assert.deepStrictEqual(p.log, ['background:false', 'focus_window_mqtt']);
+  assert.deepStrictEqual(p.log, ['background:false', 'focus_window']);
 });
 
 test('отказ подъёма показан, поставленный pin снят, пикер на месте', async () => {
   const p = page({ background: true });
   const notices = [];
   p.ctx.showNotice = text => notices.push(text);
-  p.ctx.refuse = 'focus_window_mqtt';
+  p.ctx.refuse = 'focus_window';
   await p.press();
-  assert.deepStrictEqual(p.log, ['background:false', 'set_pin', 'focus_window_mqtt', 'set_pin']);
+  assert.deepStrictEqual(p.log, ['background:false', 'set_pin', 'focus_window', 'set_pin']);
   assert.match(notices.join(), /no manager/);
 });
 

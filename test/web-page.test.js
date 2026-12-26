@@ -152,10 +152,10 @@ test('роль окна — из data-role скрипта', () => {
 test('служба не ответила на запуск — timed out, запрос один', async () => {
   let out = null;
   const { invoke, requests } = shimPage(() => out, { role: 'ask' });
-  await assert.rejects(invoke('new_session_mqtt', { cwd: '/srv/p', name: 'p', prompt: 'x' }), e => /timed out/.test(e));
+  await assert.rejects(invoke('new_session', { cwd: '/srv/p', name: 'p', prompt: 'x' }), e => /timed out/.test(e));
   assert.strictEqual(requests.length, 1);
   out = { status: 502 };
-  await assert.rejects(invoke('new_session_mqtt', {}), e => /timed out/.test(e));
+  await assert.rejects(invoke('new_session', {}), e => /timed out/.test(e));
 });
 
 test('save_ui сливает ключи верхнего уровня, save_seen заменяет отметки', async () => {
@@ -400,7 +400,7 @@ test('запуск — экран Started <name>, New task открывает п
   await p.invoke('poll_now');
   await flush();
   p.ctx.window.rememberAskProject('/srv/second');
-  await p.invoke('new_session_mqtt', { cwd: '/srv/second', name: 'fix-login', prompt: 'x' });
+  await p.invoke('new_session', { cwd: '/srv/second', name: 'fix-login', prompt: 'x' });
   await p.invoke('hide_picker');
   await flush();
   assert.deepStrictEqual([p.screen.hidden, p.text('p'), p.text('button'), hidden.length], [false, 'Started fix-login', 'New task', 1]);
@@ -495,7 +495,7 @@ test('уже открытый Ask меняет проект по hashchange и �
   await p.listenAsk();
   await p.invoke('poll_now');
   await flush();
-  await p.invoke('new_session_mqtt', { name: 'n' });
+  await p.invoke('new_session', { name: 'n' });
   await p.invoke('hide_picker');
   assert.strictEqual(p.screen.hidden, false);
   p.ctx.location.hash = '#cwd=%2Fsrv%2Fsecond';

@@ -3,7 +3,7 @@ const assert = require('node:assert');
 
 const {
   buildSnapshotRows, snapshotCount, openIdsFromState, formatSnapshotTime,
-  snapshotDay, dayLabel, snapshotsHere, snapshotBase, snapshotsUnavailable,
+  snapshotDay, dayLabel, snapshotsHere, snapshotsUnavailable,
 } = require('../frontend-src/picker-snapshots.js');
 
 const SNAP = {
@@ -11,7 +11,7 @@ const SNAP = {
   created: 1754640660,
   sessions: [
     { id: 'aaa', cwd: '/home/user/projects/js/ccfzf-picker', title: 'picker' },
-    { id: 'bbb', cwd: '/home/user/projects/js/windows-mqtt', title: 'mqtt' },
+    { id: 'bbb', cwd: '/home/user/projects/js/windows-tray', title: 'tray' },
   ],
 };
 
@@ -96,7 +96,7 @@ test('без cwd имя берётся из заголовка', () => {
 
 test('фильтр уносит снимок вместе с заголовком', () => {
   // Снимок без подошедших сессий не должен оставлять на экране пустую группу.
-  const rows = rowsUnderDays([SNAP], new Set(), 'mqtt');
+  const rows = rowsUnderDays([SNAP], new Set(), 'tray');
   assert.deepEqual(rows.map(r => r.key), ['g:snap:snap-1', 'snap:snap-1:bbb']);
   assert.deepEqual(buildSnapshotRows([SNAP], new Set(), 'ничего'), []);
 });
@@ -105,7 +105,7 @@ test('день, из которого ушли все снимки, не зав�
   // Заголовок дня без единого снимка — обещание, за которым ничего нет.
   const rows = buildSnapshotRows([
     snapAt('a', 2026, 8, 16, 14, 20, [{ id: 'a1', cwd: '/home/user/picker' }]),
-    snapAt('b', 2026, 8, 15, 11, 3, [{ id: 'b1', cwd: '/home/user/mqtt' }]),
+    snapAt('b', 2026, 8, 15, 11, 3, [{ id: 'b1', cwd: '/home/user/tray' }]),
   ], new Set(), 'picker');
   assert.deepEqual(rows.filter(r => r.kind === 'snapshot-day').map(r => r.label), ['Aug 16']);
 });
@@ -229,7 +229,7 @@ test('снимки отбираются по своей машине', () => {
   const state = {
     snapshots: [
       { id: 'a', host: 'windows-box', sessions: [] },
-      { id: 'b', host: 'mac-host', mqttBase: 'home/room/mac/windows', sessions: [] },
+      { id: 'b', host: 'mac-host', sessions: [] },
     ],
   };
   assert.deepEqual(snapshotsHere(state, 'mac-host').map(s => s.id), ['b']);
@@ -252,20 +252,6 @@ test('без снимков — пустой список, а не поломк�
   assert.deepEqual(snapshotsHere({ snapshots: 'нет' }, 'mac-host'), []);
 });
 
-test('адрес снимка берётся у снимка, а не у конфига', () => {
-  assert.equal(
-    snapshotBase({ id: 'b', mqttBase: 'home/room/mac/windows' }),
-    'home/room/mac/windows',
-  );
-});
-
-test('снимок старого агрегатора адреса не называет, и это пустая строка', () => {
-  // Пустая строка значит «спроси свой конфиг» — так пикер вёл себя до
-  // появления поля.
-  assert.equal(snapshotBase({ id: 'a' }), '');
-  assert.equal(snapshotBase(null), '');
-});
-
 test('строка сессии несёт имя сессии, а не один каталог', () => {
   // Имя проекта у строки — каталог, и сессий одного каталога в снимке бывает
   // несколько: имя сессии — то самое, чем они отличаются. Рисует его подписью
@@ -273,7 +259,7 @@ test('строка сессии несёт имя сессии, а не один
   // имена вовсе.
   const rows = buildSnapshotRows([SNAP], new Set(), '')
     .filter(r => r.kind === 'snapshot-session');
-  assert.deepEqual(rows.map(r => r.title), ['picker', 'mqtt']);
+  assert.deepEqual(rows.map(r => r.title), ['picker', 'tray']);
 });
 
 test('сессия снимка без имени несёт пустую строку, а не undefined', () => {
@@ -293,7 +279,7 @@ test('снимок ищется и по имени сессии, а не тол�
     ...SNAP,
     sessions: [
       { id: 'aaa', cwd: '/home/user/projects/js/ccfzf-picker', title: 'tray-build-time' },
-      { id: 'bbb', cwd: '/home/user/projects/js/windows-mqtt', title: 'mqtt' },
+      { id: 'bbb', cwd: '/home/user/projects/js/windows-tray', title: 'tray' },
     ],
   };
   const found = rowsUnderDays([snap], undefined, 'tray-build')
@@ -344,7 +330,7 @@ test('snapshotsUnavailable: трекер есть, но окна не подни
 test('snapshotsUnavailable: трекер жив, но дороги до машины нет', () => {
   const r = snapshotsUnavailable(ALIVE, 'alpha-host', false);
   assert.strictEqual(r.count, 'no route');
-  assert.match(r.note, /http or MQTT/);
+  assert.match(r.note, /no http address/);
 });
 
 test('snapshotsUnavailable: трекер жив и достижим — причины нет', () => {

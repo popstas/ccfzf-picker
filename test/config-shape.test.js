@@ -29,7 +29,6 @@ test('пустой конфиг даёт рабочие значения по у
   // Пустое имя машины — фокуса не бывает. Умолчания у него нет по той же
   // причине, что и у sshHost: любое значение было бы чужим именем машины.
   assert.strictEqual(c.windowHost, '');
-  assert.deepStrictEqual(c.mqtt, { configured: false });
   // Умолчания у маппинга нет по той же причине: примонтировано у всех
   // по-своему, а угаданный корень увёл бы действия открытия не туда молча.
   assert.deepStrictEqual(c.pathMap, { remote: '', local: '' });
@@ -122,26 +121,6 @@ test('повтор id выбрасывается: два пункта с одн�
     ],
   });
   assert.deepStrictEqual(c.actions.map(a => a.label), ['первое']);
-});
-
-test('брокер считается настроенным только с адресом и префиксом сразу', () => {
-  // Те же два условия, что и в Broker::is_configured на стороне Rust: без
-  // адреса публиковать нечем, без префикса топиков — некуда.
-  const has = (mqtt) => normalizeConfig({ mqtt }).mqtt.configured;
-  assert.strictEqual(has({ host: 'broker', base: 'home/room/pc' }), true);
-  assert.strictEqual(has({ host: 'broker' }), false);
-  assert.strictEqual(has({ base: 'home/room/pc' }), false);
-  assert.strictEqual(has({ host: '  ', base: 'home/room/pc' }), false);
-  assert.strictEqual(has({ host: 42, base: 'home/room/pc' }), false);
-  assert.strictEqual(has(undefined), false);
-});
-
-test('mqtt.enabled: false выключает брокер, не bool — нет', () => {
-  const has = (enabled) => normalizeConfig({ mqtt: { enabled, host: 'b', base: 'x' } }).mqtt.configured;
-  assert.strictEqual(has(false), false);
-  for (const enabled of [true, undefined, null, 'false', 0]) {
-    assert.strictEqual(has(enabled), true, String(enabled));
-  }
 });
 
 test('имя машины чистится от пробелов, мусор выключает фокус', () => {

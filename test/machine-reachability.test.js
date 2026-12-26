@@ -3,10 +3,9 @@
 // `markUnread`) спрашивали `managerReachable()` — а она отвечает про машину
 // **менеджера**, не про ту, которой в итоге уходит просьба. На маке
 // (`openSession: false`) `openManager` называет чужую, Windows-машину, и её
-// достижимость включала бы Enter там, где у самого мака ни http, ни брокера
-// нет: просьба уходила бы в `focus_window_mqtt` с пустым `http`, Rust выбирал
-// бы MQTT и отвечал «mqtt is not configured» — там, где раньше Enter просто
-// не подсвечивался. Тот же перекос гасил бы отметку «непросмотрено» на
+// достижимость включала бы Enter там, где у самого мака http-адреса нет:
+// просьба уходила бы в `focus_window` с пустым `http` и кончалась отказом —
+// там, где раньше Enter просто не подсвечивался. Тот же перекос гасил бы отметку «непросмотрено» на
 // строке без окон красной строкой вместо тихого выхода.
 //
 // Проверяется настоящий код страницы: функции вычитываются из sessions.html
@@ -30,7 +29,7 @@ function sourceOf(name) {
 }
 
 // Ровно конфигурация, ради которой всё и делается: http есть у Windows-
-// менеджера, а у мака — ни http, ни брокера. Мак трекер снимков держит
+// менеджера, а у мака его нет. Мак трекер снимков держит
 // (`canFocus: true`), но менеджера не объявляет (`openSession: false`).
 const MAC_AND_REACHABLE_WINDOWS = {
   windowHosts: [
@@ -49,17 +48,17 @@ function run(fnNames, script, ctx) {
 }
 
 test('managerReachable достижим через чужого Windows-менеджера, trackerIsHere на маке — нет', () => {
-  const ctx = { CONFIG: { windowHost: 'mac', mqtt: { configured: false } }, window: { SessionWindows },
+  const ctx = { CONFIG: { windowHost: 'mac' }, window: { SessionWindows },
     lastState: MAC_AND_REACHABLE_WINDOWS };
   assert.strictEqual(run(['trackerIsHere'], 'result = managerReachable();', ctx), true,
     'менеджер на pc-win достижим напрямую');
   assert.strictEqual(run(['trackerIsHere'], 'result = trackerIsHere();', ctx), false,
-    'у мака нет ни своего http, ни брокера — чужая достижимость не должна включать режим снимков');
+    'у мака нет своего http — чужая достижимость не должна включать режим снимков');
 });
 
-test('свой http делает trackerIsHere истинным без единого брокера', () => {
+test('свой http делает trackerIsHere истинным сам по себе', () => {
   const ctx = {
-    CONFIG: { windowHost: 'mac', mqtt: { configured: false } },
+    CONFIG: { windowHost: 'mac' },
     window: { SessionWindows },
     lastState: {
       windowHosts: [{ host: 'mac', pid: 11, canFocus: true, http: { port: 9001 } }],
@@ -71,18 +70,18 @@ test('свой http делает trackerIsHere истинным без един�
 test('rowCanFocus не включается достижимостью чужого менеджера', () => {
   // Окно строки стоит на маке — там же, где сама страница.
   const row = { id: 'a', windows: [{ host: 'mac', pid: 11, canFocus: true }] };
-  const ctx = { CONFIG: { windowHost: 'mac', mqtt: { configured: false } }, window: { SessionWindows },
+  const ctx = { CONFIG: { windowHost: 'mac' }, window: { SessionWindows },
     lastState: MAC_AND_REACHABLE_WINDOWS, row };
   assert.strictEqual(
     run(['rowCanFocus'], 'result = rowCanFocus(row);', ctx), false,
-    'мак недостижим напрямую и без брокера — Enter не должен уходить в focus_window_mqtt вслепую',
+    'мак недостижим — Enter не должен уходить в focus_window вслепую',
   );
 });
 
-test('rowCanFocus включается своим http, даже если брокер не настроен', () => {
+test('rowCanFocus включается своим http', () => {
   const row = { id: 'a', windows: [{ host: 'mac', pid: 11, canFocus: true }] };
   const ctx = {
-    CONFIG: { windowHost: 'mac', mqtt: { configured: false } },
+    CONFIG: { windowHost: 'mac' },
     window: { SessionWindows },
     lastState: {
       windowHosts: [{ host: 'mac', pid: 11, canFocus: true, http: { port: 9001 } }],
@@ -96,8 +95,8 @@ test('страница зовёт свою машину по loopback: отме�
   const calls = [];
   const row = { id: 'a', sessionWindows: [{ host: 'pc-win' }] };
   const ctx = {
-    CONFIG: { windowHost: 'pc-win', mqtt: { configured: false } },
-    window: { SessionWindows, PickerSnapshots: { snapshotBase: () => '' } },
+    CONFIG: { windowHost: 'pc-win' },
+    window: { SessionWindows },
     lastState: MAC_AND_REACHABLE_WINDOWS,
     row,
     snapshotById: () => ({}),
@@ -105,17 +104,17 @@ test('страница зовёт свою машину по loopback: отме�
     error: '',
     render: () => {},
   };
-  run(['sendMark'], "sendMark('seen_session_mqtt', row);", ctx);
+  run(['sendMark'], "sendMark('seen_session', row);", ctx);
   assert.strictEqual(calls[0][1].targets[0].http, '127.0.0.1:9722');
   assert.strictEqual(run(['snapshotOwner'], "result = snapshotOwner('s');", ctx).http, '127.0.0.1:9722');
 });
 
-// markUnread: строка без окон не должна выйти на брокер, которого нет.
+// markUnread: строка без окон не должна уехать без адреса.
 test('markUnread на строке без окон подставляет цель с адресом менеджера, а не пустой список', () => {
   const calls = [];
   const row = { id: 'no-windows', lastActivity: 1000 };
   const ctx = {
-    CONFIG: { windowHost: 'mac', mqtt: { configured: false } },
+    CONFIG: { windowHost: 'mac' },
     window: { SessionWindows },
     lastState: MAC_AND_REACHABLE_WINDOWS,
     row,
@@ -127,23 +126,22 @@ test('markUnread на строке без окон подставляет цел
     error: '',
   };
   run(['markUnread', 'sendMark'], 'markUnread(row);', ctx);
-  assert.strictEqual(calls.length, 1, 'unread_session_mqtt обязана уйти — менеджер достижим');
+  assert.strictEqual(calls.length, 1, 'unread_session обязана уйти — менеджер достижим');
   const [cmd, args] = calls[0];
-  assert.strictEqual(cmd, 'unread_session_mqtt');
+  assert.strictEqual(cmd, 'unread_session');
   // Пустой unreadTargets() (строка без окон) не должен уехать пустым списком:
-  // Rust на пустом списке требует брокер даже там, где просьбе есть куда
-  // пойти напрямую. `deepStrictEqual` тут не годится: объект собран в vm,
+  // Rust на пустом списке отвечает отказом даже там, где просьбе есть куда
+  // пойти. `deepStrictEqual` тут не годится: объект собран в vm,
   // и его конструктор — из другого реалма, сравнение падало бы на этом одном.
   assert.strictEqual(args.targets.length, 1);
-  assert.strictEqual(args.targets[0].base, '');
   assert.strictEqual(args.targets[0].http, 'pc-win:9722');
 });
 
-test('markUnread молчит, если недостижим ни один транспорт', () => {
+test('markUnread молчит, если менеджер недостижим', () => {
   const calls = [];
   const row = { id: 'no-windows', lastActivity: 1000 };
   const ctx = {
-    CONFIG: { windowHost: 'mac', mqtt: { configured: false } },
+    CONFIG: { windowHost: 'mac' },
     window: { SessionWindows },
     lastState: {},
     row,
@@ -155,7 +153,31 @@ test('markUnread молчит, если недостижим ни один тр�
     error: '',
   };
   run(['markUnread', 'sendMark'], 'markUnread(row);', ctx);
-  assert.deepStrictEqual(calls, [], 'без единого транспорта просьба не должна уходить вовсе');
+  assert.deepStrictEqual(calls, [], 'без адреса просьба не должна уходить вовсе');
+});
+
+// Мак объявляет `openSession: false`: менеджера, открывающего терминалы, без
+// Windows-машины у него нет вовсе, а свой трекер по http достижим. Отметки
+// идут трекерам окон строки, и спрашивать о менеджере тут нечего.
+test('отметки своему трекеру уходят и без достижимого менеджера', () => {
+  const calls = [];
+  const row = { id: 'a', sessionWindows: [{ host: 'mac' }] };
+  const ctx = {
+    CONFIG: { windowHost: 'mac' },
+    window: { SessionWindows },
+    lastState: {
+      windowHosts: [{ host: 'mac', pid: 11, openSession: false, http: { port: 9722 } }],
+    },
+    row,
+    invoke: (cmd, args) => { calls.push([cmd, args]); return Promise.resolve(); },
+    error: '',
+    render: () => {},
+  };
+  run(['sendMark'], "sendMark('unread_session', row);", ctx);
+  assert.deepStrictEqual(
+    calls.map(([cmd, args]) => [cmd, Array.from(args.targets, (t) => t.http)]),
+    [['unread_session', ['127.0.0.1:9722']]],
+  );
 });
 
 // placeWindows: `http` обязан называть машину раскладываемых окон
@@ -175,7 +197,6 @@ test('placeWindows шлёт адрес машины окон, а не адрес
     CONFIG: { windowHost: 'mac' },
     staleSettings: () => ({ enabled: false }),
     snoozeOptsFor: () => undefined,
-    focusBase: () => 'windows/mac',
     // Разные значения — чтобы тест ловил именно подмену помощника, а не
     // случайное совпадение адресов.
     focusHttp: () => 'mac:9001',
@@ -189,8 +210,8 @@ test('placeWindows шлёт адрес машины окон, а не адрес
     `${sourceOf('placeWindows')}\nresult = placeWindows(row, 'tile');`, ctx,
   );
   return ctx.result.then(() => {
-    const call = calls.find(([cmd]) => cmd === 'place_windows_mqtt');
-    assert.ok(call, `place_windows_mqtt не отправлена: ${calls.map(c => c[0]).join(', ')}`);
+    const call = calls.find(([cmd]) => cmd === 'place_windows');
+    assert.ok(call, `place_windows не отправлена: ${calls.map(c => c[0]).join(', ')}`);
     assert.strictEqual(call[1].http, 'mac:9001',
       'http обязан называть машину окон (focusHttp), а не менеджера (managerHttpHere)');
   });
@@ -204,7 +225,7 @@ test('markSeenNow просит трекер погасить кнопку окн
   const seen = [];
   const row = { id: 'no-windows', lastActivity: 1000 };
   const ctx = {
-    CONFIG: { windowHost: 'mac', mqtt: { configured: false } },
+    CONFIG: { windowHost: 'mac' },
     window: { SessionWindows },
     lastState: MAC_AND_REACHABLE_WINDOWS,
     row,
@@ -218,20 +239,19 @@ test('markSeenNow просит трекер погасить кнопку окн
   run(['markSeenNow', 'sendMark'], 'markSeenNow(row);', ctx);
   assert.strictEqual(seen.length, 1, 'местная отметка ставится по-прежнему');
   assert.ok(seen[0][1] > row.lastActivity, 'местная отметка — «сейчас»');
-  assert.strictEqual(calls.length, 1, 'seen_session_mqtt обязана уйти — менеджер достижим');
+  assert.strictEqual(calls.length, 1, 'seen_session обязана уйти — менеджер достижим');
   const [cmd, args] = calls[0];
-  assert.strictEqual(cmd, 'seen_session_mqtt');
+  assert.strictEqual(cmd, 'seen_session');
   assert.strictEqual(args.id, 'no-windows');
   assert.strictEqual(args.targets.length, 1);
-  assert.strictEqual(args.targets[0].base, '');
   assert.strictEqual(args.targets[0].http, 'pc-win:9722');
 });
 
-test('markSeenNow без транспорта ставит только местную отметку и молчит', () => {
+test('markSeenNow без адреса менеджера ставит только местную отметку и молчит', () => {
   const calls = [];
   let seen = 0;
   const ctx = {
-    CONFIG: { windowHost: 'mac', mqtt: { configured: false } },
+    CONFIG: { windowHost: 'mac' },
     window: { SessionWindows },
     lastState: {},
     row: { id: 'no-windows', lastActivity: 1000 },

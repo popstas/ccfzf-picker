@@ -165,14 +165,6 @@ a Mac). Tabs on the left, the page on the right.
   to defaults.
   Renaming or deleting a status does not rewrite old lines: the tab counts the
   open tasks that still use it.
-- **MQTT** — the broker that carries window raising, layout snapshots and
-  opening a session on the machine with the window tracker. `Use MQTT`
-  (`mqtt.enabled`, on by default) switches it off: no broker connection, requests
-  go over http only, the tray says `MQTT: off`, and the other fields are kept.
-  The broker field
-  takes a bare host name or an address: `mqtts://host:8883` connects over TLS,
-  trusting the public roots built into the picker; `CA certificate` replaces
-  them with one PEM file, for a broker with its own certificate.
 - **Paths** — the directory mapping (`pathMap`) between this machine and the
   remote one. Folder-opening actions are shown, but are edited only in
   `config.yaml`.
@@ -237,4 +229,5 @@ previous file is left next to it as `config.yaml.bak`, and a description of
 every key always lives in `config.example.yml`.
 
 Saving closes both files to outsiders (`0600` where such permissions exist): the
-config holds the broker password.
+config may hold a password (an old `mqtt:` block, which the picker neither reads
+nor touches).

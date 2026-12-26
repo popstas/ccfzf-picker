@@ -129,7 +129,10 @@ function createWebServer({ key, origin, commands, frontendDir }) {
     const body = await readJson(req, res);
     if (!body) return;
     if (!Object.hasOwn(commands, body.cmd)) {
-      json(req, res, { ok: false, error: 'not available on the phone' });
+      // shortcut: страницы, открытые до отказа от MQTT, зовут `*_mqtt`; убрать
+      // после 2027-01-31, когда таких вкладок на телефоне не останется.
+      const stale = typeof body.cmd === 'string' && body.cmd.endsWith('_mqtt');
+      json(req, res, { ok: false, error: stale ? 'the picker was updated - reload the page' : 'not available on the phone' });
       return;
     }
     try {

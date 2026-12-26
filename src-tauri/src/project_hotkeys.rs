@@ -268,12 +268,11 @@ pub fn wanted_from_state(state: &serde_json::Value, own_host: &str) -> Option<Ve
 /// терминала и порядок плитки.
 ///
 /// Мак объявляет `openSession: false`: терминалы там открывает сам пикер, и
-/// ушедшая туда просьба не нашла бы разбирающего — молча, ответа у публикации
-/// нет. Отсутствие поля читается как «берётся»: windows11-manager его не
+/// ушедшая туда просьба кончилась бы отказом вместо терминала. Отсутствие поля читается как «берётся»: windows11-manager его не
 /// пишет и не должен, то же правило, что у `canFocus`.
 ///
 /// Списка трекеров нет вовсе (старый агрегатор, ответа поллера ещё не было) —
-/// прежняя дорога, публикация: иначе Windows-машина первые секунды после
+/// считается, что берётся: иначе Windows-машина первые секунды после
 /// старта, пока висят клавиши из `hotkeys.json`, уезжала бы на местную
 /// дорогу, которой у неё нет.
 pub fn manager_takes_open(state: &serde_json::Value, own_host: &str) -> bool {
@@ -672,25 +671,6 @@ fn hotkey_event(cwd: &str, action: &str, model: &str) -> serde_json::Value {
     body
 }
 
-/// Транспорт для просьбы нажатия — или отказ, если дороги нет вовсе.
-///
-/// Тот же выбор, что уже стоит у шести команд со страницы и у плитки с
-/// хоткея (`transport_for` в `main.rs`): непустой адрес трекера своей машины
-/// значит HTTP, пустой — публикацию, а публиковать есть куда только пока
-/// брокер настроен в конфиге. И то и другое пусто — просить некого.
-///
-/// Чистая функция ради теста: `press` целиком лезет в `app` (снимок поллера,
-/// показ и скрытие окна), и без разделения решение было бы нечем проверить,
-/// не поднимая Tauri, — та же причина, по которой у `unread_session_mqtt`
-/// вынесен `split_targets` (`main.rs`).
-fn open_route(endpoint: &str, broker_configured: bool) -> Option<crate::Transport> {
-    match crate::transport_for(endpoint) {
-        t @ crate::Transport::Http => Some(t),
-        crate::Transport::Mqtt if broker_configured => Some(crate::Transport::Mqtt),
-        crate::Transport::Mqtt => None,
-    }
-}
-
 /// Нажали проектный хоткей.
 ///
 /// Дорог две, и выбирает между ними не место в коде, а тот же вопрос, каким
@@ -704,11 +684,9 @@ fn open_route(endpoint: &str, broker_configured: bool) -> Option<crate::Transpor
 /// Terminal по каталогу знает тоже только он.
 ///
 /// Не берётся (мак: `openSession: false`) или дороги до менеджера этой машины
-/// нет вовсе (ни http-адреса трекера, ни настроенного брокера) — нажатие
-/// уезжает на страницу событием `project-hotkey`, и терминал открывает пикер
-/// сам, ровно как по Enter на строке проекта. Опубликуй мы просьбу и здесь,
-/// она ушла бы в топик, который никто не слушает, — молча, ответа у публикации
-/// нет.
+/// нет вовсе (трекер не объявил http-адреса) — нажатие уезжает на страницу
+/// событием `project-hotkey`, и терминал открывает пикер сам, ровно как по
+/// Enter на строке проекта.
 ///
 /// Живёт в этом файле, а не в `main.rs`: она про нажатие хоткея, а не про
 /// пикер вообще, и читается вместе с тем, кто её вешает.
@@ -726,16 +704,15 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, registered: &str) {
     let feature = if registered.is_empty() { "hotkey.project" } else { "hotkey.project-model" };
     crate::usage::record(feature, "global", "key");
     // Гасим до просьбы, а не после: показанный пикер накрыл бы поднятое окно.
-    // Та же причина, по которой гасит до публикации `focusSession` на странице.
+    // Та же причина, по которой гасит до просьбы `focusSession` на странице.
     // Идемпотентна — уже скрытое окно повторно не гасит.
     crate::hide_window(app, crate::Win::Picker);
 
     // Отказ обязан быть виден — в этом файле уже расследовали занятый
     // `Ctrl+F11`, который молчал строкой в непрочитанный stderr. Молчаливый
-    // `unwrap_or(Null)` тут выглядел бы как «брокер не настроен» что для
-    // битого конфига (опечатка в yaml, нечитаемый файл), что для настоящего
-    // отсутствия mqtt — и запасная дорога завела бы вторую сессию без
-    // единого слова о том, что конфиг вообще не прочитался.
+    // `unwrap_or(Null)` тут выглядел бы одинаково для битого конфига (опечатка
+    // в yaml, нечитаемый файл) и для пустого — и запасная дорога завела бы
+    // вторую сессию без единого слова о том, что конфиг вообще не прочитался.
     let raw = match crate::load_config() {
         Ok(v) => v,
         Err(e) => {
@@ -760,7 +737,6 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, registered: &str) {
     // Считается до развилки транспорта: обеим дорогам нужно одно и то же
     // решение, и второй его экземпляр на странице разошёлся бы с этим.
     let action = press_action(crate::project_open_action(&raw, "projectHotkeyAction", "new"), model);
-    let broker = crate::mqtt::broker_from_config(&raw);
     let own = raw
         .get("windowHost")
         .and_then(|v| v.as_str())
@@ -771,10 +747,9 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, registered: &str) {
     // На этом уже поймали `placeWindows`, где `managerHttpHere()` на маке
     // отдавал адрес чужой машины.
     let endpoint = crate::place_order::tracker_http(&state, own);
-    let route = open_route(&endpoint, broker.is_configured());
-    if route.is_none() || !takes_open {
-        // Просить некого: либо дороги до менеджера этой машины нет вовсе (ни
-        // http-адреса трекера, ни настроенного брокера — см. `open_route`),
+    let has_road = !endpoint.trim().is_empty();
+    if !has_road || !takes_open {
+        // Просить некого: либо менеджер этой машины не объявил http-адреса,
         // либо менеджер этой машины открытием не занимается — мак. Прежняя
         // дорога: страница открывает терминал сама, тем же способом, каким
         // его открывает Enter на строке проекта.
@@ -784,34 +759,27 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, registered: &str) {
         // — у неё свой, `projectOpenAction`, и он про другой повод.
         ccfzf_log!(
             "{}, opening {cwd} from the picker itself",
-            if route.is_some() {
+            if has_road {
                 "no manager takes open requests on this machine"
             } else {
-                "no road to this machine's manager"
+                "no http address for this machine's window manager"
             }
         );
         let _ = app.emit_to(crate::Win::Picker.label(), "project-hotkey", hotkey_event(cwd, action, model));
         return;
     }
-    let transport = route.expect("route.is_none() checked above");
-
-    // Грамота уходит до публикации: нажатие хоткея — последнее событие ввода, и
+    // Грамота уходит до просьбы: нажатие хоткея — последнее событие ввода, и
     // оно наше, а через секунду право отдавать будет уже нечем. Кому именно —
-    // не выбираем: исполнителей у просьбы трое (демон, служба MQTT, новый
+    // не выбираем: исполнителей у просьбы трое (демон, служба, новый
     // `wt.exe`), см. `allow_any_foreground`.
     crate::allow_any_foreground();
 
-    // Публикация ждёт подтверждения брокера до пяти секунд — держать на этом
-    // поток, из которого плагин зовёт обработчик, нельзя. Ответа у просьбы нет
-    // по замыслу, как у фокуса и восстановления: приёмник отчитывается в свой
-    // журнал, а не нам.
+    // Просьба ждёт ответа до пяти секунд — держать на этом поток, из которого
+    // плагин зовёт обработчик, нельзя.
     let cwd = cwd.to_string();
     let model = model.to_string();
-    // Ответа агрегатора здесь нет — только конфиг, поэтому просимый адрес
-    // всегда пуст, и `resolve_base` откатывается на базу из конфига.
-    let base = crate::mqtt::resolve_base(&broker, "");
     // Имени терминала в просьбе нет: терминал выбирает менеджер по
-    // `claudeWt.terminal` (см. `TERMINAL_NAMES` в `mqtt.rs`).
+    // `claudeWt.terminal` (см. `TERMINAL_NAMES` в `requests.rs`).
     // Точка курсора — из того же прочитанного конфига: галка
     // `openOnActiveDisplay` живёт в конфиге, а спросить страницу нельзя — у
     // скрытого пикера webview усыплён целиком, а хоткей нажимают ровно тогда. Своя
@@ -852,26 +820,10 @@ pub fn press(app: &tauri::AppHandle, cwd: &str, registered: &str) {
         // Пустое имя — это ветка `focus` либо отказ считать имя (путь с `;`,
         // пустой каталог): в обоих случаях уходит прежняя просьба, и открытое
         // окно поднимет менеджер. Про отказ уже сказано в журнал.
-        //
-        // Транспорт, как и у шести команд со страницы и у плитки с хоткея, —
-        // `route`, выбранный до публикации `allow_any_foreground`. Ретрая
-        // между плечами нет: `match` исполняет ровно одно из двух, второй
-        // попытки для той же просьбы не будет.
-        let sent = match transport {
-            crate::Transport::Http => {
-                if name.is_empty() {
-                    crate::manager_http::open_project(&endpoint, &cwd, place)
-                } else {
-                    crate::manager_http::open_new(&endpoint, &cwd, &name, &model, place)
-                }
-            }
-            crate::Transport::Mqtt => {
-                if name.is_empty() {
-                    crate::mqtt::open_project(&broker, &base, &cwd, place)
-                } else {
-                    crate::mqtt::open_new(&broker, &base, &cwd, &name, &model, place)
-                }
-            }
+        let sent = if name.is_empty() {
+            crate::manager_http::open_project(&endpoint, &cwd, place)
+        } else {
+            crate::manager_http::open_new(&endpoint, &cwd, &name, &model, place)
         };
         if let Err(e) = sent {
             ccfzf_log!("cannot ask to open {cwd}: {e}");
@@ -927,7 +879,7 @@ fn new_session_name(app: &tauri::AppHandle, cwd: &str) -> String {
         ccfzf_log!("cannot name a session for {cwd}, asking to raise the open window instead");
         return name;
     }
-    // Занимается до отправки, а не после: публикация ждёт брокера до пяти
+    // Занимается до отправки, а не после: просьба ждёт ответа до пяти
     // секунд, и второе нажатие за это время увидело бы то же самое.
     crate::session_name::issue(&name);
     name
@@ -1372,8 +1324,7 @@ mod tests {
     ///
     /// Тот же ответ, что даёт странице `openManager` + `chooseOpenTransport`:
     /// менеджеру просьба уходит только на его собственной машине. На маке
-    /// (`openSession: false`) она ушла бы в топик, который никто не слушает, —
-    /// молча, потому что ответа у публикации нет.
+    /// (`openSession: false`) разбирать её некому.
     #[test]
     fn only_the_manager_machine_takes_the_request() {
         let s = serde_json::json!({"windowHosts": [
@@ -1998,29 +1949,6 @@ mod tests {
         });
         let note = host_mismatch_note(&state, "windwos-box").expect("опечатку надо назвать");
         assert!(note.contains("windwos-box"), "человеку нужно его же имя: {note}");
-    }
-
-    /// Непустой адрес трекера своей машины — HTTP, и брокер уже не спрашивается:
-    /// с этого гейта задача и заведена. Он живой ровно тогда, когда есть кому
-    /// звонить напрямую, а не только тогда, когда настроен брокер в конфиге.
-    #[test]
-    fn a_tracker_http_address_routes_over_http_without_a_broker() {
-        assert_eq!(open_route("windows-box:9722", false), Some(crate::Transport::Http));
-    }
-
-    /// Пустой адрес — прежняя дорога, публикация, но только пока брокер
-    /// настроен: ровно так вело себя нажатие до этой задачи.
-    #[test]
-    fn no_tracker_address_falls_back_to_mqtt_when_broker_is_configured() {
-        assert_eq!(open_route("", true), Some(crate::Transport::Mqtt));
-    }
-
-    /// Ни адреса, ни брокера — дороги до менеджера нет вовсе, и звонить
-    /// некому ни одним из двух транспортов. Это и есть случай из брифа: до
-    /// правки такое нажатие молча уходило на локальный терминал.
-    #[test]
-    fn neither_address_nor_broker_leaves_no_route() {
-        assert_eq!(open_route("", false), None);
     }
 
     /// `press` — шестая ветка, кончающаяся терминалом (первые пять — команды

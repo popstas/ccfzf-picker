@@ -9,7 +9,7 @@
 // Ловит он самый тихий отказ из возможных. Предложи окно значение, которого
 // Rust не знает, — оно запишется в `config.yaml`, разбор откатит его на
 // умолчание, и клавиша будет делать не то, что выбрано. Ни ошибки, ни следа:
-// ответа у публикации нет вовсе, а обе половинки по отдельности работают
+// обе половинки по отдельности работают
 // верно.
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -105,7 +105,7 @@ function openProjectRow(projectOpenAction) {
   const calls = [];
   const ctx = {
     invoke: (cmd) => { calls.push(cmd); return Promise.resolve(); },
-    CONFIG: { windowHost: 'pc-win', mqtt: { configured: true }, projectOpenAction },
+    CONFIG: { windowHost: 'pc-win', projectOpenAction },
     // Под Windows у своей строки настройка не решает ничего — там своя ветка
     // (поднять окно каталога либо открыть папку). Этот сторож про настройку.
     PICKER_OS: 'linux',
@@ -120,14 +120,11 @@ function openProjectRow(projectOpenAction) {
     issuedNames: new Map(),
     issueName: () => {},
     newSessionHere: () => { calls.push('newSessionHere'); return Promise.resolve(); },
-    openManagerHere: () => ({ host: 'pc-win', mqttBase: 'windows/pc-win' }),
-    managerBase: () => 'windows/pc-win',
-    // Пустой адрес — mqtt-ветка: этот сторож про настройку projectOpenAction,
-    // а не про развилку транспорта.
-    managerHttpHere: () => '',
+    openManagerHere: () => ({ host: 'pc-win' }),
+    managerHttpHere: () => 'pc-win:9722',
     // Достижимость менеджера — заглушка с тем же именем, что и у настоящего
-    // помощника: этот сторож про настройку projectOpenAction, а не про
-    // развилку транспорта.
+    // помощника: этот сторож про настройку
+    // projectOpenAction.
     managerReachable: () => true,
     render: () => {},
     error: '',
@@ -149,6 +146,6 @@ test('при new Enter на строке проекта заводит нову�
 test('при focus Enter по-прежнему просит поднять открытое окно', async () => {
   // Прежнее поведение обязано остаться достижимым: ключ затем и заведён.
   const calls = await openProjectRow('focus');
-  assert.ok(calls.includes('open_project_mqtt'), calls.join(', '));
+  assert.ok(calls.includes('open_project'), calls.join(', '));
   assert.ok(!calls.includes('newSessionHere'), calls.join(', '));
 });

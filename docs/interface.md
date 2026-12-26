@@ -66,10 +66,7 @@ The picker has up to three windows, and all of them can be open at once: the
   Sessions that closed themselves and still have an [unread summary](#closed-sessions)
   are counted too.
   The number appears after the first poll of the list: with `backgroundRefresh:
-  false`, once a picker window has been opened. A lost MQTT broker is a red dot in the upper right
-  corner, and the tray menu has an `MQTT: …` line with the state of the link: `off`
-  when `Use MQTT` is unchecked (no connection, no dot), `not configured` without a
-  broker. The middle click does only what it is set to.
+  false`, once a picker window has been opened. The middle click does only what it is set to.
 - On Windows only one picker runs per user session: a second start exits at once,
   adding no tray icon and no hotkeys, and the running one is left as it is. To
   start another copy, quit the running one from the tray menu first.
@@ -294,7 +291,7 @@ next to it as blocks, each with its own scroll. `↑/↓` move inside a block,
 works exactly as in the narrow list; the mode is remembered in `ui.json` and
 survives a restart.
 
-**`/s`** opens snapshot mode, when MQTT is configured — see
+**`/s`** opens snapshot mode, when the window manager is reachable — see
 [Configuration](configuration.md#layout-snapshots).
 
 **Answers mode** (Windows only) answers a session's questions without raising
@@ -541,7 +538,7 @@ stays too). The Answers hotkey brings it back — as on any press, on the sessio
 whose window is in front, so right after the click that is the named one; picks
 made for the previous session are kept. `Esc` closes it and drops that pin. The click only raises a window: if it is gone by then, a windows11-manager
 reached over http opens nothing, and Answers shows the reason, with pin as it
-was. Over MQTT there is no reply, so nothing is reported. A manager of an earlier
+was. A manager of an earlier
 version ignores "only raise" and opens a terminal for that session.
 
 `t` judges or saves the [task status](#task-status) of the session on screen.

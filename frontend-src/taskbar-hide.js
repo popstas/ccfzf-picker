@@ -70,25 +70,17 @@
 
     // id → прятать ли; ложь, единожды выставленная, не перебивается.
     const verdict = new Map();
-    let base = '';
     for (const row of Array.isArray(rows) ? rows : []) {
       if (!row || !row.id) continue;
       const own = windowsApi.windowsOf(row, state).filter(w => w && normHost(w.host) === mine);
       if (!own.length) continue;
-      if (!base) {
-        base = own.map(w => (typeof w.mqttBase === 'string' ? w.mqttBase.trim() : '')).find(Boolean) || '';
-      }
       const hide = dimmed(row) && !hasSignal(row, signals);
       verdict.set(row.id, verdict.has(row.id) ? verdict.get(row.id) && hide : hide);
     }
-    // Своих окон нет вовсе — база с записи машины: ключ цели не должен
-    // прыгать от того, есть ли сейчас что прятать.
-    if (!base && typeof tracker.mqttBase === 'string') base = tracker.mqttBase.trim();
-
     const sessions = [...verdict].filter(([, hide]) => hide).map(([id]) => id)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const target = { base, http: windowsApi.httpForHost(state, configHost, configHost) };
-    out.set(`${target.base}|${target.http}`, { target, body: { sessions } });
+    const target = { http: windowsApi.httpForHost(state, configHost, configHost) };
+    out.set(target.http, { target, body: { sessions } });
     return out;
   }
 

@@ -46,13 +46,11 @@
   "windowHosts": [
    {
     "host": "desk-pc",
-    "pid": 4242,
-    "mqttBase": "home/desk/windows"
+    "pid": 4242
    },
    {
     "host": "laptop",
-    "pid": 77,
-    "mqttBase": "home/laptop/windows"
+    "pid": 77
    }
   ],
   "sessions": [
@@ -243,7 +241,6 @@
    "ccc"
   ]
  },
- "expectedBase": "home/desk/windows",
  "stale": {
   "enabled": true,
   "sessionHours": 2,

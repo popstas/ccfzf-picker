@@ -1,7 +1,7 @@
 //! Число непрочитанных сессий на иконке трея.
 //!
-//! Иконку и подсказку ставит одно место — `TrayLook`: свои половины ему
-//! сообщают сторож MQTT и опрос менеджера.
+//! Иконку и подсказку ставит одно место — `TrayLook`: что рисовать, ему
+//! сообщают опрос менеджера и настройки.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -10,7 +10,6 @@ use tauri::image::Image;
 use tauri::tray::TrayIconId;
 use tauri::{Emitter, Manager};
 
-use crate::mqtt_status::{self, Link};
 
 /// Такт опроса менеджера.
 const EVERY: Duration = Duration::from_secs(5);
@@ -159,24 +158,16 @@ pub fn badge(rgba: &[u8], width: u32, height: u32, count: usize) -> Vec<u8> {
     out
 }
 
-/// Значок своим цветом и обе метки поверх: число, потом точка обрыва связи.
-fn compose(rgba: &[u8], width: u32, height: u32, ink: [u8; 3], count: usize, link: &Link) -> Vec<u8> {
-    let out = badge(&tint(rgba, ink), width, height, count);
-    if link.badged() {
-        mqtt_status::badge(&out, width, height)
-    } else {
-        out
-    }
+/// Значок своим цветом и число поверх.
+fn compose(rgba: &[u8], width: u32, height: u32, ink: [u8; 3], count: usize) -> Vec<u8> {
+    badge(&tint(rgba, ink), width, height, count)
 }
 
-pub fn tooltip(count: usize, link: &Link) -> String {
+pub fn tooltip(count: usize) -> String {
     let mut text = "ccfzf-picker".to_string();
     if count > 0 {
         let plural = if count == 1 { "" } else { "s" };
         text.push_str(&format!(" — {count} unread session{plural}"));
-    }
-    if let Link::Down(reason) = link {
-        text.push_str(&format!(" — MQTT disconnected: {reason}"));
     }
     text
 }
@@ -184,7 +175,6 @@ pub fn tooltip(count: usize, link: &Link) -> String {
 /// Из чего складывается вид значка.
 struct Look {
     count: usize,
-    link: Link,
     /// Выбор `trayIconColor` из настроек.
     color: &'static str,
     light_panel: bool,
@@ -206,14 +196,8 @@ pub struct TrayLook {
 
 impl TrayLook {
     pub fn new(app: tauri::AppHandle, id: TrayIconId, plain: Image<'static>) -> Self {
-        let look = Look { count: 0, link: Link::Connecting, color: "system", light_panel: false };
+        let look = Look { count: 0, color: "system", light_panel: false };
         TrayLook { app, id, plain, state: Mutex::new(look) }
-    }
-
-    pub fn set_link(&self, link: Link) {
-        let mut state = self.state.lock().unwrap();
-        state.link = link;
-        self.draw(&state);
     }
 
     pub fn set_count(&self, count: usize) {
@@ -235,13 +219,13 @@ impl TrayLook {
     }
 
     fn draw(&self, look: &Look) {
-        let Look { count, link, color, light_panel } = look;
+        let Look { count, color, light_panel } = look;
         let (width, height) = (self.plain.width(), self.plain.height());
-        let rgba = compose(self.plain.rgba(), width, height, ink(color, *light_panel), *count, link);
+        let rgba = compose(self.plain.rgba(), width, height, ink(color, *light_panel), *count);
         // Шаблонную картинку мак красит сам, выбранный цвет остаётся как есть.
         // Windows и Linux флаг не замечают.
         let template = *color == "system";
-        let tip = tooltip(*count, link);
+        let tip = tooltip(*count);
         let (app, id) = (self.app.clone(), self.id.clone());
         let _ = self.app.run_on_main_thread(move || {
             let Some(tray) = app.tray_by_id(&id) else { return };
@@ -362,7 +346,6 @@ pub fn spawn(app: tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mqtt_status::Link;
 
     const ORANGE: [u8; 4] = [0xFF, 0x98, 0x00, 0xFF];
     const INK: [u8; 4] = [0x20, 0x14, 0x00, 0xFF];
@@ -432,14 +415,6 @@ mod tests {
     }
 
     #[test]
-    fn number_and_broken_link_are_both_on_the_icon() {
-        let out = compose(&white(16), 16, 16, WHITE, 3, &Link::Down("timeout".into()));
-        assert_eq!(pixel(&out, 16, 9, 15), ORANGE);
-        assert_eq!(pixel(&out, 16, 13, 2), [0xE5, 0x39, 0x35, 0xFF]);
-        assert_eq!(compose(&white(16), 16, 16, WHITE, 0, &Link::Connected), white(16));
-    }
-
-    #[test]
     fn icon_color_follows_the_choice_then_the_panel() {
         assert_eq!(ink("system", false), WHITE);
         assert_eq!(ink("system", true), BLACK);
@@ -456,20 +431,16 @@ mod tests {
 
     #[test]
     fn marks_keep_their_colors_on_a_black_icon() {
-        let out = compose(&white(16), 16, 16, BLACK, 3, &Link::Down("timeout".into()));
+        let out = compose(&white(16), 16, 16, BLACK, 3);
         assert_eq!(pixel(&out, 16, 1, 1), [0x1F, 0x1F, 0x1F, 0xFF]);
         assert_eq!(pixel(&out, 16, 9, 15), ORANGE);
-        assert_eq!(pixel(&out, 16, 13, 2), [0xE5, 0x39, 0x35, 0xFF]);
     }
 
     #[test]
     fn tooltip_names_the_count() {
-        let down = Link::Down("timeout".into());
-        assert_eq!(tooltip(0, &Link::Connected), "ccfzf-picker");
-        assert_eq!(tooltip(1, &Link::Connected), "ccfzf-picker — 1 unread session");
-        assert_eq!(tooltip(3, &Link::Connected), "ccfzf-picker — 3 unread sessions");
-        assert_eq!(tooltip(3, &down), "ccfzf-picker — 3 unread sessions — MQTT disconnected: timeout");
-        assert_eq!(tooltip(0, &down), "ccfzf-picker — MQTT disconnected: timeout");
+        assert_eq!(tooltip(0), "ccfzf-picker");
+        assert_eq!(tooltip(1), "ccfzf-picker — 1 unread session");
+        assert_eq!(tooltip(3), "ccfzf-picker — 3 unread sessions");
     }
 
     #[test]

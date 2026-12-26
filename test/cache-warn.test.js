@@ -3,10 +3,10 @@ const assert = require('node:assert');
 const { cacheWarnSets, createCacheWarnSender, blinkingIds } = require('../frontend-src/cache-warn');
 
 // Строки — как их строит buildSessionList: окна сессии в `sessionWindows`.
-const NB = { host: 'nb', mqttBase: 'home/nb/windows' };
-const MAC = { host: 'mac', mqttBase: 'home/mac/windows' };
+const NB = { host: 'nb' };
+const MAC = { host: 'mac' };
 const STATE = {
-  windowHosts: [{ ...NB, http: { host: 'nb.example', port: 9722 } }, MAC],
+  windowHosts: [{ ...NB, http: { host: 'nb.example', port: 9722 } }, { ...MAC, http: { port: 9723 } }],
 };
 const row = (id, over = {}) => ({
   id, agentState: 'review', agentCacheAt: 100, sessionWindows: [NB], ...over,
@@ -160,8 +160,8 @@ test('emptyOf решает, что получает пропавшая цель'
     nowMs: () => 0,
     emptyOf: () => ({ sessions: [] }),
   });
-  const target = { base: '', http: 'nb:9722' };
-  await s.update(new Map([['|nb:9722', { target, body: { sessions: ['a'] } }]]));
+  const target = { http: 'nb:9722' };
+  await s.update(new Map([['nb:9722', { target, body: { sessions: ['a'] } }]]));
   await s.update(new Map());
   assert.deepStrictEqual(sent[1], { target, body: { sessions: [] } });
 });
@@ -209,9 +209,9 @@ test('wakes уходят целиком всем трекерам, и без о�
 test('строка с окном и wake — один набор на трекер, sessions и wakes в одном теле', () => {
   // Второй набор тому же трекеру затёр бы sessions первым.
   const sets = cacheWarnSets([row('a')], STATE, 10, [{ id: 'z', at: 1000 }]);
-  assert.deepStrictEqual(only(sets).map(s => [s.target.base, s.body.sessions.length, s.body.wakes.length]), [
-    ['home/nb/windows', 1, 1],
-    ['home/mac/windows', 0, 1],
+  assert.deepStrictEqual(only(sets).map(s => [s.target.http, s.body.sessions.length, s.body.wakes.length]), [
+    ['nb.example:9722', 1, 1],
+    ['mac:9723', 0, 1],
   ]);
 });
 
@@ -241,6 +241,6 @@ test('строки и wakes зовут один адрес: свой по loopba
   // одному трекеру ушло бы два набора.
   const https = from => only(cacheWarnSets([row('a')], STATE, 10, [{ id: 'w', at: 1 }], from))
     .map(s => s.target.http);
-  assert.deepStrictEqual(https('nb'), ['127.0.0.1:9722', '']);
-  assert.deepStrictEqual(https('mac'), ['nb.example:9722', '']);
+  assert.deepStrictEqual(https('nb'), ['127.0.0.1:9722', 'mac:9723']);
+  assert.deepStrictEqual(https('mac'), ['nb.example:9722', '127.0.0.1:9723']);
 });

@@ -28,8 +28,8 @@ test('Enter в режиме промпта идёт мимо openProjectRow и p
 });
 
 test('промпт уходит развилкой ^N, а не мимо менеджера', () => {
-  // Своя местная newSession здесь потеряла бы http и MQTT менеджера, а с
-  // ними профиль Windows Terminal и расстановку окна.
+  // Своя местная newSession здесь потеряла бы менеджера, а с
+  // ним профиль Windows Terminal и расстановку окна.
   const open = body('openProjectPrompt');
   assert.match(open, /newSessionHere\(row, opts, prompt\)/);
   assert.doesNotMatch(open, /\bnewSession\(/);
@@ -44,11 +44,10 @@ test('каждая ветка newSessionHere везёт промпт', () => {
 });
 
 test('команда Rust принимает ключ prompt — тот, что шлёт страница', () => {
-  const start = mainRs.indexOf('async fn new_session_mqtt(');
+  const start = mainRs.indexOf('async fn new_session(');
   const sig = mainRs.slice(start, mainRs.indexOf(') -> Result', start));
   assert.match(sig, /\bprompt: Option<String>/);
   assert.match(mainRs, /manager_http::open_prompt\(/);
-  assert.match(mainRs, /mqtt::open_prompt\(/);
 });
 
 test('Tab гасится всегда, а не только на строке проекта', () => {

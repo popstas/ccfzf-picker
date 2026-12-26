@@ -685,14 +685,6 @@
     return String(value == null ? '' : value).split('\n').map(s => s.trim()).filter(Boolean);
   }
 
-  /** Вводный абзац вкладки MQTT — объясняет, зачем брокер вообще нужен. */
-  function mqttIntroHtml() {
-    return '<div class="hint">Focus, snapshots, and opening a session go to a window manager over http '
-      + 'when it announced an address, and over MQTT otherwise. On Windows the manager both focuses '
-      + 'windows and opens terminals. On a Mac the tracker focuses windows and the picker opens '
-      + 'terminals itself — that tracker has no http address, so it still needs the broker.</div>';
-  }
-
   /**
    * Какой пресет терминала совпадает с текущими полями формы — `'custom'`,
    * если ни один.
@@ -823,7 +815,7 @@
       return `<div class="field"><label>${esc(field.label)}</label>`
         + `<textarea rows="3" data-field="${field.id}">${esc(value)}</textarea>${hint}</div>`;
     }
-    const type = field.type === 'password' ? 'password' : (field.type === 'number' ? 'number' : 'text');
+    const type = field.type === 'number' ? 'number' : 'text';
     return `<div class="field"><label>${esc(field.label)}</label>`
       + `<input type="${type}" data-field="${field.id}" value="${esc(value)}">${hint}</div>`;
   }
@@ -1413,8 +1405,7 @@
       : current === 'taskStatus' ? def.fields.map(fieldHtml).join('')
         + `<div id="task-status-detect">${taskDetectHtml()}</div>`
         + `<div id="task-status-key">${taskKeyHtml()}</div><hr><div id="task-status-list">${taskListHtml()}</div>`
-      : (current === 'mqtt' ? mqttIntroHtml() : '')
-        + def.fields.map(fieldHtml).join('')
+      : def.fields.map(fieldHtml).join('')
         + (current === 'paths' ? actionsListHtml() : '');
     page.innerHTML = body
       + '<div id="bar"><button id="save">Save</button><span id="status"></span></div>';

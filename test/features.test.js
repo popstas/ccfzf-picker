@@ -50,7 +50,7 @@ test('каждый пункт трея, глобальная клавиша, р�
   const items = [
     ...all(MAIN_RS, /MenuItem::with_id\(\s*app,\s*"([a-z-]+)"/g),
     ...all(MAIN_RS, /\("(show-[a-z]+)", "/g),
-  ].filter(id => !['version', 'mqtt'].includes(id));
+  ].filter(id => id !== 'version');
   assertKnown(items.map(id => `tray.${id}`), 'трей');
   const hotkeys = all(MAIN_RS, /register_hotkey\(\s*app,[^;]*?"([a-z ]+)",\s*[a-z_]+\)/g);
   assert.strictEqual(hotkeys.length, 6, `глобальные клавиши: ${hotkeys}`);

@@ -280,9 +280,9 @@ test('молчание на кадр — the PC is not reachable', async (t) => 
   assert.strictEqual((await invoke(port, 'answers_frame', {})).json.error, 'the PC is not reachable');
 });
 
-test('seen_session_mqtt — просьба session-seen с id', async (t) => {
+test('seen_session — просьба session-seen с id', async (t) => {
   const { port, manager } = await setup(t, { managerReply: () => [200, {}] });
-  assert.strictEqual((await invoke(port, 'seen_session_mqtt', { id: UUID, targets: [] })).json.ok, true);
+  assert.strictEqual((await invoke(port, 'seen_session', { id: UUID, targets: [] })).json.ok, true);
   assert.strictEqual(manager.seen[0].url, '/claude-wt/session-seen');
   assert.deepStrictEqual(JSON.parse(manager.seen[0].body), { id: UUID });
 });
@@ -309,6 +309,13 @@ test('команды вне списка не выполняются', async (t)
   for (const cmd of ['answers_end', 'open_local_path', 'constructor', '__proto__', 'toString']) {
     assert.deepStrictEqual((await invoke(port, cmd, {})).json, { ok: false, error: 'not available on the phone' }, cmd);
   }
+  assert.deepStrictEqual([manager.seen.length, ccfzf.calls.length], [0, 0]);
+});
+
+test('страница прежней версии зовёт *_mqtt — ей говорят перезагрузиться', async (t) => {
+  const { port, manager, ccfzf } = await setup(t);
+  assert.deepStrictEqual((await invoke(port, 'focus_window_mqtt', {})).json,
+    { ok: false, error: 'the picker was updated - reload the page' });
   assert.deepStrictEqual([manager.seen.length, ccfzf.calls.length], [0, 0]);
 });
 
@@ -380,23 +387,23 @@ test('load_config отдаёт имя машины менеджера, без н
 
 const PROMPT = { cwd: '/srv/project', name: 'fix-login', prompt: 'fix the login\n\n/autopilot' };
 
-test('new_session_mqtt — один session-open с действием terminal-prompt', async (t) => {
+test('new_session — один session-open с действием terminal-prompt', async (t) => {
   const { port, manager } = await setup(t, { managerReply: () => [200, { ok: true }] });
   // Лишнее со страницы (base, http, noAutoplace) до менеджера не доходит.
   const extra = { base: 'x', http: '127.0.0.1:1', noAutoplace: false, background: false };
-  assert.strictEqual((await invoke(port, 'new_session_mqtt', { ...PROMPT, ...extra })).json.ok, true);
+  assert.strictEqual((await invoke(port, 'new_session', { ...PROMPT, ...extra })).json.ok, true);
   assert.deepStrictEqual([manager.seen[0].method, manager.seen[0].url], ['POST', '/claude-wt/session-open']);
   assert.deepStrictEqual(JSON.parse(manager.seen[0].body), { action: 'terminal-prompt', ...PROMPT });
-  assert.strictEqual((await invoke(port, 'new_session_mqtt', { ...PROMPT, background: true })).json.ok, true);
+  assert.strictEqual((await invoke(port, 'new_session', { ...PROMPT, background: true })).json.ok, true);
   assert.deepStrictEqual(JSON.parse(manager.seen[1].body), { action: 'terminal-prompt', ...PROMPT, background: true });
   assert.strictEqual(manager.seen.length, 2);
 });
 
-test('new_session_mqtt без cwd, имени или промпта до менеджера не доходит', async (t) => {
+test('new_session без cwd, имени или промпта до менеджера не доходит', async (t) => {
   const { port, manager } = await setup(t);
   for (const field of ['cwd', 'name', 'prompt']) {
     for (const bad of ['', '  ', undefined, 5]) {
-      const res = await invoke(port, 'new_session_mqtt', { ...PROMPT, [field]: bad });
+      const res = await invoke(port, 'new_session', { ...PROMPT, [field]: bad });
       assert.strictEqual(res.json.ok, false, `${field}=${bad}`);
     }
   }
@@ -405,20 +412,20 @@ test('new_session_mqtt без cwd, имени или промпта до мен�
 
 test('молчание и обрыв после отправки запуска — timed out, повтора нет', async (t) => {
   const silent = await setup(t, { managerReply: () => null, openTimeoutMs: 100 });
-  assert.match((await invoke(silent.port, 'new_session_mqtt', PROMPT)).json.error, /timed out/);
+  assert.match((await invoke(silent.port, 'new_session', PROMPT)).json.error, /timed out/);
   assert.strictEqual(silent.manager.seen.length, 1);
   let hits = 0;
   const server = http.createServer((req) => { hits += 1; req.resume().on('end', () => req.socket.destroy()); });
   const managerPort = await listen(server);
   t.after(() => close(server));
   const cut = await setup(t, { managerPort });
-  assert.match((await invoke(cut.port, 'new_session_mqtt', PROMPT)).json.error, /timed out/);
+  assert.match((await invoke(cut.port, 'new_session', PROMPT)).json.error, /timed out/);
   assert.strictEqual(hits, 1);
 });
 
 test('отказ менеджера на запуск называет его причину', async (t) => {
   const { port } = await setup(t, { managerReply: () => [400, { error: 'unsupported action terminal-prompt' }] });
-  assert.strictEqual((await invoke(port, 'new_session_mqtt', PROMPT)).json.error,
+  assert.strictEqual((await invoke(port, 'new_session', PROMPT)).json.error,
     'manager refused /claude-wt/session-open: status 400: unsupported action terminal-prompt');
 });
 
@@ -427,7 +434,7 @@ test('менеджер не слушает — запуск, отмотка и �
   const managerPort = await listen(spare);
   await close(spare);
   const { port } = await setup(t, { managerPort });
-  for (const [cmd, args] of [['new_session_mqtt', PROMPT], ['unread_session_mqtt', { id: UUID }], ['focus_window_mqtt', { id: UUID }]]) {
+  for (const [cmd, args] of [['new_session', PROMPT], ['unread_session', { id: UUID }], ['focus_window', { id: UUID }]]) {
     assert.deepStrictEqual((await invoke(port, cmd, args)).json, { ok: false, error: 'the PC is not reachable' }, cmd);
   }
 });
@@ -443,20 +450,20 @@ test('suggest_session_name: текст уходит на stdin, а не аргу
   ]);
 });
 
-test('unread_session_mqtt и focus_window_mqtt — свои маршруты, цели страницы не уходят', async (t) => {
+test('unread_session и focus_window — свои маршруты, цели страницы не уходят', async (t) => {
   const { port, manager } = await setup(t, { managerReply: () => [200, { ok: true }] });
-  assert.strictEqual((await invoke(port, 'unread_session_mqtt', { id: UUID, targets: [{ http: 'x' }] })).json.ok, true);
-  assert.strictEqual((await invoke(port, 'focus_window_mqtt', { id: UUID, http: 'x', base: 'y' })).json.ok, true);
+  assert.strictEqual((await invoke(port, 'unread_session', { id: UUID, targets: [{ http: 'x' }] })).json.ok, true);
+  assert.strictEqual((await invoke(port, 'focus_window', { id: UUID, http: 'x', base: 'y' })).json.ok, true);
   assert.deepStrictEqual(manager.seen.map(r => [r.url, JSON.parse(r.body)]), [
     ['/claude-wt/session-unread', { id: UUID }],
     ['/claude-wt/focus', { id: UUID, raiseOnly: true }],
   ]);
 });
 
-test('focus_window_mqtt: ok:false в ответе 200 — отказ с причиной менеджера', async (t) => {
+test('focus_window: ok:false в ответе 200 — отказ с причиной менеджера', async (t) => {
   let reply = { ok: false, reason: 'no window' };
   const { port } = await setup(t, { managerReply: () => [200, reply] });
-  assert.deepStrictEqual((await invoke(port, 'focus_window_mqtt', { id: UUID })).json, { ok: false, error: 'no window' });
+  assert.deepStrictEqual((await invoke(port, 'focus_window', { id: UUID })).json, { ok: false, error: 'no window' });
   reply = { ok: false };
-  assert.strictEqual((await invoke(port, 'focus_window_mqtt', { id: UUID })).json.error, 'the manager did not raise the window');
+  assert.strictEqual((await invoke(port, 'focus_window', { id: UUID })).json.error, 'the manager did not raise the window');
 });

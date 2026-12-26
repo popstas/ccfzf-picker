@@ -17,13 +17,12 @@ test('страницы перечисляют поля без повторов',
   const ids = PAGES.flatMap(p => p.fields.map(f => f.id));
   assert.deepStrictEqual([...new Set(ids)], ids);
   assert.deepStrictEqual(PAGES.map(p => p.id),
-    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'taskStatus', 'mqtt', 'paths', 'log']);
+    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'taskStatus', 'paths', 'log']);
 });
 
-test('windowHost живёт на General, mqtt и pathMap — на своих вкладках', () => {
+test('windowHost живёт на General, pathMap — на своей вкладке', () => {
   const ids = (page) => PAGES.find(p => p.id === page).fields.map(f => f.id);
   assert.ok(ids('general').includes('windowHost'));
-  assert.ok(ids('mqtt').some(id => id.startsWith('mqtt.')));
   assert.ok(ids('paths').some(id => id.startsWith('pathMap.')));
   assert.ok(!PAGES.some(p => p.id === 'integrations'));
   assert.ok(!PAGES.some(p => p.id === 'ui'));
@@ -34,7 +33,7 @@ test('конфиг раскладывается по полям формы', () 
     sshHost: 'host',
     terminal: { file: '/usr/bin/wt', args: ['-w', '0'] },
     onlyLive: false,
-    mqtt: { host: 'broker', port: 1883, base: 'home/room/pc', password: 'secret' },
+    contextLevels: { warn: 30 },
   });
   assert.strictEqual(fields.sshHost, 'host');
   assert.strictEqual(fields['terminal.file'], '/usr/bin/wt');
@@ -42,10 +41,7 @@ test('конфиг раскладывается по полям формы', () 
   // не положить, а запятая встречается в самих аргументах.
   assert.strictEqual(fields['terminal.args'], '-w\n0');
   assert.strictEqual(fields.onlyLive, false);
-  assert.strictEqual(fields['mqtt.port'], 1883);
-  // Пароль в форму не кладётся вовсе: он ездил бы через мост в webview на
-  // каждое открытие настроек, а показывать его незачем.
-  assert.strictEqual(fields['mqtt.password'], '');
+  assert.strictEqual(fields['contextLevels.warn'], 30);
 });
 
 test('галка без ключа в конфиге показывает своё умолчание, а не false', () => {
@@ -86,16 +82,6 @@ test('в патч уходит только изменённое', () => {
   );
 });
 
-test('пустой пароль не уезжает в патч', () => {
-  // Иначе первое же сохранение стёрло бы настроенный пароль брокера — а
-  // заметить это можно только по молчащему Enter на чужой машине.
-  const original = { mqtt: { host: 'broker', base: 'home/room/pc' }, ...NO_PICKER_SIZE };
-  const fields = configToFields(original);
-  assert.deepStrictEqual(fieldsToPatch(fields, original), {});
-  const patch = fieldsToPatch({ ...fields, 'mqtt.password': 'новый' }, original);
-  assert.deepStrictEqual(patch, { mqtt: { password: 'новый' } });
-});
-
 test('строка аргументов возвращается массивом', () => {
   const original = { terminal: { file: '/usr/bin/wt', args: [] }, ...NO_PICKER_SIZE };
   const patch = fieldsToPatch({ ...configToFields(original), 'terminal.args': '-w\n0' }, original);
@@ -103,24 +89,24 @@ test('строка аргументов возвращается массиво�
 });
 
 test('стёртое числовое поле не превращается в 0', () => {
-  // `Number('')` в JS даёт 0 — но стёртое поле порта значит «не трогали»,
-  // а не «порт 0»: 0 — недопустимый порт брокера, и сохранить его молча
-  // значит сломать mqtt так, что ни одна проверка формы этого не поймает.
-  const original = { mqtt: { host: 'broker', port: 1883, base: 'home/room/pc' }, ...NO_PICKER_SIZE };
+  // `Number('')` в JS даёт 0 — но стёртое поле значит «не трогали», а не
+  // «ноль»: сохранить его молча значило бы вписать в конфиг число, которого
+  // человек не набирал.
+  const original = { contextLevels: { warn: 30 }, ...NO_PICKER_SIZE };
   const fields = configToFields(original);
-  assert.strictEqual(fields['mqtt.port'], 1883);
-  const patch = fieldsToPatch({ ...fields, 'mqtt.port': '  ' }, original);
+  assert.strictEqual(fields['contextLevels.warn'], 30);
+  const patch = fieldsToPatch({ ...fields, 'contextLevels.warn': '  ' }, original);
   assert.deepStrictEqual(patch, {});
 });
 
 test('число, отданное строкой из DOM, не считается изменением', () => {
-  // Настоящий <input type="number"> (C6) всегда отдаёт value строкой.
-  // Сравнение должно идти по приведённым значениям, иначе "1883" от DOM и
-  // сохранённое число 1883 считались бы разным — и нетронутое поле порта
-  // попадало бы в патч при каждом сохранении.
-  const original = { mqtt: { host: 'broker', port: 1883, base: 'home/room/pc' }, ...NO_PICKER_SIZE };
+  // Настоящий <input type="number"> всегда отдаёт value строкой. Сравнение
+  // должно идти по приведённым значениям, иначе "30" от DOM и сохранённое
+  // число 30 считались бы разными — и нетронутое поле попадало бы в патч при
+  // каждом сохранении.
+  const original = { contextLevels: { warn: 30 }, ...NO_PICKER_SIZE };
   const fields = configToFields(original);
-  const patch = fieldsToPatch({ ...fields, 'mqtt.port': '1883' }, original);
+  const patch = fieldsToPatch({ ...fields, 'contextLevels.warn': '30' }, original);
   assert.deepStrictEqual(patch, {});
 });
 
@@ -785,47 +771,6 @@ test('выпадашка редакторов в патч не попадает 
   const patch = fieldsToPatch({ ...configToFields({}), editor: 'zed' }, {});
   assert.ok(!('editorPreset' in patch), 'выдуманный ключ уехал бы в config.yaml');
   assert.strictEqual(patch.editor, 'zed');
-});
-
-test('адрес брокера: голое имя, mqtt:// и mqtts:// — да, прочее — отказ при сохранении', () => {
-  // Тот же список, что у `parse_address` в mqtt.rs: форма, пропустившая
-  // адрес, который Rust не поймёт, сохранила бы выключенный брокер молча —
-  // и Enter ответил бы «mqtt is not configured» на заполненное поле.
-  const base = configToFields({ sshHost: 'h' });
-  for (const ok of ['', 'broker.example', 'mqtt://broker.example', 'mqtts://broker.example:8883',
-    ' MQTTS://broker.example/ ']) {
-    assert.deepStrictEqual(validate({ ...base, 'mqtt.host': ok }), [], ok);
-  }
-  for (const bad of ['ws://broker.example', 'mqtts://user:secret@broker.example',
-    'mqtts://broker.example/path', 'mqtts://broker.example:99999', 'mqtts://broker.example:0',
-    'mqtts://', 'broker example']) {
-    const problems = validate({ ...base, 'mqtt.host': bad });
-    assert.strictEqual(problems.length, 1, bad);
-    assert.match(problems[0], /mqtts:\/\//);
-  }
-});
-
-test('выключатель MQTT — первое поле вкладки, и в патч уходит только он', () => {
-  assert.strictEqual(PAGES.find(p => p.id === 'mqtt').fields[0].id, 'mqtt.enabled');
-  const original = { mqtt: { host: 'broker', base: 'home/room/pc', password: 'secret' }, ...NO_PICKER_SIZE };
-  const fields = configToFields(original);
-  assert.strictEqual(fields['mqtt.enabled'], true);
-  assert.deepStrictEqual(fieldsToPatch(fields, original), {});
-  assert.deepStrictEqual(
-    fieldsToPatch({ ...fields, 'mqtt.enabled': false }, original),
-    { mqtt: { enabled: false } },
-  );
-  // Не bool читается как «включено» — так же, как в broker_from_config.
-  for (const enabled of [0, '', 'false']) {
-    assert.strictEqual(configToFields({ mqtt: { enabled } })['mqtt.enabled'], true, String(enabled));
-  }
-});
-
-test('путь к корню TLS — поле на вкладке MQTT', () => {
-  const ids = PAGES.find(p => p.id === 'mqtt').fields.map(f => f.id);
-  assert.ok(ids.includes('mqtt.ca'));
-  const fields = configToFields({ mqtt: { host: 'mqtts://broker.example', ca: '/etc/ca.pem' } });
-  assert.strictEqual(fields['mqtt.ca'], '/etc/ca.pem');
 });
 
 test('пороги контекста: умолчания формы совпадают с config-shape и session-glyph', () => {
