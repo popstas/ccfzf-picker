@@ -746,6 +746,22 @@ test('Answer есть у вопросов и у диалога AskUserQuestion, 
   assert.strictEqual(item.label, 'Answer');
 });
 
+test('Answer есть у работающей сессии Claude Code — ответ встаёт в очередь', () => {
+  const ids = (row, os = 'windows') => availableActions(row, {}, { os }).map(a => a.id);
+  const working = { id: 's1', live: true, cwd: '/w', agentState: 'active', agentUpdated: 100, agentSeen: true };
+  const list = ids(working);
+  assert.strictEqual(list.indexOf('answer'), list.indexOf('unread') - 1);
+  assert.ok(ids({ ...working, agentSeen: false }).includes('answer'));
+  assert.ok(!ids(working, 'macos').includes('answer'));
+  assert.ok(!ids({ ...working, live: false }).includes('answer'));
+  assert.ok(!ids({ ...working, vendor: 'codex' }).includes('answer'));
+  assert.ok(!ids({ ...working, vendor: 'agy' }).includes('answer'));
+  // Ждущая без вопросов и уже просмотренная — по-прежнему без пункта.
+  assert.ok(!ids({ ...working, agentState: 'review' }).includes('answer'));
+  // В «?» и счёт ждущих работающая не попадает: расширено только меню.
+  assert.strictEqual(canAnswerRow(working), false);
+});
+
 test('canAnswerRow — живость и вопрос, мусор не считается', () => {
   assert.strictEqual(canAnswerRow({ live: true, agentAsks: true }), true);
   assert.strictEqual(canAnswerRow({ live: true, agentDialog: true }), true);

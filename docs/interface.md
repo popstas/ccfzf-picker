@@ -338,9 +338,11 @@ after a sent answer, after `Ctrl+R` and when Answer is opened anew; `Ctrl+R` on
 an answer from the log keeps it on screen. If the log cannot be read (an older
 `ccfzf`, ssh is down), only the saved answers are paged and the panel says
 `session log unavailable: …`. Codex and agy page the saved answers only.
-A working Claude Code session takes a reply too: on the `the agent is working`
-panel press `r` or `Enter`, and the text is typed into the session, where Claude
-Code queues it (`queued`). Codex and agy do not. When an answer is not sent —
+A working Claude Code session takes a reply too: `^K` → **Answer** is offered on
+it, and on the `the agent is working` panel press `r` or `Enter`; the text is
+typed into the session, where Claude Code queues it (`queued`). Codex and agy do
+not. The row gets no `?` button and is not counted as waiting. When an answer is
+not sent —
 refused, unclear, or the questions changed — the comments and reply text are no
 longer tied to their message: they move to the panel you see next, and to the
 session's following messages, until you send or delete them; so does text
