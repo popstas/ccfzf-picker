@@ -146,6 +146,14 @@ and a session opens in the terminal of your choice.
   of their own, next to the list and the task window: `Esc` closes it, and the
   list hotkey leaves it open. `Ctrl+=` / `Ctrl+-` change the text size of this
   panel. Needs windows11-manager on the same machine.
+- **Task status in Answer** — a line under the header names the vault task the
+  session is signed with and whose move it is (the `Статус:` line of `tasks.md`).
+  `t` asks [TypeSafe](https://typesafe.ai) Jev to judge it from the last message
+  and writes it; below the confidence threshold it offers the three likely
+  statuses instead, and `undo` puts the previous line back. It can also detect on
+  opening a message (off by default). On a finished task it offers **Close task**,
+  which asks the session to close it. Needs `claude-wt` from a recent ccfzf on
+  the ssh server; the message text goes to TypeSafe with secrets masked.
 - **Review finished sessions in one place** (Windows) — a session that finished
   a turn without questions shows up in answers mode with the full text of its last
   reply. `q` marks the session seen (everywhere in this mode) and moves to the next
@@ -343,7 +351,7 @@ Three things worth knowing before reaching for the file:
 
 The gear in the status line (or `Ctrl+,` / `Cmd+,`) opens a settings window with
 tabs for General, Auto-compact, Statusline, Window popup, Columns, Layout
-panels, Hotkeys, Answers, MQTT and Paths.
+panels, Hotkeys, Answers, Task status, MQTT and Paths.
 Edits save themselves and apply at once, hotkeys included — no restart.
 
 Note that saving rewrites `config.yaml` in full and **does not preserve its
