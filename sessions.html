@@ -121,6 +121,8 @@
         #answers .ans-opt.picked:hover { background: var(--row-active); }
         #answers .ans-send { margin-left: 10px; padding: 2px 12px; font: inherit; cursor: pointer; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
         #answers .ans-send:hover { background: var(--row-active); }
+        #answers .ans-false { padding: 1px 8px; font: inherit; cursor: pointer; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+        #answers .ans-false:hover { color: var(--fg-strong); background: var(--row-active); }
         #answers .ans-sending { margin-left: 8px; color: var(--warn); }
         /* Последний комментарий агента под вопросами: markdown из picker-answers.js. */
         #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; overflow-wrap: anywhere; }
@@ -5601,6 +5603,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * `Shift+Q`: текст кадра в файл ложных вызовов на машине сессий
+   * (`claude-wt session false-call`). Переход записи не ждёт; не вышло — строкой
+   * в статусе, сессия всё равно просмотрена.
+   */
+  function reportFalseCall(id, body) {
+    const row = answersRow(id);
+    invoke('session_false_call', { source: (row && row.source) || CONFIG.sshHost, id, body: JSON.stringify(body) })
+      .then(r => (r?.ok ? '' : r?.why || r?.error || 'no answer'), err => String(err))
+      .then(why => { if (why) showNotice(`False call not saved: ${why}`); });
+  }
+
+  /**
    * `s`: экран сроков из `^K`. Главного меню под ним нет (`actions` не
    * передаются), поэтому «назад» его закрывает и оставляет кадр как был.
    */
@@ -5658,6 +5672,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersDone.add(out.seen);
       seenFromAnswers(out.seen);
     }
+    if (out.falseCall) reportFalseCall(out.seen, out.falseCall);
     if (out.send) sendAnswers(out.send);
     else if (out.end) endFromAnswers(out.end);
     else if (out.snooze) openAnswersSnooze(out.snooze);
@@ -5737,7 +5752,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-false, .ans-opt, .ans-q, .ts-btn, .ts-name');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session, note, vault } = el.dataset;
@@ -5797,6 +5812,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // а выделенное в другом месте открытию не помеха.
     if (el.classList.contains('ans-own')) {
       openOwn(Number(el.dataset.q));
+      return;
+    }
+    // Выше сторожа выделения, как ✎: кнопка выделенного не снимает.
+    if (el.classList.contains('ans-false')) {
+      applyAnswers(window.PickerAnswers.onClick(answersState, { falseCall: true }));
       return;
     }
     const send = el.classList.contains('ans-send');

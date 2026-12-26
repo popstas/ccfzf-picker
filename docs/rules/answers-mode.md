@@ -519,6 +519,21 @@ windows11-manager, раздел «Контракт».
   последней — как прежде, подсказка `nobody else is waiting`. `й` — та же `q`:
   `keyOfEvent` берёт букву по `code` (`KeyQ`), раскладка не важна; `ц` — `w`.
 
+- **`Shift+Q` и кнопка `⇧Q false call` — ложный вызов** (Стас 26.12: «при
+  нажатии сессия помечается прочитанной, а текст отправляется в файл ложных
+  уведомлений»). То же, что `q` (отметка, набор `answersDone`, переход, на
+  последней окно закрывается), плюс `claude-wt session false-call` по ssh на
+  машине источника (Tauri-команда `session_false_call`, потолок 20 с, ответ
+  разбирает `clarify_outcome`; старый ccfzf — `update ccfzf`). Переход записи не
+  ждёт, отказ — строкой `False call not saved: …` в статусе. Что уходит, решает
+  `falseCallOf`: `review` — `text`; `choices` — вопросы с вариантами и `message`;
+  `dialog` — вопрос и `message`; прочее — причина кадра. `null` (кнопки нет,
+  клавиша молчит) — без `id`, на «Loading…», на старом ответе
+  (`history.index < total`); открытое поле ответа забирает `Shift+Q` раньше — это
+  набор. Файл и поля строки — ccfzf `docs/claude-wt.md`. На телефоне кнопки нет:
+  строка `.ans-keys` там скрыта, и в `web/commands.js` команды нет намеренно —
+  телефон только отвечает. Сторож — `test/answers-false-call.test.js`.
+
 - **`w` закрывает сессию, и закрывает не пикер, а `claude-wt session end`**
   (Стас 09.12). Команда ccfzf: SIGINT claude, ожидание выхода до 15 с, ответ
   одной строкой JSON (`{ok:true,…}` или `{ok:false,error,why}`; `error` — `busy`,

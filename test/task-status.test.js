@@ -196,7 +196,7 @@ test('t при открытом поле - буква; только чтение
 });
 
 test('подсказка t status - только когда t работает', () => {
-  const hint = (frame, opts) => PickerAnswers.render(initialState(frame), 0, opts).match(/<div class="ans-keys">([^<]*)/)[1];
+  const hint = (frame, opts) => PickerAnswers.render(initialState(frame), 0, opts).match(/<div class="ans-keys">(.*?)<\/div>/)[1];
   for (const frame of [review(), choices(), dialog()]) {
     assert.match(hint(frame, { statusKey: true }), /s snooze · t status · \^R refresh/, frame.kind);
     assert.doesNotMatch(hint(frame), /t status/, frame.kind);

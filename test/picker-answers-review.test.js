@@ -47,7 +47,6 @@ test('q с модификатором — не «просмотрено»', () =
   const st = A.initialState(reviewFrame());
   assert.strictEqual(A.onKey(st, { key: 'q', ctrl: true }).seen, undefined);
   assert.strictEqual(A.onKey(st, { key: 'q', ctrl: true }).handled, false);
-  assert.strictEqual(A.onKey(st, { key: 'q', shift: true }).seen, undefined);
 });
 
 test('q на «Loading…» и без id ничего не отмечает: кадра человек не видел', () => {
