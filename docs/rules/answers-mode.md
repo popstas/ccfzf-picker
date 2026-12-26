@@ -745,5 +745,6 @@ windows11-manager, раздел «Контракт».
   `s`, `t`, `r`, Enter отвечают `the session is closed` до всякой команды (иначе
   вышла бы ошибка ssh), `e` без строки в списке окно по id не поднимает.
   Счётчик `N sessions waiting` = `countWaiting` + число `closed` из опроса трея
-  (`tray_unread::closed_of`, событие `closed-waiting` каждый такт): второго
-  опроса менеджера не заводить. Сторож — `test/answers-closed.test.js`.
+  (`tray_unread::closed_of`, событие `closed-waiting` каждый такт, в нём список
+  id): второго опроса менеджера не заводить. По тому же списку строится группа
+  `Closed` списка (`layouts.md`). Сторож — `test/answers-closed.test.js`.

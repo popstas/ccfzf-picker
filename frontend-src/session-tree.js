@@ -49,7 +49,7 @@
       segment = [];
     };
     for (const row of src) {
-      if (row && (row.kind === 'block-subhead' || row.kind === 'snoozed-group')) {
+      if (row && (row.kind === 'block-subhead' || row.kind === 'sublist-group')) {
         flush();
         out.push(row);
       } else {
