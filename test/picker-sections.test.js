@@ -747,9 +747,10 @@ test('страница знает правило grow-2 и читает долю
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sessions.html'), 'utf8');
   assert.match(html, /#list\.blocks \.block-col\.grow-2\s*\{[^}]*flex-grow:\s*2/,
     'в <style> нет правила для grow-2 — класс ничего не меняет');
-  // Загрузка и `ui-changed`: забудь второе — и переключатель из настроек
-  // доходил бы до пикера только после перезапуска.
-  assert.strictEqual((html.match(/wideSplit = ui\.wideSplit;/g) || []).length, 2);
+  // Загрузка и `ui-changed` читают ui.json одной loadUi: забудь вызов во
+  // второй — и переключатель из настроек доходил бы только после перезапуска.
+  assert.match(html, /wideSplit = ui\.wideSplit;/);
+  assert.strictEqual((html.match(/await loadUi\(\);/g) || []).length, 2);
 });
 
 // ── живые без окна при «only windowed» ─────────────────────────────────────

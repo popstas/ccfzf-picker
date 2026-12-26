@@ -58,14 +58,16 @@ test('галка dim stale есть и она не фильтр', () => {
 test('умолчание галки берётся из конфига, а не из литерала', () => {
   // В литерале умолчаний CONFIG ещё пустой (load_config идёт позже), и
   // значение застыло бы на встроенном. Обе дороги к normalizeUiState —
-  // первая загрузка и событие ui-changed — обязаны звать одну функцию.
+  // первая загрузка и событие ui-changed — идут через одну loadUi.
   assert.match(SESSIONS_HTML, /function toggleDefaults\(\)/,
     'нет функции toggleDefaults');
   assert.match(SESSIONS_HTML, /dimStale: \{ \.\.\.uiToggles\.dimStale, list: CONFIG\.stale\.enabled \}/,
     'умолчание dimStale считается не от CONFIG.stale.enabled');
   const calls = SESSIONS_HTML.match(/toggles: toggleDefaults\(\)/g) || [];
-  assert.strictEqual(calls.length, 2,
-    `normalizeUiState зовётся с toggleDefaults() ${calls.length} раз из двух`);
+  assert.strictEqual(calls.length, 1,
+    `normalizeUiState с toggleDefaults() должен быть один, в loadUi: ${calls.length}`);
+  assert.strictEqual((SESSIONS_HTML.match(/await loadUi\(\);/g) || []).length, 2,
+    'loadUi зовут не обе дороги');
 });
 
 test('затемнение спрашивает галку, а не CONFIG.stale напрямую', () => {

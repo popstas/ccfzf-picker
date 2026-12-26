@@ -65,7 +65,7 @@ function page({ first = frame({ active: true }), rows = [SEEN], unreadError = nu
   };
   vm.createContext(ctx);
   ctx.showLast = () => {};
-  vm.runInContext(['loadAnswers', 'unreadActive', 'refreshAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'markUnread', 'answersRow']
+  vm.runInContext(['loadAnswers', 'unreadActive', 'refreshAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'markUnread', 'sendMark', 'answersRow']
     .map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   const commands = () => log.calls.map(([cmd]) => cmd);
   return { ctx, log, commands };

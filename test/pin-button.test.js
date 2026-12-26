@@ -96,7 +96,7 @@ test('загрузка страницы отдаёт позицию из ui.json
   // Rust после старта в off; `always` из файла он узнаёт только отсюда.
   // Безусловно: после перезагрузки страницы Rust мог остаться в once.
   const start = SESSIONS_HTML.slice(SESSIONS_HTML.indexOf('async function start()'));
-  const load = start.slice(start.indexOf("const ui = window.UiState.normalizeUiState(await invoke('load_ui')"));
+  const load = start.slice(start.indexOf('const ui = await loadUi();'));
   const head = load.slice(0, load.indexOf('} catch'));
   assert.match(head, /pin = ui\.pin;/);
   assert.match(head, /sendPin\(\);/);
