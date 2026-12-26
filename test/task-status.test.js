@@ -1,0 +1,212 @@
+// Строка статуса задачи в окне Answer: чистые функции frontend-src/task-status.js
+// и клавиша `t` в picker-answers.js.
+const { test } = require('node:test');
+const assert = require('node:assert');
+
+const TaskStatus = require('../frontend-src/task-status.js');
+const PickerAnswers = require('../frontend-src/picker-answers.js');
+const { messageText, canDetect, autoMode, keyAction, render } = TaskStatus;
+const { initialState, onKey, keyOfEvent } = PickerAnswers;
+
+const config = (over = {}) => ({
+  taskStatusShow: true, taskStatusAuto: false, taskStatusSkipQuestions: true,
+  taskStatusAutoWrite: false, taskStatusMinConfidence: 0.6, ...over,
+});
+const review = (over = {}) => ({ id: 's1', version: 'v1', kind: 'review', state: 'idle', text: 'Готово.', ...over });
+const choices = (over = {}) => ({
+  id: 's1', version: 'v1', kind: 'choices', state: 'question', message: 'Смотри.',
+  questions: [{ n: 1, text: 'Мержить?', options: [{ letter: 'a', text: 'да' }, { letter: 'b', text: 'нет' }] }], ...over,
+});
+const dialog = () => ({ id: 's1', version: 'v1', kind: 'dialog', state: 'question', dialog: { question: 'Allow?', options: [{ n: 1, text: 'Yes' }] } });
+
+const file = (name, turn = 'nobody', detail = '') => ({ name, turn, detail });
+const det = (name, confidence, over = {}) => ({ name, turn: 'you', confidence, manual: false, top: [], ...over });
+const reply = (over = {}) => ({
+  ok: true, session: 'kb', task: { title: 'Задача про тесты', vault: 'home', status: file('Осталась проверка', 'nobody', 'бот до 28.12') },
+  taskWhy: null, detected: null, written: false, canUndo: false, previous: null, ...over,
+});
+const line = (over = {}) => render({ reply: reply(), busy: null, error: '', config: config(), can: true, ...over });
+const acts = html => [...html.matchAll(/data-act="(\w+)"/g)].map(m => m[1]);
+const text = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
+test('messageText: весь текст сообщения по кадрам', () => {
+  assert.strictEqual(messageText(review()), 'Готово.');
+  assert.strictEqual(messageText(choices()), 'Смотри.\n1. Мержить?\na) да\nb) нет');
+  assert.strictEqual(messageText(dialog()), 'Allow?\n1. Yes');
+  assert.strictEqual(messageText({ kind: 'none', reason: 'working' }), '');
+  assert.strictEqual(messageText(review({ text: '  ' })), '');
+});
+
+test('canDetect: есть текст, не только чтение, не прошлый ответ', () => {
+  assert.strictEqual(canDetect(review()), true);
+  assert.strictEqual(canDetect(review({ history: { index: 3, total: 3, prev: 'a', next: null } })), true);
+  assert.strictEqual(canDetect(review({ history: { index: 2, total: 3, next: 'live' } })), false);
+  assert.strictEqual(canDetect(review({ history: { kind: 'log' } })), false);
+  assert.strictEqual(canDetect(review({ readOnly: true })), false);
+  assert.strictEqual(canDetect({ kind: 'none', id: 's1' }), false);
+});
+
+test('autoMode: таблица auto × skip × вопросы', () => {
+  for (const auto of [false, true]) {
+    for (const skip of [false, true]) {
+      for (const [frame, asks] of [[review(), false], [choices(), true]]) {
+        const want = auto && (!asks || !skip) ? 'detect' : 'read';
+        assert.strictEqual(autoMode(frame, config({ taskStatusAuto: auto, taskStatusSkipQuestions: skip })), want, `${auto} ${skip} ${asks}`);
+      }
+    }
+  }
+});
+
+test('autoMode: диалог - тоже вопрос; работающая сессия и прошлый ответ только читаются; выключено - ничего', () => {
+  const auto = config({ taskStatusAuto: true });
+  assert.strictEqual(autoMode(dialog(), auto), 'read');
+  assert.strictEqual(autoMode(review({ state: 'active' }), auto), 'read');
+  assert.strictEqual(autoMode(review({ history: { next: 'live' } }), auto), 'read');
+  assert.strictEqual(autoMode(review(), config({ taskStatusShow: false, taskStatusAuto: true })), null);
+  // Без текста `claude-wt task status` отказывает разбором: не зовём.
+  assert.strictEqual(autoMode({ kind: 'none', id: 's1' }, auto), null);
+});
+
+test('читаем: пустая строка той же высоты', () => {
+  const html = line({ reply: null, busy: 'read' });
+  assert.match(html, /class="ans-status[ "]/);
+  assert.strictEqual(text(html), '');
+});
+
+test('есть статус: цвет по ходу, подробность, задача, t', () => {
+  const html = line();
+  assert.match(html, /turn-nobody/);
+  assert.strictEqual(text(html), 'Осталась проверка бот до 28.12 Задача про тесты t');
+  assert.deepStrictEqual(acts(html), ['menu', 't']);
+});
+
+test('статуса в файле нет', () => {
+  const html = line({ reply: reply({ task: { title: 'Задача про тесты', status: null } }) });
+  assert.strictEqual(text(html), 'no status Задача про тесты t');
+});
+
+test('цвета по ходу', () => {
+  const cls = turn => line({ reply: reply({ task: { title: 'x', status: file('a', turn) } }) }).match(/turn-\w+/)[0];
+  assert.deepStrictEqual(['you', 'agent', 'done', 'nobody', 'unclear', null].map(cls),
+    ['turn-you', 'turn-agent', 'turn-done', 'turn-nobody', 'turn-other', 'turn-other']);
+});
+
+test('думает', () => {
+  const html = line({ busy: 'detect' });
+  assert.strictEqual(text(html), 'detecting… Задача про тесты');
+  assert.deepStrictEqual(acts(html), []);
+});
+
+test('не записан: новый, уверенность, прежний, Save t', () => {
+  const html = line({ reply: reply({ detected: det('Решить', 0.931) }) });
+  assert.strictEqual(text(html), 'Решить 0.93 in file: Осталась проверка Задача про тесты Save t');
+  assert.match(html, /turn-you/);
+  assert.match(html, /data-act="save" data-name="Решить"/);
+});
+
+test('записан: was, undo и t видны сразу', () => {
+  const html = line({ reply: reply({
+    task: { title: 'Задача про тесты', status: file('Решить', 'you', 'см. ответ kb 26.12 01:00') },
+    detected: det('Решить', 0.93), written: true, canUndo: true, previous: 'Осталась проверка',
+  }) });
+  assert.strictEqual(text(html), 'Решить 0.93 was: Осталась проверка Задача про тесты undo t');
+  assert.deepStrictEqual(acts(html), ['menu', 'undo', 't']);
+});
+
+test('ниже порога: три кнопки, «Готово» среди них не бывает', () => {
+  const top = [{ name: 'Решить', turn: 'you', p: 0.48 }, { name: 'Готово', turn: 'done', p: 0.3 },
+    { name: 'Ждём ответа', turn: 'nobody', p: 0.12 }, { name: 'В работе', turn: 'agent', p: 0.05 }];
+  const html = line({ reply: reply({ detected: det('Решить', 0.48, { top }) }) });
+  assert.strictEqual(text(html), 'not sure, pick: Решить 0.48 Ждём ответа 0.12 В работе 0.05 t');
+  assert.deepStrictEqual(acts(html), ['set', 'set', 'set', 't']);
+});
+
+test('порог из настроек', () => {
+  const html = line({ reply: reply({ detected: det('Решить', 0.7) }), config: config({ taskStatusMinConfidence: 0.8 }) });
+  assert.match(text(html), /^not sure, pick:/);
+});
+
+test('готово: только Close task', () => {
+  const html = line({ reply: reply({ detected: det('Готово', 0.91, { turn: 'done' }) }) });
+  assert.strictEqual(text(html), 'Готово 0.91 Задача про тесты Close task');
+  assert.deepStrictEqual(acts(html), ['close']);
+});
+
+test('задачи нет или их две: причина, без кнопок записи', () => {
+  const none = line({ reply: reply({ task: null, taskWhy: 'none', detected: det('Решить', 0.93) }) });
+  assert.strictEqual(text(none), 'Решить 0.93 no task is signed with this session');
+  assert.deepStrictEqual(acts(none), []);
+  const many = line({ reply: reply({ task: null, taskWhy: 'many' }) });
+  assert.strictEqual(text(many), 'two tasks are signed with this session');
+});
+
+test('ошибка: why и t', () => {
+  const refused = line({ reply: reply({ ok: false, error: 'limit', why: 'TypeSafe limit' }) });
+  assert.strictEqual(text(refused), 'TypeSafe limit Задача про тесты t');
+  const thrown = line({ reply: null, error: 'no answer in 20 s' });
+  assert.strictEqual(text(thrown), 'no answer in 20 s t');
+});
+
+test('прошлый ответ: статус виден, кнопок нет', () => {
+  const html = line({ can: false });
+  assert.strictEqual(text(html), 'Осталась проверка бот до 28.12 Задача про тесты');
+  assert.deepStrictEqual(acts(html), []);
+});
+
+test('список статусов по клику - все, кроме «Готово»', () => {
+  const list = [{ name: 'Решить', turn: 'you' }, { name: 'В работе', turn: 'agent' }, { name: 'Готово', turn: 'done' }];
+  const html = line({ list });
+  assert.deepStrictEqual([...html.matchAll(/data-act="set" data-name="([^"]*)"/g)].map(m => m[1]), ['Решить', 'В работе']);
+});
+
+test('всё из ответа экранируется', () => {
+  const bad = '<img src=x onerror=alert(1)>';
+  const list = [{ name: bad, turn: 'you' }];
+  for (const html of [
+    line({ reply: reply({ task: { title: bad, status: file(bad, 'you', bad) }, canUndo: true, previous: bad }), list }),
+    line({ reply: reply({ detected: det(bad, 0.9) }) }),
+    line({ reply: reply({ detected: det(bad, 0.1, { top: [{ name: bad, turn: 'you', p: 0.1 }] }) }) }),
+    line({ reply: reply({ ok: false, why: bad }) }),
+  ]) assert.ok(!html.includes('<img'), html);
+});
+
+test('keyAction: сохранить показанное или определить заново', () => {
+  const c = config();
+  assert.strictEqual(keyAction(reply({ detected: det('Решить', 0.9) }), c), 'save');
+  assert.strictEqual(keyAction(reply({ detected: det('Решить', 0.5) }), c), 'detect');
+  assert.strictEqual(keyAction(reply({ detected: det('Готово', 0.9, { turn: 'done' }) }), c), 'detect');
+  assert.strictEqual(keyAction(reply({ detected: det('осталась проверка', 0.9) }), c), 'detect');
+  assert.strictEqual(keyAction(reply({ task: null, taskWhy: 'none', detected: det('Решить', 0.9) }), c), 'detect');
+  assert.strictEqual(keyAction(reply({ ok: false, detected: det('Решить', 0.9) }), c), 'detect');
+  assert.strictEqual(keyAction(null, c), 'detect');
+});
+
+test('t: статус на любом кадре с сессией, в раскладке ЙЦУКЕН тоже', () => {
+  const key = keyOfEvent({ code: 'KeyT', key: 'е' });
+  assert.strictEqual(key, 't');
+  for (const frame of [review(), choices(), dialog()]) {
+    assert.strictEqual(onKey(initialState(frame), key).status, true, frame.kind);
+  }
+});
+
+test('t при открытом поле - буква; только чтение и Loading - ничего', () => {
+  const open = { ...initialState(review()), reply: { text: '' } };
+  assert.strictEqual(onKey(open, 't').status, undefined);
+  assert.strictEqual(onKey(open, 't').handled, false);
+  assert.strictEqual(onKey(initialState(review({ readOnly: true })), 't').status, undefined);
+  assert.strictEqual(onKey(initialState({ kind: 'none', id: 's1', loading: true }), 't').status, undefined);
+  assert.strictEqual(onKey(initialState(review()), { key: 't', shift: true }).status, undefined);
+});
+
+test('подсказка t status - только когда t работает', () => {
+  const hint = (frame, opts) => PickerAnswers.render(initialState(frame), 0, opts).match(/<div class="ans-keys">([^<]*)/)[1];
+  for (const frame of [review(), choices(), dialog()]) {
+    assert.match(hint(frame, { statusKey: true }), /s snooze · t status · \^R refresh/, frame.kind);
+    assert.doesNotMatch(hint(frame), /t status/, frame.kind);
+  }
+});
+
+test('строка статуса встаёт под шапкой', () => {
+  const html = PickerAnswers.render(initialState(review({ name: 'kb' })), 0, { statusHtml: '<div class="ans-status">S</div>' });
+  assert.match(html, /<div class="ans-head">.*?<\/div><div class="ans-status">S<\/div>/);
+});

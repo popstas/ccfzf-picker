@@ -528,6 +528,8 @@
       if (frame.state === 'active') return { state: { ...state, hint: 'busy - the session is working' }, handled: true };
       return { ...same, end: frame.id };
     }
+    // `t` — статус задачи сессии; работает ли он на этом кадре, решает страница.
+    if (key === 't' && !shift && !frame.readOnly && !frame.loading && frame.id) return { ...same, status: true };
     // Отвеченный или вытесненный новыми вопросами пункт: выбор и отправка молчат.
     if (frame.readOnly && (key.length === 1 || key === 'Enter' || key === 'Backspace')) {
       return { state: { ...state, hint: readOnlyText(frame) }, handled: true };
@@ -1091,12 +1093,13 @@
   }
 
   // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
-  const KEYS_ACT = 'q seen · w close · e window · s snooze · ^R refresh';
-  const KEYS_CHOICES = `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · ${KEYS_ACT} · Tab next · Esc close`;
-  const KEYS_DIALOG = `digit or click choose · ${KEYS_ACT} · Tab next · Esc close`;
+  // `t status` — только когда клавиша на этом кадре работает.
+  const keysAct = status => `q seen · w close · e window · s snooze · ${status ? 't status · ' : ''}^R refresh`;
+  const keysChoices = act => `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · ${act} · Tab next · Esc close`;
+  const keysDialog = act => `digit or click choose · ${act} · Tab next · Esc close`;
   const KEYS_NONE = 'Tab next · Esc close';
-  const KEYS_NONE_SEEN = `${KEYS_ACT} · Tab next · Esc close`;
-  const keysReview = draft => `${KEYS_ACT} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc close`;
+  const keysSeen = act => `${act} · Tab next · Esc close`;
+  const keysReview = (act, draft) => `${act} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc close`;
   const KEYS_REPLY = 'Enter send · Shift+Enter new line · Tab next · Esc cancel';
   const replyCount = notes => (notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '');
 
@@ -1137,7 +1140,7 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, statusHtml = '', statusKey = false } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1155,7 +1158,8 @@
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
-    const out = [`<div class="ans-head">${head.join('')}</div>`];
+    const out = [`<div class="ans-head">${head.join('')}</div>`, statusHtml];
+    const act = keysAct(statusKey);
     // Вопросы и строка ответа одной строкой: она идёт на своё место и вторично
     // под текстом хода (`.ans-again`), чтобы длинный текст не заставлял листать вверх.
     let ask = '';
@@ -1208,13 +1212,13 @@
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${esc(noteKey)} own answer` : ''}` : '';
       const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
-      out.push(`<div class="ans-keys">${f.readOnly ? KEYS_NONE_SEEN : `${KEYS_CHOICES}${own}${clarify ? ' · ? details' : ''}${keys}`}${pages}</div>`);
+      out.push(`<div class="ans-keys">${f.readOnly ? keysSeen(act) : `${keysChoices(act)}${own}${clarify ? ' · ? details' : ''}${keys}`}${pages}</div>`);
     } else if (f.kind === 'dialog') {
       ask = `<div class="ans-q current"><div class="ans-qtext">${namesHtml(f.dialog?.question || '', sessionOf)}</div>`
         + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${namesHtml(o.text, sessionOf)}</div>`).join('')
         + '</div>';
       out.push(ask);
-      out.push(`<div class="ans-keys">${KEYS_DIALOG}${pages}</div>`);
+      out.push(`<div class="ans-keys">${keysDialog(act)}${pages}</div>`);
     } else if (f.kind === 'review') {
       // Текст — содержимое кадра, а не хвост под вопросами: сверху, до подсказки.
       if (f.textFrom === 'summary') out.push('<div class="ans-note">summary only - the full answer was not saved</div>');
@@ -1224,12 +1228,12 @@
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
       const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${esc(noteKey)} comment` : '';
-      const actions = f.readOnly ? KEYS_NONE_SEEN : keysReview(state.draft) + keys;
+      const actions = f.readOnly ? keysSeen(act) : keysReview(act, state.draft) + keys;
       out.push(`<div class="ans-keys">${replying ? KEYS_REPLY + replyCount(notes) : actions + pages}</div>`);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
-      let keys = `${f.id && !f.loading ? KEYS_NONE_SEEN : KEYS_NONE}${pages}`;
-      if (takesReply(f)) keys = state.reply ? KEYS_REPLY + replyCount(notes) : keysReview(state.draft) + pages;
+      let keys = `${f.id && !f.loading ? keysSeen(act) : KEYS_NONE}${pages}`;
+      if (takesReply(f)) keys = state.reply ? KEYS_REPLY + replyCount(notes) : keysReview(act, state.draft) + pages;
       out.push(`<div class="ans-keys">${keys}</div>`);
     }
     const hint = state.hint && !sending ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
