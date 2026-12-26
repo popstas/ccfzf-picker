@@ -224,31 +224,37 @@
    * Пустая строка значит «иди через MQTT»: трекер или агрегатор прежней версии
    * поля не пишет. Отката тут не изобретается — MQTT и был единственной
    * дорогой.
+   *
+   * Своей машине (`configHost`) — loopback: менеджер рядом, а имени из списка
+   * сеть может не знать. Чужой — адрес, названный самим трекером (`http.host`),
+   * без него имя машины. Пара в Rust — `place_order::tracker_http`.
    */
-  function httpEndpointOf(entry) {
+  function httpEndpointOf(entry, configHost) {
     const host = String((entry || {}).host || '').trim();
-    const port = ((entry || {}).http || {}).port;
-    if (!host) return '';
-    return Number.isInteger(port) && port > 0 ? `${host}:${port}` : '';
+    const http = (entry || {}).http || {};
+    if (!host || !Number.isInteger(http.port) || http.port <= 0) return '';
+    if (normHost(host) === normHost(configHost)) return `127.0.0.1:${http.port}`;
+    const named = typeof http.host === 'string' ? http.host.trim() : '';
+    return `${named || host}:${http.port}`;
   }
 
-  function httpForHost(state, host) {
+  function httpForHost(state, host, configHost) {
     const mine = normHost(host);
     if (!mine) return '';
     const entry = trackerHosts(state).find(e => normHost(e.host) === mine);
-    return entry ? httpEndpointOf(entry) : '';
+    return entry ? httpEndpointOf(entry, configHost) : '';
   }
 
   /** Адрес прямой просьбы для строки — по машине её окна. */
   function httpFor(row, state, configHost) {
     const w = focusWindowOf(row, state, configHost) || windowOf(row, state);
-    return httpForHost(state, (w || {}).host);
+    return httpForHost(state, (w || {}).host, configHost);
   }
 
   /** Адрес прямой просьбы к машине, чей менеджер открывает сессии. */
   function managerHttp(state, configHost) {
     const manager = openManager(state, configHost);
-    return manager ? httpEndpointOf(manager) : '';
+    return manager ? httpEndpointOf(manager, configHost) : '';
   }
 
   /**
@@ -304,13 +310,13 @@
    * одного трекера может быть http, у соседнего нет. Двумя параллельными
    * массивами это разъехалось бы по индексам на первой же правке.
    */
-  function unreadTargets(row, state) {
+  function unreadTargets(row, state, configHost) {
     const r = row || {};
     const wins = Array.isArray(r.sessionWindows) ? r.sessionWindows : windowsOf(row, state);
     const out = [];
     for (const w of wins) {
       const base = w && typeof w.mqttBase === 'string' ? w.mqttBase.trim() : '';
-      const http = httpForHost(state, (w || {}).host);
+      const http = httpForHost(state, (w || {}).host, configHost);
       if (!out.some(t => t.base === base && t.http === http)) out.push({ base, http });
     }
     return out;

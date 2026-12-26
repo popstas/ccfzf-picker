@@ -87,7 +87,7 @@
 
     const sessions = [...verdict].filter(([, hide]) => hide).map(([id]) => id)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const target = { base, http: windowsApi.httpForHost(state, configHost) };
+    const target = { base, http: windowsApi.httpForHost(state, configHost, configHost) };
     out.set(`${target.base}|${target.http}`, { target, body: { sessions } });
     return out;
   }

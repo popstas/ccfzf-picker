@@ -3685,7 +3685,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * http есть только у той машины, чей адрес назвали явно.
    */
   function machineReachable(host) {
-    return Boolean(window.SessionWindows.httpForHost(lastState, host) || CONFIG.mqtt.configured);
+    return Boolean(window.SessionWindows.httpForHost(lastState, host, CONFIG.windowHost) || CONFIG.mqtt.configured);
   }
 
   /**
@@ -3819,7 +3819,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return {
       host: manager.host,
       mqttBase: window.PickerSnapshots.snapshotBase(snap),
-      http: window.SessionWindows.httpForHost(lastState, manager.host),
+      http: window.SessionWindows.httpForHost(lastState, manager.host, CONFIG.windowHost),
     };
   }
 
@@ -4347,7 +4347,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function sendMark(command, row) {
     if (!managerReachable()) return Promise.resolve('');
-    const targets = window.SessionWindows.unreadTargets(row, lastState);
+    const targets = window.SessionWindows.unreadTargets(row, lastState, CONFIG.windowHost);
     return invoke(command, {
       id: row.id,
       targets: targets.length ? targets : [{ base: '', http: managerHttpHere() }],

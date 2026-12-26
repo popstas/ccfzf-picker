@@ -95,7 +95,7 @@ function seen(sessions) {
 
 test('q уходит менеджеру своей машины без строки и со строкой без окна', () => {
   // Чужой трекер первым: просьба обязана уйти своему, а не `able[0]`.
-  const expected = [['seen_session_mqtt', { id: 'c1', targets: [{ base: '', http: 'box:1234' }] }]];
+  const expected = [['seen_session_mqtt', { id: 'c1', targets: [{ base: '', http: '127.0.0.1:1234' }] }]];
   assert.deepStrictEqual(seen([]), expected);
   assert.deepStrictEqual(seen([{ id: 'c1', live: false }]), expected);
 });

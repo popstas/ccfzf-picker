@@ -798,6 +798,10 @@ pub fn tracker_base(state: &Value, config_host: &str) -> String {
 
 /// Адрес прямой просьбы к трекеру своей машины — `"host:port"` или пусто.
 ///
+/// Хост всегда `127.0.0.1`: машина своя, а имени из записи сеть может не знать
+/// (и менеджер маршруты ответов принимает только с loopback). Пара на странице —
+/// `httpEndpointOf` в `session-windows.js`.
+///
 /// Тот же поиск записи, что у `tracker_base`, и те же три условия. Отдельная
 /// функция, а не второе поле у первой: базу спрашивают и там, где адрес не
 /// нужен, — а лишний возврат пришлось бы игнорировать в каждом вызове.
@@ -806,21 +810,10 @@ pub fn tracker_base(state: &Value, config_host: &str) -> String {
 /// дорогой, какой попал бы старый трекер без него: ни здесь, ни в
 /// `transport_for` нет ни одного условия про систему.
 pub fn tracker_http(state: &Value, config_host: &str) -> String {
-    let entry = match own_tracker_entry(state, config_host) {
-        Some(e) => e,
-        None => return String::new(),
-    };
-    let host = entry
-        .get("host")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    if host.is_empty() {
-        return String::new();
-    }
-    match entry.get("http").and_then(|h| h.get("port")).and_then(|v| v.as_i64()) {
-        Some(port) if port > 0 => format!("{host}:{port}"),
+    let port = own_tracker_entry(state, config_host)
+        .and_then(|e| e.get("http")?.get("port")?.as_i64());
+    match port {
+        Some(port) if port > 0 => format!("127.0.0.1:{port}"),
         _ => String::new(),
     }
 }
@@ -1294,8 +1287,8 @@ mod tests {
         assert_eq!(tracker_base(&dead, "pc"), "");
     }
 
-    /// `tracker_http` ищет ту же запись, что и `tracker_base`, и собирает
-    /// `"host:port"` из её же полей.
+    /// `tracker_http` ищет ту же запись, что и `tracker_base`, и берёт из неё
+    /// порт: своя машина достижима по loopback, без имени и DNS.
     #[test]
     fn tracker_http_finds_the_address_of_our_own_tracker() {
         let s = json!({
@@ -1305,7 +1298,14 @@ mod tests {
             ],
             "sessions": [],
         });
-        assert_eq!(tracker_http(&s, "pc"), "pc:9722");
+        assert_eq!(tracker_http(&s, "pc"), "127.0.0.1:9722");
+        // Названный трекером адрес — для других машин, своей он не нужен.
+        let named = json!({
+            "windowHosts": [
+                { "host": "PC ", "pid": 9, "http": { "port": 9722, "host": "pc.example.com" } },
+            ],
+        });
+        assert_eq!(tracker_http(&named, " pc"), "127.0.0.1:9722");
         // Мак трекер http не пишет вовсе — не заведи здесь условие про
         // систему, эта строка не отличила бы мак от старого трекера.
         assert_eq!(tracker_http(&s, "mac"), "");

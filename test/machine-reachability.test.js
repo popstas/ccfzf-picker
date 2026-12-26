@@ -92,6 +92,24 @@ test('rowCanFocus включается своим http, даже если бро
   assert.strictEqual(run(['rowCanFocus'], 'result = rowCanFocus(row);', ctx), true);
 });
 
+test('страница зовёт свою машину по loopback: отметки и владелец снимка', () => {
+  const calls = [];
+  const row = { id: 'a', sessionWindows: [{ host: 'pc-win' }] };
+  const ctx = {
+    CONFIG: { windowHost: 'pc-win', mqtt: { configured: false } },
+    window: { SessionWindows, PickerSnapshots: { snapshotBase: () => '' } },
+    lastState: MAC_AND_REACHABLE_WINDOWS,
+    row,
+    snapshotById: () => ({}),
+    invoke: (cmd, args) => { calls.push([cmd, args]); return Promise.resolve(); },
+    error: '',
+    render: () => {},
+  };
+  run(['sendMark'], "sendMark('seen_session_mqtt', row);", ctx);
+  assert.strictEqual(calls[0][1].targets[0].http, '127.0.0.1:9722');
+  assert.strictEqual(run(['snapshotOwner'], "result = snapshotOwner('s');", ctx).http, '127.0.0.1:9722');
+});
+
 // markUnread: строка без окон не должна выйти на брокер, которого нет.
 test('markUnread на строке без окон подставляет цель с адресом менеджера, а не пустой список', () => {
   const calls = [];
