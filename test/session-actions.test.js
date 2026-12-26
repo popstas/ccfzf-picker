@@ -1122,3 +1122,9 @@ test('настроенное на компьютере действие с id `r
   });
   assert.deepStrictEqual(calls, [['spawn_detached']]);
 });
+
+test('заголовкам секции и подсписка не предлагается ничего, даже Session info', () => {
+  for (const kind of ['section', 'sublist-group']) {
+    assert.deepStrictEqual(availableActions({ kind, sectionKey: 'x' }, CONFIGURED, { os: 'linux' }), [], kind);
+  }
+});
