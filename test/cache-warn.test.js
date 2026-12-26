@@ -235,3 +235,12 @@ test('blinkingIds учитывает wakes в окне [at, at + SNOOZE_BLINK_TT
   );
   assert.deepStrictEqual([...blinkingIds(sets, now)].sort(), ['during', 'exact']);
 });
+
+test('строки и wakes зовут один адрес: свой по loopback, чужой по названному', () => {
+  // Пятый аргумент — windowHost отправителя. Разойдись адрес у строк и wakes,
+  // одному трекеру ушло бы два набора.
+  const https = from => only(cacheWarnSets([row('a')], STATE, 10, [{ id: 'w', at: 1 }], from))
+    .map(s => s.target.http);
+  assert.deepStrictEqual(https('nb'), ['127.0.0.1:9722', '']);
+  assert.deepStrictEqual(https('mac'), ['nb.example:9722', '']);
+});

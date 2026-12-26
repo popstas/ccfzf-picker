@@ -6512,7 +6512,7 @@ actions:
             ],
         });
         let here = serde_json::json!({"windowHost": "windows-box"});
-        assert_eq!(manager_terminal_endpoint(&here, &state), "windows-box:9722");
+        assert_eq!(manager_terminal_endpoint(&here, &state), "127.0.0.1:9722");
 
         let foreign = serde_json::json!({
             "windowHosts": [{"host": "other-box", "pid": 7, "canFocus": true, "http": {"port": 9722}}],

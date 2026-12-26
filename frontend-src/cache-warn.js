@@ -61,6 +61,8 @@
    *
    * `warnMin` 0 без `wakes` — пустая карта: погасить уже мигающее — дело
    * отправителя, он шлёт пустой список целям, которых в карте не стало.
+   *
+   * `from` — `windowHost` отправителя: им же своей машине выбирается loopback.
    */
   function cacheWarnSets(rows, state, warnMin, wakes = [], from = '') {
     const out = new Map();
@@ -80,7 +82,7 @@
         const at = Number(row.agentCacheAt) || 0;
         if (at && !row.autoExtend && row.agentState !== 'active' && !seen.has(row.id)) {
           seen.add(row.id);
-          for (const target of windowsApi.unreadTargets(row, state)) {
+          for (const target of windowsApi.unreadTargets(row, state, from)) {
             ensure(target).body.sessions.push({ id: row.id, cacheAt: at });
           }
         }
@@ -92,7 +94,7 @@
       // них от агрегатора один — ключ совпадает с целью строк, второго набора
       // тому же трекеру не выходит.
       const hosts = { sessionWindows: (state || {}).windowHosts || [] };
-      for (const target of windowsApi.unreadTargets(hosts, state)) ensure(target).body.wakes = all;
+      for (const target of windowsApi.unreadTargets(hosts, state, from)) ensure(target).body.wakes = all;
     }
     for (const set of out.values()) {
       set.body.sessions.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
