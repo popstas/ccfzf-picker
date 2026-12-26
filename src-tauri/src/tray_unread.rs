@@ -266,9 +266,17 @@ pub fn ids_of(frame: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
-/// Сколько в `waiting` самозакрытых сессий (`closed`): их строки в списке не ждут.
-pub fn closed_of(frame: &serde_json::Value) -> usize {
-    frame["waiting"].as_array().into_iter().flatten().filter(|e| e["closed"] == true).count()
+/// id самозакрытых сессий (`closed`) из `waiting`: у пикера это группа `Closed`
+/// и слагаемое счётчика ждущих.
+pub fn closed_of(frame: &serde_json::Value) -> Vec<String> {
+    frame["waiting"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|e| e["closed"] == true)
+        .filter_map(|e| e["id"].as_str())
+        .map(str::to_string)
+        .collect()
 }
 
 /// id непрочитанных с последнего опроса — клик по иконке берёт их отсюда и
@@ -336,7 +344,7 @@ pub fn spawn(app: tauri::AppHandle) {
                     }
                 }
                 // Каждый такт, а не по смене: страница могла подписаться позже.
-                let closed = frame.as_ref().map(closed_of).unwrap_or(0);
+                let closed = frame.as_ref().map(closed_of).unwrap_or_default();
                 let _ = app.emit_to(crate::Win::Picker.label(), "closed-waiting", closed);
                 let ids = frame.map(|f| ids_of(&f)).unwrap_or_default();
                 let count = ids.len();
@@ -471,12 +479,12 @@ mod tests {
     }
 
     #[test]
-    fn closed_of_counts_the_closed_entries() {
+    fn closed_of_lists_the_closed_ids() {
         let frame = serde_json::json!({ "waiting": [{ "id": "a" }, { "id": "b", "closed": true }, { "id": "c", "closed": true }] });
-        assert_eq!(closed_of(&frame), 2);
+        assert_eq!(closed_of(&frame), ["b", "c"]);
         // Менеджер прежней версии поля не шлёт.
-        assert_eq!(closed_of(&serde_json::json!({ "waiting": [{ "id": "a" }] })), 0);
-        assert_eq!(closed_of(&serde_json::Value::Null), 0);
+        assert!(closed_of(&serde_json::json!({ "waiting": [{ "id": "a" }] })).is_empty());
+        assert!(closed_of(&serde_json::Value::Null).is_empty());
     }
 
     #[test]

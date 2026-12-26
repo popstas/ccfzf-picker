@@ -32,7 +32,7 @@ survives a restart. Wide mode has three columns by default, and up to five by
 dragging. Columns share the width equally; the Layout panels tab in settings
 can give the first column two thirds when only columns 1 and 3 are on screen.
 
-A group header (a panel title, a snapshot day, `Snoozed`) is highlighted only
+A group header (a panel title, a snapshot day, `Closed`, `Snoozed`) is highlighted only
 while the mouse is on it: move to empty space or out of the list and nothing is
 selected until you move onto a row, press `↓` / `↑` or type. Session and project
 rows keep the highlight.
@@ -535,6 +535,15 @@ session again. The `N sessions waiting` line of the list counts these sessions
 with the live ones. Sessions closed by a head session, by hand or with `/exit`
 do not appear. Needs ccfzf and windows11-manager recent enough to report closed
 sessions; with older ones everything works as before.
+
+In the list the same sessions stand in a `Closed - N` group at the end of your
+live sessions, right before `Snoozed` (with grouping by project type, a section
+of its own), and not in History. It is there only while something is unread, is
+expanded by default and folds like `Snoozed`; `only live`, `only windowed` and
+`hide dimmed` keep it, and a search looks in it too. `Enter` and the row menu
+work as on a History row. After `q` the row leaves the group for History within
+five seconds. The `/l`, `/r` and `/h` prefixes have no `Closed` group: there the
+session is in History.
 
 ## Task window
 

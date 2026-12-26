@@ -90,9 +90,11 @@
   const LIVE_KEY = 'live';
   // Живые без окна при «only windowed» — `windowlessGroup` в session-groups.js.
   const NOWINDOW_KEY = 'nowindow';
-  // Ключ секции отложенных сессий в `groupByProjectType` и заголовка
-  // подсписка в обычной `live`.
+  // Ключи подсписков под своими живыми: секции в `groupByProjectType`,
+  // переключатели внутри обычной `live`. Порядок — порядок показа.
   const SNOOZED_KEY = 'snoozed';
+  const SUBLISTS = [['closed', 'Closed'], [SNOOZED_KEY, 'Snoozed']];
+  const SUBLIST_KEYS = new Set(SUBLISTS.map(([key]) => key));
   // Строка «N sessions waiting» — панель без строк списка и без заголовка.
   const WAITING_KEY = 'waiting';
 
@@ -189,11 +191,13 @@
         const matchedSessions = filterApi.filterSessions(
           [{ ...raw, sessions: Array.isArray(raw.sessions) ? raw.sessions : [] }], query,
         )[0]?.sessions || [];
-        const rawSnoozed = Array.isArray(raw.snoozed) ? raw.snoozed : [];
-        const matchedSnoozed = rawSnoozed.length
-          ? (filterApi.filterSessions([{ ...raw, sessions: rawSnoozed }], query)[0]?.sessions || [])
-          : [];
-        if (searching && !matchedSessions.length && !matchedSnoozed.length) continue;
+        const subs = [];
+        for (const [key, label] of SUBLISTS) {
+          if (!Array.isArray(raw[key]) || !raw[key].length) continue;
+          const matched = filterApi.filterSessions([{ ...raw, sessions: raw[key] }], query)[0]?.sessions || [];
+          if (matched.length) subs.push({ key, label, sessions: matched });
+        }
+        if (searching && !matchedSessions.length && !subs.length) continue;
         const found = { ...raw, sessions: matchedSessions };
         // `/l` — свои (`windowHost` пуст), `/r` — чужие: тот же признак, по
         // которому activeGroups делит живые по машинам.
@@ -230,20 +234,23 @@
           continue;
         }
         let sectionRows = group.sessions;
-        if (group.key === LIVE_KEY && matchedSnoozed.length) {
-          const snoozedCollapsed = !searching && o.snoozedCollapsed !== false;
-          sectionRows = [
-            ...group.sessions,
-            {
-              kind: 'snoozed-group',
-              key: SNOOZED_KEY,
-              label: 'Snoozed',
-              count: matchedSnoozed.length,
-              collapsed: snoozedCollapsed,
-              foldable: !searching,
-            },
-            ...(snoozedCollapsed ? [] : matchedSnoozed),
-          ];
+        if (group.key === LIVE_KEY) {
+          for (const sub of subs) {
+            const folded = !searching
+              && ((o.sublistCollapsed || {})[sub.key] ?? defaultCollapsed(sub, o.layout));
+            sectionRows = [
+              ...sectionRows,
+              {
+                kind: 'sublist-group',
+                key: sub.key,
+                label: sub.label,
+                count: sub.sessions.length,
+                collapsed: folded,
+                foldable: !searching,
+              },
+              ...(folded ? [] : sub.sessions),
+            ];
+          }
         }
         sections.push({
           key: group.key, label: group.label, kind: 'sessions',
@@ -476,9 +483,9 @@
    * или строку ключа: перетаскивание знает только ключ заголовка.
    */
   function orderKeyOf(section) {
-    if (typeof section === 'string') return section.startsWith('type:') || section === SNOOZED_KEY ? LIVE_KEY : section;
+    if (typeof section === 'string') return section.startsWith('type:') || SUBLIST_KEYS.has(section) ? LIVE_KEY : section;
     const s = section || {};
-    return s.typeBlock === true || s.key === SNOOZED_KEY ? LIVE_KEY : s.key;
+    return s.typeBlock === true || SUBLIST_KEYS.has(s.key) ? LIVE_KEY : s.key;
   }
 
   /**

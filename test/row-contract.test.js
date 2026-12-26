@@ -1884,7 +1884,7 @@ function sectionsForWith(projectRows, toggles, mode = 'sessions', query = '') {
     trackerIsHere: () => false,
     snapshotsUnavailableHere: () => null,
     waitingNow: () => 0,
-    snoozedCollapsed: true,
+    sublistCollapsed: {},
     openTails: new Set(),
     collapsed: { narrow: {}, wide: {} },
     order: { narrow: [], wide: [] },
@@ -2110,7 +2110,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     'markToggleId(row)', 'rowKey(session)', 'snoozeOptsFor(row)', 'snoozeBadgeHtml(session, nowSec)',
     'nameTagsHtml(session, depth)', "sessionNameHtml(session, depth, tail = '', title = '', mark = '')",
     'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec)', 'subheadItem(row)',
-    'snoozedGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
+    'sublistGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()', 'childStripItem(row, nowSec)');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
@@ -2131,7 +2131,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       SessionGroups: Groups,
     },
     snoozeResolved: extra.snoozeResolved || { snoozedIds: new Set(), rootOf: new Map(), untilOf: new Map(), wakeAtOf: new Map() },
-    snoozedCollapsed: extra.snoozedCollapsed !== undefined ? extra.snoozedCollapsed : true,
+    sublistCollapsed: extra.sublistCollapsed || {},
     CONFIG: {
       stale: staleConfig,
       vendorMark: extra.vendorMark,
@@ -2897,7 +2897,7 @@ test('сброс выбора уводит его с заголовка, а на
   // память о панели, см. отдельный тест ниже.
   assert.ok(source.includes('window.PickerSections.firstRowInPanel(rows, activePanel, HEADER_KINDS)'),
     'сброс обязан искать первую строку, которая не заголовок, через firstRowInPanel');
-  assert.match(SESSIONS_HTML, /const HEADER_KINDS = new Set\(\['section', 'snapshot-day', 'snoozed-group', 'tail'\]\)/,
+  assert.match(SESSIONS_HTML, /const HEADER_KINDS = new Set\(\['section', 'snapshot-day', 'sublist-group', 'tail'\]\)/,
     'все виды заголовков-переключателей обязаны стоять в HEADER_KINDS');
   // Просят сброс ровно два места, и оба — начало нового отбора: новая строка
   // поиска и новый показ окна.
@@ -3981,7 +3981,7 @@ test('гашение по проекту гасит строки субаген�
   assert.deepStrictEqual(subs.map(n => n['dim-other']), [true, false]);
 });
 
-test('snooze: бейдж оставшегося времени и заголовок snoozed-group рисуются в списке', () => {
+test('snooze: бейдж оставшегося времени и заголовок sublist-group рисуются в списке', () => {
   const until = NOW + 6300; // 1h 45m
   const snoozeResolved = SessionSnooze.resolveSnoozed(
     [{ id: 'sn-1', title: 'sn-1', live: true }],
@@ -3999,11 +3999,11 @@ test('snooze: бейдж оставшегося времени и заголов
   const { items } = renderSessionRows(state, '', { showPaths: true, dimStale: true }, false,
     { enabled: true, sessionHours: 2, compactMinutes: 10, projectHours: 24, opacity: 0.5 }, {
       snoozeResolved,
-      snoozedCollapsed: false,
+      sublistCollapsed: { snoozed: false },
       payload: { isSnoozed: r => snoozeResolved.snoozedIds.has(r.id) },
     });
   const header = items.find(i => i.key === 'sg:snoozed');
-  assert.ok(header, 'нет заголовка snoozed-group');
+  assert.ok(header, 'нет заголовка sublist-group');
   assert.ok(header.html.includes('▾ Snoozed - 1'), header.html);
   const snRow = items.find(i => i.key === 's:sn-1');
   assert.ok(snRow, 'нет строки отложенной сессии');
@@ -4022,8 +4022,8 @@ test('snooze: второй экран меню, команды сохранен�
   // Ветка поля custom-срока стоит раньше стрелок, цифр и «назад», иначе они съели бы набор.
   const custom = SESSIONS_HTML.indexOf("actionsList.querySelector('#snooze-custom-input')");
   assert.ok(custom > 0 && custom < SESSIONS_HTML.indexOf("if (e.key === 'ArrowDown') { e.preventDefault(); moveMenu(1); }"));
-  // На заголовке snoozed-group контекстное меню не открывается.
-  assert.match(SESSIONS_HTML, /session\.kind === 'section' \|\| session\.kind === 'snoozed-group'/);
+  // На заголовке sublist-group контекстное меню не открывается.
+  assert.match(SESSIONS_HTML, /session\.kind === 'section' \|\| session\.kind === 'sublist-group'/);
 });
 
 // Статус задачи в списке (`taskStatus` из --state, вид - `taskStatusList`).

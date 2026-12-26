@@ -176,8 +176,9 @@ and a session opens in the terminal of your choice.
   `session closed`, until you press `q` — or not at all if you looked at its
   window after the summary — for up to 7 days; `e` reopens it, and there is
   nothing to close, reply to or snooze. `N sessions waiting` counts it, after the
-  live ones. Needs ccfzf and windows11-manager recent enough to report closed
-  sessions.
+  live ones. Until then the list keeps it in a `Closed` group right before
+  `Snoozed`, even with only live sessions shown. Needs ccfzf and
+  windows11-manager recent enough to report closed sessions.
 - **Unread sessions on the tray icon** (Windows) — an orange disc in the lower
   right corner of the icon counts the sessions that wait in answers mode and that
   you have not seen yet (`9+` from ten on), refreshed every five seconds; the

@@ -1250,7 +1250,6 @@ test('groupSessions в режиме groupByProjectType добавляет сек
   const sn = groups[1];
   assert.strictEqual(sn.label, 'Snoozed');
   assert.strictEqual(sn.typeBlock, true);
-  assert.strictEqual(sn.snoozedGroup, true);
   assert.deepStrictEqual(sn.sessions.map(s => s.id), ['s1']);
 });
 
@@ -1274,3 +1273,55 @@ test('buildSessionsPayload при hideStale сохраняет отложенн�
   assert.deepStrictEqual(live.snoozed.map(s => s.id), ['sn']);
 });
 
+
+// ── Closed ──────────────────────────────────────────────────────────────────
+
+const CLOSED_RAW = {
+  ok: true,
+  seen: {},
+  sessions: [
+    { id: 'a', title: 'a', cwd: '/p/a', live: true, projectType: 'work' },
+    { id: 'sn', title: 'sn', cwd: '/p/b', live: true, projectType: 'work' },
+    { id: 'c', title: 'c', cwd: '/p/c', live: false },
+    { id: 'old', title: 'old', cwd: '/p/d', live: false },
+  ],
+};
+const isSnoozed = r => r.id === 'sn';
+const ids = list => (list || []).map(s => s.id);
+
+test('закрытая с итогом уходит из History в live.closed; с onlyLive и hideStale тоже видна', () => {
+  const { groups } = buildSessionsPayload(CLOSED_RAW, 'name', {
+    isClosed: r => r.id === 'c', isSnoozed, onlyLive: true, onlyWindow: true,
+    hideStale: true, isDimmed: r => r.id === 'c' || r.id === 'sn',
+  });
+  const live = groups.find(g => g.key === 'live');
+  assert.deepStrictEqual(ids(live.closed), ['c']);
+  assert.deepStrictEqual(ids(live.snoozed), ['sn']);
+  assert.ok(!ids(live.sessions).includes('c'));
+  assert.ok(!groups.some(g => g.past), 'в History её нет');
+});
+
+test('без живых своих закрытая всё равно создаёт Local sessions', () => {
+  const groups = groupSessions([row({ id: 'c', live: false })], 'recent', { isClosed: () => true });
+  assert.deepStrictEqual(groups.map(g => [g.key, ids(g.sessions), ids(g.closed)]), [['live', [], ['c']]]);
+});
+
+test('при groupByProjectType closed — отдельная секция перед snoozed', () => {
+  const { groups } = buildSessionsPayload(CLOSED_RAW, 'name', {
+    isClosed: r => r.id === 'c', isSnoozed, groupByProjectType: true,
+  });
+  assert.deepStrictEqual(groups.map(g => g.key), ['type:work', 'closed', 'snoozed', 'past']);
+  assert.strictEqual(groups[1].label, 'Closed');
+  assert.strictEqual(groups[1].typeBlock, true);
+  assert.deepStrictEqual(ids(groups[1].sessions), ['c']);
+});
+
+test('без закрытых нет и группы; строка с live: true остаётся среди живых', () => {
+  for (const groupByProjectType of [false, true]) {
+    for (const isClosed of [() => false, r => r.id === 'a']) {
+      const { groups } = buildSessionsPayload(CLOSED_RAW, 'name', { isClosed, groupByProjectType });
+      assert.ok(!groups.some(g => g.key === 'closed' || g.closed), `${groupByProjectType}`);
+      assert.ok(groups.some(g => ids(g.sessions).includes('a') && !g.past));
+    }
+  }
+});

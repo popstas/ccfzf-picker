@@ -154,7 +154,7 @@ const LEAVES = {
 };
 
 test('уход мыши с заголовка группы снимает выделение', () => {
-  for (const kind of ['section', 'snapshot-day', 'snoozed-group']) {
+  for (const kind of ['section', 'snapshot-day', 'sublist-group']) {
     for (const [where, go] of Object.entries(LEAVES)) {
       const page = makeHoverPage({ rows: headerRows(kind), active: 1 });
       go(page);
