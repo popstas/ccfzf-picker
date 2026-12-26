@@ -268,3 +268,21 @@ test('Reset предупреждает про настройки определ�
   await t.ctx.taskStatusAction('reset-yes');
   assert.strictEqual(t.set('atTurnEnd').checked, false);
 });
+
+test('во время Reset галки недоступны и их значения не уезжают', async () => {
+  let done;
+  const t = await tab({
+    'task_statuses:load': list({ settings: settings({ autoWrite: true }) }),
+    'task_statuses:reset': () => new Promise(resolve => { done = resolve; }),
+  });
+  await t.ctx.taskStatusAction('reset');
+  const reset = t.ctx.taskStatusAction('reset-yes');
+  assert.deepStrictEqual(SETTINGS.map(k => t.set(k).disabled), [true, true, true, true, true]);
+  await t.ctx.taskSettingSet('atTurnEnd', true);
+  // Правка списка во время Reset не оставляет на галках значения до сброса.
+  t.ctx.taskStatusEdit('owner', 'Bob');
+  done(list({ settings: settings() }));
+  await reset;
+  assert.strictEqual(t.writes().length, 0);
+  assert.deepStrictEqual([t.set('autoWrite').checked, t.set('autoWrite').disabled], [false, false]);
+});

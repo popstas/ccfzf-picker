@@ -304,7 +304,7 @@
     // `writing` — идущая запись файла статусов, `listWriting` — это Save/Reset списка;
     // `seq` отбрасывает чтение, начатое до записи. `saved` — записанное на той
     // стороне, `settings` — то, что на галках, `setting` — сколько их записей не дошло.
-    writing: null, listWriting: false, seq: 0, saved: null, settings: null, setting: 0, setNote: '',
+    writing: null, listWriting: false, resetting: false, seq: 0, saved: null, settings: null, setting: 0, setNote: '',
   };
 
   // `settings` файла статусов на машине сессий: их читает и хук конца хода.
@@ -339,7 +339,8 @@
     for (const key of [...TASK_DETECT.map(([name]) => name), 'minConfidence']) {
       const input = page.querySelector(`[data-ts-set="${key}"]`);
       if (!input) continue;
-      input.disabled = !values;
+      // Сброс меняет все значения разом: правка поверх прежних вернула бы их.
+      input.disabled = !values || taskTab.resetting;
       if (input.type === 'checkbox') input.checked = Boolean(values?.[key]);
       // Набираемое в поле порога ответ команды не стирает.
       else if (input !== document.activeElement) input.value = values ? String(values[key]) : '';
@@ -447,7 +448,7 @@
 
   /** Настройки определения уезжают сразу, как прочие галки окна; список — записанный, без недописанных правок. */
   async function taskSettingSet(key, value) {
-    if (!taskTab.settings) return;
+    if (!taskTab.settings || taskTab.resetting) return;
     if (key === 'minConfidence') {
       const text = String(value).trim().replace(',', '.');
       if (!text || !(Number(text) >= 0 && Number(text) <= 1)) {
@@ -523,8 +524,13 @@
       const wasDirty = taskTab.dirty;
       taskTab.dirty = false;
       taskTab.listWriting = true;
+      taskTab.resetting = act === 'reset-yes';
+      paintTaskDetect();
       const reply = await writeTaskStatuses(act === 'save' ? 'save' : 'reset', () => body);
       taskTab.listWriting = false;
+      taskTab.resetting = false;
+      // Новые значения галок — даже когда список правят и его ответ не применяется.
+      if (reply.ok && act === 'reset-yes') taskTab.settings = reply.settings || null;
       taskTab.confirm = false;
       if (!reply.ok) {
         taskTab.dirty = taskTab.dirty || wasDirty;

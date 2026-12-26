@@ -183,6 +183,7 @@ test('t на показанном статусе, которого нет в ф�
   await p.pause();
   await p.reply(0, answer('s1', { detected: { name: 'Решить', turn: 'you', confidence: 0.9, manual: false, top: [] } }));
   p.t();
+  await settle();
   assert.deepStrictEqual([p.calls[1].mode, p.calls[1].body], ['set', '{"text":"Ответ s1.","name":"Решить"}']);
 });
 
@@ -299,4 +300,36 @@ test('Close task есть у всех агентов', async () => {
     await p.reply(0, done('s1'));
     assert.match(p.html(), /data-act="close"/, vendor);
   }
+});
+
+test('t ждёт свежий порог, а не решает по прежнему', async () => {
+  const p = page();
+  p.ctx.taskStatusMinAt = 0;
+  await p.pause();
+  await p.reply(1, answer('s1', { detected: { name: 'Решить', turn: 'you', confidence: 0.7, manual: false, top: [] } }));
+  p.t();
+  await settle();
+  assert.strictEqual(p.calls.length, 2, 'порог ещё не пришёл - записи нет');
+  await p.reply(0, { ok: true, statuses: [], settings: { minConfidence: 0.8 } });
+  assert.deepStrictEqual([p.calls[2].mode, p.calls[2].minConfidence], ['detect', 0.8]);
+});
+
+test('пока ждали порог, открыт другой кадр - t молчит', async () => {
+  const p = page();
+  p.ctx.taskStatusMinAt = 0;
+  await p.pause();
+  p.t();
+  await p.tab();
+  await p.reply(0, { ok: true, statuses: [], settings: { minConfidence: 0.8 } });
+  assert.deepStrictEqual(p.calls.map(c => c.cmd), ['task_statuses', 'task_status']);
+});
+
+test('отказ чтения порога не держит минуту: следующий вызов читает снова', async () => {
+  const p = page();
+  p.ctx.taskStatusMinAt = 0;
+  await p.pause();
+  await p.reply(0, { ok: false, why: 'no route to host' });
+  await p.tab();
+  await p.pause();
+  assert.strictEqual(p.calls.filter(c => c.cmd === 'task_statuses').length, 2);
 });

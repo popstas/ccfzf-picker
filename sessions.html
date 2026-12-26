@@ -5153,6 +5153,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } catch (e) {
       reply = { ok: false, why: String(e) };
     }
+    // Отказ не запоминается на минуту: порог остался неизвестен.
+    if (!reply?.ok) taskStatusMinAt = 0;
     const min = reply?.settings?.minConfidence;
     if (typeof min === 'number') taskStatusMin = min;
     return reply;
@@ -5238,9 +5240,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /** `t`: записать показанный определённый статус или определить заново. */
-  function taskStatusT() {
+  async function taskStatusT() {
     const frame = answersState.frame;
     if (!CONFIG.taskStatusShow || !window.TaskStatus.canDetect(frame) || !taskStatusSource(frame.id)) return;
+    // Что делать с показанным статусом, решает свежий порог; пока ждали, могли уйти на другой кадр.
+    await freshTaskStatusMin(taskStatusSource(frame.id));
+    if (!answersState || taskStatusKey(answersState.frame) !== taskStatusKey(frame)) return;
     const memory = taskStatusMemory.get(taskStatusKey(frame));
     if (!memory?.error && window.TaskStatus.keyAction(memory?.reply, taskStatusMin) === 'save') {
       runTaskStatus(frame, 'set', { name: memory.reply.detected.name });
