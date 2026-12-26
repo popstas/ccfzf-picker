@@ -1,4 +1,4 @@
-/* Answer на телефоне. Всё под body.phone: класс ставит shim.js, а окна пикера
+/* Answer и Ask на телефоне. Всё под body.phone: класс ставит shim.js, а окна пикера
    этот файл не получают вовсе. Цвета — токены theme.css. */
 body.phone { height: 100dvh; border: 0; border-radius: 0; touch-action: manipulation; }
 body.phone :is(#search, #statusline) { display: none !important; }
@@ -39,11 +39,29 @@ body.phone #phone-bar { display: flex; flex: 0 0 auto; gap: 8px; padding: 8px 10
 body.phone :is(#phone-bar, #phone-done) button { min-height: 48px; font: inherit; font-size: 16px; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 body.phone #phone-bar button { flex: 1 1 0; min-width: 0; }
 /* Открытое поле: только Send или Save (жмут Enter) и Cancel (Esc) — прочее при нём молчит. */
-body.phone #phone-bar :is(.pb-send, .pb-save, .pb-cancel),
+body.phone #phone-bar :is(.pb-send, .pb-save, .pb-cancel, .pb-start),
 body.phone:has(#ans-reply:not([hidden]), #ans-box:not([hidden])) #phone-bar button { display: none; }
 body.phone:has(#ans-reply:not([hidden])) #phone-bar .pb-send,
 body.phone:has(#ans-box:not([hidden])) #phone-bar .pb-save,
 body.phone:has(#ans-reply:not([hidden]), #ans-box:not([hidden])) #phone-bar .pb-cancel { display: block; }
 
-body.phone #phone-done:not([hidden]) { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); color: var(--fg); font-size: 16px; }
+body.phone #phone-done:not([hidden]) { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 0 20px; text-align: center; overflow-wrap: anywhere; background: var(--bg); color: var(--fg); font-size: 16px; }
 body.phone #phone-done button { padding: 0 32px; }
+
+/* Ask: поле занимает верх, под ним проект и модификаторы, внизу Start. */
+body.phone.ask #phone-bar button { display: none; }
+body.phone.ask #phone-bar .pb-start { display: block; }
+body.phone #phone-bar button:disabled { opacity: .5; }
+body.phone #ask { overflow-y: auto; }
+body.phone #ask-text { flex: 1 1 0; min-height: 96px; font-size: max(16px, calc(var(--ask-zoom, 1) * 15px)); }
+body.phone #ask-err { font-size: 15px; }
+/* Списки `/`, `@` и проектов забирают место у поля, а проект с модификаторами остаются внизу. */
+body.phone #ask-bar { order: 2; gap: 8px; padding: 0 10px 8px; }
+body.phone #ask-bar :is(.ask-t, .ask-proj) { min-height: 44px; font-size: 14px; }
+body.phone #ask-bar .ask-help { display: none; }
+body.phone #ask :is(#ask-menu, #ask-skills) { order: 1; flex: 0 1 auto; min-height: 96px; max-height: none; margin: 0 10px 8px; }
+body.phone #ask-menu:not([hidden]) { display: flex; flex: 1 1 0; flex-direction: column; width: auto; }
+body.phone #ask:has(#ask-menu:not([hidden])) #ask-text { display: none; }
+body.phone #ask-filter { box-sizing: border-box; flex: 0 0 auto; min-height: 44px; font-size: 16px; }
+body.phone #ask-projects { flex: 1 1 auto; max-height: none; }
+body.phone :is(#ask-projects, #ask-skills) div { box-sizing: border-box; min-height: 44px; align-items: center; font-size: 16px; }

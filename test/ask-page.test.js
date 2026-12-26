@@ -33,7 +33,7 @@ const FUNCTIONS = [
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
   'issueName', 'loadSkills', 'loadAskSkills', 'suggestField', 'suggestTyped', 'suggestFor', 'paintSuggest', 'paintAskSkills',
-  'insertSuggest', 'suggestKeydown', 'askLiveRows', 'rowsOf', 'requestWindowIcons',
+  'insertSuggest', 'suggestKeydown', 'askLiveRows', 'rowsOf', 'requestWindowIcons', 'onPhone',
 ];
 
 const HOME = '/p/home';
@@ -90,7 +90,8 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     askBox: box,
     askPanel: { hidden: true, style: { setProperty() {} } },
     askFilterEl: { value: '', focus() {} },
-    document: { body: { classList: { add: c => classes.add(c), remove: c => classes.delete(c) } } },
+    document: { body: { classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } } },
+    askStart: { disabled: false },
     projectRows: [
       { cwd: HOME, label: 'home', hotkey: 'Ctrl+F11', source: '' },
       { cwd: PICKER, label: 'ccfzf-picker', hotkey: 'Ctrl+F10', source: '' },
@@ -973,4 +974,107 @@ test('отказ до запроса имени не ждёт API', async () => 
   const p = page({ http: '' });
   await send(p);
   assert.strictEqual(p.calls('suggest_session_name').length, 0);
+});
+
+// ── Телефон (`body.phone`): запускает кнопка Start, а не Enter ──────────
+
+/** Обработчик нижней панели телефона — как он стоит на странице. */
+function phoneBarClick(p) {
+  const found = SESSIONS_HTML.match(/\n {2}phoneBar\?\.addEventListener\('click', [\s\S]*?\n {2}\}\);\n/);
+  assert.ok(found, 'обработчик #phone-bar не найден в sessions.html');
+  let handler;
+  p.ctx.phoneBar = { addEventListener: (name, fn) => { handler = fn; } };
+  p.ctx.answersState = null;
+  vm.runInContext(found[0], p.ctx);
+  return () => handler({ target: { closest: () => ({ dataset: {} }) } });
+}
+
+function phonePage(options) {
+  const p = page(options);
+  p.classes.add('phone');
+  p.ctx.onPickerAsk({ cwd: HOME });
+  return p;
+}
+
+test('на телефоне Enter клавиатуры — перенос строки, а не запуск и не выбор подсказки', async () => {
+  const p = phonePage();
+  p.ctx.askSkills.set(HOME, [{ name: 'brainstorming' }]);
+  p.type('дело /bra');
+  p.box.setSelectionRange(9, 9);
+  const enter = key('Enter');
+  assert.strictEqual(p.ctx.askKeydown(enter), true);
+  assert.strictEqual(enter.prevented, false);
+  // Ctrl+Enter приставной клавиатуры тоже не запускает: модель служба не передаёт.
+  p.ctx.askKeydown(key('Enter', { ctrlKey: true }));
+  await tick();
+  assert.strictEqual(p.box.value, 'дело /bra');
+  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+});
+
+test('два нажатия Start подряд — один new_session_mqtt, пока идёт отправка кнопка не жмётся', async () => {
+  let release;
+  const p = phonePage({ invoke: cmd => (cmd === 'new_session_mqtt' ? new Promise(r => { release = r; }) : Promise.resolve()) });
+  const start = phoneBarClick(p);
+  p.type('дело');
+  start();
+  start();
+  await tick();
+  start();
+  assert.strictEqual(p.ctx.askStart.disabled, true);
+  assert.strictEqual(p.calls('new_session_mqtt').length, 1);
+  release();
+  await tick();
+  assert.strictEqual(p.ctx.askStart.disabled, false);
+});
+
+test('на телефоне отказ называет кнопку Start, а timed out велит проверить список', async () => {
+  for (const [error, expected] of [
+    ['the PC is not reachable', 'Not started: the PC is not reachable. The text is kept, Start tries again.'],
+    ['timed out: the server is not reachable', 'No answer from the manager. Check the list before trying again: the session may have started.'],
+  ]) {
+    const p = phonePage({ invoke: cmd => (cmd === 'new_session_mqtt' ? Promise.reject(error) : Promise.resolve()) });
+    p.type('дело');
+    await p.ctx.submitAsk();
+    assert.strictEqual(p.ctx.askError, expected);
+    assert.strictEqual(p.box.value, 'дело');
+    assert.strictEqual(p.calls('new_session_mqtt').length, 1);
+    assert.strictEqual(p.calls('hide_picker').length, 0);
+  }
+});
+
+test('открытый проект запоминается: при открытии и при смене', () => {
+  const p = page();
+  const remembered = [];
+  p.ctx.window.rememberAskProject = cwd => remembered.push(cwd);
+  p.ctx.onPickerAsk({ cwd: HOME });
+  p.ctx.switchAsk(PICKER);
+  assert.deepStrictEqual(remembered, [HOME, PICKER]);
+});
+
+test('свёрнутое приложение пишет черновик сразу, не дожидаясь паузы в наборе', () => {
+  const found = SESSIONS_HTML.match(/\n {2}document\.addEventListener\('visibilitychange',[^\n]*\n/);
+  assert.ok(found, 'запись черновика по сворачиванию не найдена');
+  const p = phonePage();
+  let handler;
+  p.ctx.document.addEventListener = (name, fn) => { handler = fn; };
+  vm.runInContext(found[0], p.ctx);
+  p.type('дело');
+  p.ctx.document.visibilityState = 'hidden';
+  handler();
+  assert.strictEqual(p.ctx.askUi.drafts[HOME].text, 'дело');
+});
+
+test('на телефоне список подсказок не прячет строку с курсором в конце задачи', () => {
+  for (const [phone, caret, expected] of [[true, 'end', 500], [true, 'start', 0], [false, 'end', 0]]) {
+    const p = page();
+    if (phone) p.classes.add('phone');
+    p.ctx.onPickerAsk({ cwd: HOME });
+    p.ctx.askSkills.set(HOME, [{ name: 'brainstorming' }]);
+    Object.assign(p.box, { scrollTop: 0, scrollHeight: 500 });
+    p.box.value = caret === 'end' ? 'дело /bra' : '/bra дело';
+    if (caret === 'start') p.box.setSelectionRange(4, 4);
+    vm.runInContext('suggestTyped(askField); paintSuggest(askField)', p.ctx);
+    assert.strictEqual(p.ctx.askSkillsEl.hidden, false);
+    assert.strictEqual(p.box.scrollTop, expected, `phone=${phone}, caret=${caret}`);
+  }
 });

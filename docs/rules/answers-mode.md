@@ -29,10 +29,16 @@ windows11-manager, раздел «Контракт».
 
 - **С телефона к менеджеру ходят через ssh-туннель на его loopback**
   (`web/`, `deploy/ccfzf-web-tunnel.service`, установка — `docs/web.md`):
-  служба Answer стоит на машине сессий и шлёт `Host: 127.0.0.1:9722`.
+  служба телефона (Answer и Ask) стоит на машине сессий и шлёт `Host: 127.0.0.1:9722`.
   Loopback-защиту менеджера ради телефона не ослаблять: маршруты печатают в
   терминал, а вход и проверка `Origin` живут в службе (`web/server.js`). Список
-  команд телефона — в `web/commands.js`, всё вне него отвечает отказом.
+  команд телефона — в `web/commands.js`, всё вне него отвечает отказом: `poll_now`, `load_config`,
+  `answers_frame`, `answers_press`, `session_answers`, `seen_session_mqtt`, `unread_session_mqtt`,
+  `focus_window_mqtt`, `list_skills`, `suggest_session_name`, `new_session_mqtt`. Запуск и отправку
+  ответа сами не повторять.
+- **Роли `answers` имя машины менеджера (`windowHost`) не отдаётся** (`web/shim.js`, `load_config`):
+  с ним на телефоне оживают клик по имени сессии (поднять окно на PC) и «разрешить» — печать в чужую
+  сессию одним касанием, чего Стас не утверждал. Ask без `windowHost` задачу не запустит.
 
 - **Ответ маршрута разбирается, в отличие от прочих просьб `manager_http.rs`.**
   200 и 409 — оба значения для страницы: у 409 (`error: 'stale'`) в теле новый

@@ -295,3 +295,126 @@ test('шапка кадра на телефоне: имя сессии пере�
   assert.match(rule('.ans-row'), /flex-wrap: wrap/);
   assert.match(rule('.ans-row .text'), /flex: 1 1 calc\(100% - 40px\)/);
 });
+
+// ── Ask: задача с телефона ──────────────────────────────────────────────
+
+/** Страница роли ask поверх shim: ответ службы — `state`, `picker-ask` записываются. */
+async function askShim({ state = { projects: [{ path: '/srv/first' }, { path: '/srv/second' }] }, error = '', ...options } = {}) {
+  const out = { state, error };
+  const page = shimPage(sent => ({
+    status: 200,
+    body: { ok: true, value: sent.cmd === 'poll_now' ? { state: out.state, error: out.error } : null },
+  }), { role: 'ask', ...options });
+  const events = [];
+  const own = page.tauri.webviewWindow.getCurrentWebviewWindow();
+  page.listeners.DOMContentLoaded();
+  const listenAsk = () => own.listen('picker-ask', e => events.push(e.payload.cwd));
+  const screen = page.created[0];
+  const text = selector => screen.querySelector(selector).textContent;
+  return { ...page, out, events, own, listenAsk, screen, text };
+}
+
+test('picker-ask уходит один раз и после первого state', async () => {
+  const p = await askShim();
+  await p.listenAsk();
+  await p.invoke('poll_now');
+  assert.deepStrictEqual(p.events, [], 'страница ещё не разобрала ответ');
+  await flush();
+  await p.invoke('poll_now');
+  await flush();
+  assert.deepStrictEqual(p.events, ['/srv/first']);
+});
+
+test('проект Ask: адрес, потом память, потом первый из списка; #cwd уходит из адреса', async () => {
+  const stored = { 'answer.askCwd': '/srv/last' };
+  for (const [options, cwd, replaced] of [
+    [{ hash: '#cwd=%2Fsrv%2Fa%20%2B%20b', stored }, '/srv/a + b', ['/ask/']],
+    [{ stored }, '/srv/last', []],
+    [{}, '/srv/first', []],
+  ]) {
+    const p = await askShim(options);
+    await p.listenAsk();
+    await p.invoke('poll_now');
+    await flush();
+    assert.deepStrictEqual(p.events, [cwd]);
+    assert.deepStrictEqual(p.replaced, replaced);
+  }
+});
+
+test('первый опрос отказал, проект сохранён — Ask открывается на нём', async () => {
+  const p = await askShim({ state: null, error: 'ccfzf exited with 1: boom', stored: { 'answer.askCwd': '/srv/last' } });
+  await p.listenAsk();
+  await p.invoke('poll_now');
+  await flush();
+  assert.deepStrictEqual(p.events, ['/srv/last']);
+  assert.strictEqual(p.screen.hidden, true);
+});
+
+test('ни проектов, ни последнего — экран с ошибкой опроса, Refresh опрашивает снова', async () => {
+  const p = await askShim({ state: null, error: 'ccfzf exited with 1: boom' });
+  await p.listenAsk();
+  await p.invoke('poll_now');
+  await flush();
+  assert.deepStrictEqual([p.screen.hidden, p.text('p'), p.text('button')], [false, 'ccfzf exited with 1: boom', 'Refresh']);
+  Object.assign(p.out, { state: { projects: [] }, error: '' });
+  p.listeners['button.click']();
+  await flush();
+  assert.deepStrictEqual([p.screen.hidden, p.text('p')], [false, 'No projects']);
+  p.out.state = { projects: [{ path: '/srv/first' }] };
+  p.listeners['button.click']();
+  await flush();
+  assert.deepStrictEqual([p.screen.hidden, p.events], [true, ['/srv/first']]);
+});
+
+test('опрос раньше подписки страницы не съедает picker-ask', async () => {
+  const p = await askShim();
+  p.timers[0]();
+  await flush();
+  await p.listenAsk();
+  await p.invoke('poll_now');
+  await flush();
+  assert.deepStrictEqual(p.events, ['/srv/first']);
+});
+
+test('Ask после возврата из фона поле не трогает', async () => {
+  const p = await askShim();
+  await p.listenAsk();
+  await p.own.listen('answers-open', () => p.events.push('answers-open'));
+  await p.invoke('poll_now');
+  await flush();
+  p.listeners.visibilitychange();
+  await flush();
+  assert.deepStrictEqual(p.events, ['/srv/first']);
+});
+
+test('запуск — экран Started <name>, New task открывает поле того же проекта', async () => {
+  const p = await askShim();
+  await p.listenAsk();
+  const hidden = [];
+  await p.own.listen('picker-hidden', () => hidden.push(true));
+  await p.invoke('hide_picker');
+  await flush();
+  assert.deepStrictEqual([p.screen.hidden, hidden], [true, []], 'без запуска прятаться некуда');
+  await p.invoke('poll_now');
+  await flush();
+  p.ctx.window.rememberAskProject('/srv/second');
+  await p.invoke('new_session_mqtt', { cwd: '/srv/second', name: 'fix-login', prompt: 'x' });
+  await p.invoke('hide_picker');
+  await flush();
+  assert.deepStrictEqual([p.screen.hidden, p.text('p'), p.text('button'), hidden.length], [false, 'Started fix-login', 'New task', 1]);
+  p.listeners['button.click']();
+  assert.deepStrictEqual([p.screen.hidden, p.events], [true, ['/srv/first', '/srv/second']]);
+  assert.strictEqual(p.store.get('answer.askCwd'), '/srv/second');
+});
+
+test('на странице есть кнопка Start', () => {
+  assert.match(SESSIONS_HTML, /<div id="phone-bar">[\s\S]*?class="pb-start">Start<\/button>/);
+});
+
+// Answer с именем машины менеджера получил бы клик по имени сессии и «разрешить» в чужую сессию.
+test('load_config: answers получает пустой windowHost, ask — настоящий', async () => {
+  for (const [role, windowHost] of [['answers', ''], ['ask', 'pc.test']]) {
+    const { invoke } = shimPage(() => ({ status: 200, body: { ok: true, value: { taskStatusShow: false, windowHost: 'pc.test' } } }), { role });
+    assert.deepStrictEqual(plain(await invoke('load_config')), { taskStatusShow: false, windowHost }, role);
+  }
+});
