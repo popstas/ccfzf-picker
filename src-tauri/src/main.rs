@@ -1943,7 +1943,7 @@ fn transport_for(http: &str) -> Transport {
 // она проверяет ровно то место, где транспорт для нескольких целей выбирается
 // руками, а не единственным `match`, — и падает на опечатке в предикате.
 
-/// Конфиг для просьбы: брокер только если он есть, плюс сырой конфиг.
+/// Конфиг для просьбы: брокер или причина, почему его нет, плюс сырой конфиг.
 ///
 /// Имени терминала здесь нет: терминал выбирает менеджер по
 /// `claudeWt.terminal`, см. `TERMINAL_NAMES` в `mqtt.rs`.
@@ -1951,10 +1951,10 @@ fn transport_for(http: &str) -> Transport {
 /// Брокер стал необязательным, и это суть правки: до неё каждая из команд
 /// первым делом требовала его и отвечала «mqtt is not configured» — на
 /// машине, где брокер не нужен вовсе, потому что менеджер достижим напрямую.
-fn config_parts() -> Result<(Option<mqtt::Broker>, serde_json::Value), String> {
+fn config_parts() -> Result<(Result<mqtt::Broker, &'static str>, serde_json::Value), String> {
     let raw = load_config()?;
     let broker = mqtt::broker_from_config(&raw);
-    let broker = if broker.is_configured() { Some(broker) } else { None };
+    let broker = if broker.is_configured() { Ok(broker) } else { Err(broker.refusal()) };
     // Сырой конфиг отдаётся вторым, а не читается вторым разом: кроме брокера
     // из него же спрашивается `openOnActiveDisplay` (`cursor_hint`),
     // и два чтения одного файла на одно нажатие разошлись бы ровно тогда, когда
@@ -1963,10 +1963,8 @@ fn config_parts() -> Result<(Option<mqtt::Broker>, serde_json::Value), String> {
 }
 
 /// Брокер или внятный отказ — для ветки, которая уже выбрала MQTT.
-fn require_broker(broker: Option<mqtt::Broker>) -> Result<mqtt::Broker, String> {
-    broker.ok_or_else(|| {
-        "mqtt is not configured: base and a host (name, mqtt:// or mqtts:// address) are required in config.yaml".to_string()
-    })
+fn require_broker(broker: Result<mqtt::Broker, &'static str>) -> Result<mqtt::Broker, String> {
+    broker.map_err(str::to_string)
 }
 
 /// Поднять окно сессии через MQTT.
@@ -2116,7 +2114,7 @@ async fn ask_session_trackers(ask: SessionAsk, id: String, targets: Vec<Target>)
         let mqtt_bases: Vec<String> = mqtt_targets.iter().map(|t| t.base.clone()).collect();
         if !mqtt_bases.is_empty() {
             match &broker {
-                Some(broker) => {
+                Ok(broker) => {
                     for base in mqtt::unread_bases(broker, &mqtt_bases) {
                         if let Err(e) = ask.mqtt(broker, &base, &id) {
                             if first_err.is_none() {
@@ -2125,12 +2123,9 @@ async fn ask_session_trackers(ask: SessionAsk, id: String, targets: Vec<Target>)
                         }
                     }
                 }
-                None => {
+                Err(why) => {
                     if first_err.is_none() {
-                        first_err = Some(
-                            "mqtt is not configured: base and a host (name, mqtt:// or mqtts:// address) are required in config.yaml"
-                                .to_string(),
-                        );
+                        first_err = Some(why.to_string());
                     }
                 }
             }
@@ -4168,7 +4163,7 @@ fn send_place(ctx: PlaceContext, body: String, what: &'static str) {
                 // умеет ни на одной системе — этим занят трекер. Молчать
                 // нельзя, иначе ненастроенный брокер неотличим от сломанной
                 // клавиши.
-                ccfzf_log!("mqtt broker is not configured, cannot ask for {what}");
+                ccfzf_log!("cannot ask for {what}: {}", broker.refusal());
                 return;
             }
             // Адрес называет трекер строки, а не конфиг: у каждой машины свой

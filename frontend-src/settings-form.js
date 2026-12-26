@@ -489,6 +489,8 @@
       id: 'mqtt',
       title: 'MQTT',
       fields: [
+        { id: 'mqtt.enabled', label: 'Use MQTT', type: 'bool', default: true,
+          hint: 'Off: no broker connection, requests go over http only. The settings below are kept.' },
         { id: 'mqtt.host', label: 'MQTT broker', type: 'text',
           hint: 'A host name, or an address: mqtt://host:1883, mqtts://host:8883 for TLS.' },
         { id: 'mqtt.port', label: 'Broker port', type: 'number',
@@ -638,7 +640,8 @@
     if (field.type === 'password') return '';
     if (value === undefined || value === null) return emptyFor(field);
     if (field.type === 'bool') {
-      if (field.id === 'stale.enabled') {
+      // Здесь Rust читает не bool как умолчание — галка обязана показать то же.
+      if (field.id === 'stale.enabled' || field.id === 'mqtt.enabled') {
         return typeof value === 'boolean' ? value : emptyFor(field);
       }
       return Boolean(value);
