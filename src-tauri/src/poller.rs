@@ -252,6 +252,48 @@ enum Signal {
 struct Cache {
     state: Option<serde_json::Value>,
     error: String,
+    /// Отпечаток `state` без «сейчас», но с метками продления: по нему решается,
+    /// слать ли окнам документ заново (`needs_state`).
+    print: String,
+}
+
+/// Чем один отправленный `state` отличается от другого.
+type Stamp = (String, String);
+
+/// Слать ли окнам полный `state`. `false` — с прошлой отправки изменилось только
+/// «сейчас», и хватит `tick`. `force` — показ окна, `poll_now`, смена настроек.
+fn needs_state(sent: &mut Option<Stamp>, now: Stamp, force: bool) -> bool {
+    let full = force || sent.as_ref() != Some(&now);
+    *sent = Some(now);
+    full
+}
+
+/// Метки `autoExtend` (`auto_compact::mark_extend`): ставятся после отпечатка и
+/// меняются со временем, а странице о них узнать надо.
+fn extend_marks(state: &serde_json::Value) -> String {
+    let marked = state.get("sessions").and_then(|v| v.as_array()).into_iter().flatten()
+        .filter(|s| s.get("autoExtend").and_then(|v| v.as_bool()) == Some(true));
+    marked.filter_map(|s| s.get("id").and_then(|v| v.as_str())).collect::<Vec<_>>().join(" ")
+}
+
+/// Тело `tick`: время ответа — странице по нему решать, стар ли список.
+fn tick_body(cache: &Cache) -> serde_json::Value {
+    serde_json::json!({ "generated": cache.state.as_ref().and_then(|s| s.get("generated")).cloned() })
+}
+
+/// Отдать окнам то, что в кэше: документ, а неизменный — одним `tick`. Замок на
+/// кэше отпускается до отправки: `is_visible` ждёт главного потока, а тот берёт
+/// тот же замок в `snapshot`.
+fn publish(app: &tauri::AppHandle, cache: &Mutex<Cache>, sent: &mut Option<Stamp>, force: bool) {
+    let (event, body) = {
+        let cache = cache.lock().unwrap();
+        if needs_state(sent, (cache.print.clone(), cache.error.clone()), force) {
+            ("state", payload(&cache))
+        } else {
+            ("tick", tick_body(&cache))
+        }
+    };
+    emit_windows(app, event, &body);
 }
 
 /// Отправитель под мьютексом, а не голый.
@@ -289,11 +331,10 @@ fn state_targets(visible: [bool; 3]) -> impl Iterator<Item = crate::Win> {
         .map(|(win, _)| win)
 }
 
-/// Дорога `state` из потока опроса. Звать без замка на кэше: `is_visible` ждёт
-/// главного потока, а тот берёт тот же замок в `snapshot`.
-fn emit_state(app: &tauri::AppHandle, body: &serde_json::Value) {
+/// Дорога `state` и `tick` из потока опроса. Звать без замка на кэше (`publish`).
+fn emit_windows(app: &tauri::AppHandle, event: &str, body: &serde_json::Value) {
     for win in state_targets(crate::Win::ALL.map(|w| w.visible(app))) {
-        let _ = app.emit_to(win.label(), "state", body);
+        let _ = app.emit_to(win.label(), event, body);
     }
 }
 
@@ -383,6 +424,7 @@ impl Poller {
             let mut visible = false;
             let mut delay = BACKGROUND_MIN;
             let mut prev_fingerprint: Option<String> = None;
+            let mut sent: Option<Stamp> = None;
             // Номер шага и момент действия. Якорь, а не флаг: опрос
             // отмеряется от `Opened`, и чем бы поток ни разбудили посреди
             // расписания, точки опроса не сдвигаются.
@@ -400,7 +442,7 @@ impl Poller {
 
                 // Каждый виток, а не по сигналу: список скрыт при открытом
                 // Answer — `Hidden` не приходит, пока видно хоть одно окно. Без
-                // замка на кэше, как в `emit_state`.
+                // замка на кэше, как в `publish`.
                 let list = visible && crate::Win::Picker.visible(&app);
 
                 // Спрашивать некого — единственная проверка ненастроенности.
@@ -415,10 +457,9 @@ impl Poller {
                     cache.error =
                         "no source: set the host with sessions, or turn on sessions from this machine"
                             .to_string();
+                    drop(cache);
                     if visible {
-                        let body = payload(&cache);
-                        drop(cache);
-                        emit_state(&app, &body);
+                        publish(&app, &thread_cache, &mut sent, false);
                     }
                 }
                 // Всплеск идёт, только когда скрыты все окна: показанный список
@@ -467,7 +508,7 @@ impl Poller {
                         Some(mut state) => {
                             let fp = fingerprint(&state);
                             let changed = prev_fingerprint.as_deref() != Some(fp.as_str());
-                            prev_fingerprint = Some(fp);
+                            prev_fingerprint = Some(fp.clone());
                             crate::project_hotkeys::apply_from_state(&app, &state);
                             // После отпечатка: метка меняется со временем, и
                             // бэкофф она сбивать не должна. Битый конфиг —
@@ -476,23 +517,21 @@ impl Poller {
                                 let snooze = crate::load_json("snooze.json").unwrap_or_default();
                                 crate::auto_compact::mark_extend(&mut state, &config, &snooze, crate::auto_compact::now_sec());
                             }
+                            let print = format!("{fp}\n{}", extend_marks(&state));
                             let mut cache = thread_cache.lock().unwrap();
                             cache.state = Some(state);
                             cache.error = error;
-                            let body = payload(&cache);
+                            cache.print = print;
                             drop(cache);
-                            emit_state(&app, &body);
+                            publish(&app, &thread_cache, &mut sent, false);
                             changed
                         }
                         None => {
-                            let mut cache = thread_cache.lock().unwrap();
-                            cache.error = error;
+                            thread_cache.lock().unwrap().error = error;
                             // Показанному окну об отказе говорим сразу;
                             // скрытому — некому, и оно узнает при показе.
                             if visible {
-                                let body = payload(&cache);
-                                drop(cache);
-                                emit_state(&app, &body);
+                                publish(&app, &thread_cache, &mut sent, false);
                             }
                             // Отказ — это «не изменилось»: сеть, лежащая
                             // десять минут, не повод десять минут долбить ssh.
@@ -553,10 +592,7 @@ impl Poller {
                         burst = None;
                         // Кэш отдаётся до опроса: ради этого фон и заведён —
                         // список рисуется, не дожидаясь ssh.
-                        let cache = thread_cache.lock().unwrap();
-                        let body = payload(&cache);
-                        drop(cache);
-                        emit_state(&app, &body);
+                        publish(&app, &thread_cache, &mut sent, true);
                     }
                     Woke::Got(Signal::Hidden) => {
                         visible = false;
@@ -567,12 +603,7 @@ impl Poller {
                         // посланный страницей следом, расписания не сдвинет.
                         burst = Some((0, std::time::Instant::now()));
                     }
-                    Woke::Got(Signal::Nudge) => {
-                        let cache = thread_cache.lock().unwrap();
-                        let body = payload(&cache);
-                        drop(cache);
-                        emit_state(&app, &body);
-                    }
+                    Woke::Got(Signal::Nudge) => publish(&app, &thread_cache, &mut sent, true),
                     Woke::Got(Signal::Snooze) => {}
                     // Трекер сказал, что состав окон изменился: опрос на
                     // следующем витке, без всякой задержки.
@@ -687,13 +718,39 @@ mod tests {
         assert_eq!(targets([true, true, true]), [Picker, Ask, Answers]);
     }
 
-    /// Мимо `emit_state` и `send_snapshot` `state` не уходит.
+    /// Мимо `publish` и `send_snapshot` `state` не уходит.
     #[test]
     fn state_has_no_other_senders() {
         let code = include_str!("poller.rs").split_once("mod tests {").unwrap().0;
-        assert_eq!(code.matches(r#", "state", "#).count(), 2);
+        assert_eq!(code.matches(r#""state", payload("#).count(), 1);
+        assert_eq!(code.matches(r#", "state", self.snapshot()"#).count(), 1);
         assert!(!code.contains(r#"emit("state""#));
         assert!(!include_str!("main.rs").contains(r#", "state", "#));
+    }
+
+    #[test]
+    fn an_unchanged_document_is_sent_once_and_then_ticks() {
+        let mut sent = None;
+        let stamp = |print: &str, error: &str| (print.to_string(), error.to_string());
+        let same: Vec<bool> = (0..10).map(|_| needs_state(&mut sent, stamp("a", ""), false)).collect();
+        assert_eq!(same, [true, false, false, false, false, false, false, false, false, false]);
+        // Изменилась сессия, отказ, его конец, метка продления — документ заново.
+        for now in [stamp("b", ""), stamp("b", "ssh"), stamp("b", ""), stamp("b\nid", "")] {
+            assert!(needs_state(&mut sent, now, false));
+        }
+        assert!(needs_state(&mut sent, stamp("b\nid", ""), true), "показ и poll_now — всегда документ");
+    }
+
+    #[test]
+    fn extend_marks_name_the_marked_sessions_only() {
+        let state = serde_json::json!({"sessions": [{"id": "a", "autoExtend": true}, {"id": "b"}]});
+        assert_eq!(extend_marks(&state), "a");
+    }
+
+    #[test]
+    fn a_tick_carries_the_time_of_the_answer_only() {
+        let cache = Cache { state: Some(serde_json::json!({"generated": 7, "sessions": []})), ..Cache::default() };
+        assert_eq!(tick_body(&cache), serde_json::json!({"generated": 7}));
     }
 
     /// Показ: снимок — до `show()` и до события, по которому страница открывает
