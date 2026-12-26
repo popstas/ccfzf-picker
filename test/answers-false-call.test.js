@@ -81,6 +81,12 @@ test('в поле ответа Shift+Q — набор', () => {
   assert.strictEqual(out.handled, false);
 });
 
+test('кадр самозакрытой сессии: q на нём работает, значит и ложный вызов', () => {
+  const state = initialState(review('s1', ['s1'], { closed: true, readOnly: true }));
+  assert.deepStrictEqual(onKey(state, SHIFT_Q).falseCall, { kind: 'review', text: 'Жду сборку.' });
+  assert.ok(render(state).includes(BUTTON));
+});
+
 test('кнопка есть на кадрах ответа, вопросов, диалога и без вопросов', () => {
   for (const frame of [review(), choices(), dialog(), review('s1', ['s1'], { kind: 'none', reason: 'x' })]) {
     const html = render(initialState(frame));

@@ -3,8 +3,11 @@
 // не уходит.
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const zlib = require('node:zlib');
 
 const { createWebServer } = require('../web/server.js');
@@ -48,7 +51,11 @@ function fakeCcfzf(reply = () => ({ code: 0, stdout: '{"sessions":[]}', stderr: 
 async function setup(t, { managerReply, managerPort, ccfzf = fakeCcfzf(), ...options } = {}) {
   const manager = await fakeManager(t, managerReply);
   const commands = createCommands({ managerPort: managerPort ?? manager.port, runCcfzf: ccfzf.run, ...options });
-  const server = createWebServer({ key: KEY, origin: ORIGIN, commands, frontendDir: path.join(__dirname, '..', 'frontend-src') });
+  // Своя страница: `frontend/` в свежем клоне ещё не собран.
+  const frontendDir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-server-'));
+  fs.writeFileSync(path.join(frontendDir, 'index.html'), '<html><head></head></html>');
+  t.after(() => fs.rmSync(frontendDir, { recursive: true, force: true }));
+  const server = createWebServer({ key: KEY, origin: ORIGIN, commands, frontendDir });
   const port = await listen(server);
   t.after(() => close(server));
   return { port, manager, ccfzf };
@@ -119,7 +126,7 @@ test('вход с верным ключом ставит cookie на год, с 
   const good = await signIn(port);
   assert.strictEqual(good.res.status, 204);
   const attrs = String(good.res.headers['set-cookie']);
-  for (const attr of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/', 'Max-Age=31536000']) {
+  for (const attr of ['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/', 'Max-Age=31536000']) {
     assert.ok(attrs.includes(attr), `${attr}: ${attrs}`);
   }
   assert.ok(!attrs.includes(KEY), 'в cookie не сам ключ');
@@ -129,6 +136,52 @@ test('вход с верным ключом ставит cookie на год, с 
     assert.strictEqual(res.headers['set-cookie'], undefined);
   }
   assert.strictEqual((await request(port, { method: 'POST', path: '/answer/login', body: 'null' })).status, 400);
+});
+
+test('страница с верной cookie ставит её заново, без входа — нет', async (t) => {
+  const { port } = await setup(t);
+  const { res, cookie } = await signIn(port);
+  const page = await request(port, { path: '/answer/', headers: { cookie } });
+  assert.deepStrictEqual(page.headers['set-cookie'], res.headers['set-cookie']);
+  for (const path of ['/answer/', '/answer/login']) {
+    assert.strictEqual((await request(port, { path })).headers['set-cookie'], undefined, path);
+  }
+});
+
+/** Скрипт страницы входа без ключа в адресе; `cookie` несут только его собственные запросы. */
+async function openLogin(port, cookie) {
+  const { text } = await request(port, { path: '/answer/login' });
+  const seen = { fetched: [], replaced: [], message: {} };
+  let settled;
+  const done = new Promise(resolve => { settled = resolve; });
+  vm.runInNewContext(text.split('<script>')[1].split('</script>')[0], {
+    URLSearchParams,
+    location: { hash: '', pathname: '/answer/login', replace: url => seen.replaced.push(url) },
+    history: { replaceState() {} },
+    document: { getElementById: () => seen.message },
+    fetch: async (url) => {
+      seen.fetched.push(url);
+      const res = await request(port, { path: new URL(url, `${ORIGIN}/answer/login`).pathname, headers: { cookie } });
+      setImmediate(settled);
+      // Настоящий fetch идёт за перенаправлением сам.
+      return { redirected: res.status === 302, ok: res.status === 200 || res.status === 302 };
+    },
+  });
+  // Без запроса `done` не наступит никогда — тест должен упасть, а не висеть.
+  const timer = setTimeout(settled, 500);
+  await done;
+  clearTimeout(timer);
+  return seen;
+}
+
+test('вход без ключа: с cookie уходит на страницу, без неё — текст и один запрос', async (t) => {
+  const { port } = await setup(t);
+  const { cookie } = await signIn(port);
+  const signed = await openLogin(port, cookie);
+  assert.deepStrictEqual([signed.fetched, signed.replaced], [['./'], ['./']]);
+  const anon = await openLogin(port, '');
+  assert.deepStrictEqual([anon.fetched, anon.replaced], [['./'], []]);
+  assert.match(anon.message.textContent, /Open the sign-in link/);
 });
 
 test('чужой или пустой Origin — 403', async (t) => {

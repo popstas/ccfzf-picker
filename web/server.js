@@ -41,16 +41,24 @@ const LOGIN_PAGE = `<!DOCTYPE html>
 const m = document.getElementById('m');
 const key = new URLSearchParams(location.hash.slice(1)).get('k');
 history.replaceState(null, '', location.pathname);
-if (!key) m.textContent = 'Open the sign-in link to use Answer on this device.';
+const offline = () => { m.textContent = 'The server is not reachable.'; };
+// Без ключа: переход мог прийти без cookie (старая Strict при запуске приложения), свой запрос её несёт.
+if (!key) fetch('./').then(r => {
+  if (r.ok && !r.redirected) location.replace('./');
+  else m.textContent = 'Open the sign-in link to use Answer on this device.';
+}, offline);
 else fetch('login', { method: 'POST', body: JSON.stringify({ key }) }).then(
   r => { if (r.ok) location.replace('./'); else m.textContent = 'Wrong key - open a fresh sign-in link.'; },
-  () => { m.textContent = 'The server is not reachable.'; });
+  offline);
 </script></body></html>`;
 
 function createWebServer({ key, origin, commands, frontendDir }) {
   const mac = text => crypto.createHmac('sha256', key).update(text).digest();
   const session = crypto.createHmac('sha256', key).update('answer-cookie-v1').digest('hex');
   const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(a, b);
+  // Не Strict: Chrome на Android запускает установленное приложение переходом, в котором Strict не уходит.
+  // Чужой POST Lax тоже не сопровождает, и `Origin` проверяется отдельно.
+  const setCookie = { 'set-cookie': `${COOKIE}=${session}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=31536000` };
 
   const signedIn = req => String(req.headers.cookie || '').split(';').some((part) => {
     const [name, value] = part.trim().split('=');
@@ -129,7 +137,8 @@ function createWebServer({ key, origin, commands, frontendDir }) {
 <link rel="manifest" href="manifest.webmanifest">
 <script src="shim.js"></script>`)
       .replace('</head>', () => '<link rel="stylesheet" href="phone.css">\n</head>');
-    send(req, res, 200, TYPES['.html'], html);
+    // Cookie заново: год идёт от последнего открытия.
+    send(req, res, 200, TYPES['.html'], html, setCookie);
   }
 
   function file(req, res, full) {
@@ -148,9 +157,7 @@ function createWebServer({ key, origin, commands, frontendDir }) {
       const body = await readJson(req, res);
       if (!body) return;
       if (typeof body.key !== 'string' || !same(mac(body.key), mac(key))) return send(req, res, 403);
-      return send(req, res, 204, undefined, '', {
-        'set-cookie': `${COOKIE}=${session}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=31536000`,
-      });
+      return send(req, res, 204, undefined, '', setCookie);
     }
     if (!url.startsWith('/answer/')) return send(req, res, 404);
     // Только имя файла: ни слэшей, ни `%`, ни точки в начале.

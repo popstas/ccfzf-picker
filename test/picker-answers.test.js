@@ -922,6 +922,28 @@ test('render: без message, с пустым, в review и none повтора 
   assert.ok(!A.render(A.initialState({ kind: 'none', reason: 'x', waiting: [], message: 'x' }), 0).includes('ans-again'));
 });
 
+test('render askLast (телефон): копия вопросов одна, под текстом и комментариями', () => {
+  const notes = [{ quote: 'q', comment: 'c', at: 0 }];
+  for (const frame of [choicesFrame({ message: 'Длинный текст' }), dialogFrame({ message: 'Текст' })]) {
+    const html = A.render({ ...A.initialState(frame), hint: 'подсказка' }, 0, { notes, askLast: true });
+    assert.ok(!html.includes('ans-again'));
+    // `ans-qtext`, а не `ans-q`: с той же приставки начинается цитата комментария.
+    const count = h => h.split('class="ans-qtext"').length - 1;
+    assert.strictEqual(count(html) * 2, count(A.render(A.initialState(frame), 0, { notes })));
+    const bottom = html.indexOf('<div class="ans-bottom">');
+    assert.ok(html.indexOf('ans-head') < html.indexOf('ans-msg') && html.indexOf('ans-msg') < bottom, 'шапка, текст, вопросы');
+    // Комментарии диалога ждут кадра с ответом и тут не показаны.
+    if (frame.kind === 'choices') assert.ok(html.indexOf('ans-anns') < bottom && html.indexOf('ans-anns') > 0);
+    assert.ok(html.indexOf('class="ans-qtext"') > bottom);
+    assert.ok(html.indexOf('ans-hint') > html.lastIndexOf('class="ans-opt'), 'подсказка под вариантами');
+    assert.ok(html.endsWith('<div class="ans-hint">подсказка</div></div>'));
+  }
+  // Без текста вопросы всё равно в нижнем блоке; без вопросов блока нет.
+  assert.ok(A.render(A.initialState(choicesFrame()), 0, { askLast: true }).includes('ans-bottom'));
+  const review = { kind: 'review', id: 's1', version: 'r', text: 'x', waiting: [] };
+  assert.strictEqual(A.render(A.initialState(review), 0, { askLast: true }), A.render(A.initialState(review), 0));
+});
+
 // Путь в тексте хода: `pathOf` получает неэкранированный текст и решает, путь ли это.
 const pathOf = raw => (/^(~|docs)\/[^*]+$/.test(raw) ? `x:\\${raw.replace(/^~\//, '')}` : null);
 const pathLink = (p, label) => `<span class="md-link" data-path="${p}" title="${p}">${label}</span>`;

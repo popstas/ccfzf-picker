@@ -63,6 +63,8 @@ The picker has up to three windows, and all of them can be open at once: the
   (not while you are away). While there are any, a left click on the icon set to
   show the list opens Answer on the longest-waiting one and leaves a pinned list
   where it is; a click while the list or Answer is open and focused closes it.
+  Sessions that closed themselves and still have an [unread summary](#closed-sessions)
+  are counted too.
   The number appears after the first poll of the list: with `backgroundRefresh:
   false`, once a picker window has been opened. A lost MQTT broker is a red dot in the upper right
   corner. The middle click does only what it is set to.
@@ -516,6 +518,21 @@ happens after sending is a setting (`answersAfterSend`). Waiting sessions go
 oldest first; those whose questions you have already looked at are included
 unless `answersIncludeSeen` is off. The frame and the typing are done by windows11-manager on this machine; without its http address
 the panel says so.
+
+### Closed sessions
+
+A Claude Code session that closed itself (`claude-wt session close --self`) with
+a final summary stays in Answer until it is read, for up to 7 days. It comes
+after all live sessions, its header says `session closed`, and the keys are
+`q seen · e reopen · ^R refresh · Tab next · Esc close` plus the paging keys:
+`w`, `s`, `t`, `r` and `Enter` answer `the session is closed`. `q` marks it read;
+so does its window having come to the front after the summary — just showing it
+in Answer does not. `e` reopens it the way `Enter` opens its row in the list (a
+session that is no longer in the list says so). Reopened, it is an ordinary
+session again. The `N sessions waiting` line of the list counts these sessions
+with the live ones. Sessions closed by a head session, by hand or with `/exit`
+do not appear. Needs ccfzf and windows11-manager recent enough to report closed
+sessions; with older ones everything works as before.
 
 ## Task window
 

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use tauri::image::Image;
 use tauri::tray::TrayIconId;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use crate::mqtt_status::{self, Link};
 
@@ -266,6 +266,11 @@ pub fn ids_of(frame: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
+/// Сколько в `waiting` самозакрытых сессий (`closed`): их строки в списке не ждут.
+pub fn closed_of(frame: &serde_json::Value) -> usize {
+    frame["waiting"].as_array().into_iter().flatten().filter(|e| e["closed"] == true).count()
+}
+
 /// id непрочитанных с последнего опроса — клик по иконке берёт их отсюда и
 /// запроса не ждёт.
 #[derive(Default)]
@@ -330,6 +335,9 @@ pub fn spawn(app: tauri::AppHandle) {
                         Err(e) => ccfzf_log!("unread count: {e}"),
                     }
                 }
+                // Каждый такт, а не по смене: страница могла подписаться позже.
+                let closed = frame.as_ref().map(closed_of).unwrap_or(0);
+                let _ = app.emit_to(crate::Win::Picker.label(), "closed-waiting", closed);
                 let ids = frame.map(|f| ids_of(&f)).unwrap_or_default();
                 let count = ids.len();
                 *app.state::<Unread>().0.lock().unwrap() = ids;
@@ -460,6 +468,15 @@ mod tests {
     fn ids_of_keeps_the_managers_order() {
         let frame = serde_json::json!({ "waiting": [{ "id": "a", "name": "x" }, { "id": "b", "name": "y" }] });
         assert_eq!(ids_of(&frame), ["a", "b"]);
+    }
+
+    #[test]
+    fn closed_of_counts_the_closed_entries() {
+        let frame = serde_json::json!({ "waiting": [{ "id": "a" }, { "id": "b", "closed": true }, { "id": "c", "closed": true }] });
+        assert_eq!(closed_of(&frame), 2);
+        // Менеджер прежней версии поля не шлёт.
+        assert_eq!(closed_of(&serde_json::json!({ "waiting": [{ "id": "a" }] })), 0);
+        assert_eq!(closed_of(&serde_json::Value::Null), 0);
     }
 
     #[test]

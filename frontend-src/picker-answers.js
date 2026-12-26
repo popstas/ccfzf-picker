@@ -60,6 +60,8 @@
     'в поле ввода не тот текст': 'the input box holds a different text',
     'на экране не тот диалог': 'a different dialog is on screen',
     'в окне другая сессия': 'the window shows another session',
+    // Итог самозакрытой сессии (`closed` в кадре): стоит в очереди до `q`.
+    'сессия закрыта': 'session closed',
     // Кадр review (windows11-manager, PR #128).
     'окно сессии сменилось': 'the session window changed',
     'окна не сверены, окно не однозначно': 'the window was not checked and may be ambiguous',
@@ -531,6 +533,10 @@
     if (ctrl) return { state, handled: false };
 
     const frame = state.frame || {};
+    // У самозакрытой сессии окна и процесса нет: закрывать, отвечать и спрашивать статус нечего.
+    if (frame.closed && ['w', 's', 't', 'r', 'Enter'].includes(key)) {
+      return { state: { ...state, hint: 'the session is closed' }, handled: true };
+    }
     // `q`, `w`, `e` (Стас 09.12) и `s` (22.12) — действия над сессией, буквами-
     // вариантами больше не выбираются: вариант e — цифрой 5, а q, s и w цифрами
     // недоступны. Без кадра (Loading…, ошибка) действовать не над чем.
@@ -1169,7 +1175,7 @@
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, statusHtml = '', statusKey = false } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, statusHtml = '', statusKey = false, askLast = false } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1178,6 +1184,7 @@
     } else if (f.name || f.id) {
       head.push(`<span class="ans-title">${[esc(f.name || f.id), esc(f.state || '')].filter(Boolean).join(' · ')}</span>`);
     }
+    if (f.closed) head.push('<span class="ans-waiting ans-closed">session closed</span>');
     const h = f.history && f.history.total > 1 ? f.history : null;
     if (h) {
       const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'marked' ? 'summary' : h.kind === 'log' ? 'log' : ''];
@@ -1188,7 +1195,7 @@
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
     const out = [`<div class="ans-head">${head.join('')}</div>`, statusHtml];
-    const act = keysAct(statusKey);
+    const act = f.closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
     const falseButton = !state.reply && falseCallOf(f)
       ? '<button type="button" class="ans-false" title="Mark seen and save the text as a false call">⇧Q false call</button>' : '';
     // Строка под кадром: видны только кнопка и состояние, клавиши — в подсказке.
@@ -1274,6 +1281,8 @@
     }
     const hint = state.hint && !sending ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
     out.push(hint);
+    // Телефон (`askLast`): вопросы одной копией под текстом — к низу их прижимает `phone.css`.
+    const bottom = askLast && ask ? out.splice(out.indexOf(ask)) : null;
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
     // вытолкнул бы вопросы и подсказку из окна.
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
@@ -1282,8 +1291,9 @@
     // У диалога комментариев нет — только то, что ждёт кадра с ответом.
     const listed = f.kind === 'dialog' ? notes.filter(n => n.saved) : notes;
     out.push(notesHtml(listed, new Set(questionsOf(f).map(q => q.n))));
+    if (bottom) out.push(`<div class="ans-bottom">${bottom.join('')}</div>`);
     // Последним: страница прячет повтор, пока начало вопросов ещё на виду.
-    if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}${hint}</div>`);
+    else if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}${hint}</div>`);
     return out.join('');
   }
 

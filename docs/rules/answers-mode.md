@@ -138,6 +138,11 @@ windows11-manager, раздел «Контракт».
   переписанная под курсором теряла бы клик и выделение. Клик
   уводит фокус из поиска, и возвращает его `leaveAnswers`.
 
+- **На телефоне (`body.phone`) копия вопросов одна и стоит под текстом** (Стас 26.12: пальцем
+  удобнее внизу): `render` с `askLast` кладёт блок `.ans-bottom` после текста хода и комментариев,
+  `.ans-again` не рисуется; к низу панели его прижимает `web/phone.css`. Прятать копию CSS-ом нельзя:
+  спрятанную нашли бы `answersBody.querySelector` и цитаты. Окна пикера `askLast` не передают.
+
 - **Последний комментарий — `frame.message`, под всем, чем отвечают.** Строка
   в кадре `choices` или `dialog` или поля нет (кладёт хук ccfzf, отдаёт
   менеджер; у `dialog` — из `<id>.dialog.json`), у `none` не рисуется. В
@@ -758,3 +763,12 @@ windows11-manager, раздел «Контракт».
   sure, pick:». Ключ TypeSafe нигде на странице и в `config.yaml` не остаётся.
   Сторожа — `test/task-status.test.js`, `test/answers-task-status.test.js`,
   `test/settings-task-status.test.js`.
+- **Самозакрытая сессия — кадр `closed` (Стас 26.12).** Список ведёт ccfzf
+  (`self-closed.json`), очередь и «прочитано» — windows11-manager: кадр приходит
+  `kind: 'review'`, `readOnly`, `reason: 'сессия закрыта'`, элемент `waiting` —
+  с `closed: true`. Пикер только подписывает: метка и своя строка клавиш, `w`,
+  `s`, `t`, `r`, Enter отвечают `the session is closed` до всякой команды (иначе
+  вышла бы ошибка ssh), `e` без строки в списке окно по id не поднимает.
+  Счётчик `N sessions waiting` = `countWaiting` + число `closed` из опроса трея
+  (`tray_unread::closed_of`, событие `closed-waiting` каждый такт): второго
+  опроса менеджера не заводить. Сторож — `test/answers-closed.test.js`.

@@ -74,14 +74,16 @@ chat or a log):
 ```
 
 The key sits after `#`, so it never reaches the nginx access log. The phone keeps
-a cookie for a year. Then use Chrome's menu → **Install app**.
+a cookie for a year, counted from the last time the page was opened. Then use
+Chrome's menu → **Install app**.
 
 To revoke every signed-in device, change `WEB_KEY` and
 `systemctl --user restart ccfzf-web`.
 
 ## What works on the phone
 
-Tap an option, then **Send**. The bar at the bottom: **Reply** (your own text),
+The questions come once, under the agent's text, right above the buttons; a long
+text is read from its start and scrolls down to them. Tap an option, then **Send**. The bar at the bottom: **Reply** (your own text),
 **Next**, **Seen**, **Refresh**. While a text field is open the bar holds **Send**
 (or **Save**) and **Cancel**.
 
