@@ -3162,11 +3162,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return items;
   }
 
-  /** Сколько сессий ждут ответа — по всем строкам ответа, до отсевов списка. */
+  // Самозакрытые с непрочитанным итогом: строки списка их не ждут, число несёт опрос трея.
+  let closedWaiting = 0;
+
+  function applyClosedWaiting(n) {
+    if (n === closedWaiting) return;
+    closedWaiting = n;
+    // Под перетаскиваемым заголовком не перерисовываем: дорисует endDrag.
+    if (!drag) render();
+  }
+
+  /** Сколько сессий ждут ответа — по всем строкам ответа, до отсевов списка, плюс закрытые. */
   function waitingNow() {
     if (!answersHere() || !Array.isArray(lastState.sessions)) return 0;
     return window.SessionActions.countWaiting(rowsOf(lastState),
-      { includeSeen: CONFIG.answersIncludeSeen, dimmed: dimmedSent });
+      { includeSeen: CONFIG.answersIncludeSeen, dimmed: dimmedSent }) + closedWaiting;
   }
 
   /** Секции текущего режима и раскладки. Один вызов на обе ветки render(). */
@@ -5612,6 +5622,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Сессия только из `waiting` менеджера строки не имеет — окно ищется по id.
     const row = answersRow(id);
     if (row) openSession(row);
+    // У закрытой окна нет: поднимать по id нечего.
+    else if (answersState?.frame?.closed) { showNotice('the session is closed and not in the list'); render(); }
     else focusSession({ id });
   }
 
@@ -9269,6 +9281,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
     // Ответ агрегатора приезжает событием: опросом распоряжается Rust.
     await listen('state', (event) => applyState(event.payload));
+    await listen('closed-waiting', (event) => applyClosedWaiting(event.payload));
     // Истёк срок snooze (поллер будит страницу, даже если JS-таймер спал).
     await listen('snooze-due', () => advanceSnoozeNow());
     // Знак OpenAI в строках вшит цветом, а периодической перерисовки у

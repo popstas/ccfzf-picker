@@ -166,7 +166,13 @@ and a session opens in the terminal of your choice.
   The panel header is the session's list row, with its context, cache timer,
   message count and age on the right.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
-  Tab moves on and keeps what you typed).
+  Tab moves on and keeps what you typed). A Claude Code session that closed itself
+  (`claude-wt session close --self`) keeps its final summary here, marked
+  `session closed`, until you press `q` — or not at all if you looked at its
+  window after the summary — for up to 7 days; `e` reopens it, and there is
+  nothing to close, reply to or snooze. `N sessions waiting` counts it, after the
+  live ones. Needs ccfzf and windows11-manager recent enough to report closed
+  sessions.
 - **Unread sessions on the tray icon** (Windows) — an orange disc in the lower
   right corner of the icon counts the sessions that wait in answers mode and that
   you have not seen yet (`9+` from ten on), refreshed every five seconds; the

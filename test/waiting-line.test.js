@@ -39,6 +39,7 @@ function count({ here, sessions = [], dimmed = new Set(), rows = [WAITING_ROW] }
     rowsOf: () => rows,
     CONFIG: { answersIncludeSeen: true },
     dimmedSent: dimmed,
+    closedWaiting: 0,
     window: { SessionActions: { countWaiting } },
   });
 }

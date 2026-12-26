@@ -60,6 +60,8 @@
     'в поле ввода не тот текст': 'the input box holds a different text',
     'на экране не тот диалог': 'a different dialog is on screen',
     'в окне другая сессия': 'the window shows another session',
+    // Итог самозакрытой сессии (`closed` в кадре): стоит в очереди до `q`.
+    'сессия закрыта': 'session closed',
     // Кадр review (windows11-manager, PR #128).
     'окно сессии сменилось': 'the session window changed',
     'окна не сверены, окно не однозначно': 'the window was not checked and may be ambiguous',
@@ -512,6 +514,10 @@
     if (ctrl) return { state, handled: false };
 
     const frame = state.frame || {};
+    // У самозакрытой сессии окна и процесса нет: закрывать, отвечать и спрашивать статус нечего.
+    if (frame.closed && ['w', 's', 't', 'r', 'Enter'].includes(key)) {
+      return { state: { ...state, hint: 'the session is closed' }, handled: true };
+    }
     // `q`, `w`, `e` (Стас 09.12) и `s` (22.12) — действия над сессией, буквами-
     // вариантами больше не выбираются: вариант e — цифрой 5, а q, s и w цифрами
     // недоступны. Без кадра (Loading…, ошибка) действовать не над чем.
@@ -1149,6 +1155,7 @@
     } else if (f.name || f.id) {
       head.push(`<span class="ans-title">${[esc(f.name || f.id), esc(f.state || '')].filter(Boolean).join(' · ')}</span>`);
     }
+    if (f.closed) head.push('<span class="ans-waiting ans-closed">session closed</span>');
     const h = f.history && f.history.total > 1 ? f.history : null;
     if (h) {
       const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'marked' ? 'summary' : h.kind === 'log' ? 'log' : ''];
@@ -1159,7 +1166,7 @@
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
     const out = [`<div class="ans-head">${head.join('')}</div>`, statusHtml];
-    const act = keysAct(statusKey);
+    const act = f.closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
     // Вопросы и строка ответа одной строкой: она идёт на своё место и вторично
     // под текстом хода (`.ans-again`), чтобы длинный текст не заставлял листать вверх.
     let ask = '';

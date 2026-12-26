@@ -862,6 +862,7 @@ test('raiseOnly шлёт только клик по имени: `e` и проч�
     focusBase: () => 'b',
     focusHttp: () => 'h',
     answersRow: () => undefined,
+    answersState: null,
     markSeen: async () => {},
     inBackground: () => false,
     pin: 'off',

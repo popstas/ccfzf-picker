@@ -39,9 +39,9 @@
 
   /** Кадр ответа из лога: только чтение, сессия и ждущие — от кадра `base`. */
   function logFrame(page, base, pages) {
-    const { id, name, state, waiting } = base;
+    const { id, name, state, waiting, closed } = base;
     return withPages({
-      kind: 'review', id, name, state, waiting, text: page.text, notesOk: false, readOnly: true,
+      kind: 'review', id, name, state, waiting, ...(closed && { closed }), text: page.text, notesOk: false, readOnly: true,
       reason: 'from the session log', entry: page.entry, version: page.entry, history: { at: page.at, kind: 'log' },
     }, pages);
   }
