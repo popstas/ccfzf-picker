@@ -469,6 +469,7 @@ function renderProjectRows(projects, query, toggles, taken, stale, extra = {}) {
   const toggleState = toggles || { showPaths: true };
   if (toggleState.dimStale === undefined) toggleState.dimStale = staleConfig.enabled;
   const ctx = {
+    phoneList: () => false,
     // Ровно то, чем itemsOfSection пользуется снаружи себя. Секция собирается
     // настоящей buildSections — отбор и порядок строк идут той же дорогой, что
     // и на экране, а не переписанной в тесте.
@@ -694,6 +695,7 @@ function renderSnapshotRows(snapshots, query, options) {
     'sectionItem(section)', 'itemsOfSection(section, nowSec)');
   const opts = options || {};
   const ctx = {
+    phoneList: () => false,
     // Ровно то, чем itemsOfSection пользуется снаружи себя.
     window: { PickerSnapshots: { buildSnapshotRows, openIdsFromState }, PickerSections, SessionWindows },
     CONFIG: { windowHost: opts.configHost || '' },
@@ -734,6 +736,7 @@ test('подпись пустой секции снимков рисуется �
     'snapshotItem(row, nowSec)', 'subheadItem(row)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)');
   const ctx = {
+    phoneList: () => false,
     window: { PickerSections },
     rows: [], toggles: { showPaths: true },
     escapeHtml: Glyph.escapeHtml, nowSec: PROJECTS_NOW,
@@ -901,6 +904,7 @@ const { parseQuery } = require('../frontend-src/picker-mode');
 
 function shownFor(value, trackerHere) {
   const ctx = {
+    phoneList: () => false,
     // Ровно то, чем shownModeAndQuery пользуется снаружи себя.
     window: { PickerMode: { parseQuery } },
     search: { value },
@@ -1010,6 +1014,7 @@ function chooseWith(rows, active) {
   assert.ok(source, 'choose не найден в sessions.html — тест сторожит не то');
   const calls = [];
   const ctx = {
+    phoneList: () => false,
     rows,
     active,
     // Заголовок секции не открывает ничего, а переключает свёрнутость: ключ
@@ -1104,6 +1109,7 @@ function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit, pinMode) {
   assert.ok(source, 'saveUi не найден в sessions.html — тест сторожит не то');
   const calls = [];
   const ctx = {
+    phoneList: () => false,
     window: { UiState: require('../frontend-src/ui-state') },
     invoke: (cmd, args) => { calls.push(args); return Promise.resolve(); },
     error: null,
@@ -1251,6 +1257,7 @@ function renderChecksWith(uiToggles, os = 'windows') {
   assert.ok(renderSource, 'renderChecks не найден в sessions.html — тест сторожит не то');
   const calls = { render: 0, regroup: 0, saveUi: 0, resend: 0 };
   const ctx = {
+    phoneList: () => false,
     window: { UiState: require('../frontend-src/ui-state') },
     escapeHtml: Glyph.escapeHtml,
     statusChecks: fakeStatusChecks(),
@@ -1534,6 +1541,7 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
     'refreshSnoozeResolved(nowSec, sourceRows)', 'snoozeOptsFor(row)');
   let opts = null;
   const ctx = {
+    phoneList: () => false,
     ROLE: 'picker',
     window: {
       StaleItems,
@@ -1868,6 +1876,7 @@ function sectionsForWith(projectRows, toggles, mode = 'sessions', query = '') {
   const source = pageFunctions('staleSettings()', 'sectionsFor(mode, query)', 'layoutName()');
   let projects = null;
   const ctx = {
+    phoneList: () => false,
     window: {
       StaleItems,
       SessionGroups: { activeFilters: Groups.activeFilters },
@@ -2061,6 +2070,7 @@ function contextMenuOn(target, menuOpen) {
   assert.ok(source, 'обработчик contextmenu не найден в sessions.html — тест сторожит не то');
   const calls = [];
   const ctx = {
+    phoneList: () => false,
     menuOpen,
     active: 0,
     paint: () => calls.push('paint'),
@@ -2119,6 +2129,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   const toggleState = toggles || { showPaths: true };
   if (toggleState.dimStale === undefined) toggleState.dimStale = staleConfig.enabled;
   const ctx = {
+    phoneList: () => false,
     // Ровно то, чем itemsOfSection пользуется снаружи себя.
     window: {
       SessionActions: { availableActions },
@@ -2913,6 +2924,7 @@ test('меню не открывается на заголовке секции'
   assert.ok(source, 'openMenu не найден в sessions.html — тест сторожит не то');
   const calls = [];
   const ctx = {
+    phoneList: () => false,
     rows: [{ kind: 'section', sectionKey: 'live', collapsed: false }],
     active: 0,
     actionsFor: () => { throw new Error('меню на заголовке секции собираться не должно'); },
@@ -2989,6 +3001,7 @@ test('настроенная stale opacity записывается в CSS prope
   const source = pageFunctions('applyStaleOpacity()');
   const calls = [];
   const ctx = {
+    phoneList: () => false,
     CONFIG: { stale: { opacity: 0.4 } },
     list: { style: { setProperty: (key, value) => calls.push([key, value]) } },
   };
@@ -3523,6 +3536,7 @@ test('markUnread ставит местную отметку, markSeenNow сни�
   }).join('\n');
   const saved = [];
   const ctx = {
+    phoneList: () => false,
     localUnread: {},
     Date,
     Math,
@@ -3776,6 +3790,7 @@ test('minimal: погашенный head гасит и строку детей',
 
 test('minimal: Enter на строке детей разворачивает и сворачивает, а действий у неё нет', () => {
   const ctx = {
+    phoneList: () => false,
     rows: [{ kind: 'child-strip', key: 'h', cwd: '/x', children: [] }], active: 0,
     expandedChildren: new Set(), render: () => {},
     actionsFor: () => { throw new Error('строка детей дошла до действий'); },
@@ -3929,6 +3944,7 @@ function onSubagentRow(event, ctxExtra, flags = {}) {
   const calls = [];
   const node = { dataset: { index: '4' } };
   const ctx = {
+    phoneList: () => false,
     menuOpen: false,
     suppressClick: false,
     active: 0,
@@ -3971,6 +3987,7 @@ test('гашение по проекту гасит строки субаген�
   const parents = [toggled({}), toggled({})];
   const subs = [toggled({ dataset: { index: '1' } }), toggled({ dataset: { index: '0' } })];
   const ctx = {
+    phoneList: () => false,
     rows: [], active: 0, hoverProjectCwd: '', toggles: {}, HEADER_KINDS: new Set(),
     window: { ProjectDim: { dimCwd: () => '/x', dimsForHover: () => [false, true] } },
     list: { querySelectorAll: sel => (sel === '.row' ? parents : subs) },

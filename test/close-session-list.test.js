@@ -51,6 +51,7 @@ function makeHoverPage(overrides = {}) {
   const listeners = {};
   const log = { paints: 0, renders: 0, scrolls: 0 };
   const ctx = {
+    phoneList: () => false,
     list: {
       addEventListener: (name, fn) => { listeners[name] = fn; },
     },
@@ -187,6 +188,7 @@ test('уход мыши с заголовка при открытых оверл
 test('без выделения ↓ ведёт на первую строку, ↑ — на последнюю', () => {
   for (const [delta, want] of [[1, 0], [-1, 2]]) {
     const ctx = {
+      phoneList: () => false,
       rows: [{}, {}, {}], active: -1, fullscreen: false,
       paint: () => {}, scrollActiveIntoView: () => {},
     };
@@ -199,6 +201,7 @@ test('без выделения ↓ ведёт на первую строку, �
 test('снятое выделение не забывает панель: paint не затирает activePanel', () => {
   const synced = [];
   const ctx = {
+    phoneList: () => false,
     list: { querySelectorAll: () => [] },
     rows: [{ id: 's0', panel: 'live' }], active: -1, activePanel: 'history',
     selectionSync: { sync: (id) => synced.push(id) },
@@ -215,6 +218,7 @@ test('снятое выделение не забывает панель: paint 
 function makeClosePage({ invokeImpl, answersRowImpl, sessionNameImpl } = {}) {
   const log = { invokes: [], notices: [], applied: [], hidden: 0 };
   const ctx = {
+    phoneList: () => false,
     window: { PickerAnswers },
     CONFIG: { sshHost: 'agg-host' },
     closingSessions: new Set(),
@@ -330,6 +334,7 @@ function makeKeydownPage(overrides = {}) {
   const listeners = {};
   const log = { actions: [] };
   const ctx = {
+    phoneList: () => false,
     ROLE: 'picker',
     window: {
       ActionHotkey,
