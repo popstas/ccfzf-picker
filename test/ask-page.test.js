@@ -354,7 +354,7 @@ test('Alt+цифра и Alt+P работают в русской расклад�
 const enabled = p => Object.keys(p.ctx.askOn).filter(name => p.ctx.askOn[name]);
 const ALL = ['create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'];
 
-test('Ctrl+N, Ctrl+F, Ctrl+D и Ctrl+O ставят пресет и в русской раскладке, черновик его помнит', () => {
+test('Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B ставят пресет и в русской раскладке, черновик его помнит', () => {
   const p = page();
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
   p.type('дело');
@@ -365,6 +365,9 @@ test('Ctrl+N, Ctrl+F, Ctrl+D и Ctrl+O ставят пресет и в русс�
     ['KeyO', 'щ', []],
     // Повторное нажатие ничего не возвращает.
     ['KeyO', 'щ', []],
+    // `true` от askKeydown: до «To background» списка Ctrl+B не доходит.
+    ['KeyB', 'и', ['background']],
+    ['KeyB', 'и', ['background']],
   ]) {
     const e = key(code, { key: ru, ctrlKey: true });
     assert.strictEqual(p.ctx.askKeydown(e), true);
@@ -669,6 +672,7 @@ test('клавиши окна названы подсказкой знака «?
       'Alt+P — Change the project',
       ...ALL.map((name, i) => `Alt+${i + 1} — ${name}`),
       'Ctrl+N — Only create-task',
+      'Ctrl+B — Only background',
       'Ctrl+F — All toggles',
       'Ctrl+D — Default toggles',
       'Ctrl+O — All toggles off',

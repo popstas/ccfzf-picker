@@ -106,9 +106,9 @@
     return next;
   }
 
-  const PRESETS = { KeyN: m => m.name === 'create-task', KeyF: () => true, KeyD: m => m.on, KeyO: () => false };
+  const PRESETS = { KeyN: m => m.name === 'create-task', KeyF: () => true, KeyD: m => m.on, KeyO: () => false, KeyB: m => m.name === 'background' };
 
-  /** Пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O по `e.code`; `turnsOff` тут не действует. */
+  /** Пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O, Ctrl+B по `e.code`; `turnsOff` тут не действует. */
   function preset(modifiers, code) {
     const pick = PRESETS[code];
     return pick ? Object.fromEntries(modifiers.map(m => [m.name, pick(m)])) : null;

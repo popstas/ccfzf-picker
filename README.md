@@ -213,8 +213,9 @@ and a session opens in the terminal of your choice.
   does nothing.
   Toggles under the field (`Alt+1`…) append commands such as `/create-task` or
   `/brainstorming` and can start the session in the background; `Ctrl+N` leaves
-  only `/create-task` on, `Ctrl+F` turns them all on, `Ctrl+D` brings the defaults
-  back, `Ctrl+O` turns them all off. `Alt+P` changes the project, and hovering
+  only `/create-task` on, `Ctrl+B` only `background`, `Ctrl+F` turns them all on,
+  `Ctrl+D` brings the defaults back, `Ctrl+O` turns them all off. `Alt+P`
+  changes the project, and hovering
   the `?` in the corner lists every key of the window. A combination the picker's
   own hotkey already uses stays with the picker — reach that project through
   `Alt+P`. The text is cleared only after

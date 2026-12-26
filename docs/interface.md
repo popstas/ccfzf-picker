@@ -631,9 +631,9 @@ reaches such a project.
   the front. They return to their defaults after a start. The list is set by
   [`ask.modifiers`](settings.md#task-window) in `config.yaml`.
 - **Presets** for the toggles: **`Ctrl+N`** leaves only `create-task` on (all off
-  in a project that does not show it), **`Ctrl+F`** turns on every toggle of the
-  project, `brainstorming` and `background` together, **`Ctrl+D`** brings the
-  defaults back, **`Ctrl+O`** turns every toggle off (it does not switch them
+  in a project that does not show it), **`Ctrl+B`** leaves only `background` on,
+  **`Ctrl+F`** turns on every toggle of the project, `brainstorming` and
+  `background` together, **`Ctrl+D`** brings the defaults back, **`Ctrl+O`** turns every toggle off (it does not switch them
   back).
 - The keys are not written on the window: hover the **`?`** in its bottom right
   corner to see them all.

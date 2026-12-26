@@ -59,7 +59,7 @@ test('brainstorming выключает background, обратно руками �
   assert.strictEqual(A.toggle(DEFAULTS, back, 'brainstorming').background, true);
 });
 
-test('пресеты Ctrl+N, Ctrl+F, Ctrl+D и Ctrl+O', () => {
+test('пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B', () => {
   const all = A.visibleModifiers(DEFAULTS, '/p/obsidian/home');
   assert.deepStrictEqual(A.preset(all, 'KeyN'), on('create-task'));
   // turnsOff здесь не действует: brainstorming и background нужны вместе.
@@ -67,9 +67,12 @@ test('пресеты Ctrl+N, Ctrl+F, Ctrl+D и Ctrl+O', () => {
     on('create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'));
   assert.deepStrictEqual(A.preset(all, 'KeyD'), A.defaultsOn(all));
   assert.deepStrictEqual(A.preset(all, 'KeyO'), on());
+  assert.deepStrictEqual(A.preset(all, 'KeyB'), on('background'));
   const repo = A.visibleModifiers(DEFAULTS, '/p/js/ccfzf-picker');
   assert.deepStrictEqual(A.preset(repo, 'KeyN'),
     { brainstorming: false, autopilot: false, autoclose: false, background: false }, 'create-task не виден');
+  assert.deepStrictEqual(A.preset(repo, 'KeyB'),
+    { brainstorming: false, autopilot: false, autoclose: false, background: true });
   assert.strictEqual(A.preset(all, 'KeyA'), null);
 });
 
