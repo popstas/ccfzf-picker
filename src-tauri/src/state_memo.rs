@@ -130,9 +130,24 @@ pub fn fetch_with<F>(
 where
     F: FnMut(Option<&str>) -> Result<Value, String>,
 {
+    let ctl = crate::measure::ctl();
+    if ctl.nossh && matches!(source, Source::Ssh(_)) {
+        let cached = crate::measure::timed("memo", || {
+            memo.lock().unwrap().by_source.get(&source.label()).map(|e| e.answer.clone())
+        });
+        if let Some(mut cached) = cached {
+            std::thread::sleep(std::time::Duration::from_millis(ctl.pad_ms));
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            cached["generated"] = serde_json::Value::from(now);
+            return Ok(cached);
+        }
+    }
     let key = memo.lock().unwrap().key_for(source);
     let reply = fetch(key.as_deref());
-    match memo.lock().unwrap().absorb(source, reply) {
+    if let Ok(v) = &reply {
+        crate::measure::note(&format!("unch={}", u8::from(v.get("unchanged").is_some())));
+    }
+    match crate::measure::timed("memo", || memo.lock().unwrap().absorb(source, reply)) {
         Absorbed::Ready(v) => return Ok(v),
         Absorbed::Failed(e) => return Err(e),
         Absorbed::Refetch => {}

@@ -30,6 +30,7 @@ mod merge_state;
 mod mqtt;
 mod mqtt_status;
 mod place_order;
+mod measure;
 mod poller;
 mod proc;
 mod project_hotkeys;
@@ -3098,6 +3099,10 @@ fn read_log() -> Vec<String> {
 /// Строка страницы в тот же журнал: консоли webview на Windows никто не видит.
 #[tauri::command]
 fn page_log(line: String) {
+    if line.starts_with("M ") {
+        measure::append("page.log", &line);
+        return;
+    }
     ccfzf_log!("{line}");
 }
 

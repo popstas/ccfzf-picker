@@ -207,17 +207,25 @@ pub fn fetch(
     fresh_dump: bool,
     if_changed: Option<&str>,
 ) -> Result<serde_json::Value, String> {
-    let out = command_for(source, fresh_dump)?
-        .args(state_args(source, fresh_dump, if_changed))
-        .output()
+    let ctl = crate::measure::ctl();
+    let mut args = state_args(source, fresh_dump, if_changed);
+    let frozen = "~/tmp/claude/picker-stream/frozen";
+    if matches!(source, Source::Ssh(_)) && !ctl.src.is_empty() {
+        let file = if ctl.src == "unchanged" && if_changed.is_some() { "unchanged.json" } else { "full.json" };
+        args = vec![format!("sleep {} && sed s/1111111111/$(date +%s)/ {frozen}/{file}", ctl.sleep)];
+    }
+    let name = if matches!(source, Source::Local) { "local" } else { "ssh" };
+    let out = crate::measure::timed(name, || command_for(source, fresh_dump).map(|mut c| c.args(args).output()))?
         .map_err(|e| format!("failed to start: {e}"))?;
+    crate::measure::note(&format!("{name}_bytes={}", out.stdout.len()));
 
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(format!("exited with {}: {}", out.status, err.trim()));
     }
 
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("bad json from ccfzf --state: {e}"))
+    crate::measure::timed("parse", || serde_json::from_slice(&out.stdout))
+        .map_err(|e| format!("bad json from ccfzf --state: {e}"))
 }
 
 /// Общие опции ssh для обоих вызовов.

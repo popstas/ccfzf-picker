@@ -152,7 +152,7 @@ pub fn combine(
     let state = if good.is_empty() {
         None
     } else {
-        Some(crate::merge_state::merge_states(&good))
+        Some(crate::measure::timed("merge", || crate::merge_state::merge_states(&good)))
     };
     (state, errors.join("; "))
 }
@@ -462,26 +462,39 @@ impl Poller {
                     }
                 } else if !idle && due {
                     let fresh_dump = bursting.is_some();
-                    let (state, error) = poll_once(&sources, fresh_dump, &thread_memo);
+                    crate::measure::refresh();
+                    let ctl = crate::measure::ctl();
+                    let mut polled = sources.clone();
+                    if ctl.local && !polled.contains(&Source::Local) {
+                        polled.push(Source::Local);
+                    }
+                    let (state, error) = poll_once(&polled, fresh_dump, &thread_memo);
                     let changed = match state {
                         Some(mut state) => {
-                            let fp = fingerprint(&state);
+                            let fp = crate::measure::timed("fp", || fingerprint(&state));
                             let changed = prev_fingerprint.as_deref() != Some(fp.as_str());
                             prev_fingerprint = Some(fp);
-                            crate::project_hotkeys::apply_from_state(&app, &state);
+                            crate::measure::timed("hot", || crate::project_hotkeys::apply_from_state(&app, &state));
                             // После отпечатка: метка меняется со временем, и
                             // бэкофф она сбивать не должна. Битый конфиг —
                             // без меток, о нём говорит статуслайн.
-                            if let Ok(config) = crate::load_config() {
-                                let snooze = crate::load_json("snooze.json").unwrap_or_default();
-                                crate::auto_compact::mark_extend(&mut state, &config, &snooze, crate::auto_compact::now_sec());
-                            }
+                            crate::measure::timed("ext", || {
+                                if let Ok(config) = crate::load_config() {
+                                    let snooze = crate::load_json("snooze.json").unwrap_or_default();
+                                    crate::auto_compact::mark_extend(&mut state, &config, &snooze, crate::auto_compact::now_sec());
+                                }
+                            });
                             let mut cache = thread_cache.lock().unwrap();
                             cache.state = Some(state);
                             cache.error = error;
-                            let body = payload(&cache);
+                            let mut body = crate::measure::timed("body", || payload(&cache));
                             drop(cache);
-                            emit_state(&app, &body);
+                            body["_measure"] = ctl.page.clone().into();
+                            body["_tag"] = ctl.tag.clone().into();
+                            if !ctl.noemit {
+                                crate::measure::timed("emit", || emit_state(&app, &body));
+                            }
+                            crate::measure::flush();
                             changed
                         }
                         None => {

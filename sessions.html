@@ -2514,8 +2514,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   function syncList(items) {
-    const plan = window.PickerListSync.planListSync(rendered, items, list.children.length);
-    applyPlan(list, plan);
+    const plan = mt('plan', () => window.PickerListSync.planListSync(rendered, items, list.children.length));
+    mt('dom', () => applyPlan(list, plan));
     rendered = { keys: plan.keys, html: plan.html };
   }
 
@@ -3858,6 +3858,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * свёрнутого умеет усыплять страницу целиком — фон на setInterval замолчал
    * бы молча. Здесь остаётся только разбор ответа, тот же, что был.
    */
+  // ВРЕМЕННО (замер): участки страницы, строка в page.log раз в 10 событий.
+  const M = { n: 0, t: {}, tag: undefined };
+  function mt(name, f) {
+    const clock = typeof performance === "object" ? performance : Date;
+    const a = clock.now();
+    const r = f();
+    M.t[name] = (M.t[name] || 0) + clock.now() - a;
+    return r;
+  }
+  function mFlush(now) {
+    if (!now && ++M.n < 10) return;
+    if (M.n) invoke('page_log', { line: `M ${Date.now()} ${M.tag} n=${M.n} ${JSON.stringify(M.t)}` });
+    M.n = 0;
+    M.t = {};
+  }
   function applyState(payload) {
     // Пока человек тащит заголовок, список не перерисовывается. Подача тикает
     // раз в секунду, planListSync правит изменившиеся элементы — и
@@ -3866,13 +3881,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Придержанный ответ применяется сразу после отпускания (endDrag).
     if (drag) { heldState = payload; return; }
     const state = payload && payload.state;
+    if (payload && payload._tag !== M.tag) { mFlush(true); M.tag = payload._tag; }
+    if (payload && payload._measure === 'noop') return;
+    if (payload && payload._measure === 'render' && lastState) { mt('regroup', regroup); mFlush(); return; }
     if (!state) {
       // Отказ без единого удачного ответа — показывать нечего, кроме отказа.
       if (payload && payload.error) error = String(payload.error);
       render();
       return;
     }
-    const problems = window.StateShape.validateState(state);
+    const problems = mt('validate', () => window.StateShape.validateState(state));
     if (problems.length) {
       error = problems[0];
       render();
@@ -3895,18 +3913,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
     lastSessions = state.sessions;
     // Поля может не быть — старый агрегатор на той стороне. Тогда режим /a
     // покажет пустой список, и это честный ответ, а не поломка.
-    projectRows = window.ProjectList.buildProjectList(state, CONFIG.windowHost);
+    projectRows = mt('projects', () => window.ProjectList.buildProjectList(state, CONFIG.windowHost));
     // То же самое про снимки и режим /s.
     // Снимки соседних машин в списке не нужны: восстановить их раскладку на
     // своём экране человеку нечего.
     snapshotRows = window.PickerSnapshots.snapshotsHere(state, CONFIG.windowHost);
     lastState = state;
-    advanceSnoozeNow({ closedIds: closedSnoozeIds(state, payload), silent: true });
-    sendWindowSets(state);
-    regroup();
+    mt('snooze', () => advanceSnoozeNow({ closedIds: closedSnoozeIds(state, payload), silent: true }));
+    mt('sets', () => sendWindowSets(state));
+    mt('regroup', regroup);
     forgetSentTasks();
     returnLostTask();
     paintAsk();
+    mFlush();
     // Пункт трея «Reopen disconnected sessions» ждёт свежего ответа и, если
     // разорванных в нём нет, прогрева признака (см. requestReopenDisconnected).
     if (reopenWait && --reopenWait.left <= 0) {
