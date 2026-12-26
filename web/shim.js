@@ -220,7 +220,7 @@
   function poll() {
     if (polling || document.visibilityState !== 'visible') return;
     polling = true;
-    invoke('poll_now').then(state => emit('state', state)).finally(() => { polling = false; });
+    invoke('poll_now').then(state => emit(`state-${ROLE}`, state)).finally(() => { polling = false; });
   }
   setInterval(poll, POLL_MS);
 

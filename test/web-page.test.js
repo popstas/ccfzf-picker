@@ -200,7 +200,7 @@ test('команда службы: значение, отказ строкой, 
 test('опрос раз в 5 с идёт только на видимой странице и не копится', async () => {
   const { tauri, ctx, requests, timers } = shimPage(() => ({ status: 200, body: { ok: true, value: { state: null, error: '' } } }));
   const states = [];
-  await tauri.webviewWindow.getCurrentWebviewWindow().listen('state', e => states.push(e.payload));
+  await tauri.webviewWindow.getCurrentWebviewWindow().listen('state-answers', e => states.push(e.payload));
   ctx.document.visibilityState = 'hidden';
   timers[0]();
   assert.strictEqual(requests.length, 0);

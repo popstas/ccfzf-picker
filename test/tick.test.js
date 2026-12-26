@@ -81,5 +81,5 @@ test('tick до первого ответа и под перетаскивани
 });
 
 test('страница слушает tick тем же путём, что state', () => {
-  assert.match(SESSIONS_HTML, /listen\('tick', \(event\) => applyTick\(event\.payload\)\)/);
+  assert.match(SESSIONS_HTML, /listen\(`tick-\$\{ROLE\}`, \(event\) => applyTick\(event\.payload\)\)/);
 });

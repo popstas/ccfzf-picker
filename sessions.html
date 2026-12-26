@@ -9568,9 +9568,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
 
     // Ответ агрегатора приезжает событием: опросом распоряжается Rust.
-    await listen('state', (event) => applyState(event.payload));
+    await listen(`state-${ROLE}`, (event) => applyState(event.payload));
     // Тот же ответ при неизменном документе — только время.
-    await listen('tick', (event) => applyTick(event.payload));
+    await listen(`tick-${ROLE}`, (event) => applyTick(event.payload));
     await listen('closed-waiting', (event) => applyClosedWaiting(event.payload));
     // Истёк срок snooze (поллер будит страницу, даже если JS-таймер спал).
     await listen('snooze-due', () => advanceSnoozeNow());

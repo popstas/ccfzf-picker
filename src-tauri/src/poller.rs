@@ -331,10 +331,17 @@ fn state_targets(visible: [bool; 3]) -> impl Iterator<Item = crate::Win> {
         .map(|(win, _)| win)
 }
 
+/// Имя события окна: `state-picker`, `tick-ask`… Своё у каждого: Tauri 2 исполняет
+/// нагрузку в каждом webview со слушателем имени, кому бы `emit_to` ни слал, и
+/// скрытые Ask и Answer разбирали бы весь список на каждом такте.
+fn window_event(kind: &str, win: crate::Win) -> String {
+    format!("{kind}-{}", win.label())
+}
+
 /// Дорога `state` и `tick` из потока опроса. Звать без замка на кэше (`publish`).
-fn emit_windows(app: &tauri::AppHandle, event: &str, body: &serde_json::Value) {
+fn emit_windows(app: &tauri::AppHandle, kind: &str, body: &serde_json::Value) {
     for win in state_targets(crate::Win::ALL.map(|w| w.visible(app))) {
-        let _ = app.emit_to(win.label(), event, body);
+        let _ = app.emit_to(win.label(), &window_event(kind, win), body);
     }
 }
 
@@ -666,7 +673,7 @@ impl Poller {
     /// за сигнал лишь после идущего опроса по ssh.
     pub fn send_snapshot(&self, app: &tauri::AppHandle, win: crate::Win) {
         if win != crate::Win::Picker {
-            let _ = app.emit_to(win.label(), "state", self.snapshot());
+            let _ = app.emit_to(win.label(), &window_event("state", win), self.snapshot());
         }
     }
 
@@ -723,9 +730,25 @@ mod tests {
     fn state_has_no_other_senders() {
         let code = include_str!("poller.rs").split_once("mod tests {").unwrap().0;
         assert_eq!(code.matches(r#""state", payload("#).count(), 1);
-        assert_eq!(code.matches(r#", "state", self.snapshot()"#).count(), 1);
-        assert!(!code.contains(r#"emit("state""#));
-        assert!(!include_str!("main.rs").contains(r#", "state", "#));
+        assert_eq!(code.matches(r#"window_event("state", win), self.snapshot()"#).count(), 1);
+        for old in [r#", "state", "#, r#"emit("state""#, r#", "tick", "#] {
+            assert!(!code.contains(old), "событие без метки окна слышат все три: {old}");
+            assert!(!include_str!("main.rs").contains(old));
+        }
+    }
+
+    /// Имена у окон разные, и страница подписана только на своё (`ROLE`).
+    #[test]
+    fn no_window_hears_another_windows_state() {
+        use crate::Win::{Answers, Ask, Picker};
+        assert_eq!(window_event("state", Picker), "state-picker");
+        assert_eq!(window_event("state", Ask), "state-ask");
+        assert_eq!(window_event("tick", Answers), "tick-answers");
+        let page = include_str!("../../sessions.html");
+        for kind in ["state", "tick"] {
+            assert!(page.contains(&format!("listen(`{kind}-${{ROLE}}`")), "{kind}: подписка не по метке окна");
+            assert!(!page.contains(&format!("listen('{kind}")), "{kind}: подписка с именем, общим для окон");
+        }
     }
 
     #[test]
