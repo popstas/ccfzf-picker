@@ -180,6 +180,8 @@ and a session opens in the terminal of your choice.
   longest-waiting one, and a click again closes it; with none it shows the list.
   Needs windows11-manager on the same machine. A lost MQTT broker is a red dot in
   the upper right corner.
+- **Tray icon colour** — black on a light Windows taskbar and white on a dark
+  one, or fixed to `White` or `Black` in the settings, apart from the theme.
 - **Start a task without opening a terminal** (Windows) — every project hotkey
   has a `Win` twin (`Win+Ctrl+F11` for a project on `Ctrl+F11`) that opens a
   small input window: type the task, `Enter` starts a session with it,

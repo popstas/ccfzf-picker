@@ -147,3 +147,22 @@ test('умолчание темы — system', () => {
   );
   assert.match(MAIN_RS, /config_choice\(config, "theme", "system"/, 'Rust обязан знать то же умолчание');
 });
+
+// Цвет значка выбирается отдельно от темы: те же три слова с подписями знают
+// окно настроек и Rust, умолчание у обоих `system`, поле стоит сразу под темой.
+test('выбор цвета значка: окно настроек и Rust согласны', () => {
+  const { PAGES } = require('../frontend-src/settings-form');
+  const expected = [['system', 'As system'], ['white', 'White'], ['black', 'Black']];
+
+  const rust = [...MAIN_RS
+    .split('const TRAY_ICON_COLORS: [(&str, &str); 3] = [')[1].split('];')[0]
+    .matchAll(/\("([a-z]+)", "([^"]+)"\)/g)].map(m => [m[1], m[2]]);
+  assert.deepStrictEqual(rust, expected);
+  assert.match(MAIN_RS, /config_choice\(config, "trayIconColor", "system", &TRAY_ICON_COLORS\)/);
+
+  const fields = PAGES.flatMap(p => p.fields);
+  const field = fields[fields.findIndex(f => f.id === 'theme') + 1];
+  assert.strictEqual(field.id, 'trayIconColor');
+  assert.strictEqual(field.default, 'system');
+  assert.deepStrictEqual(field.options.map(o => [o.value, o.label]), expected);
+});
