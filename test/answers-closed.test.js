@@ -12,6 +12,7 @@ const AnswersLog = require('../frontend-src/answers-log.js');
 const keysOf = require('./keys-of');
 const SessionWindows = require('../frontend-src/session-windows.js');
 const { countWaiting } = require('../frontend-src/session-actions.js');
+const SessionGroups = require('../frontend-src/session-groups.js');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const SESSIONS_HTML = read('sessions.html');
@@ -122,33 +123,66 @@ test('e: строка закрытой открывается обычной д�
 
 const LIVE = { id: 'a', live: true, window: {}, windowHost: '', agentState: 'review', agentSeen: false };
 
-function count(rows, closedWaiting) {
+function count(rows, closed) {
   return run(['waitingNow'], 'waitingNow()', {
     answersHere: () => true,
     lastState: { sessions: [] },
     rowsOf: () => rows,
     CONFIG: { answersIncludeSeen: true },
     dimmedSent: new Set(),
-    closedWaiting,
+    closedIds: new Set(closed),
     window: { SessionActions: { countWaiting } },
   });
 }
 
 test('счётчик — живые плюс закрытые', () => {
-  assert.strictEqual(count([], 2), 2);
-  assert.strictEqual(count([LIVE], 2), 3);
-  assert.strictEqual(count([LIVE], 0), 1);
+  assert.strictEqual(count([], ['c1', 'c2']), 2);
+  assert.strictEqual(count([LIVE], ['c1', 'c2']), 3);
+  assert.strictEqual(count([LIVE], []), 1);
 });
 
-test('число закрытых приезжает событием, перерисовка — только на смену', () => {
-  let renders = 0;
-  const ctx = { closedWaiting: 0, drag: null, render: () => { renders += 1; } };
-  run(['applyClosedWaiting'], 'applyClosedWaiting(2); applyClosedWaiting(2); applyClosedWaiting(0)', ctx);
-  assert.strictEqual(renders, 2);
-  assert.strictEqual(ctx.closedWaiting, 0);
+test('список закрытых приезжает событием: пересборка только на смену, под перетаскиванием — после него', () => {
+  let regroups = 0;
+  const ctx = { closedIds: new Set(), drag: null, regroup: () => { regroups += 1; } };
+  run(['applyClosedWaiting'], "applyClosedWaiting(['a']); applyClosedWaiting(['a']); applyClosedWaiting(['b']); applyClosedWaiting([])", ctx);
+  assert.strictEqual(regroups, 3);
+  assert.strictEqual(ctx.closedIds.size, 0);
+  ctx.drag = {};
+  vm.runInContext("applyClosedWaiting(['a'])", ctx);
+  assert.deepStrictEqual([regroups, ctx.drag.regroup], [3, true]);
   // Имя события общее у страницы и опроса трея.
   assert.match(SESSIONS_HTML, /listen\('closed-waiting', \(event\) => applyClosedWaiting\(event\.payload\)\)/);
   assert.match(read('src-tauri/src/tray_unread.rs'), /"closed-waiting"/);
+});
+
+// Что `regroup` кладёт в `groups`: настоящие отсевы и группировка, заглушено окружение.
+function regrouped(mode, closed) {
+  const ctx = {
+    ROLE: 'picker',
+    shownModeAndQuery: () => ({ mode, query: '' }),
+    CONFIG: { onlyLive: true, windowHost: '' },
+    toggles: { showAll: false, onlyWindow: false, showDesktop: true, hideStale: true },
+    window: { SessionGroups, SessionWindows },
+    refreshSnoozeResolved: () => {},
+    dimmedAt: () => r => !r.live,
+    snoozeResolved: { snoozedIds: new Set() },
+    closedIds: new Set(closed),
+    lastState: { sessions: [{ id: 'c1', title: 'demo', cwd: '/p/demo', live: false }] },
+    seen: {}, localUnread: {}, sortMode: 'name', order: {}, groups: [],
+    paintSort: () => {}, paintToggles: () => {}, render: () => {},
+  };
+  run(['regroup'], 'regroup()', ctx);
+  return JSON.parse(JSON.stringify(ctx.groups))
+    .map(g => [g.key, g.sessions.map(s => s.id), (g.closed || []).map(s => s.id)]);
+}
+
+test('закрытая стоит в Closed, после q — в History; префиксы /l, /r, /h как раньше', () => {
+  assert.deepStrictEqual(regrouped('sessions', ['c1']), [['live', [], ['c1']]]);
+  // q прочитал: из очереди ушла — с onlyLive строки нет, в /h она в History.
+  assert.deepStrictEqual(regrouped('sessions', []), []);
+  for (const mode of ['local', 'remote', 'history']) {
+    assert.deepStrictEqual(regrouped(mode, ['c1']), [['past', ['c1'], []]], mode);
+  }
 });
 
 test('страница из лога закрытой сессии остаётся закрытой', () => {

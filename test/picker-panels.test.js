@@ -260,6 +260,14 @@ test('ключ snoozed из ui.json в список панелей не попа
   }
 });
 
+test('ключ closed из ui.json в список панелей не попадает, по умолчанию развёрнут', () => {
+  const state = ui({ collapsed: { narrow: { closed: true }, wide: { closed: true } } });
+  for (const layout of ['narrow', 'wide']) {
+    assert.ok(!panelRows(state, layout).some(r => r.key === 'closed'), layout);
+    assert.strictEqual(defaultCollapsedFor('closed', layout), false);
+  }
+});
+
 test('withColumn не теряет порядок типов (order.types) при сохранении вкладки Panels', () => {
   // Окно настроек пишет order целиком: забудь withColumn поле — и первый же
   // перенос панели в настройках сбросил бы перетащенный порядок типов.

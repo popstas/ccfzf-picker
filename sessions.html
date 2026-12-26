@@ -750,11 +750,11 @@
            восстановление пропустит). Случая два, цвет один — правило одно. */
         .row.closed .name,
         .row.snapshot-session.on-screen .name { color: var(--fg-hover); }
-        /* Заголовок дня и подсписок отложенных. Читаются заголовками, как и
+        /* Заголовок дня и подсписков Closed и Snoozed. Читаются заголовками, как и
            заголовок секции: те же мелкие прописные. Кружка у них нет вовсе — и
            места под кружок тоже: стоят выше строк, а не в одной с ними колонке. */
-        .row.snapshot-day, .row.snoozed-group { padding: 9px 18px 5px; }
-        .row.snapshot-day .name, .row.snoozed-group .name {
+        .row.snapshot-day, .row.sublist-group { padding: 9px 18px 5px; }
+        .row.snapshot-day .name, .row.sublist-group .name {
             font-size: 10px; letter-spacing: .08em;
             text-transform: uppercase; color: var(--fg-dim);
         }
@@ -1525,7 +1525,7 @@
   // заголовок дня у снимков — такая же строка и с той же ценой, и в режиме
   // `/s` он и есть первая строка списка. Enter сразу после `/s` сворачивал бы
   // сегодняшний день вместо того, чтобы поднять свежую раскладку.
-  const HEADER_KINDS = new Set(['section', 'snapshot-day', 'snoozed-group', 'tail']);
+  const HEADER_KINDS = new Set(['section', 'snapshot-day', 'sublist-group', 'tail']);
   // Число колонок широкой раскладки — оттуда же, откуда его берёт разбор
   // ui.json: два числа разъехались бы, и панель из пятой колонки читалась бы
   // из файла, но не рисовалась.
@@ -1583,9 +1583,10 @@
   let snoozeState = window.SessionSnooze.normalizeSnoozeState(null);
   let snoozeResolved = { snoozedIds: new Set(), rootOf: new Map(), untilOf: new Map(), wakeAtOf: new Map() };
   let snoozeTimer = null;
-  // Свёрнутость подсписка `Snoozed` внутри обычной панели `Local sessions` —
-  // в памяти страницы, как `collapsedDays`: по умолчанию свёрнуто.
-  let snoozedCollapsed = true;
+  // Свёрнутость подсписков `Closed` и `Snoozed` внутри обычной панели
+  // `Local sessions` — в памяти страницы, как `collapsedDays`. Нет ключа —
+  // умолчание `defaultCollapsed` (picker-sections.js).
+  const sublistCollapsed = {};
   // Развёрнутые строки детей режима `minimal` — по id head, тоже в памяти
   // страницы.
   const expandedChildren = new Set();
@@ -3048,11 +3049,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Заголовок подсписка `Snoozed` внутри панели `Local sessions`.
+   * Заголовок подсписка `Closed` или `Snoozed` внутри панели `Local sessions`.
    * При поиске не сворачивается (подпись `group-label`, в `rows` не попадает),
    * на пустом запросе — строка-переключатель в стиле `.row.snapshot-day`.
    */
-  function snoozedGroupItem(row) {
+  function sublistGroupItem(row) {
     const text = `${row.label} - ${row.count}`;
     if (row.foldable === false) {
       return {
@@ -3065,7 +3066,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const mark = row.collapsed ? '▸' : '▾';
     return {
       key: `sg:${row.key}`,
-      html: `<div class="row snoozed-group" data-index="${index}">` +
+      html: `<div class="row sublist-group" data-index="${index}">` +
         `<div class="text"><div class="name">${escapeHtml(`${mark} ${text}`)}</div></div>` +
         `</div>`,
     };
@@ -3157,8 +3158,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
           items.push(subheadItem(row));
           continue;
         }
-        if (row.kind === 'snoozed-group') {
-          items.push(snoozedGroupItem(row));
+        if (row.kind === 'sublist-group') {
+          items.push(sublistGroupItem(row));
           continue;
         }
         if (row.kind === 'child-strip') {
@@ -3179,21 +3180,23 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return items;
   }
 
-  // Самозакрытые с непрочитанным итогом: строки списка их не ждут, число несёт опрос трея.
-  let closedWaiting = 0;
+  // Самозакрытые с непрочитанным итогом (id из опроса трея): в списке они —
+  // группа `Closed`, в счётчике ждущих — слагаемое.
+  let closedIds = new Set();
 
-  function applyClosedWaiting(n) {
-    if (n === closedWaiting) return;
-    closedWaiting = n;
-    // Под перетаскиваемым заголовком не перерисовываем: дорисует endDrag.
-    if (!drag) render();
+  function applyClosedWaiting(ids) {
+    if (ids.length === closedIds.size && ids.every(id => closedIds.has(id))) return;
+    closedIds = new Set(ids);
+    // Под перетаскиваемым заголовком не пересобираем: пересоберёт endDrag.
+    if (drag) drag.regroup = true;
+    else regroup();
   }
 
   /** Сколько сессий ждут ответа — по всем строкам ответа, до отсевов списка, плюс закрытые. */
   function waitingNow() {
     if (!answersHere() || !Array.isArray(lastState.sessions)) return 0;
     return window.SessionActions.countWaiting(rowsOf(lastState),
-      { includeSeen: CONFIG.answersIncludeSeen, dimmed: dimmedSent }) + closedWaiting;
+      { includeSeen: CONFIG.answersIncludeSeen, dimmed: dimmedSent }) + closedIds.size;
   }
 
   /** Секции текущего режима и раскладки. Один вызов на обе ветки render(). */
@@ -3213,7 +3216,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       found: mode === 'transcripts' ? transcriptRows() : [],
       snapshotsUnavailable: snapshotsUnavailableHere(),
       waitingCount: waitingNow(),
-      snoozedCollapsed,
+      sublistCollapsed,
       layout: layoutName(), collapsed: collapsed[layoutName()],
       // Половинка своей раскладки, как и у collapsed: формы у них разные, и
       // выбирать нужную обязан тот, кто знает раскладку.
@@ -3598,6 +3601,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     refreshSnoozeResolved(nowSec);
     const isDimmed = dimmedAt(nowSec);
     const isSnoozed = row => Boolean(row && row.id && row.live && snoozeResolved.snoozedIds.has(row.id));
+    // Под `/l`, `/r`, `/h` группы `Closed` нет: закрытые там в History, как были.
+    const isClosed = row => shown.mode === 'sessions' && closedIds.has(row.id);
     const payload = window.SessionGroups.buildSessionsPayload(
       // Ответ целиком, а не пересобранный поимённо: пересборка теряла всё,
       // что в ней не названо, — так пропадала группа Zellij (payloadSource).
@@ -3605,7 +3610,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       sortMode,
       // Иконки истории (проект по каталогу, корона head) — готовой картой
       // трекера этой машины, тем же trackerIcons, что у списка проектов.
-      { ...filters, isDimmed, isSnoozed, configHost: CONFIG.windowHost,
+      { ...filters, isDimmed, isSnoozed, isClosed, configHost: CONFIG.windowHost,
         icons: window.SessionWindows.trackerIcons(lastState, CONFIG.windowHost),
         // Живые — секциями по типу проекта вместо машин. Раскладка, а не
         // отсев: запрос и префикс её не отменяют.
@@ -6474,9 +6479,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return;
     }
-    // Подсписок отложенных внутри `Local sessions`: свернуть или развернуть.
-    if (row.kind === 'snoozed-group') {
-      snoozedCollapsed = !snoozedCollapsed;
+    // Подсписок внутри `Local sessions`: свернуть или развернуть.
+    if (row.kind === 'sublist-group') {
+      sublistCollapsed[row.key] = !row.collapsed;
       render();
       return;
     }
@@ -7211,7 +7216,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // У заголовка секции нет ни id, ни имени: меню на нём вышло бы озаглавленным
     // словом «undefined» и без единого работающего пункта. Его действие одно —
     // Enter, он же клик.
-    if (session.kind === 'section' || session.kind === 'snoozed-group' || session.kind === 'child-strip' || session.kind === 'tail') return;
+    if (session.kind === 'section' || session.kind === 'sublist-group' || session.kind === 'child-strip' || session.kind === 'tail') return;
     // Меню считается здесь же, а не спрашивается у бэкенда: всё, из чего оно
     // складывается, уже лежит в строке.
     const actions = actionsFor(session);
