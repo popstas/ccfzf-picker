@@ -16,7 +16,7 @@ test('умолчания модификаторов — таблица диза�
     ['background', '/head-session background', 'Alt+5', true],
   ]);
   assert.deepStrictEqual(DEFAULTS[0].projects, ['home', 'ExpertizeMe']);
-  assert.deepStrictEqual(DEFAULTS[1].turnsOff, ['background']);
+  assert.ok(DEFAULTS.every(m => !m.turnsOff.length), 'умолчания друг друга не выключают');
   assert.deepStrictEqual(DEFAULTS.filter(m => m.background).map(m => m.name), ['background']);
   assert.ok(DEFAULTS.every(m => A.ICONS[m.icon]), 'у каждого умолчания своя иконка');
 });
@@ -48,21 +48,24 @@ test('background читается по включённым', () => {
   assert.strictEqual(A.isBackground(A.visibleModifiers(DEFAULTS, '/p/home'), on()), false);
 });
 
-test('brainstorming выключает background, обратно руками можно', () => {
-  const off = A.toggle(DEFAULTS, on('background'), 'brainstorming');
-  assert.strictEqual(off.brainstorming, true);
-  assert.strictEqual(off.background, false);
-  const back = A.toggle(DEFAULTS, off, 'background');
-  assert.strictEqual(back.background, true);
-  assert.strictEqual(back.brainstorming, true);
+test('turnsOff своего модификатора выключает соседа, обратно руками можно', () => {
+  const { modifiers } = A.normalizeModifiers([
+    { name: 'a', text: '/a', turnsOff: ['b'] },
+    { name: 'b', text: '/b' },
+  ]);
+  const off = A.toggle(modifiers, { a: false, b: true }, 'a');
+  assert.deepStrictEqual(off, { a: true, b: false });
+  const back = A.toggle(modifiers, off, 'b');
+  assert.deepStrictEqual(back, { a: true, b: true });
   // Выключение ничего соседнего не трогает.
-  assert.strictEqual(A.toggle(DEFAULTS, back, 'brainstorming').background, true);
+  assert.strictEqual(A.toggle(modifiers, back, 'a').b, true);
+  // Пресет turnsOff не слушает.
+  assert.deepStrictEqual(A.preset(modifiers, 'KeyF'), { a: true, b: true });
 });
 
 test('пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B', () => {
   const all = A.visibleModifiers(DEFAULTS, '/p/obsidian/home');
   assert.deepStrictEqual(A.preset(all, 'KeyN'), on('create-task'));
-  // turnsOff здесь не действует: brainstorming и background нужны вместе.
   assert.deepStrictEqual(A.preset(all, 'KeyF'),
     on('create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'));
   assert.deepStrictEqual(A.preset(all, 'KeyD'), A.defaultsOn(all));

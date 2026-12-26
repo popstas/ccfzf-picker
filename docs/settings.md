@@ -202,13 +202,16 @@ keys shape it, and saving from this window keeps them.
       - name: brainstorming
         text: /brainstorming
         key: Alt+2
-        turnsOff: [background]   # switched off together with turning this on
       - name: background
         text: /head-session background
         key: Alt+5
         on: true
         background: true         # do not bring the new window to the front
   ```
+
+  `turnsOff: [name, …]` on a modifier switches the named ones off when it is
+  turned on; they can be turned back on by hand, and presets ignore it. No
+  built-in modifier sets it.
 
   Modifiers with the same command are glued into one line
   (`/head-session autopilot autoclose background`). A broken entry is dropped
