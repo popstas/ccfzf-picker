@@ -3542,6 +3542,10 @@ test('markUnread ставит местную отметку, markSeenNow сни�
     Math,
     markSeen: (id, at) => { saved.push([id, at]); return Promise.resolve(); },
     regroup: () => {},
+    // Окон нет и менеджера нет — просьбе уйти некуда, остаётся местная отметка.
+    window: { SessionWindows: { unreadTargets: () => [] } },
+    lastState: {},
+    CONFIG: {},
     managerReachable: () => false,
   };
   vm.createContext(ctx);
