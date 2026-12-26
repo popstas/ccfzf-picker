@@ -56,7 +56,7 @@ fn route_for(topic_tail: &str) -> Option<&'static str> {
 ///
 /// Кривой адрес, отправленный как есть, выглядел бы у человека как «менеджер
 /// не отвечает» и увёл бы расследование к сети вместо файла трекера.
-fn parse_endpoint(raw: &str) -> Option<(String, u16)> {
+pub(crate) fn parse_endpoint(raw: &str) -> Option<(String, u16)> {
     let s = raw.trim();
     let (host, port) = s.rsplit_once(':')?;
     let host = host.trim();
@@ -133,7 +133,7 @@ pub(crate) fn read_timed_out(e: &ureq::Error) -> bool {
 }
 
 /// Причина из тела отказа менеджера, или None — тело не по контракту.
-fn reason_of(body: &str) -> Option<String> {
+pub(crate) fn reason_of(body: &str) -> Option<String> {
     let parsed: serde_json::Value = serde_json::from_str(body).ok()?;
     let reason = parsed.get("error")?.as_str()?.trim();
     (!reason.is_empty()).then(|| reason.to_string())

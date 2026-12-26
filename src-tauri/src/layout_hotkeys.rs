@@ -67,7 +67,7 @@ pub fn default_group() -> Option<Hotkey> {
 
 /// Одна клавиша из конфига: пусто — встроенная, `none` — никакой, мусор —
 /// встроенная с жалобой в журнал, как у `projects_hotkey`.
-fn optional_hotkey(config: &serde_json::Value, key: &str, default: Option<Hotkey>) -> Option<Hotkey> {
+pub(crate) fn optional_hotkey(config: &serde_json::Value, key: &str, default: Option<Hotkey>) -> Option<Hotkey> {
     let Some(s) = config
         .get(key)
         .and_then(|v| v.as_str())

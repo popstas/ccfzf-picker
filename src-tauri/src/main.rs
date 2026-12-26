@@ -975,41 +975,33 @@ fn ask_height(want: f64, screen: f64) -> f64 {
     if screen > 0.0 { want.min(screen * ASK_MAX_HEIGHT) } else { want }
 }
 
-/// Какую раму правят Alt+стрелки.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Frame {
-    Wide,
-    Answers,
-    Ask,
-}
-
 /// Шаг Alt+стрелки: новые доли и то, что дописать в `pickerSize` конфига.
 /// Высота окна ввода — от текста, `dy` для него ничего не значит.
 fn resize_step(
     mut scale: PickerScale,
-    frame: Frame,
+    frame: Win,
     fullscreen: bool,
     size: (f64, f64),
     screen: (f64, f64),
     (dx, dy): (i8, i8),
 ) -> (PickerScale, serde_json::Value) {
     let (key, before, next) = match frame {
-        Frame::Wide => ("wide", scale.wide, resized_half(scale.wide, size, screen, (dx, dy))),
-        Frame::Answers => ("answers", scale.answers, resized_answers(scale, fullscreen, size, screen, (dx, dy))),
-        Frame::Ask => ("ask", (scale.ask_width, 0.0), resized_answers(scale.as_ask(), false, size, screen, (dx, 0))),
+        Win::Picker => ("wide", scale.wide, resized_half(scale.wide, size, screen, (dx, dy))),
+        Win::Answers => ("answers", scale.answers, resized_answers(scale, fullscreen, size, screen, (dx, dy))),
+        Win::Ask => ("ask", (scale.ask_width, 0.0), resized_answers(scale.as_ask(), false, size, screen, (dx, 0))),
     };
     let mut sides = serde_json::Map::new();
     // Ширину, которую шаг не сдвинул (границы её держат), в конфиг не пишем.
     if dx != 0 && next.0 != before.0 {
         sides.insert("width".into(), (next.0 as u32).into());
     }
-    if dy != 0 && frame != Frame::Ask {
+    if dy != 0 && frame != Win::Ask {
         sides.insert("height".into(), (next.1 as u32).into());
     }
     match frame {
-        Frame::Wide => scale.wide = next,
-        Frame::Answers => scale.answers = next,
-        Frame::Ask => scale.ask_width = next.0,
+        Win::Picker => scale.wide = next,
+        Win::Answers => scale.answers = next,
+        Win::Ask => scale.ask_width = next.0,
     }
     let mut halves = serde_json::Map::new();
     halves.insert(key.into(), sides.into());
@@ -1144,6 +1136,11 @@ fn target_monitor(
     wanted
         .or_else(|| app.primary_monitor().ok().flatten())
         .or_else(|| window.current_monitor().ok().flatten())
+}
+
+/// Монитор видимого окна; не ответила система — тот, где окно показали бы.
+fn window_monitor(app: &tauri::AppHandle, window: &tauri::WebviewWindow) -> Option<tauri::window::Monitor> {
+    window.current_monitor().ok().flatten().or_else(|| target_monitor(app, window))
 }
 
 /// Логический размер рабочей области монитора — без панели задач, строки меню
@@ -1399,7 +1396,7 @@ fn set_ask_height(app: tauri::AppHandle, height: f64) -> Result<(), String> {
     if !window.is_visible().unwrap_or(false) {
         return Ok(());
     }
-    let monitor = window.current_monitor().ok().flatten().or_else(|| target_monitor(&app, &window));
+    let monitor = window_monitor(&app, &window);
     place_ask(&window, monitor, picker_scale_now(&app), height)
 }
 
@@ -1622,7 +1619,7 @@ fn set_picker_size(window: tauri::WebviewWindow, fullscreen: bool) -> Result<(),
             // Окно на экране — монитор его, а не `target_monitor`: тот с «Show on
             // active display» спрашивает курсор, и `^F` переносил бы окно на
             // экран, где мышь.
-            let monitor = window.current_monitor().ok().flatten().or_else(|| target_monitor(&app, &window));
+            let monitor = window_monitor(&app, &window);
             let result = place_window(&app, &window, win, monitor, fullscreen);
             // Подложка пересчитывается тут же, а не ждёт следующего показа:
             // `^F` меняет раскладку у уже открытого окна, и без этого вызова
@@ -1655,11 +1652,7 @@ fn resize_picker(window: tauri::WebviewWindow, dx: i8, dy: i8) -> Result<(), Str
     let fail = |e: tauri::Error| format!("cannot resize picker: {e}");
     // Экран, на котором окно стоит, а не `target_monitor`: тот с «Show on active
     // display» спрашивает курсор, и окно прыгало бы на соседний экран.
-    let monitor = window
-        .current_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| target_monitor(&app, &window));
+    let monitor = window_monitor(&app, &window);
     let screen = monitor
         .as_ref()
         .and_then(monitor_logical_size)
@@ -1668,13 +1661,8 @@ fn resize_picker(window: tauri::WebviewWindow, dx: i8, dy: i8) -> Result<(), Str
         .inner_size()
         .map_err(fail)?
         .to_logical::<f64>(window.scale_factor().map_err(fail)?);
-    let frame = match win {
-        Win::Ask => Frame::Ask,
-        Win::Answers => Frame::Answers,
-        Win::Picker => Frame::Wide,
-    };
     let size = (actual.width, actual.height);
-    let (scale, halves) = resize_step(picker_scale_now(&app), frame, fullscreen, size, screen, (dx, dy));
+    let (scale, halves) = resize_step(picker_scale_now(&app), win, fullscreen, size, screen, (dx, dy));
     write_config(&config_path()?, &serde_json::json!({ "pickerSize": halves }))?;
     if let Some(state) = app.try_state::<WindowScale>() {
         *state.0.lock().unwrap() = scale;
@@ -1712,6 +1700,17 @@ fn tray_icon() -> tauri::image::Image<'static> {
         .expect("icons/favicon.png does not parse as an image")
 }
 
+/// Блокирующая работа (ssh, http, диск) в стороне от главного потока; отказ
+/// самой задачи — `"<what> task failed: …"`.
+async fn blocking<T: Send + 'static>(
+    what: &str,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| format!("{what} task failed: {e}"))?
+}
+
 /// Записать комментарий к сессии на машине её источника.
 ///
 /// Адрес называет строка, а не конфиг: с двумя источниками `CONFIG.sshHost`
@@ -1729,11 +1728,9 @@ async fn set_comment(
     from: String,
 ) -> Result<(), String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking("comment", move || {
         state_source::set_comment(&source, &id, &text, &from)
-    })
-    .await
-    .map_err(|e| format!("comment task failed: {e}"))?
+    }).await
 }
 
 /// Поиск по транскриптам (`*слова` в строке поиска).
@@ -1743,36 +1740,28 @@ async fn set_comment(
 #[tauri::command]
 async fn search_transcripts(source: String, query: String, alt: String) -> Result<serde_json::Value, String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || state_source::search_transcripts(&source, &query, &alt))
-        .await
-        .map_err(|e| format!("search task failed: {e}"))?
+    blocking("search", move || state_source::search_transcripts(&source, &query, &alt)).await
 }
 
 /// Прошлые ответы из лога сессии для `Ctrl+↑` режима ответов. `async` — из-за ssh.
 #[tauri::command]
 async fn session_answers(source: String, id: String) -> Result<serde_json::Value, String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || state_source::session_answers(&source, &id))
-        .await
-        .map_err(|e| format!("answers task failed: {e}"))?
+    blocking("answers", move || state_source::session_answers(&source, &id)).await
 }
 
 /// Скиллы проекта для подсказки `/` в окне ask. `async` — из-за ssh.
 #[tauri::command]
 async fn list_skills(source: String, cwd: String) -> Result<serde_json::Value, String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || state_source::list_skills(&source, &cwd))
-        .await
-        .map_err(|e| format!("skills task failed: {e}"))?
+    blocking("skills", move || state_source::list_skills(&source, &cwd)).await
 }
 
 /// Имя новой сессии по задаче из окна ask. `async` — из-за ssh.
 #[tauri::command]
 async fn suggest_session_name(source: String, text: String, head: bool) -> Result<serde_json::Value, String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || state_source::suggest_session_name(&source, &text, head))
-        .await
-        .map_err(|e| format!("session name task failed: {e}"))?
+    blocking("session name", move || state_source::suggest_session_name(&source, &text, head)).await
 }
 
 /// Включить или выключить автокомпакт одной сессии на машине её источника.
@@ -1783,9 +1772,7 @@ async fn suggest_session_name(source: String, text: String, head: bool) -> Resul
 #[tauri::command]
 async fn set_auto_compact(source: String, id: String, on: bool) -> Result<(), String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || state_source::set_auto_compact(&source, &id, on))
-        .await
-        .map_err(|e| format!("auto-compact task failed: {e}"))?
+    blocking("auto-compact", move || state_source::set_auto_compact(&source, &id, on)).await
 }
 
 /// Закрыть сессию (`w` режима ответов): `claude-wt session end` на машине
@@ -1796,11 +1783,9 @@ async fn set_auto_compact(source: String, id: String, on: bool) -> Result<(), St
 #[tauri::command]
 async fn answers_end(source: String, id: String) -> Result<serde_json::Value, String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking("end", move || {
         state_source::run_end(&source, &id).map(|(code, output)| state_source::end_outcome(code, &output))
-    })
-    .await
-    .map_err(|e| format!("end task failed: {e}"))?
+    }).await
 }
 
 /// Подробности по вопросу сессии (`?` режима ответов): `claude-wt session
@@ -1810,9 +1795,7 @@ async fn answers_end(source: String, id: String) -> Result<serde_json::Value, St
 #[tauri::command]
 async fn clarify_question(source: String, id: String, body: String) -> Result<serde_json::Value, String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || state_source::clarify_question(&source, &id, &body))
-        .await
-        .map_err(|e| format!("clarify task failed: {e}"))?
+    blocking("clarify", move || state_source::clarify_question(&source, &id, &body)).await
 }
 
 /// Ложный вызов (`Shift+Q` режима ответов): `claude-wt session false-call` на
@@ -1820,9 +1803,7 @@ async fn clarify_question(source: String, id: String, body: String) -> Result<se
 #[tauri::command]
 async fn session_false_call(source: String, id: String, body: String) -> Result<serde_json::Value, String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || state_source::session_false_call(&source, &id, &body))
-        .await
-        .map_err(|e| format!("false call task failed: {e}"))?
+    blocking("false call", move || state_source::session_false_call(&source, &id, &body)).await
 }
 
 /// Статус задачи сессии (строка под шапкой окна Answer): `claude-wt task
@@ -1859,9 +1840,7 @@ async fn task_statuses(source: String, action: String, body: String) -> Result<s
 #[tauri::command]
 async fn task_jev_key(source: String, action: String, key: String) -> Result<serde_json::Value, String> {
     let source = state_source::Source::from_label(&source);
-    tauri::async_runtime::spawn_blocking(move || state_source::task_jev_key(&source, &action, &key))
-        .await
-        .map_err(|e| format!("jev key task failed: {e}"))?
+    blocking("jev key", move || state_source::task_jev_key(&source, &action, &key)).await
 }
 
 /// Отдать фронтенду то, что уже известно, и подтолкнуть опрос.
@@ -2015,17 +1994,13 @@ async fn focus_window_mqtt(
     allow_any_foreground();
     let endpoint = http.unwrap_or_default();
     match transport_for(&endpoint) {
-        Transport::Http => tauri::async_runtime::spawn_blocking(move || manager_http::focus(&endpoint, &id, raise_only))
-            .await
-            .map_err(|e| format!("focus_window_mqtt task failed: {e}"))?,
+        Transport::Http => blocking("focus_window_mqtt", move || manager_http::focus(&endpoint, &id, raise_only)).await,
         Transport::Mqtt => {
             let broker = require_broker(config_parts()?.0)?;
             // Адрес называет трекер той машины, где стоит окно; свой из конфига
             // — запасной ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || mqtt::focus(&broker, &base, &id, raise_only))
-                .await
-                .map_err(|e| format!("focus_window_mqtt task failed: {e}"))?
+            blocking("focus_window_mqtt", move || mqtt::focus(&broker, &base, &id, raise_only)).await
         }
     }
 }
@@ -2268,21 +2243,17 @@ async fn restore_snapshot_mqtt(
 ) -> Result<(), String> {
     let endpoint = http.unwrap_or_default();
     let result = match transport_for(&endpoint) {
-        Transport::Http => tauri::async_runtime::spawn_blocking(move || {
+        Transport::Http => blocking("restore_snapshot_mqtt", move || {
             manager_http::restore(&endpoint, &id, &session_ids)
-        })
-        .await
-        .map_err(|e| format!("restore_snapshot_mqtt task failed: {e}"))?,
+        }).await,
         Transport::Mqtt => {
             let broker = require_broker(config_parts()?.0)?;
             // Адрес называет трекер той машины, где стоит окно; свой из конфига
             // — запасной ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || {
+            blocking("restore_snapshot_mqtt", move || {
                 mqtt::restore(&broker, &base, &id, &session_ids)
-            })
-            .await
-            .map_err(|e| format!("restore_snapshot_mqtt task failed: {e}"))?
+            }).await
         }
     };
     if result.is_ok() {
@@ -2321,18 +2292,14 @@ async fn place_windows_mqtt(
     let endpoint = http.unwrap_or_default();
     match transport_for(&endpoint) {
         Transport::Http => {
-            tauri::async_runtime::spawn_blocking(move || manager_http::place(&endpoint, &mode, &ids))
-                .await
-                .map_err(|e| format!("place_windows_mqtt task failed: {e}"))?
+            blocking("place_windows_mqtt", move || manager_http::place(&endpoint, &mode, &ids)).await
         }
         Transport::Mqtt => {
             let broker = require_broker(config_parts()?.0)?;
             // Адрес называет трекер той машины, чьи окна раскладываем; свой из
             // конфига — запасной ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || mqtt::place(&broker, &base, &mode, &ids))
-                .await
-                .map_err(|e| format!("place_windows_mqtt task failed: {e}"))?
+            blocking("place_windows_mqtt", move || mqtt::place(&broker, &base, &mode, &ids)).await
         }
     }
 }
@@ -2400,21 +2367,17 @@ async fn open_session_mqtt(
     };
     let endpoint = http.unwrap_or_default();
     let result = match transport_for(&endpoint) {
-        Transport::Http => tauri::async_runtime::spawn_blocking(move || {
+        Transport::Http => blocking("open_session_mqtt", move || {
             manager_http::open(&endpoint, &id, &cwd, place)
-        })
-        .await
-        .map_err(|e| format!("open_session_mqtt task failed: {e}"))?,
+        }).await,
         Transport::Mqtt => {
             let broker = require_broker(broker)?;
             // Адрес называет трекер той машины, где стоит окно; свой из
             // конфига — запасной ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || {
+            blocking("open_session_mqtt", move || {
                 mqtt::open(&broker, &base, &id, &cwd, place)
-            })
-            .await
-            .map_err(|e| format!("open_session_mqtt task failed: {e}"))?
+            }).await
         }
     };
     if result.is_ok() {
@@ -2453,22 +2416,18 @@ async fn open_project_mqtt(
     let place = placement(&app, &raw, no_autoplace.unwrap_or(false));
     let endpoint = http.unwrap_or_default();
     let result = match transport_for(&endpoint) {
-        Transport::Http => tauri::async_runtime::spawn_blocking(move || {
+        Transport::Http => blocking("open_project_mqtt", move || {
             manager_http::open_project(&endpoint, &cwd, place)
-        })
-        .await
-        .map_err(|e| format!("open_project_mqtt task failed: {e}"))?,
+        }).await,
         Transport::Mqtt => {
             let broker = require_broker(broker)?;
             // У строки проекта окна нет вовсе: адрес называет трекер машины
             // менеджера, а не машины окна. Свой из конфига — запасной ход для
             // трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || {
+            blocking("open_project_mqtt", move || {
                 mqtt::open_project(&broker, &base, &cwd, place)
-            })
-            .await
-            .map_err(|e| format!("open_project_mqtt task failed: {e}"))?
+            }).await
         }
     };
     if result.is_ok() {
@@ -2528,24 +2487,20 @@ async fn new_session_mqtt(
     // Только вместе с промптом: скрытой открывают задачу из окна ввода.
     let background = background.unwrap_or(false);
     let result = match transport_for(&endpoint) {
-        Transport::Http => tauri::async_runtime::spawn_blocking(move || match prompt {
+        Transport::Http => blocking("new_session_mqtt", move || match prompt {
             Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, place, background),
             None => manager_http::open_new(&endpoint, &cwd, &name, &model, place),
-        })
-        .await
-        .map_err(|e| format!("new_session_mqtt task failed: {e}"))?,
+        }).await,
         Transport::Mqtt => {
             let broker = require_broker(broker)?;
             // Окна ещё нет — сессия только заводится: адрес называет трекер
             // машины менеджера, а не машины окна. Свой из конфига — запасной
             // ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || match prompt {
+            blocking("new_session_mqtt", move || match prompt {
                 Some(prompt) => mqtt::open_prompt(&broker, &base, &cwd, &name, &prompt, &model, place, background),
                 None => mqtt::open_new(&broker, &base, &cwd, &name, &model, place),
-            })
-            .await
-            .map_err(|e| format!("new_session_mqtt task failed: {e}"))?
+            }).await
         }
     };
     if result.is_ok() {
@@ -2583,19 +2538,15 @@ async fn vendor_new_mqtt(
     let place = placement(&app, &raw, no_autoplace.unwrap_or(false));
     let endpoint = http.unwrap_or_default();
     let result = match transport_for(&endpoint) {
-        Transport::Http => tauri::async_runtime::spawn_blocking(move || {
+        Transport::Http => blocking("vendor_new_mqtt", move || {
             manager_http::vendor_new(&endpoint, &vendor, &cwd, place)
-        })
-        .await
-        .map_err(|e| format!("vendor_new_mqtt task failed: {e}"))?,
+        }).await,
         Transport::Mqtt => {
             let broker = require_broker(broker)?;
             // Окна ещё нет — адрес называет трекер машины менеджера; свой из
             // конфига — запасной ход для трекера прежней версии.
             let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            tauri::async_runtime::spawn_blocking(move || mqtt::vendor_new(&broker, &base, &vendor, &cwd, place))
-                .await
-                .map_err(|e| format!("vendor_new_mqtt task failed: {e}"))?
+            blocking("vendor_new_mqtt", move || mqtt::vendor_new(&broker, &base, &vendor, &cwd, place)).await
         }
     };
     if result.is_ok() {
@@ -2774,104 +2725,32 @@ fn save_config(app: tauri::AppHandle, patch: serde_json::Value) -> Result<serde_
     }))
 }
 
-/// Поставить хоткей пикера из конфига.
+/// Повесить одну глобальную клавишу окна. `None` в отчёте — клавиши нет
+/// (`none`, на этой системе не задана), и это не отказ: окно настроек отказом
+/// считает только `false`. Отказ не фатален и обязан быть виден: молчащая
+/// клавиша выглядит сломанным конфигом.
 ///
-/// Общая для старта (`setup`) и для сохранения настроек (`apply_config`):
-/// раньше это были две независимые копии с разной обработкой отказа, и
-/// правка одной не факт что дошла бы до другой.
-fn register_picker_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (Option<bool>, String) {
-    // `none` — клавиши нет, и это не отказ: в отчёте `null`.
-    let Some((picker_shortcut, accelerator)) = picker_hotkey(config) else {
-        return (None, String::new());
-    };
-    let registered = match app.global_shortcut().on_shortcut(picker_shortcut, |app, _sc, event| {
-        if event.state() == ShortcutState::Pressed {
-            toggle_picker(app);
-        }
-    }) {
-        Ok(()) => true,
-        Err(e) => {
-            ccfzf_log!("cannot register picker hotkey: {e}");
-            false
-        }
-    };
-    (Some(registered), accelerator)
-}
-
-/// Поставить хоткей режима проектов.
-///
-/// Отдельная функция, а не второй аргумент к `register_picker_hotkey`:
-/// обработчики у них разные по существу — один переключает окно, другой
-/// открывает его в режиме и переключением быть не может.
-fn register_projects_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (Option<bool>, String) {
-    let Some((shortcut, accelerator)) = projects_hotkey(config) else {
-        return (None, String::new());
-    };
-    let registered = match app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
-        if event.state() == ShortcutState::Pressed {
-            toggle_projects(app);
-        }
-    }) {
-        Ok(()) => true,
-        Err(e) => {
-            // Отказ не фатален и обязан быть виден — то же правило, что у
-            // проектных хоткеев: молчащая клавиша выглядит сломанным конфигом.
-            ccfzf_log!("cannot register projects hotkey: {e}");
-            false
-        }
-    };
-    (Some(registered), accelerator)
-}
-
-/// Поставить хоткей плитки.
-///
-/// Третья такая функция, и третья отдельная по той же причине, что и вторая:
-/// обработчики разные по существу. Этот не показывает окно вовсе — он гасит
-/// пикер и уходит просьбой к трекеру.
-fn register_tile_hotkey(
+/// Общая для старта (`setup`) и для сохранения настроек (`apply_config`).
+fn register_hotkey(
     app: &tauri::AppHandle,
-    hotkey: Option<layout_hotkeys::Hotkey>,
-) -> (Option<bool>, String) {
-    let Some((shortcut, accelerator)) = hotkey else {
-        // Клавиши нет — не отказ: на Windows так по умолчанию.
-        return (None, String::new());
-    };
-    let registered = match app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
-        if event.state() == ShortcutState::Pressed {
-            tile_press(app);
-        }
-    }) {
-        Ok(()) => true,
-        Err(e) => {
-            // Отказ не фатален и обязан быть виден — то же правило, что у
-            // соседей: молчащая клавиша выглядит сломанным конфигом.
-            ccfzf_log!("cannot register tile hotkey: {e}");
-            false
-        }
-    };
-    (Some(registered), accelerator)
-}
-
-/// Поставить хоткей раскладки группы head — тем же устройством, что и
-/// плитку: обработчик гасит пикер и уходит просьбой к менеджеру.
-fn register_group_tile_hotkey(
-    app: &tauri::AppHandle,
-    hotkey: Option<layout_hotkeys::Hotkey>,
+    hotkey: Option<(Shortcut, String)>,
+    what: &'static str,
+    press: fn(&tauri::AppHandle),
 ) -> (Option<bool>, String) {
     let Some((shortcut, accelerator)) = hotkey else {
         return (None, String::new());
     };
-    let registered = match app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
-        if event.state() == ShortcutState::Pressed {
-            group_press(app);
-        }
-    }) {
-        Ok(()) => true,
-        Err(e) => {
-            ccfzf_log!("cannot register group layout hotkey: {e}");
-            false
-        }
-    };
+    let registered = app
+        .global_shortcut()
+        .on_shortcut(shortcut, move |app, _sc, event| {
+            if event.state() == ShortcutState::Pressed {
+                press(app);
+            }
+        })
+        .map_err(|e| {
+            ccfzf_log!("cannot register {what} hotkey: {e}");
+        })
+        .is_ok();
     (Some(registered), accelerator)
 }
 
@@ -2883,53 +2762,13 @@ fn register_layout_hotkeys(
     config: &serde_json::Value,
 ) -> ((Option<bool>, String), (Option<bool>, String), bool) {
     let hotkeys = layout_hotkeys::layout_hotkeys(config);
-    let group = register_group_tile_hotkey(app, hotkeys.group);
+    let group = register_hotkey(app, hotkeys.group, "group layout", group_press);
     let lost = hotkeys.tile_lost.is_some();
     let tile = match hotkeys.tile_lost {
         Some(lost) => (Some(false), lost),
-        None => register_tile_hotkey(app, hotkeys.tile),
+        None => register_hotkey(app, hotkeys.tile, "tile", tile_press),
     };
     (tile, group, lost)
-}
-
-/// Поставить хоткей истории — тем же устройством, что и проектный: обработчик
-/// переключает окно в режим, а отказ не фатален и пишется в журнал.
-fn register_history_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (Option<bool>, String) {
-    let Some((shortcut, accelerator)) = history_hotkey(config) else {
-        return (None, String::new());
-    };
-    let registered = match app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
-        if event.state() == ShortcutState::Pressed {
-            toggle_history(app);
-        }
-    }) {
-        Ok(()) => true,
-        Err(e) => {
-            ccfzf_log!("cannot register history hotkey: {e}");
-            false
-        }
-    };
-    (Some(registered), accelerator)
-}
-
-/// Поставить хоткей режима ответов. `None` в отчёте — комбинации нет (не
-/// Windows или `none`): окно настроек считает отказом только `false`.
-fn register_answers_hotkey(app: &tauri::AppHandle, config: &serde_json::Value) -> (Option<bool>, String) {
-    let Some((shortcut, accelerator)) = answers_hotkey(config) else {
-        return (None, String::new());
-    };
-    let registered = match app.global_shortcut().on_shortcut(shortcut, |app, _sc, event| {
-        if event.state() == ShortcutState::Pressed {
-            toggle_answers(app);
-        }
-    }) {
-        Ok(()) => true,
-        Err(e) => {
-            ccfzf_log!("cannot register answers hotkey: {e}");
-            false
-        }
-    };
-    (Some(registered), accelerator)
 }
 
 /// Комбинация так, как её показывают человеку: `Super` — это `Win`.
@@ -3039,7 +2878,7 @@ fn update_menu_item(item: &MenuItem<tauri::Wry>, label: &str, accelerator: &str)
 /// без него. Хоткеи снимаются все разом: следить, какой именно из них поменял
 /// человек, значило бы держать вторую копию списка рядом с конфигом.
 ///
-/// Возвращает то же, что и `register_picker_hotkey`: встал ли хоткей пикера
+/// Возвращает то же, что и `register_hotkey`: встал ли хоткей пикера
 /// и на какой комбинации — этим отчитывается `save_config` перед формой
 /// настроек.
 /// Чем кончилась постановка глобальных хоткеев: по паре «встал ли» и «на какой
@@ -3184,12 +3023,15 @@ fn hotkey_defaults() -> serde_json::Value {
 /// Начинает со снятия всех, поэтому повторный вызов безвреден.
 fn register_hotkeys(app: &tauri::AppHandle, config: &serde_json::Value) -> HotkeyOutcome {
     let _ = app.global_shortcut().unregister_all();
-    let (registered, accelerator) = register_picker_hotkey(app, config);
-    let (projects_registered, projects_accelerator) = register_projects_hotkey(app, config);
+    let (registered, accelerator) = register_hotkey(app, picker_hotkey(config), "picker", toggle_picker);
+    let (projects_registered, projects_accelerator) =
+        register_hotkey(app, projects_hotkey(config), "projects", toggle_projects);
     let ((tile_registered, tile_accelerator), (group_registered, group_accelerator), tile_lost) =
         register_layout_hotkeys(app, config);
-    let (history_registered, history_accelerator) = register_history_hotkey(app, config);
-    let (answers_registered, answers_accelerator) = register_answers_hotkey(app, config);
+    let (history_registered, history_accelerator) =
+        register_hotkey(app, history_hotkey(config), "history", toggle_history);
+    let (answers_registered, answers_accelerator) =
+        register_hotkey(app, answers_hotkey(config), "answers", toggle_answers);
     project_hotkeys::reapply(app);
 
     if let Some(item) = app.try_state::<ShowMenuItem>() {
@@ -3553,18 +3395,14 @@ fn open_http_url(url: &str) -> Result<(), String> {
 #[tauri::command]
 async fn open_url(url: String) -> Result<(), String> {
     let target = http_url_target(&url)?;
-    tauri::async_runtime::spawn_blocking(move || open_http_url(&target))
-        .await
-        .map_err(|e| format!("open_url task failed: {e}"))?
+    blocking("open_url", move || open_http_url(&target)).await
 }
 
 /// Открыть файл или папку по пути из текста хода (`local_path.rs`). В стороне
 /// от главного потока: сетевой диск может не отвечать секундами.
 #[tauri::command]
 async fn open_local_path(path: String, app: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || local_path::open(&path, &app))
-        .await
-        .map_err(|e| format!("open_local_path task failed: {e}"))?
+    blocking("open_local_path", move || local_path::open(&path, &app)).await
 }
 
 /// Вольты Obsidian этой машины (`local_path.rs`): ссылки `[[…]]` в тексте хода.
@@ -3575,9 +3413,7 @@ async fn obsidian_vaults() -> Vec<String> {
 
 #[tauri::command]
 async fn open_note(vault: String, note: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || local_path::open_note(&vault, &note))
-        .await
-        .map_err(|e| format!("open_note task failed: {e}"))?
+    blocking("open_note", move || local_path::open_note(&vault, &note)).await
 }
 
 /// Путь папки в том виде, в каком его понимает открывашка этой системы.
@@ -3917,10 +3753,7 @@ fn save_snooze(
     poller: tauri::State<'_, poller::Poller>,
 ) -> Result<(), String> {
     save_json("snooze.json", &snooze)?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let now = auto_compact::now_sec() as u64;
     poller.set_snooze_due(poller::next_snooze_due(&snooze, now));
     Ok(())
 }
@@ -4096,20 +3929,7 @@ fn configured_hotkey(
     default: Shortcut,
     default_accelerator: &str,
 ) -> Option<(Shortcut, String)> {
-    if let Some(s) = config
-        .get(key)
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.trim().is_empty())
-    {
-        if layout_hotkeys::is_off(s) {
-            return None;
-        }
-        match s.parse::<Shortcut>() {
-            Ok(sc) => return Some((sc, s.to_string())),
-            Err(_) => ccfzf_log!("cannot parse {key} {s}, using default"),
-        }
-    }
-    Some((default, default_accelerator.to_string()))
+    layout_hotkeys::optional_hotkey(config, key, Some((default, default_accelerator.to_string())))
 }
 
 /// Действующий хоткей режима проектов и запись для меню.
@@ -4258,10 +4078,7 @@ fn tile_press(app: &tauri::AppHandle) {
     let stale = place_order::Stale::from_config(
         &ctx.raw,
         dim_stale,
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as f64)
-            .unwrap_or(0.0),
+        auto_compact::now_sec() as f64,
     )
     .with_snooze(&snooze);
 
@@ -4948,15 +4765,17 @@ fn main() {
             // или окно осталось только на иконке. Сообщение в stderr эту
             // разницу тоже пишет, но stderr у приложения из Finder не читает
             // никто.
-            let (hotkey_registered, hotkey_accelerator) =
-                register_picker_hotkey(app.handle(), &config);
-            let (projects_registered, projects_accelerator) =
-                register_projects_hotkey(app.handle(), &config);
-            let ((tile_registered, tile_accelerator), _group, _lost) =
-                register_layout_hotkeys(app.handle(), &config);
-            let (history_registered, history_accelerator) =
-                register_history_hotkey(app.handle(), &config);
-            let _answers = register_answers_hotkey(app.handle(), &config);
+            let HotkeyOutcome {
+                picker_registered: hotkey_registered,
+                picker_accelerator: hotkey_accelerator,
+                projects_registered,
+                projects_accelerator,
+                tile_registered,
+                tile_accelerator,
+                history_registered,
+                history_accelerator,
+                ..
+            } = register_hotkeys(app.handle(), &config);
 
             // Меню трея строится здесь, а не в начале setup: ему нужны и
             // хоткей, и то, чем кончилась его регистрация.
@@ -7368,7 +7187,7 @@ actions:
     #[test]
     fn alt_arrows_in_ask_write_the_ask_width() {
         let screen = (2560.0, 1440.0);
-        let (next, patch) = resize_step(built_in_scale(), Frame::Ask, false, (1080.0, 200.0), screen, (1, 1));
+        let (next, patch) = resize_step(built_in_scale(), Win::Ask, false, (1080.0, 200.0), screen, (1, 1));
         let width = patch["ask"]["width"].as_u64().unwrap();
         assert!((43..=99).contains(&width), "{width}");
         assert!(patch["ask"].get("height").is_none());

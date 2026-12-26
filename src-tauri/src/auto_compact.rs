@@ -427,6 +427,16 @@ pub fn outcome(name: &str, id: &str, code: Option<i32>, output: &str, detail: &s
     }
 }
 
+/// Последняя строка вывода, начинающаяся с `{`, разобранная как JSON.
+pub(crate) fn json_line(output: &str) -> Option<Value> {
+    output
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| l.starts_with('{'))
+        .and_then(|l| serde_json::from_str(l).ok())
+}
+
 /// Разобранная JSON-строка ответа `claude-wt … --json`.
 struct Answer {
     /// Был ли JSON вовсе.
@@ -437,12 +447,7 @@ struct Answer {
 }
 
 fn answer(output: &str) -> Answer {
-    let json: Option<Value> = output
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|l| l.starts_with('{'))
-        .and_then(|l| serde_json::from_str(l).ok());
+    let json = json_line(output);
     let field = |k: &str| {
         json.as_ref()
             .and_then(|j| j.get(k))
@@ -461,7 +466,7 @@ fn answer(output: &str) -> Answer {
 }
 
 /// Чем кончилась команда без JSON: статус и хвост вывода для журнала.
-fn no_answer(code: Option<i32>, output: &str) -> (String, String) {
+pub(crate) fn no_answer(code: Option<i32>, output: &str) -> (String, String) {
     let status = code.map_or("killed by a signal".to_string(), |c| format!("exit {c}"));
     let tail = output.trim().lines().last().unwrap_or("").chars().take(200).collect();
     (status, tail)
