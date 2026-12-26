@@ -22,7 +22,7 @@ function refused(route, code, body) {
   return new Error(`manager refused ${route}: status ${code}${reason && `: ${reason}`}`);
 }
 
-function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs = 5000, pressTimeoutMs = 10000, openTimeoutMs = 10000 }) {
+function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs = 5000, pressTimeoutMs = 10000, resumeTimeoutMs = 30000, openTimeoutMs = 10000 }) {
   /** Один запрос к менеджеру, без повторов: второй раз напечатал бы ответ дважды. */
   function send(route, payload, ms) {
     return new Promise((resolve, reject) => {
@@ -138,8 +138,9 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
       return manager(path, undefined, frameTimeoutMs);
     },
 
-    async answers_press({ body }) {
-      return manager(PRESS_ROUTE, JSON.stringify(body ?? null), pressTimeoutMs);
+    async answers_press({ body, resumable }) {
+      // `resumable`: менеджер поднимает закрытую сессию и ждёт до 25 с.
+      return manager(PRESS_ROUTE, JSON.stringify(body ?? null), resumable === true ? resumeTimeoutMs : pressTimeoutMs);
     },
 
     async session_answers({ id }) {

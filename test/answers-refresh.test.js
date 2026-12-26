@@ -28,7 +28,7 @@ function page(frame = frameOf()) {
   const ctx = {
     window: { PickerAnswers, ActionHotkey, AnswersLog: require('../frontend-src/answers-log.js') },
     answersState: PickerAnswers.initialState(frame),
-    answersLog: null, answersBusy: false,
+    answersLog: null, answersBusy: false, answersReopening: new Set(),
     answersEnding: false,
     answersSeq: 0,
     answersDraft: null,

@@ -112,7 +112,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     escapeHtml: v => String(v).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`),
     answersState: PickerAnswers.initialState(all.first),
     answersSeq: 0,
-    answersLog: null, answersBusy: false,
+    answersLog: null, answersBusy: false, answersReopening: new Set(),
     answersEnding: false,
     answersDone: new Set(), falseCallFailed: '',
     answersNotes: new Map(),

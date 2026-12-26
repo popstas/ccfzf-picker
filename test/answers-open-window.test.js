@@ -90,7 +90,7 @@ function page(frame, { rows = [{ id: 's1', kind: 'session' }] } = {}) {
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay' },
     answersState: A.initialState(frame),
-    answersBusy: false,
+    answersBusy: false, answersReopening: new Set(),
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),
