@@ -139,7 +139,9 @@ where
     }
     // Второй круг — без ключа. Короткий ответ на него значил бы сломанный
     // агрегатор; повторять дальше незачем, это отказ.
-    match memo.lock().unwrap().absorb(source, fetch(None)) {
+    // Отдельной строкой: в аргументе `absorb` замок взялся бы раньше ssh.
+    let reply = fetch(None);
+    match memo.lock().unwrap().absorb(source, reply) {
         Absorbed::Ready(v) => Ok(v),
         Absorbed::Failed(e) => Err(e),
         Absorbed::Refetch => Err("ccfzf --state answered unchanged to a full request".to_string()),
@@ -280,6 +282,7 @@ mod tests {
         sent.clear();
         let mut replies = vec![Ok(full(FP2, &["c"])), Ok(short(FP2, 1))];
         let v = fetch_with(&memo, &ssh(), |key| {
+            assert!(memo.try_lock().is_ok(), "ssh не держит замок памяти");
             sent.push(key.map(str::to_string));
             replies.pop().unwrap()
         })

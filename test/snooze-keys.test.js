@@ -481,3 +481,20 @@ test('отложенная с непросмотренным итогом ухо
   ctx.snoozeRow(ctx.rowsOf(state)[0], 3600);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(sent)), [[], ['t1']]);
 });
+
+test('отказ записи snooze при открытом Answer виден уведомлением, в списке — прежней строкой ошибки', async () => {
+  const run = async (answersState) => {
+    const notices = [];
+    const ctx = {
+      error: '', answersState, snoozeState: {}, tellMarks: () => {}, render: () => {},
+      showNotice: text => notices.push(text),
+      invoke: () => Promise.reject(new Error('disk full')),
+    };
+    vm.createContext(ctx);
+    vm.runInContext(sourceOf('saveSnoozeState'), ctx);
+    await ctx.saveSnoozeState();
+    return { notices, error: ctx.error };
+  };
+  assert.deepStrictEqual(await run({}), { notices: ['Snooze not saved: Error: disk full'], error: 'Error: disk full' });
+  assert.deepStrictEqual(await run(null), { notices: [], error: 'Error: disk full' });
+});

@@ -88,6 +88,15 @@ pub fn settings_from(config: &Value) -> Settings {
     }
 }
 
+/// Настройки такта на `now` с отложенными из `snooze.json`: без них отложенный
+/// head тускл в списке, а детям всё равно продлевает кеш. `now_s` ставится раньше
+/// `with_snooze` — тот сравнивает с ним срок.
+fn settings_at(config: &Value, snooze: &Value, now: i64) -> Settings {
+    let mut s = settings_from(config);
+    s.stale = Stale { now_s: now as f64, ..s.stale }.with_snooze(snooze);
+    s
+}
+
 /// Что набирается в окно сессии.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
@@ -221,9 +230,9 @@ pub fn extend_candidates(state: &Value, s: &Settings, window_host: &str, now: i6
 /// Пометить в ответе агрегатора кандидатов на продление: страница по полю
 /// `autoExtend` не кладёт сессию в набор `cache-warn`. Второго предиката на JS
 /// нет намеренно — разъехаться нечему.
-pub fn mark_extend(state: &mut Value, config: &Value, now: i64) {
+pub fn mark_extend(state: &mut Value, config: &Value, snooze: &Value, now: i64) {
     let host = config.get("windowHost").and_then(|v| v.as_str()).unwrap_or("").trim();
-    let candidates = extend_candidates(state, &settings_from(config), host, now);
+    let candidates = extend_candidates(state, &settings_at(config, snooze, now), host, now);
     let Some(sessions) = state.get_mut("sessions").and_then(|v| v.as_array_mut()) else { return };
     for session in sessions {
         if session.get("id").and_then(|v| v.as_str()).is_some_and(|id| candidates.contains(id)) {
@@ -523,7 +532,11 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
     // Свежий опрос, а не снимок: на скрытом пикере снимок отстаёт до восьми
     // минут, а запас до конца кэша — две.
     let state = poller.fresh_state("auto-compact");
-    for step in memory.plan(&state, &s, &window_host, now_sec()) {
+    // Настройки заново — после опроса: отложить могли, пока он шёл. Нет файла
+    // или он битый — как без snooze.
+    let snooze = crate::load_json("snooze.json").unwrap_or_default();
+    let now = now_sec();
+    for step in memory.plan(&state, &settings_at(&config, &snooze, now), &window_host, now) {
         match step {
             Step::Skip { id, name, reason } => ccfzf_log!("{}", skip_line(&name, &id, &reason)),
             Step::Send { action, source, id, cache_at, name, context, idle_min } => {
@@ -1006,6 +1019,31 @@ mod tests {
         assert!(extend_candidates(&state, &Settings { enabled: false, ..on_extend() }, "this-host", NOW).is_empty());
     }
 
+    /// Отложенный head тускл в списке — и детей тёплыми не держит.
+    #[test]
+    fn otlozhennyy_predok_ne_derzhit() {
+        let config = json!({"autoCompact": {"enabled": true, "extend": true}});
+        let snoozed = |id: &str, until: i64| settings_at(&config, &json!({"active": {id: until}}), NOW);
+        let held = |state: &Value, s: &Settings| extend_candidates(state, s, "this-host", NOW).contains(ID);
+
+        let s = snoozed(HEAD, NOW + MIN);
+        assert!(!held(&family(52 * MIN), &s), "head отложен");
+        assert!(fresh(&family(52 * MIN), &s).is_empty(), "на 52-й тихо");
+        assert_eq!(fresh(&family(58 * MIN), &s), [Action::Compact]);
+
+        assert!(held(&family(52 * MIN), &snoozed(HEAD, NOW - 1)), "срок истёк");
+        assert!(held(&family(52 * MIN), &settings_at(&config, &Value::Null, NOW)), "без snooze.json");
+
+        let mut boss = head(json!({}));
+        boss["headId"] = json!(OTHER);
+        let mut grand = head(json!({}));
+        grand["id"] = json!(OTHER);
+        let three = json!({"sessions": [grand, boss, kid(52 * MIN, json!({}))]});
+        assert!(held(&three, &settings_at(&config, &Value::Null, NOW)));
+        assert!(!held(&three, &snoozed(OTHER, NOW + MIN)), "отложен дед");
+        assert!(!held(&three, &snoozed(HEAD, NOW + MIN)), "отложен head, свежий дед не держит");
+    }
+
     #[test]
     fn compact_ne_operezhaet_tochku() {
         let s = Settings { after: 30, ..on_extend() };
@@ -1062,19 +1100,26 @@ mod tests {
     fn metka_tolko_u_kandidata() {
         let config = json!({"windowHost": "this-host", "autoCompact": {"enabled": true, "extend": true}});
         let mut state = family(10 * MIN);
-        mark_extend(&mut state, &config, NOW);
+        mark_extend(&mut state, &config, &Value::Null, NOW);
         assert_eq!(state["sessions"][1]["autoExtend"], json!(true), "минуты простоя не спрашиваются");
         assert!(state["sessions"][0].get("autoExtend").is_none(), "head сам не ребёнок");
 
         let mut off = family(10 * MIN);
-        mark_extend(&mut off, &json!({"windowHost": "this-host", "autoCompact": {"enabled": true}}), NOW);
+        mark_extend(&mut off, &json!({"windowHost": "this-host", "autoCompact": {"enabled": true}}), &Value::Null, NOW);
         assert_eq!(off, family(10 * MIN));
+
+        let mut snoozed = family(10 * MIN);
+        mark_extend(&mut snoozed, &config, &json!({"active": {HEAD: NOW + MIN}}), NOW);
+        assert_eq!(snoozed, family(10 * MIN), "отложенный head метки не даёт");
     }
 
     /// Забытый вызов молчит: таймер работает, а кнопка продлеваемой мигает.
     #[test]
     fn poller_stavit_metku() {
         assert!(include_str!("poller.rs").contains("auto_compact::mark_extend"));
+        // Таймер без snooze тоже молчит: берём код без тестов, где эта строка есть.
+        let code = include_str!("auto_compact.rs").split("mod tests {").next().unwrap();
+        assert!(code.contains("&settings_at(&config, &snooze, now)"), "таймер не знает про snooze");
     }
 
     #[test]

@@ -4028,7 +4028,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function saveSnoozeState() {
     return invoke('save_snooze', { snooze: snoozeState })
       .then(tellMarks)
-      .catch((e) => { error = String(e); render(); });
+      .catch((e) => {
+        error = String(e);
+        // Панель ответов `error` не показывает: snooze пропал бы молча.
+        if (answersState) showNotice(`Snooze not saved: ${error}`);
+        render();
+      });
   }
 
   /** Поставить JS-таймер до ближайшего истечения snooze. */
@@ -7771,8 +7776,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
       focusSession(row, true);
       return;
     }
-    // Эти три запускают в каталоге мимо openSession.
-    if (row.missing && ['new', 'terminal', 'open-remote'].includes(id)) return showGone(row);
     // Настроенные действия проверяются первыми: встроенных id немного, но
     // конфиг им не подчинён, и одинаковое имя не должно молча уводить в
     // встроенную ветку. Путь уже переведён — иначе действия не было бы в списке.
@@ -7790,6 +7793,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
         .catch((e) => { error = String(e); render(); });
       return;
     }
+    const launcher = window.Vendors.launchers().find(v => id === `${v.id}-new`);
+    // Эти запускают в каталоге мимо openSession.
+    if (row.missing && (launcher || ['new', 'terminal', 'open-remote'].includes(id))) return showGone(row);
     if (id === 'answer') {
       openAnswers(row.id);
       return;
@@ -7802,7 +7808,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
       openTerminalHere(row);
       return;
     }
-    const launcher = window.Vendors.launchers().find(v => id === `${v.id}-new`);
     if (launcher) {
       vendorNewHere(row, launcher.id);
       return;

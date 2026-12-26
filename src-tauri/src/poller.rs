@@ -473,7 +473,8 @@ impl Poller {
                             // бэкофф она сбивать не должна. Битый конфиг —
                             // без меток, о нём говорит статуслайн.
                             if let Ok(config) = crate::load_config() {
-                                crate::auto_compact::mark_extend(&mut state, &config, crate::auto_compact::now_sec());
+                                let snooze = crate::load_json("snooze.json").unwrap_or_default();
+                                crate::auto_compact::mark_extend(&mut state, &config, &snooze, crate::auto_compact::now_sec());
                             }
                             let mut cache = thread_cache.lock().unwrap();
                             cache.state = Some(state);
