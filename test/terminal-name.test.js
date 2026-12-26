@@ -1,6 +1,6 @@
 // Семейное имя терминала живёт в двух файлах на двух языках: `PRESETS`
 // (`frontend-src/terminal-presets.js`) называет терминал, а таблица
-// `TERMINAL_NAMES` в `src-tauri/src/mqtt.rs` считает то же имя от полей
+// `TERMINAL_NAMES` в `src-tauri/src/requests.rs` считает то же имя от полей
 // конфига. Согласие двух таблиц держится этим сторожем.
 //
 // В просьбы к менеджеру окон имя больше не уезжает (15.11.2026): на Windows
@@ -14,8 +14,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { PRESETS, CUSTOM, presetsFor } = require('../frontend-src/terminal-presets');
 
-const MQTT_RS = fs.readFileSync(
-  path.join(__dirname, '..', 'src-tauri', 'src', 'mqtt.rs'),
+const REQUESTS_RS = fs.readFileSync(
+  path.join(__dirname, '..', 'src-tauri', 'src', 'requests.rs'),
   'utf8',
 );
 
@@ -26,10 +26,10 @@ const MQTT_RS = fs.readFileSync(
  */
 const DICTIONARY = ['wt', 'wezterm', 'kitty', 'ghostty', 'iterm2'];
 
-/** Записи `TERMINAL_NAMES` из mqtt.rs: имя исполняемого → семейное имя. */
+/** Записи `TERMINAL_NAMES` из requests.rs: имя исполняемого → семейное имя. */
 function rustTable() {
-  const table = MQTT_RS.match(/const TERMINAL_NAMES[^=]*=\s*&\[([\s\S]*?)\];/);
-  assert.ok(table, 'таблица TERMINAL_NAMES не найдена в mqtt.rs');
+  const table = REQUESTS_RS.match(/const TERMINAL_NAMES[^=]*=\s*&\[([\s\S]*?)\];/);
+  assert.ok(table, 'таблица TERMINAL_NAMES не найдена в requests.rs');
   const rows = [...table[1].matchAll(/\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)/g)];
   assert.ok(rows.length, 'в TERMINAL_NAMES не разобрано ни одной записи');
   return new Map(rows.map(([, exe, name]) => [exe, name]));

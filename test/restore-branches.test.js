@@ -2,9 +2,8 @@
 //
 // Снимок мака и снимок Windows-машины в списке выглядят одинаково, а
 // восстанавливаются по-разному: там просьба менеджеру, здесь — открытие сессий
-// силами самого пикера. Ошибка тут молчащая: у публикации в MQTT нет ответа, и
-// просьба, уехавшая в топик, который никто не слушает, выглядит как сработавший
-// Enter.
+// силами самого пикера. Ошибка тут дорогая: просьба не той машине
+// кончается отказом вместо восстановления.
 //
 // Проверяется настоящий код страницы: `snapshotOwner` вычитывается из
 // sessions.html и исполняется в vm с настоящими `SessionWindows` и
@@ -28,12 +27,12 @@ function sourceOf(name) {
   return found[0];
 }
 
-const SNAP = { id: 'snap-1', mqttBase: 'home/room/mac/windows', sessions: [] };
+const SNAP = { id: 'snap-1', sessions: [] };
 
 /** Ответ `snapshotOwner` на машине `configHost` при таком списке трекеров. */
 function ownerOf(configHost, windowHosts, snapshot = SNAP) {
   const ctx = {
-    CONFIG: { windowHost: configHost, mqtt: { configured: true } },
+    CONFIG: { windowHost: configHost },
     lastState: { windowHosts },
     snapshotRows: [snapshot],
     window: { SessionWindows, PickerSnapshots },
@@ -52,7 +51,7 @@ const WIN = { host: 'pc-win', pid: 22, canFocus: true };
 test('на маке снимок восстанавливается своими силами', () => {
   // Трекер мака объявляет `openSession: false` — менеджера там нет вовсе.
   // Возьми развилка машину прямо у снимка, вышло бы `manager`, и просьба
-  // уехала бы в топик мака, который никто не слушает.
+  // кончилась бы отказом вместо восстановления.
   const owner = ownerOf('mac', [MAC]);
   assert.equal(owner, null, 'машины, берущейся за раскладку, на маке нет');
   assert.equal(chooseOpenTransport(owner, 'mac', true), 'local');
@@ -65,19 +64,10 @@ test('живой Windows-трекер не делает мак машиной м
   assert.equal(chooseOpenTransport(owner, 'mac', true), 'local');
 });
 
-test('на машине с менеджером просьба уходит ему, адрес — от снимка', () => {
-  const snap = { id: 'snap-1', mqttBase: 'home/room/pc/windows', sessions: [] };
-  const owner = ownerOf('pc-win', [WIN], snap);
+test('на машине с менеджером просьба уходит ему по его http-адресу', () => {
+  const owner = ownerOf('pc-win', [{ ...WIN, http: { port: 9722 } }]);
   assert.equal(chooseOpenTransport(owner, 'pc-win', true), 'manager');
-  assert.equal(owner.mqttBase, 'home/room/pc/windows',
-    'адрес называет снимок: у каждой машины свой префикс топиков');
-});
-
-test('снимок без адреса уводит просьбу на свой конфиг', () => {
-  // Пустая строка значит «спроси свой конфиг» — так её читает `resolve_base`
-  // в `src-tauri/src/mqtt.rs`. Старый трекер адреса не называет вовсе.
-  const owner = ownerOf('pc-win', [WIN], { id: 'snap-1', sessions: [] });
-  assert.equal(owner.mqttBase, '');
+  assert.equal(owner.http, '127.0.0.1:9722');
 });
 
 // restoreLocally: восстановление своими силами, сессия за сессией.

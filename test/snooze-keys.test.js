@@ -129,7 +129,7 @@ function page(frame, { rows = [{ id: 's1', label: 'row one', cwd: '/p' }], seenF
     leaveAnswers: () => {},
     invoke: (cmd, args) => {
       log.invoked.push(cmd);
-      if (cmd !== 'seen_session_mqtt') return Promise.resolve();
+      if (cmd !== 'seen_session') return Promise.resolve();
       log.seen.push(args.id);
       return seenFails ? Promise.reject(new Error(seenFails)) : Promise.resolve();
     },
@@ -458,7 +458,7 @@ test('отложенная с непросмотренным итогом ухо
       TaskbarHide: require('../frontend-src/taskbar-hide.js'),
     },
     PICKER_OS: 'windows',
-    CONFIG: { windowHost: 'nb', cacheWarnMinutes: 0, mqtt: { configured: false }, stale: { sessionHours: 2 } },
+    CONFIG: { windowHost: 'nb', cacheWarnMinutes: 0, stale: { sessionHours: 2 } },
     toggles: { hideDimmedWindows: true, dimStale: true },
     lastState: state,
     seen: {}, localUnread: {}, error: '',

@@ -76,14 +76,11 @@ test('каждому launch-вендору есть строка ROUTES, и ка
   const src = fs.readFileSync(MANAGER_HTTP_RS, 'utf8');
   const table = src.match(/pub const ROUTES[^=]*=\s*\[([\s\S]*?)\];/);
   assert.ok(table, 'таблица ROUTES не найдена в manager_http.rs');
-  const pairs = [...table[1].matchAll(/\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)/g)]
-    .map(m => [m[1], m[2]])
-    .filter(([topic]) => topic.endsWith('-new'))
+  const routes = [...table[1].matchAll(/"([^"]+)"/g)]
+    .map(m => m[1])
+    .filter(route => route.endsWith('-new'))
     .sort();
-  assert.deepStrictEqual(
-    pairs,
-    launchers().map(v => [`/claude-${v.id}-new`, `/claude-wt/${v.id}-new`]).sort(),
-  );
+  assert.deepStrictEqual(routes, launchers().map(v => `/claude-wt/${v.id}-new`).sort());
 });
 
 test('validateState не отбрасывает живую строку неизвестного вендора без pid', () => {
@@ -117,7 +114,7 @@ test('отказ менеджера в новом агенте называет 
   assert.ok(source, 'vendorNewHere не найдена в sessions.html');
   for (const [vendor, name] of [['codex', 'Codex'], ['agy', 'Antigravity']]) {
     const ctx = {
-      invoke: cmd => (cmd === 'vendor_new_mqtt' ? Promise.reject('404 Not Found') : Promise.resolve()),
+      invoke: cmd => (cmd === 'vendor_new' ? Promise.reject('404 Not Found') : Promise.resolve()),
       CONFIG: { windowHost: 'pc-win' },
       window: {
         Vendors: require('../frontend-src/vendors'),

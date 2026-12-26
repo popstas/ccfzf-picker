@@ -103,7 +103,6 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
     openManagerHere: () => ({}),
     managerReachable: () => true,
     managerHttpHere: () => http,
-    managerBase: () => 'base',
     closeMenu: () => {},
     closeInfo: () => {},
     closeKeys: () => {},
@@ -186,7 +185,7 @@ test('смена проекта: у нового нет черновика — �
 
 test('Enter шлёт одну просьбу с собранным промптом, второй Enter до ответа — ничего', async () => {
   let release;
-  const p = page({ invoke: cmd => cmd === 'new_session_mqtt' ? new Promise(r => { release = r; }) : Promise.resolve() });
+  const p = page({ invoke: cmd => cmd === 'new_session' ? new Promise(r => { release = r; }) : Promise.resolve() });
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
   p.type('  сделай "x"; $HOME 🙂\n/вторая  ');
   const enter = key('Enter');
@@ -194,10 +193,10 @@ test('Enter шлёт одну просьбу с собранным промпт�
   assert.strictEqual(enter.prevented, true);
   p.ctx.askKeydown(key('Enter'));
   await tick();
-  const sent = p.calls('new_session_mqtt');
+  const sent = p.calls('new_session');
   assert.strictEqual(sent.length, 1);
   assert.deepStrictEqual(sent[0], {
-    cwd: HOME, name: 'home', base: 'base', http: 'manager:9722', noAutoplace: false,
+    cwd: HOME, name: 'home', http: 'manager:9722', noAutoplace: false,
     prompt: 'сделай "x"; $HOME 🙂\n/вторая\n\n/create-task\n/head-session autopilot autoclose background',
     background: true,
   });
@@ -266,7 +265,7 @@ test('по списку, снятому до истечения минуты, з
 
 test('отказ, пришедший после смены проекта, ждёт у своего', async () => {
   let fail;
-  const p = page({ invoke: cmd => cmd === 'new_session_mqtt' ? new Promise((_, r) => { fail = r; }) : Promise.resolve() });
+  const p = page({ invoke: cmd => cmd === 'new_session' ? new Promise((_, r) => { fail = r; }) : Promise.resolve() });
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
   p.type('дело');
   const done = p.ctx.submitAsk();
@@ -291,7 +290,7 @@ test('сессия, открывшаяся и уже закрывшаяся, с�
 
 test('отказ и таймаут: окно на месте, текст цел, причина видна', async () => {
   let failure = 'manager at m:1 refused /claude-wt/session-open: status 400: session-open: no cwd';
-  const p = page({ invoke: cmd => cmd === 'new_session_mqtt' ? Promise.reject(failure) : Promise.resolve() });
+  const p = page({ invoke: cmd => cmd === 'new_session' ? Promise.reject(failure) : Promise.resolve() });
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
   p.type('дело');
   await p.ctx.submitAsk();
@@ -321,17 +320,17 @@ test('пустой текст и промпт сверх предела не у�
   assert.strictEqual(p.ctx.askError, '');
   p.type('я'.repeat(5000));
   await p.ctx.submitAsk();
-  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(p.calls('new_session').length, 0);
   assert.match(p.ctx.askError, /the limit is 8192/);
 });
 
-test('без http-адреса менеджера или без менеджера MQTT не пробуется', async () => {
+test('без http-адреса менеджера или без менеджера просьба не уходит', async () => {
   for (const options of [{ http: '' }, { action: 'local' }]) {
     const p = page(options);
     p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
     p.type('дело');
     await p.ctx.submitAsk();
-    assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+    assert.strictEqual(p.calls('new_session').length, 0);
     assert.match(p.ctx.askError, /manager/i);
     assert.strictEqual(p.box.value, 'дело');
   }
@@ -478,7 +477,7 @@ const ctrlEnter = (extra = {}) => key('Enter', { ctrlKey: true, ...extra });
 test('Ctrl+Enter шлёт тот же запуск с моделью из projectHotkeyShiftModel, один раз', async () => {
   for (const code of ['Enter', 'NumpadEnter']) {
     let release;
-    const p = altPage('opus', { invoke: cmd => cmd === 'new_session_mqtt' ? new Promise(r => { release = r; }) : Promise.resolve() });
+    const p = altPage('opus', { invoke: cmd => cmd === 'new_session' ? new Promise(r => { release = r; }) : Promise.resolve() });
     // Фокус на кнопке, пришли Tab-ом: Ctrl+Enter — всё равно запуск.
     const e = key(code, { ctrlKey: true, target: { tagName: 'BUTTON' } });
     assert.strictEqual(p.ctx.askKeydown(e), true);
@@ -486,7 +485,7 @@ test('Ctrl+Enter шлёт тот же запуск с моделью из projec
     p.ctx.askKeydown(ctrlEnter());
     p.ctx.askKeydown(key('Enter'));
     await tick();
-    const sent = p.calls('new_session_mqtt');
+    const sent = p.calls('new_session');
     assert.strictEqual(sent.length, 1);
     assert.strictEqual(sent[0].model, 'opus');
     assert.strictEqual(sent[0].prompt, 'дело\n\n/create-task\n/head-session autopilot autoclose background');
@@ -500,7 +499,7 @@ test('Enter при настроенной модели ключа model не ш�
   const p = altPage();
   p.ctx.askKeydown(key('Enter'));
   await tick();
-  const [sent] = p.calls('new_session_mqtt');
+  const [sent] = p.calls('new_session');
   assert.ok(!('model' in sent));
 });
 
@@ -509,14 +508,14 @@ test('Ctrl+Enter не запускает: нет модели, повтор кл
   const e = ctrlEnter();
   assert.strictEqual(none.ctx.askKeydown(e), true);
   assert.strictEqual(e.prevented, true, 'и новой строки в поле нет');
-  assert.strictEqual(none.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(none.calls('new_session').length, 0);
 
   const p = altPage();
   for (const extra of [{ repeat: true }, { shiftKey: true }, { altKey: true }, { metaKey: true }]) {
     p.ctx.askKeydown(ctrlEnter(extra));
   }
   p.ctx.askKeydown(key('Enter', { metaKey: true }));
-  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(p.calls('new_session').length, 0);
 });
 
 test('в открытом списке проектов Ctrl+Enter выбирает проект, а не запускает', () => {
@@ -525,11 +524,11 @@ test('в открытом списке проектов Ctrl+Enter выбира�
   p.ctx.askFilterEl.value = 'ccf';
   p.ctx.askKeydown(ctrlEnter());
   assert.strictEqual(p.ctx.askCwd, PICKER);
-  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(p.calls('new_session').length, 0);
 });
 
 test('отказ запуска с моделью зовёт повторить Ctrl+Enter', async () => {
-  const p = altPage('opus', { invoke: cmd => cmd === 'new_session_mqtt' ? Promise.reject('boom') : Promise.resolve() });
+  const p = altPage('opus', { invoke: cmd => cmd === 'new_session' ? Promise.reject('boom') : Promise.resolve() });
   p.ctx.askKeydown(ctrlEnter());
   await tick();
   assert.strictEqual(p.ctx.askError, 'Not started: boom. The text is kept, Ctrl+Enter tries again.');
@@ -550,14 +549,14 @@ const strongEnter = (extra = {}) => key('Enter', { ctrlKey: true, shiftKey: true
 test('Ctrl+Shift+Enter шлёт тот же запуск на ask.strongModel, один раз', async () => {
   for (const code of ['Enter', 'NumpadEnter']) {
     let release;
-    const p = strongPage({}, { invoke: cmd => cmd === 'new_session_mqtt' ? new Promise(r => { release = r; }) : Promise.resolve() });
+    const p = strongPage({}, { invoke: cmd => cmd === 'new_session' ? new Promise(r => { release = r; }) : Promise.resolve() });
     const e = key(code, { ctrlKey: true, shiftKey: true, target: { tagName: 'BUTTON' } });
     assert.strictEqual(p.ctx.askKeydown(e), true);
     assert.strictEqual(e.prevented, true);
     p.ctx.askKeydown(strongEnter());
     p.ctx.askKeydown(key('Enter'));
     await tick();
-    const sent = p.calls('new_session_mqtt');
+    const sent = p.calls('new_session');
     assert.strictEqual(sent.length, 1);
     assert.strictEqual(sent[0].model, 'fable');
     assert.strictEqual(sent[0].prompt, 'дело\n\n/create-task\n/head-session autopilot autoclose background');
@@ -572,7 +571,7 @@ test('Ctrl+Shift+Enter не подменяет модель запасной, д
   p.ctx.lastState = { generated: Date.now() / 1000, defaultModel: 'fable' };
   p.ctx.askKeydown(strongEnter());
   await tick();
-  assert.strictEqual(p.calls('new_session_mqtt')[0].model, 'fable');
+  assert.strictEqual(p.calls('new_session')[0].model, 'fable');
 });
 
 test('Ctrl+Shift+Enter не запускает: нет модели, повтор клавиши, Alt или Meta', () => {
@@ -580,14 +579,14 @@ test('Ctrl+Shift+Enter не запускает: нет модели, повто�
   const e = strongEnter();
   assert.strictEqual(none.ctx.askKeydown(e), true);
   assert.strictEqual(e.prevented, true, 'и новой строки в поле нет');
-  assert.strictEqual(none.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(none.calls('new_session').length, 0);
 
   const p = strongPage();
   for (const extra of [{ repeat: true }, { altKey: true }, { metaKey: true }]) {
     p.ctx.askKeydown(strongEnter(extra));
   }
   p.ctx.askKeydown(key('Enter', { shiftKey: true }));
-  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(p.calls('new_session').length, 0);
 });
 
 test('в открытом списке проектов Ctrl+Shift+Enter выбирает проект, а не запускает', () => {
@@ -596,11 +595,11 @@ test('в открытом списке проектов Ctrl+Shift+Enter выб�
   p.ctx.askFilterEl.value = 'ccf';
   p.ctx.askKeydown(strongEnter());
   assert.strictEqual(p.ctx.askCwd, PICKER);
-  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(p.calls('new_session').length, 0);
 });
 
 test('отказ зовёт повторить ту же клавишу и при одной модели на обеих', async () => {
-  const options = { invoke: cmd => cmd === 'new_session_mqtt' ? Promise.reject('boom') : Promise.resolve() };
+  const options = { invoke: cmd => cmd === 'new_session' ? Promise.reject('boom') : Promise.resolve() };
   for (const [e, again] of [[strongEnter(), 'Ctrl+Shift+Enter'], [ctrlEnter(), 'Ctrl+Enter']]) {
     const p = strongPage({ projectHotkeyShiftModel: 'fable' }, options);
     p.ctx.askKeydown(e);
@@ -638,12 +637,12 @@ test('альтернативная совпала с основной — Ctrl+E
     p.type('дело');
     p.ctx.askKeydown(ctrlEnter());
     await tick();
-    assert.strictEqual(p.calls('new_session_mqtt').at(-1).model, want, defaultModel);
+    assert.strictEqual(p.calls('new_session').at(-1).model, want, defaultModel);
   }
   p.type('дело');
   p.ctx.askKeydown(key('Enter'));
   await tick();
-  assert.ok(!('model' in p.calls('new_session_mqtt').at(-1)), 'Enter по-прежнему без модели');
+  assert.ok(!('model' in p.calls('new_session').at(-1)), 'Enter по-прежнему без модели');
 });
 
 /** Подсказка знака «?» построчно и весь HTML панели. */
@@ -776,7 +775,7 @@ test('список открыт: стрелки по кругу, Tab и Enter в
   p.type('сделай /pre');
   press(p, 'Enter');
   assert.strictEqual(p.box.value, 'сделай /prepare-task ');
-  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(p.calls('new_session').length, 0);
 });
 
 test('имя набрано целиком — Enter запускает, после стрелок вставляет', async () => {
@@ -787,11 +786,11 @@ test('имя набрано целиком — Enter запускает, пос�
   press(p, 'ArrowDown');
   press(p, 'Enter');
   assert.strictEqual(p.box.value, '/do-task ');
-  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(p.calls('new_session').length, 0);
   p.type('и /do');
   press(p, 'Enter');
   await tick();
-  assert.strictEqual(p.calls('new_session_mqtt').length, 1);
+  assert.strictEqual(p.calls('new_session').length, 1);
 });
 
 test('путь, Ctrl+Enter и Shift+Enter список не перехватывает', async () => {
@@ -857,7 +856,7 @@ test('курсор, пришедший к `/имя` без набора, и че
   assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
   press(p, 'Enter');
   await tick();
-  assert.strictEqual(p.calls('new_session_mqtt').length, 1);
+  assert.strictEqual(p.calls('new_session').length, 1);
 });
 
 // Порядок `sortMode: 'name'` из стенда — по алфавиту.
@@ -997,12 +996,12 @@ async function send(p, text = 'дело') {
   await p.ctx.submitAsk();
 }
 
-test('имя из ответа уходит в new_session_mqtt; спрашивается текст поля без модификаторов', async () => {
+test('имя из ответа уходит в new_session; спрашивается текст поля без модификаторов', async () => {
   const p = page({ invoke: named('picker-snooze-head') });
   await send(p, 'отложить "сессию"; rm -rf ~\nответь «да»');
   assert.deepStrictEqual(p.calls('suggest_session_name'),
     [{ source: '', text: 'отложить "сессию"; rm -rf ~\nответь «да»', head: true }]);
-  assert.strictEqual(p.calls('new_session_mqtt')[0].name, 'picker-snooze-head');
+  assert.strictEqual(p.calls('new_session')[0].name, 'picker-snooze-head');
   assert.deepStrictEqual(plain(p.ctx.askUi.pending.map(x => x.name)), ['picker-snooze-head']);
   assert.deepStrictEqual([...p.ctx.issuedNames.keys()], ['picker-snooze-head']);
 });
@@ -1029,7 +1028,7 @@ test('занятое имя получает -2: две задачи одной 
   p.ctx.issuedNames.clear(); // минута прошла, но задача ещё не в списке
   await send(p);
   await send(p);
-  assert.deepStrictEqual(p.calls('new_session_mqtt').map(x => x.name),
+  assert.deepStrictEqual(p.calls('new_session').map(x => x.name),
     ['krisp-subscription', 'krisp-subscription-2', 'krisp-subscription-3']);
 });
 
@@ -1041,7 +1040,7 @@ test('ошибка и негодный ответ — имя по каталог
   ]) {
     const p = page({ invoke: cmd => cmd === 'suggest_session_name' ? reply() : Promise.resolve() });
     await send(p, 'секретная задача');
-    assert.strictEqual(p.calls('new_session_mqtt')[0].name, 'home');
+    assert.strictEqual(p.calls('new_session')[0].name, 'home');
     const [log] = p.calls('page_log');
     assert.match(log.line, /^session name: /);
     assert.doesNotMatch(log.line, /секретная/);
@@ -1059,10 +1058,10 @@ test('таймаут имени — запуск по каталогу; до н�
   await tick();
   assert.strictEqual(p.box.readOnly, true);
   assert.strictEqual(p.calls('suggest_session_name').length, 1);
-  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(p.calls('new_session').length, 0);
   p.ctx.timer(); // истекли 4 с
   await done;
-  assert.deepStrictEqual(p.calls('new_session_mqtt').map(x => x.name), ['home']);
+  assert.deepStrictEqual(p.calls('new_session').map(x => x.name), ['home']);
   assert.strictEqual(p.box.value, '');
 });
 
@@ -1104,12 +1103,12 @@ test('на телефоне Enter клавиатуры — перенос стр
   p.ctx.askKeydown(key('Enter', { ctrlKey: true }));
   await tick();
   assert.strictEqual(p.box.value, 'дело /bra');
-  assert.strictEqual(p.calls('new_session_mqtt').length, 0);
+  assert.strictEqual(p.calls('new_session').length, 0);
 });
 
-test('два нажатия Start подряд — один new_session_mqtt, пока идёт отправка кнопка не жмётся', async () => {
+test('два нажатия Start подряд — один new_session, пока идёт отправка кнопка не жмётся', async () => {
   let release;
-  const p = phonePage({ invoke: cmd => (cmd === 'new_session_mqtt' ? new Promise(r => { release = r; }) : Promise.resolve()) });
+  const p = phonePage({ invoke: cmd => (cmd === 'new_session' ? new Promise(r => { release = r; }) : Promise.resolve()) });
   const start = phoneBarClick(p);
   p.type('дело');
   start();
@@ -1117,7 +1116,7 @@ test('два нажатия Start подряд — один new_session_mqtt, п
   await tick();
   start();
   assert.strictEqual(p.ctx.askStart.disabled, true);
-  assert.strictEqual(p.calls('new_session_mqtt').length, 1);
+  assert.strictEqual(p.calls('new_session').length, 1);
   release();
   await tick();
   assert.strictEqual(p.ctx.askStart.disabled, false);
@@ -1128,12 +1127,12 @@ test('на телефоне отказ называет кнопку Start, а t
     ['the PC is not reachable', 'Not started: the PC is not reachable. The text is kept, Start tries again.'],
     ['timed out: the server is not reachable', 'No answer from the manager. Check the list before trying again: the session may have started.'],
   ]) {
-    const p = phonePage({ invoke: cmd => (cmd === 'new_session_mqtt' ? Promise.reject(error) : Promise.resolve()) });
+    const p = phonePage({ invoke: cmd => (cmd === 'new_session' ? Promise.reject(error) : Promise.resolve()) });
     p.type('дело');
     await p.ctx.submitAsk();
     assert.strictEqual(p.ctx.askError, expected);
     assert.strictEqual(p.box.value, 'дело');
-    assert.strictEqual(p.calls('new_session_mqtt').length, 1);
+    assert.strictEqual(p.calls('new_session').length, 1);
     assert.strictEqual(p.calls('hide_picker').length, 0);
   }
 });
@@ -1196,7 +1195,7 @@ test('в открытом списке подсказок Ctrl+Shift+Enter ве�
     p.ctx.paintAskSkills();
     press(p, 'Enter', extra);
     await tick();
-    seen.push([p.box.value, p.calls('new_session_mqtt').length]);
+    seen.push([p.box.value, p.calls('new_session').length]);
   }
   assert.deepStrictEqual(seen[1], seen[0]);
 });

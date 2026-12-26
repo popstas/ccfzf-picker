@@ -815,9 +815,8 @@ function focusPage(pin, refuse) {
     pin,
     invoke: async (cmd, args) => {
       log.push(args?.mode ? `${cmd}:${args.mode}` : cmd);
-      if (cmd === 'focus_window_mqtt' && refuse) throw 'no window';
+      if (cmd === 'focus_window' && refuse) throw 'no window';
     },
-    focusBase: () => '',
     focusHttp: () => '',
     markSeen: async () => {},
     showNotice: text => log.push(`notice:${text}`),
@@ -835,32 +834,31 @@ async function focusLog(pin, raiseOnly, refuse) {
 }
 
 test('клик по имени Answer не гасит: pin once до просьбы о подъёме', async () => {
-  assert.deepStrictEqual(await focusLog('off', true), ['set_pin:once', 'focus_window_mqtt']);
+  assert.deepStrictEqual(await focusLog('off', true), ['set_pin:once', 'focus_window']);
 });
 
 test('клик по имени включённый pin не трогает', async () => {
   for (const pin of ['once', 'always']) {
-    assert.deepStrictEqual(await focusLog(pin, true), ['focus_window_mqtt']);
-    assert.deepStrictEqual(await focusLog(pin, true, true), ['focus_window_mqtt', 'notice:no window']);
+    assert.deepStrictEqual(await focusLog(pin, true), ['focus_window']);
+    assert.deepStrictEqual(await focusLog(pin, true, true), ['focus_window', 'notice:no window']);
   }
 });
 
 test('отказ поднять названную сессию: Answer на месте, свой pin снят', async () => {
   assert.deepStrictEqual(await focusLog('off', true, true),
-    ['set_pin:once', 'focus_window_mqtt', 'set_pin:off', 'notice:no window']);
+    ['set_pin:once', 'focus_window', 'set_pin:off', 'notice:no window']);
 });
 
 test('`e` гасит Answer как прежде, отказ его возвращает', async () => {
-  assert.deepStrictEqual(await focusLog('off', false), ['hide_picker', 'focus_window_mqtt']);
+  assert.deepStrictEqual(await focusLog('off', false), ['hide_picker', 'focus_window']);
   assert.deepStrictEqual(await focusLog('off', false, true),
-    ['hide_picker', 'focus_window_mqtt', 'open_answers', 'notice:no window']);
+    ['hide_picker', 'focus_window', 'open_answers', 'notice:no window']);
 });
 
 test('raiseOnly шлёт только клик по имени: `e` и прочие просят как прежде', async () => {
   const bodies = [];
   const ctx = {
-    invoke: async (cmd, args) => { if (cmd === 'focus_window_mqtt') bodies.push(JSON.parse(JSON.stringify(args))); },
-    focusBase: () => 'b',
+    invoke: async (cmd, args) => { if (cmd === 'focus_window') bodies.push(JSON.parse(JSON.stringify(args))); },
     focusHttp: () => 'h',
     answersRow: () => undefined,
     answersState: null,
@@ -876,9 +874,9 @@ test('raiseOnly шлёт только клик по имени: `e` и проч�
   ctx.openFromAnswers('s3');
   await flush();
   assert.deepStrictEqual(bodies, [
-    { id: 's2', base: 'b', http: 'h', raiseOnly: true },
-    { id: 's2', base: 'b', http: 'h' },
-    { id: 's3', base: 'b', http: 'h' },
+    { id: 's2', http: 'h', raiseOnly: true },
+    { id: 's2', http: 'h' },
+    { id: 's3', http: 'h' },
   ]);
 });
 

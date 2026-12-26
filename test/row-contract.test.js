@@ -1076,8 +1076,8 @@ test('Enter на строке снимка уходит по четырём ра
 
 // Заголовок секции приходит из buildSections и сессией не является вовсе: у
 // него нет ни id, ни cwd. Не разбери его choose первым, он ушёл бы в
-// openSession — в просьбу открыть сессию с `id: undefined`, а это молчаливый
-// отказ на той стороне: ответа у публикации нет.
+// openSession — в просьбу открыть сессию с `id: undefined`, а это отказ на
+// той стороне.
 test('Enter на заголовке секции переключает её, а не открывает сессию', () => {
   const { calls, collapsed } = chooseWith(
     [{ kind: 'section', sectionKey: 'past', collapsed: true }], 0);
@@ -3542,6 +3542,10 @@ test('markUnread ставит местную отметку, markSeenNow сни�
     Math,
     markSeen: (id, at) => { saved.push([id, at]); return Promise.resolve(); },
     regroup: () => {},
+    // Окон нет и менеджера нет — просьбе уйти некуда, остаётся местная отметка.
+    window: { SessionWindows: { unreadTargets: () => [] } },
+    lastState: {},
+    CONFIG: {},
     managerReachable: () => false,
   };
   vm.createContext(ctx);

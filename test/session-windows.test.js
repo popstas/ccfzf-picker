@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const SessionWindows = require('../frontend-src/session-windows');
-const { canFocusRow, trackerHere, trackerHosts, focusPid, openManager, windowsOf, windowOf, focusWindowOf, mqttBaseFor, unreadTargets } = SessionWindows;
+const { canFocusRow, trackerHere, trackerHosts, focusPid, openManager, windowsOf, windowOf, focusWindowOf, unreadTargets } = SessionWindows;
 
 // Ответ нового агрегатора: две машины, у каждой свой трекер.
 const STATE = {
@@ -75,18 +75,16 @@ test('своё окно находится, даже когда главным �
   // соседней машине. Поднимать при этом надо здешнее: подъём на чужом экране
   // человеку ничего не даёт.
   const row = { windows: [
-    { host: 'mac-host', pid: 5, canFocus: true, mqttBase: 'home/mac/windows' },
-    { host: 'windows-box', pid: 7, canFocus: true, mqttBase: 'home/pc/windows' },
+    { host: 'mac-host', pid: 5, canFocus: true },
+    { host: 'windows-box', pid: 7, canFocus: true },
   ] };
   assert.strictEqual(canFocusRow(row, {}, 'windows-box'), true);
   assert.strictEqual(focusWindowOf(row, {}, 'windows-box').host, 'windows-box');
-  assert.strictEqual(mqttBaseFor(row, {}, 'windows-box'), 'home/pc/windows');
 });
 
-test('своего окна нет — фокуса нет, а база остаётся у главного окна', () => {
-  const row = { windows: [{ host: 'mac-host', pid: 5, canFocus: true, mqttBase: 'home/mac/windows' }] };
+test('своего окна нет — фокуса нет', () => {
+  const row = { windows: [{ host: 'mac-host', pid: 5, canFocus: true }] };
   assert.strictEqual(canFocusRow(row, {}, 'windows-box'), false);
-  assert.strictEqual(mqttBaseFor(row, {}, 'windows-box'), 'home/mac/windows');
 });
 
 test('trackerHere находит свою машину среди трекеров', () => {
@@ -128,7 +126,7 @@ test('trackerHosts отсеивает записи без имени машин�
   // Файл трекера пишет чужая машина, и доверия его содержимому нет. Пустой
   // объект проходил `.filter(Boolean)` и доезжал до openManager, где
   // запасное `|| able[0]` могло назначить менеджером именно его — просьба
-  // ушла бы с пустым mqttBase, то есть в никуда и молча.
+  // ушла бы машине без имени и без адреса.
   const state = {
     windowHosts: [
       {},
@@ -144,9 +142,9 @@ test('trackerHosts отсеивает записи без имени машин�
 test('trackerHosts не выдаёт безымянную запись за менеджера', () => {
   // Тот же мусор, но спрошенный через openManager: своей машины в списке нет,
   // и раньше менеджером становился пустой объект.
-  const state = { windowHosts: [{}, { host: 'mac-host', mqttBase: 'home/mac/windows' }] };
+  const state = { windowHosts: [{}, { host: 'mac-host' }] };
   assert.deepStrictEqual(openManager(state, 'desktop-box'),
-    { host: 'mac-host', mqttBase: 'home/mac/windows' });
+    { host: 'mac-host' });
 });
 
 test('focusPid отдаёт ноль всему, что не положительное число', () => {
@@ -157,37 +155,14 @@ test('focusPid отдаёт ноль всему, что не положител�
   }
 });
 
-test('адрес подъёма берётся у машины окна, а не у верхнего поля', () => {
-  // Трекеров несколько, и адрес у каждого свой. Верхнее поле называет одну
-  // машину — по нему просьба уехала бы поднимать окно на чужом экране.
-  const state = {
-    windowHost: 'windows-box',
-    windowHosts: [{ host: 'windows-box', mqttBase: 'home/room/pc/windows' },
-                  { host: 'mac-host', mqttBase: 'home/room/mac/windows' }],
-  };
-  const row = { window: { host: 'mac-host', pid: 7, canFocus: true, mqttBase: 'home/room/mac/windows' } };
-  assert.equal(SessionWindows.mqttBaseFor(row, state), 'home/room/mac/windows');
-});
-
-test('строка без окна адреса не называет', () => {
-  assert.equal(SessionWindows.mqttBaseFor({}, {}), '');
-});
-
-test('старый агрегатор адреса не даёт, и это пустая строка, а не поломка', () => {
-  // Пустая строка значит «спроси свой конфиг» — так пикер вёл себя до
-  // появления поля, и так он обязан вести себя со старым агрегатором.
-  const state = { windowHost: 'windows-box', windowPid: 42 };
-  assert.equal(SessionWindows.mqttBaseFor({ window: { title: 'ccfzf' } }, state), '');
-});
-
 // Адрес прямой просьбы — свойство машины, и берётся он из записи машины, а не
 // окна: в записи окна его нет вовсе (см. read_window_sources в ccfzf). Дорога
 // поэтому двухшаговая — окно называет host, host находится в windowHosts.
 test('httpFor находит адрес по машине окна', () => {
   const state = {
     windowHosts: [
-      { host: 'windows-box', pid: 9, canFocus: true, openSession: true, mqttBase: '', http: { port: 9722 } },
-      { host: 'mac-host', pid: 7, canFocus: true, openSession: false, mqttBase: 'home/mac/windows', http: null },
+      { host: 'windows-box', pid: 9, canFocus: true, openSession: true, http: { port: 9722 } },
+      { host: 'mac-host', pid: 7, canFocus: true, openSession: false, http: null },
     ],
   };
   const row = { id: 'aaa', window: { host: 'windows-box' } };
@@ -215,41 +190,35 @@ test('httpForHost: своя машина — loopback, чужая — http.host 
   assert.equal(managerHttp(state, 'other'), 'nb.example:9722');
 });
 
-// Трекер прежней версии поля не пишет — пустая строка значит «иди прежней
-// дорогой, через MQTT». Молчаливого отката тут нет: MQTT и был единственным
-// транспортом, а не запасным.
+// Трекер, не объявивший адрес, — пустая строка: просить его нечем, и отката
+// на другую машину тут нет.
 test('httpFor пуст, когда машина адреса не назвала', () => {
   const state = {
-    windowHosts: [{ host: 'mac-host', pid: 7, canFocus: true, openSession: true, mqttBase: '', http: null }],
+    windowHosts: [{ host: 'mac-host', pid: 7, canFocus: true, openSession: true, http: null }],
   };
   const row = { id: 'aaa', window: { host: 'mac-host' } };
   assert.equal(SessionWindows.httpFor(row, state, 'mac-host'), '');
 });
 
-// Отмотать «просмотрено» надо у каждого трекера сессии, и транспорт у каждого
-// свой: у одной машины http, у другой MQTT. Пара едет вместе, иначе адрес и
-// база разъехались бы по индексам массивов.
-test('unreadTargets даёт паре машин свой транспорт каждой', () => {
+// Отмотать «просмотрено» надо у каждого трекера сессии, и адрес у каждого свой.
+test('unreadTargets даёт каждой машине свой адрес', () => {
   const state = {
     windowHosts: [
-      { host: 'windows-box', pid: 9, canFocus: true, openSession: true, mqttBase: '', http: { port: 9722 } },
-      { host: 'mac-host', pid: 7, canFocus: true, openSession: true, mqttBase: 'home/mac/windows', http: null },
+      { host: 'windows-box', pid: 9, canFocus: true, openSession: true, http: { port: 9722 } },
+      { host: 'mac-host', pid: 7, canFocus: true, openSession: true, http: null },
     ],
   };
-  const row = {
-    id: 'aaa',
-    sessionWindows: [{ host: 'windows-box', mqttBase: '' }, { host: 'mac-host', mqttBase: 'home/mac/windows' }],
-  };
+  const row = { id: 'aaa', sessionWindows: [{ host: 'windows-box' }, { host: 'mac-host' }] };
   assert.deepEqual(SessionWindows.unreadTargets(row, state, 'windows-box'), [
-    { base: '', http: '127.0.0.1:9722' },
-    { base: 'home/mac/windows', http: '' },
+    { http: '127.0.0.1:9722' },
+    { http: '' },
   ]);
 });
 
 test('менеджером берётся свой трекер, если он умеет открывать сессии', () => {
   const state = {
-    windowHosts: [{ host: 'mac-host', pid: 7, openSession: false, mqttBase: 'home/room/mac/windows' },
-                  { host: 'windows-box', pid: 42, mqttBase: 'home/room/pc/windows' }],
+    windowHosts: [{ host: 'mac-host', pid: 7, openSession: false },
+                  { host: 'windows-box', pid: 42 }],
   };
   assert.equal(SessionWindows.openManager(state, 'windows-box').host, 'windows-box');
 });
@@ -258,8 +227,8 @@ test('свой трекер, не берущийся открывать сесс
   // Иначе пикер на маке увёл бы просьбу к маку, где её никто не разбирает, —
   // и Enter замолчал бы. Молчащий Enter хуже открытого терминала.
   const state = {
-    windowHosts: [{ host: 'mac-host', pid: 7, openSession: false, mqttBase: 'home/room/mac/windows' },
-                  { host: 'windows-box', pid: 42, mqttBase: 'home/room/pc/windows' }],
+    windowHosts: [{ host: 'mac-host', pid: 7, openSession: false },
+                  { host: 'windows-box', pid: 42 }],
   };
   assert.equal(SessionWindows.openManager(state, 'mac-host').host, 'windows-box');
 });
@@ -315,56 +284,46 @@ test('строка без окон даёт пустой список, а window
   assert.strictEqual(windowOf({}, {}), null);
 });
 
-test('unreadTargets называет базу каждого окна, без повторов', () => {
-  // Отметка складывается по максимуму всех окон, значит отмотать надо у
-  // каждого трекера: иначе второй вернёт «просмотрено» следующим же опросом.
-  // Транспорт у всех троих окон пуст — state не называет ни одного трекера, —
-  // и дедупликация тогда работает как раньше, по одной базе.
-  const row = { windows: [
-    { host: 'mac-host', mqttBase: 'home/mac/windows' },
-    { host: 'windows-box', mqttBase: 'home/pc/windows' },
-    { host: 'other-box', mqttBase: 'home/pc/windows' },
-  ] };
-  assert.deepStrictEqual(unreadTargets(row, {}), [
-    { base: 'home/mac/windows', http: '' },
-    { base: 'home/pc/windows', http: '' },
+// Отметка складывается по максимуму всех окон, значит отмотать надо у каждого
+// трекера: иначе второй вернёт «просмотрено» следующим же опросом.
+const TWO_HOSTS = { windowHosts: [
+  { host: 'mac-host', http: { port: 9723 } },
+  { host: 'windows-box', http: { port: 9722 } },
+] };
+
+test('unreadTargets называет адрес каждой машины, без повторов', () => {
+  const row = { windows: [{ host: 'mac-host' }, { host: 'windows-box' }, { host: 'windows-box' }] };
+  assert.deepStrictEqual(unreadTargets(row, TWO_HOSTS), [
+    { http: 'mac-host:9723' },
+    { http: 'windows-box:9722' },
   ]);
 });
 
-test('строка без окон баз не называет — просьба уйдёт по своей', () => {
+test('строка без окон целей не называет — их подставит страница', () => {
   assert.deepStrictEqual(unreadTargets({}, {}), []);
 });
 
 test('unreadTargets читает sessionWindows карточки, а не её собственное окно', () => {
-  // Карточка теперь несёт одно окно (row.windows), а сессия открыта на двух
-  // машинах сразу. Отмотать «просмотрено» надо у обоих трекеров — иначе
-  // сосед, которого не тронули, вернёт «просмотрено» на следующем же опросе,
-  // и кнопка будет выглядеть сломанной молча (у публикации в MQTT нет ответа).
+  // Карточка несёт одно окно (row.windows), а сессия открыта на двух машинах
+  // сразу. Отмотать «просмотрено» надо у обоих трекеров — иначе сосед, которого
+  // не тронули, вернёт «просмотрено» на следующем же опросе.
   const row = {
-    windows: [{ host: 'mac-host', mqttBase: 'home/mac/windows' }],
-    sessionWindows: [
-      { host: 'mac-host', mqttBase: 'home/mac/windows' },
-      { host: 'windows-box', mqttBase: 'home/pc/windows' },
-    ],
+    windows: [{ host: 'mac-host' }],
+    sessionWindows: [{ host: 'mac-host' }, { host: 'windows-box' }],
   };
-  assert.deepStrictEqual(unreadTargets(row, {}), [
-    { base: 'home/mac/windows', http: '' },
-    { base: 'home/pc/windows', http: '' },
+  assert.deepStrictEqual(unreadTargets(row, TWO_HOSTS), [
+    { http: 'mac-host:9723' },
+    { http: 'windows-box:9722' },
   ]);
 });
 
-test('окно без адреса просит отмотку по своей базе, а не пропускается', () => {
-  // windows11-manager поля mqttBase не пишет вовсе, и агрегатор приписывает
-  // такому окну пустую строку. Выбрось её unreadTargets — и просьба до этого
-  // трекера не доедет никогда: Rust трактует '' как «спроси свой конфиг»
-  // (resolve_base), а пропуск это переводит в «трекера тут нет».
-  const row = { windows: [
-    { host: 'mac-host', mqttBase: 'home/mac/windows' },
-    { host: 'windows-box' },
-  ] };
-  assert.deepStrictEqual(unreadTargets(row, {}), [
-    { base: 'home/mac/windows', http: '' },
-    { base: '', http: '' },
+test('окно машины без адреса не пропускается', () => {
+  // Выбрось его unreadTargets — и человек не узнал бы, что отметка до этой
+  // машины не доехала; пустой адрес Rust называет отказом.
+  const row = { windows: [{ host: 'windows-box' }, { host: 'silent-box' }] };
+  assert.deepStrictEqual(unreadTargets(row, TWO_HOSTS), [
+    { http: 'windows-box:9722' },
+    { http: '' },
   ]);
 });
 

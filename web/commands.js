@@ -156,7 +156,7 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
       return { taskStatusShow: false, windowHost };
     },
 
-    async new_session_mqtt({ cwd, name, prompt, background }) {
+    async new_session({ cwd, name, prompt, background }) {
       if (![cwd, name, prompt].every(v => typeof v === 'string' && v.trim())) throw new Error('cwd, name and prompt are required');
       await ask(OPEN_ROUTE, { action: 'terminal-prompt', cwd, name, prompt, ...(background === true && { background }) }, openTimeoutMs);
     },
@@ -165,16 +165,16 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
       return ccfzf(['--session-name', ...(head === true ? ['head'] : [])], String(text ?? ''));
     },
 
-    async unread_session_mqtt({ id }) {
+    async unread_session({ id }) {
       await ask(UNREAD_ROUTE, { id });
     },
 
-    async focus_window_mqtt({ id }) {
+    async focus_window({ id }) {
       const reply = await ask(FOCUS_ROUTE, { id, raiseOnly: true });
       if (reply?.ok === false) throw new Error(String(reply.reason || '').trim() || 'the manager did not raise the window');
     },
 
-    async seen_session_mqtt({ id }) {
+    async seen_session({ id }) {
       await manager(SEEN_ROUTE, JSON.stringify({ id }), frameTimeoutMs);
     },
   };

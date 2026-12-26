@@ -802,7 +802,7 @@ test('пиксельный размер виден в числовом поле,
 // ── маршрутизация вкладок после переименования 'ui'/'integrations' ──────────
 //
 // Task 2 переименовал id страниц в PAGES (ui → columns, integrations исчезла,
-// её поля ушли в mqtt и paths), а settings.html намеренно оставили нетронутым
+// её поля ушли в другие вкладки), а settings.html намеренно оставили нетронутым
 // — эти тесты сторожат, что маршрутизация в renderPage/save её догнала.
 
 test('вкладки называются по спеке и Integrations нет', () => {
@@ -820,7 +820,7 @@ test('вкладки называются по спеке и Integrations нет
   assert.deepStrictEqual(PAGES.map(p => p.title), [
     'General', 'Dim stale sessions', 'Context highlight', 'Auto-compact', 'Statusline', 'Window popup',
     'Columns', 'Layout panels',
-    'Hotkeys', 'Answers', 'Task status', 'MQTT', 'Paths', 'Log',
+    'Hotkeys', 'Answers', 'Task status', 'Paths', 'Log',
   ]);
 });
 
@@ -873,7 +873,6 @@ test('renderPage знает columns и paths, а не ui и integrations', () =>
   assert.match(src, /current === 'paths'/);
   assert.doesNotMatch(src, /current === 'ui'/);
   assert.doesNotMatch(src, /current === 'integrations'/);
-  assert.match(src, /when it announced an address, and over MQTT otherwise/);
 });
 
 // ── <details> терминала открыт ровно когда пресет свой ──────────────────────

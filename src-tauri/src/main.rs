@@ -27,14 +27,13 @@ mod layout_hotkeys;
 mod manager_answers;
 mod manager_http;
 mod merge_state;
-mod mqtt;
-mod mqtt_status;
 mod place_order;
 mod poller;
 mod proc;
 mod project_hotkeys;
 mod scrim;
 mod session_name;
+mod requests;
 mod single_instance;
 mod state_memo;
 mod state_source;
@@ -1521,18 +1520,18 @@ pub(crate) fn cursor_hint(
 /// уезжает: пометку приёмник ставит на той же дороге, какой ставит окно по
 /// курсору (`placeByCursor` в windows11-manager), и просьба «не двигай» без
 /// «поставь сюда» молча не сделала бы ничего. Отказ курсора при этом
-/// называется в журнале: ответа у публикации нет, и промолчав, мы отдали бы
-/// человеку просьбу, выглядящую сработавшей.
+/// называется в журнале: менеджер ответит «ок» и на просьбу без пометки, и
+/// промолчав, мы отдали бы человеку просьбу, выглядящую сработавшей.
 pub(crate) fn placement(
     app: &tauri::AppHandle,
     config: &serde_json::Value,
     no_autoplace: bool,
-) -> mqtt::Placement {
+) -> requests::Placement {
     let cursor = cursor_hint(app, config, no_autoplace);
     if no_autoplace && cursor.is_none() {
         ccfzf_log!("no cursor position: asking to open without the noAutoplace mark");
     }
-    mqtt::Placement {
+    requests::Placement {
         cursor,
         no_autoplace: no_autoplace && cursor.is_some(),
     }
@@ -1682,20 +1681,6 @@ fn resize_picker(window: tauri::WebviewWindow, dx: i8, dy: i8) -> Result<(), Str
 /// `favicon.png` нарисован сразу под 16×16. Вшивается в бинарь на компиляции,
 /// а не читается с диска: иначе иконка зависела бы от рабочего каталога и
 /// пропадала бы в собранном приложении.
-/// Сторож связи с брокером: пункт меню, подсказка и метка на значке (значок и
-/// подсказку ставит `tray_unread::TrayLook`).
-fn spawn_mqtt_watch(app: tauri::AppHandle, item: MenuItem<tauri::Wry>) {
-    mqtt_status::spawn(
-        || load_config().map(|raw| mqtt::broker_from_config(&raw)).unwrap_or_else(|_| {
-            mqtt::broker_from_config(&serde_json::Value::Null)
-        }),
-        move |link| {
-            let _ = item.set_text(link.menu_label());
-            app.state::<tray_unread::TrayLook>().set_link(link.clone());
-        },
-    );
-}
-
 fn tray_icon() -> tauri::image::Image<'static> {
     tauri::image::Image::from_bytes(include_bytes!("../icons/favicon.png"))
         .expect("icons/favicon.png does not parse as an image")
@@ -1859,16 +1844,14 @@ fn poll_now(poller: tauri::State<poller::Poller>) -> serde_json::Value {
 ///
 /// Windows позволяет вызвать `SetForegroundWindow` только процессу, который
 /// передним планом уже владеет либо получил последнее событие ввода. Ни один из
-/// тех, кто исполняет наши просьбы, не таков: к этому моменту они просто слушают
-/// брокера. Право передаёт пикер, и именно сейчас: нажатие, из-за которого мы
+/// тех, кто исполняет наши просьбы, не таков. Право передаёт пикер, и именно сейчас: нажатие, из-за которого мы
 /// здесь, было последним событием ввода, и оно наше.
 ///
 /// Право уходит всем (`ASFW_ANY`), а не названному pid, и это исправление, а не
 /// послабление. Названный pid у нас был один — `windowPid` из ответа
 /// агрегатора, — но кладёт его в файл трекера демон `claude-wt watch`, а окна
-/// поднимает и терминал запускает служба MQTT: с переезда claude-wt из
-/// windows-mqtt в windows11-manager это два разных дочерних процесса трея, и
-/// грамота по pid всё это время уходила не тому. Третьего же — только что
+/// поднимает и терминал запускает служба: с переезда claude-wt в
+/// windows11-manager это два разных дочерних процесса трея, и грамота по pid всё это время уходила не тому. Третьего же — только что
 /// запущенный `wt.exe` — по pid не назвать вовсе: в момент выдачи его не
 /// существует, а свернувшееся окно нового терминала было именно его отказом.
 /// Правка действует до следующего ввода человека, то есть секунды.
@@ -1916,92 +1899,19 @@ fn activate_self() {
 #[cfg(not(target_os = "macos"))]
 fn activate_self() {}
 
-/// Транспорт просьбы к менеджеру: прямой http или публикация в MQTT.
-///
-/// Двух копий этого списка (пикер и `manager_http.rs`) быть не должно —
-/// `Transport` живёт здесь, рядом с развилкой, которая его и использует.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-enum Transport {
-    Http,
-    Mqtt,
-}
-
-/// Транспорт выбирается наличием адреса и ничем больше.
-///
-/// Маковский трекер попадает в `Mqtt` сам, без единого условия про macOS: у
-/// него http-сервера нет, поля он не пишет. Заведись здесь проверка системы —
-/// появление сервера на маке потребовало бы правки в пикере.
-fn transport_for(http: &str) -> Transport {
-    if http.trim().is_empty() { Transport::Mqtt } else { Transport::Http }
-}
-
-// Ретраев между транспортами нет: у каждой команды `match transport_for(...)`
-// с двумя взаимоисключающими плечами — Rust не даёт исполнить оба разом, и
-// отдельной функции-флага под это заводить незачем. Сторожит правило не
-// утверждение вида «после отказа нет отката» (такое зелёное на любой
-// реализации, включая ту, что тихо ничего не делает), а `split_targets` ниже:
-// она проверяет ровно то место, где транспорт для нескольких целей выбирается
-// руками, а не единственным `match`, — и падает на опечатке в предикате.
-
-/// Конфиг для просьбы: брокер или причина, почему его нет, плюс сырой конфиг.
-///
-/// Имени терминала здесь нет: терминал выбирает менеджер по
-/// `claudeWt.terminal`, см. `TERMINAL_NAMES` в `mqtt.rs`.
-///
-/// Брокер стал необязательным, и это суть правки: до неё каждая из команд
-/// первым делом требовала его и отвечала «mqtt is not configured» — на
-/// машине, где брокер не нужен вовсе, потому что менеджер достижим напрямую.
-fn config_parts() -> Result<(Result<mqtt::Broker, &'static str>, serde_json::Value), String> {
-    let raw = load_config()?;
-    let broker = mqtt::broker_from_config(&raw);
-    let broker = if broker.is_configured() { Ok(broker) } else { Err(broker.refusal()) };
-    // Сырой конфиг отдаётся вторым, а не читается вторым разом: кроме брокера
-    // из него же спрашивается `openOnActiveDisplay` (`cursor_hint`),
-    // и два чтения одного файла на одно нажатие разошлись бы ровно тогда, когда
-    // человек правит настройки при открытом пикере.
-    Ok((broker, raw))
-}
-
-/// Брокер или внятный отказ — для ветки, которая уже выбрала MQTT.
-fn require_broker(broker: Result<mqtt::Broker, &'static str>) -> Result<mqtt::Broker, String> {
-    broker.map_err(str::to_string)
-}
-
-/// Поднять окно сессии через MQTT.
+/// Поднять окно сессии.
 ///
 /// Зовётся вместо `spawn_detached` у стратегии `focus`: окно уже открыто, и
-/// заводить рядом второй процесс на том же транскрипте незачем.
-///
-/// Просьба уходит одним из двух транспортов, выбранным `transport_for` по
-/// наличию http-адреса. Публикация — тело и топик те, что уже слушает демон на
-/// Windows-машине; http — прямой запрос тому же демону, `manager_http.rs`.
-/// Ответа у публикации нет: приёмник отчитывается в свой лог. Так вышло не от
-/// хорошей жизни — http-сервер, у которого ответ был, вешал демона на той
-/// стороне, — но цена оказалась мала: отказ («сессия неизвестна», «окна нет»)
-/// человек и так увидел бы уже после того, как пикер погас. У http-ветки ответ
-/// есть, и отказ доезжает до статуслайна пикера сразу.
+/// заводить рядом второй процесс на том же транскрипте незачем. Отказ доезжает
+/// до статуслайна пикера.
 #[tauri::command]
-async fn focus_window_mqtt(
-    id: String,
-    base: Option<String>,
-    http: Option<String>,
-    raise_only: Option<bool>,
-) -> Result<(), String> {
+async fn focus_window(id: String, http: Option<String>, raise_only: Option<bool>) -> Result<(), String> {
     let raise_only = raise_only.unwrap_or(false);
     // До просьбы, а не после: право должно быть на той стороне к моменту,
-    // когда там дойдут до подъёма окна. Правило общее для обоих транспортов.
+    // когда там дойдут до подъёма окна.
     allow_any_foreground();
     let endpoint = http.unwrap_or_default();
-    match transport_for(&endpoint) {
-        Transport::Http => blocking("focus_window_mqtt", move || manager_http::focus(&endpoint, &id, raise_only)).await,
-        Transport::Mqtt => {
-            let broker = require_broker(config_parts()?.0)?;
-            // Адрес называет трекер той машины, где стоит окно; свой из конфига
-            // — запасной ход для трекера прежней версии.
-            let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            blocking("focus_window_mqtt", move || mqtt::focus(&broker, &base, &id, raise_only)).await
-        }
-    }
+    blocking("focus_window", move || manager_http::focus(&endpoint, &id, raise_only)).await
 }
 
 /// Вернуть сессию в непрочитанное у оконных трекеров.
@@ -2017,33 +1927,16 @@ async fn focus_window_mqtt(
 /// окно никто не поднимает. Пикер по этой команде не гаснет — список
 /// перерисовывается раз в секунду, и кружок оранжевеет на глазах.
 ///
-/// Цель одной попытки отмотки — окно одной машины: своя база и свой http-адрес,
-/// в паре, а не в двух параллельных списках. У соседних трекеров транспорт
-/// бывает разный — у одного есть http, у другого нет, — и разъехавшиеся по
-/// индексам массивы перепутали бы адреса на первой же правке.
-#[derive(serde::Deserialize)]
+/// Цель одной просьбы — трекер одной машины: его http-адрес, или пусто, если
+/// он такого не объявил (`manager_http` откажет).
+#[derive(serde::Deserialize, Default)]
 struct Target {
-    base: String,
     http: String,
 }
 
-/// Разбить цели на http- и mqtt-половину: транспорт для каждой цели выбирает
-/// `transport_for`, и цель попадает ровно в одну из половин. Вынесена в
-/// чистую функцию ради сторожа — единственное место, где транспорт для
-/// нескольких целей выбирается не единственным `match` (как во всех
-/// остальных командах), а парой фильтров, и опечатка в одном из них
-/// (`== Http` вместо `== Mqtt`) молча дала бы http-цели ещё и mqtt-попытку —
-/// то самое запрещённое удвоение.
-fn split_targets(targets: &[Target]) -> (Vec<&Target>, Vec<&Target>) {
-    let http = targets.iter().filter(|t| transport_for(&t.http) == Transport::Http).collect();
-    let mqtt = targets.iter().filter(|t| transport_for(&t.http) == Transport::Mqtt).collect();
-    (http, mqtt)
-}
-
 /// Какая просьба уходит всем трекерам сессии. Их две, и ход у них общий до
-/// буквы — цели, развилка транспорта, схлопывание баз, первая ошибка после всех
-/// попыток; разнятся только адрес и топик. Две копии одного тела разошлись бы
-/// на первой правке (так и было бы с `split_targets`, сторожащим удвоение).
+/// буквы — цели и первая ошибка после всех попыток; разнится только путь. Две
+/// копии одного тела разошлись бы на первой правке.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum SessionAsk {
     /// «Mark unread»: отмотать отметку «просмотрено» у трекера.
@@ -2055,8 +1948,8 @@ enum SessionAsk {
 impl SessionAsk {
     fn command(self) -> &'static str {
         match self {
-            SessionAsk::Unread => "unread_session_mqtt",
-            SessionAsk::Seen => "seen_session_mqtt",
+            SessionAsk::Unread => "unread_session",
+            SessionAsk::Seen => "seen_session",
         }
     }
 
@@ -2067,70 +1960,23 @@ impl SessionAsk {
         }
     }
 
-    fn mqtt(self, broker: &mqtt::Broker, base: &str, id: &str) -> Result<(), String> {
-        match self {
-            SessionAsk::Unread => mqtt::unread(broker, base, id),
-            SessionAsk::Seen => mqtt::seen(broker, base, id),
-        }
-    }
 }
 
 /// Каждая цель получает свою попытку независимо от исхода предыдущих: ранний
 /// выход на первой же ошибке оставлял бы вторую машину неотмотанной — ровно
 /// половинчатую отмотку, ради ухода от которой список целей и завели. Наружу
-/// уходит первая случившаяся ошибка, но только после того, как испробованы
-/// все. Транспорт выбирается для каждой цели своим `transport_for`: при
-/// наличии http публикации в MQTT для этой же цели не происходит вовсе.
+/// уходит первая случившаяся ошибка, но только после того, как испробованы все.
 async fn ask_session_trackers(ask: SessionAsk, id: String, targets: Vec<Target>) -> Result<(), String> {
-    let broker = config_parts()?.0;
     tauri::async_runtime::spawn_blocking(move || {
-        // Адрес называет трекер той машины, где стоит окно, и машин этих бывает
-        // несколько: сессию открывают на всех сразу. Пустой список — трекер
-        // прежней версии или строка без окон, тогда остаётся одна попытка по
-        // своей базе, как было до появления нескольких трекеров.
-        let targets = if targets.is_empty() {
-            vec![Target { base: String::new(), http: String::new() }]
-        } else {
-            targets
-        };
+        // Пустой список — ни одна машина не названа: та же просьба без адреса,
+        // то есть отказ словами, а не тихий успех.
+        let targets = if targets.is_empty() { vec![Target::default()] } else { targets };
         let mut first_err: Option<String> = None;
-
-        let (http_targets, mqtt_targets) = split_targets(&targets);
-
-        // http-цели — каждая своим запросом. Транспорт для каждой уже выбран
-        // `transport_for`, и повторной публикации в MQTT для неё не будет.
-        for t in http_targets {
+        for t in &targets {
             if let Err(e) = ask.http(&t.http, &id) {
-                if first_err.is_none() {
-                    first_err = Some(e);
-                }
+                first_err.get_or_insert(e);
             }
         }
-
-        // Остаток — mqtt-цели; резолвятся и схлопываются той же `unread_bases`,
-        // что и раньше, только на своём подсписке: совпавшие после
-        // `resolve_base` базы не должны обернуться двумя одинаковыми
-        // публикациями в один топик.
-        let mqtt_bases: Vec<String> = mqtt_targets.iter().map(|t| t.base.clone()).collect();
-        if !mqtt_bases.is_empty() {
-            match &broker {
-                Ok(broker) => {
-                    for base in mqtt::unread_bases(broker, &mqtt_bases) {
-                        if let Err(e) = ask.mqtt(broker, &base, &id) {
-                            if first_err.is_none() {
-                                first_err = Some(e);
-                            }
-                        }
-                    }
-                }
-                Err(why) => {
-                    if first_err.is_none() {
-                        first_err = Some(why.to_string());
-                    }
-                }
-            }
-        }
-
         match first_err {
             Some(e) => Err(e),
             None => Ok(()),
@@ -2141,52 +1987,36 @@ async fn ask_session_trackers(ask: SessionAsk, id: String, targets: Vec<Target>)
 }
 
 #[tauri::command]
-async fn unread_session_mqtt(id: String, targets: Vec<Target>) -> Result<(), String> {
+async fn unread_session(id: String, targets: Vec<Target>) -> Result<(), String> {
     ask_session_trackers(SessionAsk::Unread, id, targets).await
 }
 
 /// Отдать одному трекеру набор сессий для мигания кнопки окна перед
 /// остыванием кеша (`frontend-src/cache-warn.js` собирает его и решает, когда
 /// слать). Цель одна на вызов: набор у каждого трекера свой, и общего тела на
-/// все цели, как у Mark seen, здесь нет. Транспорт — тот же `transport_for`;
-/// база MQTT разрешается `resolve_base`, как у отмотки.
+/// все цели, как у Mark seen, здесь нет.
 #[tauri::command]
 async fn cache_warn_send(target: Target, body: serde_json::Value) -> Result<(), String> {
-    send_to_target("cache_warn_send", target, body.to_string(), manager_http::cache_warn, mqtt::cache_warn).await
+    send_to_target("cache_warn_send", target, body.to_string(), manager_http::cache_warn).await
 }
 
-/// Одно тело одному трекеру: http, если он назвал адрес, иначе MQTT с базой
-/// цели (`resolve_base`). Общий ход команд, у которых цель одна на вызов
-/// (`cache_warn_send`, `taskbar_hide_send`, `project_type_set`), — повтора на
-/// другом транспорте нет, как и у остальных (`transport_for`). Конфиг читается
-/// до выбора транспорта: нечитаемый — отказ на обоих.
+/// Одно тело одному трекеру: общий ход команд, у которых цель одна на вызов.
 async fn send_to_target(
     command: &'static str,
     target: Target,
     body: String,
-    via_http: fn(&str, &str) -> Result<(), String>,
-    via_mqtt: fn(&mqtt::Broker, &str, &str) -> Result<(), String>,
+    send: fn(&str, &str) -> Result<(), String>,
 ) -> Result<(), String> {
-    let broker = config_parts()?.0;
-    tauri::async_runtime::spawn_blocking(move || match transport_for(&target.http) {
-        Transport::Http => via_http(&target.http, &body),
-        Transport::Mqtt => {
-            let broker = require_broker(broker)?;
-            via_mqtt(&broker, &mqtt::resolve_base(&broker, &target.base), &body)
-        }
-    })
-    .await
-    .map_err(|e| format!("{command} task failed: {e}"))?
+    blocking(command, move || send(&target.http, &body)).await
 }
 
 /// Отдать одному трекеру набор погашенных сессий, чьи кнопки прячутся с
 /// панели задач (`frontend-src/taskbar-hide.js` собирает его, шлёт тот же
-/// отправитель, что у мигания кеша). Цель одна на вызов: набор у каждого трекера свой, и общего тела на
-/// все цели, как у Mark seen, здесь нет. Транспорт — тот же `transport_for`;
-/// база MQTT разрешается `resolve_base`, как у отмотки.
+/// отправитель, что у мигания кеша). Цель одна на вызов: набор у каждого
+/// трекера свой, и общего тела на все цели, как у Mark seen, здесь нет.
 #[tauri::command]
 async fn taskbar_hide_send(target: Target, body: serde_json::Value) -> Result<(), String> {
-    send_to_target("taskbar_hide_send", target, body.to_string(), manager_http::taskbar_hide, mqtt::taskbar_hide).await
+    send_to_target("taskbar_hide_send", target, body.to_string(), manager_http::taskbar_hide).await
 }
 
 /// «To background» (`^B`, пункт `^K`): менеджер машины окна сворачивает его и
@@ -2194,30 +2024,29 @@ async fn taskbar_hide_send(target: Target, body: serde_json::Value) -> Result<()
 /// снимается, а окно поднимает уже страница ходом Enter.
 #[tauri::command]
 async fn window_background(target: Target, id: String, on: bool) -> Result<(), String> {
-    let body = mqtt::background_body(&id, on);
-    send_to_target("window_background", target, body, manager_http::window_taskbar, mqtt::window_taskbar).await
+    let body = requests::background_body(&id, on);
+    send_to_target("window_background", target, body, manager_http::window_taskbar).await
 }
 
 /// Поставить тип проекта `cwd` (пункт `Type` в `^K`) менеджеру своей машины.
 ///
 /// Цель одна — менеджер этой машины (`CONFIG.windowHost`): у строки проекта
 /// окна нет, и рассылка по трекерам окна, как у отмотки, тут не годится.
-/// Транспорт — тот же `transport_for`: http-адрес менеджера, иначе MQTT с базой
-/// из своего конфига (`resolve_base`). `project_type: None` — снять тип.
+/// `project_type: None` — снять тип.
 #[tauri::command]
 async fn project_type_set(target: Target, cwd: String, project_type: Option<String>) -> Result<(), String> {
-    let body = mqtt::project_type_body(&cwd, project_type.as_deref());
-    send_to_target("project_type_set", target, body, manager_http::project_type, mqtt::project_type).await
+    let body = requests::project_type_body(&cwd, project_type.as_deref());
+    send_to_target("project_type_set", target, body, manager_http::project_type).await
 }
 
 /// Пометить сессию просмотренной у её трекеров — тем же ходом, что отмотка.
 ///
-/// Местная отметка ставится страницей сама и брокера не ждёт; эта просьба —
+/// Местная отметка ставится страницей сама и менеджера не ждёт; эта просьба —
 /// для кнопки окна в панели задач, которую держит служба windows11-manager.
 /// Целей столько же, сколько у отмотки: окна сессии на всех машинах, и
 /// подсветка гаснет у каждого — местная отметка тоже стоит на весь id.
 #[tauri::command]
-async fn seen_session_mqtt(id: String, targets: Vec<Target>) -> Result<(), String> {
+async fn seen_session(id: String, targets: Vec<Target>) -> Result<(), String> {
     ask_session_trackers(SessionAsk::Seen, id, targets).await
 }
 
@@ -2226,32 +2055,17 @@ async fn seen_session_mqtt(id: String, targets: Vec<Target>) -> Result<(), Strin
 /// Пустой `session_ids` значит «весь снимок». Права на передний план здесь не
 /// выдаётся: восстановление открывает новые окна, а не поднимает существующее,
 /// и `AllowSetForegroundWindow` тут не при чём.
-///
-/// Транспорт — как и у остальных просьб: наличие http-адреса решает
-/// `transport_for`, и второй попытки после отказа первой не будет.
 #[tauri::command]
-async fn restore_snapshot_mqtt(
+async fn restore_snapshot(
     id: String,
     session_ids: Vec<String>,
-    base: Option<String>,
     http: Option<String>,
     poller: tauri::State<'_, poller::Poller>,
 ) -> Result<(), String> {
     let endpoint = http.unwrap_or_default();
-    let result = match transport_for(&endpoint) {
-        Transport::Http => blocking("restore_snapshot_mqtt", move || {
-            manager_http::restore(&endpoint, &id, &session_ids)
-        }).await,
-        Transport::Mqtt => {
-            let broker = require_broker(config_parts()?.0)?;
-            // Адрес называет трекер той машины, где стоит окно; свой из конфига
-            // — запасной ход для трекера прежней версии.
-            let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            blocking("restore_snapshot_mqtt", move || {
-                mqtt::restore(&broker, &base, &id, &session_ids)
-            }).await
-        }
-    };
+    let result = blocking("restore_snapshot", move || {
+        manager_http::restore(&endpoint, &id, &session_ids)
+    }).await;
     if result.is_ok() {
         // Расписание опроса, а не опрос: восстановленные окна поднимутся через
         // секунды, и список обязан узнать о них раньше, чем через минуту бэкоффа.
@@ -2268,36 +2082,16 @@ async fn restore_snapshot_mqtt(
 ///
 /// Право на передний план выдаётся, как у подъёма окна: разложенные окна
 /// трекер выводит наверх (macos-windows-manager v0.4.0), то есть ветка
-/// кончается окном. Выдаётся оно до публикации, пока нажатие ещё наше, —
+/// кончается окном. Выдаётся оно до просьбы, пока нажатие ещё наше, —
 /// гашение пикера страница делает там же и по той же причине.
 ///
-/// Незнакомую раскладку отвергает `mqtt::place`/`manager_http::place`, а не
-/// эта команда: приёмник такое тело отбрасывает молча, и отказ обязан
-/// случиться до публикации на обоих транспортах.
-///
-/// Транспорт выбирает `transport_for` по наличию http-адреса; ретрая по
-/// второму транспорту после отказа первого нет.
+/// Незнакомую раскладку отвергает `manager_http::place`, а не эта команда:
+/// приёмник такое тело отбрасывает молча, и отказ обязан случиться до запроса.
 #[tauri::command]
-async fn place_windows_mqtt(
-    mode: String,
-    ids: Vec<String>,
-    base: Option<String>,
-    http: Option<String>,
-) -> Result<(), String> {
+async fn place_windows(mode: String, ids: Vec<String>, http: Option<String>) -> Result<(), String> {
     allow_any_foreground();
     let endpoint = http.unwrap_or_default();
-    match transport_for(&endpoint) {
-        Transport::Http => {
-            blocking("place_windows_mqtt", move || manager_http::place(&endpoint, &mode, &ids)).await
-        }
-        Transport::Mqtt => {
-            let broker = require_broker(config_parts()?.0)?;
-            // Адрес называет трекер той машины, чьи окна раскладываем; свой из
-            // конфига — запасной ход для трекера прежней версии.
-            let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            blocking("place_windows_mqtt", move || mqtt::place(&broker, &base, &mode, &ids)).await
-        }
-    }
+    blocking("place_windows", move || manager_http::place(&endpoint, &mode, &ids)).await
 }
 
 /// Попросить трекер открыть сессию у себя.
@@ -2305,13 +2099,10 @@ async fn place_windows_mqtt(
 /// Зовётся и с машины, которая не является трекером — пункт меню «Open on
 /// <host>» появляется только там, где `canOpenRemote` разрешил, — и со своей же
 /// машины, где Enter вызывает эту же команду напрямую, когда `chooseEnterAction`
-/// отдал `manager`. Развилка транспорта одна и та же в обоих случаях —
-/// `transport_for` по наличию http-адреса. Запрос уходит не из webview, а
-/// отсюда, из Rust (`manager_http.rs`, `ureq`), и cross-origin здесь ни при
-/// чём: это ограничение — про прямой запрос из страницы, которого тут нет и не
-/// было. У ветки MQTT ответа нет по той же причине, что и у фокуса: приёмник
-/// отчитывается в свой лог, а не нам. У ветки http ответ есть, и отказ доезжает
-/// до статуслайна пикера.
+/// отдал `manager`. Запрос уходит не из webview, а отсюда, из Rust
+/// (`manager_http.rs`, `ureq`), и cross-origin здесь ни при чём: это
+/// ограничение — про прямой запрос из страницы, которого тут нет и не было.
+/// Отказ доезжает до статуслайна пикера.
 ///
 /// Право на передний план выдаётся и здесь: просьба кончается либо подъёмом
 /// окна, либо новым терминалом, и оба на той стороне упираются в одно и то же
@@ -2340,42 +2131,25 @@ async fn place_windows_mqtt(
 /// просьба к чужой машине не знает ни нашего стола, ни того, куда там
 /// смотрят.
 #[tauri::command]
-async fn open_session_mqtt(
+async fn open_session(
     app: tauri::AppHandle,
     id: String,
     cwd: Option<String>,
-    base: Option<String>,
     http: Option<String>,
     same_machine: Option<bool>,
     no_autoplace: Option<bool>,
     poller: tauri::State<'_, poller::Poller>,
 ) -> Result<(), String> {
     allow_any_foreground();
-    // Брокер читается на общей дороге, даже когда его нет: терминал и
-    // `openOnActiveDisplay` нужны обеим ветками, а требовать брокер обязана
-    // только та из них, что его действительно спрашивает.
-    let (broker, raw) = config_parts()?;
+    let raw = load_config()?;
     let cwd = cwd.unwrap_or_default().trim().to_string();
     let place = if same_machine.unwrap_or(false) {
         placement(&app, &raw, no_autoplace.unwrap_or(false))
     } else {
-        mqtt::Placement::default()
+        requests::Placement::default()
     };
     let endpoint = http.unwrap_or_default();
-    let result = match transport_for(&endpoint) {
-        Transport::Http => blocking("open_session_mqtt", move || {
-            manager_http::open(&endpoint, &id, &cwd, place)
-        }).await,
-        Transport::Mqtt => {
-            let broker = require_broker(broker)?;
-            // Адрес называет трекер той машины, где стоит окно; свой из
-            // конфига — запасной ход для трекера прежней версии.
-            let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            blocking("open_session_mqtt", move || {
-                mqtt::open(&broker, &base, &id, &cwd, place)
-            }).await
-        }
-    };
+    let result = blocking("open_session", move || manager_http::open(&endpoint, &id, &cwd, place)).await;
     if result.is_ok() {
         // Расписание опроса, а не опрос: терминал поднимется через секунды, и
         // список обязан узнать о нём раньше, чем через минуту бэкоффа.
@@ -2394,38 +2168,23 @@ async fn open_session_mqtt(
 ///
 /// Грамота — как у хоткея, и по той же причине: оба исхода просьбы кончаются
 /// окном, которому нужен передний план.
-///
-/// Транспорт — `transport_for` по наличию http-адреса, как и у соседей.
 #[tauri::command]
-async fn open_project_mqtt(
+async fn open_project(
     app: tauri::AppHandle,
     cwd: String,
-    base: Option<String>,
     http: Option<String>,
     no_autoplace: Option<bool>,
     poller: tauri::State<'_, poller::Poller>,
 ) -> Result<(), String> {
     allow_any_foreground();
-    let (broker, raw) = config_parts()?;
+    let raw = load_config()?;
     // Оговорки «своя ли машина» здесь нет и не нужно: `chooseProjectOpenAction`
     // отдаёт ветку менеджера только на машине самого менеджера.
     let place = placement(&app, &raw, no_autoplace.unwrap_or(false));
     let endpoint = http.unwrap_or_default();
-    let result = match transport_for(&endpoint) {
-        Transport::Http => blocking("open_project_mqtt", move || {
-            manager_http::open_project(&endpoint, &cwd, place)
-        }).await,
-        Transport::Mqtt => {
-            let broker = require_broker(broker)?;
-            // У строки проекта окна нет вовсе: адрес называет трекер машины
-            // менеджера, а не машины окна. Свой из конфига — запасной ход для
-            // трекера прежней версии.
-            let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            blocking("open_project_mqtt", move || {
-                mqtt::open_project(&broker, &base, &cwd, place)
-            }).await
-        }
-    };
+    let result = blocking("open_project", move || {
+        manager_http::open_project(&endpoint, &cwd, place)
+    }).await;
     if result.is_ok() {
         // Расписание опроса, а не опрос: терминал поднимется через секунды, и
         // список обязан узнать о нём раньше, чем через минуту бэкоффа.
@@ -2446,27 +2205,22 @@ fn session_model(model: Option<String>) -> Result<String, String> {
 
 /// Попросить менеджера завести новую сессию в каталоге.
 ///
-/// Отдельная команда, а не флаг у `open_project_mqtt`: на мосту в webview флаг
+/// Отдельная команда, а не флаг у `open_project`: на мосту в webview флаг
 /// стал бы необязательным аргументом, а различает он две разные просьбы с
 /// разными телами. Имя считает пикер и присылает готовым — менеджер списка
 /// занятых имён не ведёт.
 ///
-/// Транспорт — `transport_for` по наличию http-адреса, как и у соседей.
-///
 /// `prompt` — первый промпт новой сессии (`/p <проект> <промпт>`). Непустой
-/// уводит просьбу в действие `terminal-prompt` (`open_prompt`) по тому же
-/// транспорту: промпт обязан доехать и по http, и по MQTT, а не только
-/// местной дорогой.
+/// уводит просьбу в действие `terminal-prompt` (`open_prompt`).
 ///
 /// `model` — модель Ctrl+Enter окна ввода (`session_model`), с промптом и без.
 #[tauri::command]
-async fn new_session_mqtt(
+async fn new_session(
     app: tauri::AppHandle,
     cwd: String,
     name: String,
     prompt: Option<String>,
     model: Option<String>,
-    base: Option<String>,
     http: Option<String>,
     no_autoplace: Option<bool>,
     background: Option<bool>,
@@ -2474,31 +2228,18 @@ async fn new_session_mqtt(
 ) -> Result<(), String> {
     let model = session_model(model)?;
     allow_any_foreground();
-    let (broker, raw) = config_parts()?;
-    // Как и у `open_project_mqtt`: до этой команды доходят только со своей
+    let raw = load_config()?;
+    // Как и у `open_project`: до этой команды доходят только со своей
     // машины — ветку выбирает `chooseProjectOpenAction`.
     let place = placement(&app, &raw, no_autoplace.unwrap_or(false));
     let endpoint = http.unwrap_or_default();
     let prompt = prompt.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
     // Только вместе с промптом: скрытой открывают задачу из окна ввода.
     let background = background.unwrap_or(false);
-    let result = match transport_for(&endpoint) {
-        Transport::Http => blocking("new_session_mqtt", move || match prompt {
-            Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, place, background),
-            None => manager_http::open_new(&endpoint, &cwd, &name, &model, place),
-        }).await,
-        Transport::Mqtt => {
-            let broker = require_broker(broker)?;
-            // Окна ещё нет — сессия только заводится: адрес называет трекер
-            // машины менеджера, а не машины окна. Свой из конфига — запасной
-            // ход для трекера прежней версии.
-            let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            blocking("new_session_mqtt", move || match prompt {
-                Some(prompt) => mqtt::open_prompt(&broker, &base, &cwd, &name, &prompt, &model, place, background),
-                None => mqtt::open_new(&broker, &base, &cwd, &name, &model, place),
-            }).await
-        }
-    };
+    let result = blocking("new_session", move || match prompt {
+        Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, place, background),
+        None => manager_http::open_new(&endpoint, &cwd, &name, &model, place),
+    }).await;
     if result.is_ok() {
         // Расписание опроса, а не опрос: терминал поднимется через секунды, и
         // список обязан узнать о нём раньше, чем через минуту бэкоффа.
@@ -2510,41 +2251,28 @@ async fn new_session_mqtt(
 /// Попросить менеджера открыть новый агент вендора в каталоге — «Open in
 /// Codex», «Open in Antigravity».
 ///
-/// Своя команда и свой топик на вендора (`claude-<vendor>-new` / http
-/// `/claude-wt/<vendor>-new`), а не действие у `claude-session-open`: тела
-/// просьб Claude не меняются. Менеджер запускает
-/// `ccfzf --<vendor>-new <cwd> --kiosk`, имя и права выбирает ccfzf. До этой
-/// команды доходят только со своей машины — ветку выбирает
-/// `chooseProjectOpenAction`, как у `new_session_mqtt`. Вендор без маршрута
-/// отвергается обоими транспортами до запроса.
-///
-/// Транспорт — `transport_for` по наличию http-адреса, как и у соседей.
+/// Своя команда и свой путь на вендора (`/claude-wt/<vendor>-new`), а не
+/// действие у `session-open`: тела просьб Claude не меняются. Менеджер
+/// запускает `ccfzf --<vendor>-new <cwd> --kiosk`, имя и права выбирает ccfzf.
+/// До этой команды доходят только со своей машины — ветку выбирает
+/// `chooseProjectOpenAction`, как у `new_session`. Вендор без маршрута
+/// отвергается до запроса.
 #[tauri::command]
-async fn vendor_new_mqtt(
+async fn vendor_new(
     app: tauri::AppHandle,
     vendor: String,
     cwd: String,
-    base: Option<String>,
     http: Option<String>,
     no_autoplace: Option<bool>,
     poller: tauri::State<'_, poller::Poller>,
 ) -> Result<(), String> {
     allow_any_foreground();
-    let (broker, raw) = config_parts()?;
+    let raw = load_config()?;
     let place = placement(&app, &raw, no_autoplace.unwrap_or(false));
     let endpoint = http.unwrap_or_default();
-    let result = match transport_for(&endpoint) {
-        Transport::Http => blocking("vendor_new_mqtt", move || {
-            manager_http::vendor_new(&endpoint, &vendor, &cwd, place)
-        }).await,
-        Transport::Mqtt => {
-            let broker = require_broker(broker)?;
-            // Окна ещё нет — адрес называет трекер машины менеджера; свой из
-            // конфига — запасной ход для трекера прежней версии.
-            let base = mqtt::resolve_base(&broker, base.unwrap_or_default().trim());
-            blocking("vendor_new_mqtt", move || mqtt::vendor_new(&broker, &base, &vendor, &cwd, place)).await
-        }
-    };
+    let result = blocking("vendor_new", move || {
+        manager_http::vendor_new(&endpoint, &vendor, &cwd, place)
+    }).await;
     if result.is_ok() {
         // Терминал поднимется через секунды — список обязан узнать о нём
         // раньше, чем через минуту бэкоффа.
@@ -2594,8 +2322,9 @@ fn load_config() -> Result<serde_json::Value, String> {
 /// Патч, обнуляющий ключ, отклоняется явно — на любой глубине.
 ///
 /// `merge_patch` вложенные отображения сливает по ключам, а `null` считает
-/// «не отображением» и подменяет блок целиком — так пропал бы `mqtt.password`,
-/// которого форма настроек никогда не загружает и не присылает обратно.
+/// «не отображением» и подменяет блок целиком — так пропало бы всё, чего
+/// форма настроек не загружает и не присылает обратно: например, пароль старого
+/// блока `mqtt:`, который пикер не читает и не трогает.
 /// Сегодняшняя форма такого патча не пришлёт, но если пришлёт когда-нибудь —
 /// лучше внятный отказ здесь, чем молча стёртый пароль.
 ///
@@ -2607,7 +2336,7 @@ fn reject_null_values(patch: &serde_json::Value) -> Result<(), String> {
         for (key, value) in fields {
             if value.is_null() {
                 return Err(format!(
-                    "patch cannot null out key {key}: null would replace the whole block and wipe what the form did not send (mqtt.password, for one)"
+                    "patch cannot null out key {key}: null would replace the whole block and wipe what the form did not send (the password of an old mqtt: block, for one)"
                 ));
             }
             reject_null_values(value)?;
@@ -2618,7 +2347,7 @@ fn reject_null_values(patch: &serde_json::Value) -> Result<(), String> {
 
 /// Закрыть файл от всех, кроме владельца.
 ///
-/// В конфиге лежит `mqtt.password`, а заводит файл теперь не человек своими
+/// В конфиге может лежать пароль (старый блок `mqtt:`), а заводит файл теперь не человек своими
 /// руками, а окно настроек: с обычным umask пароль оказался бы читаем всей
 /// машине. Отказ не фатален — сохранить настройки важнее, чем выставить
 /// режим, — но и молчать о нём нельзя.
@@ -3417,8 +3146,7 @@ async fn open_note(vault: String, note: String) -> Result<(), String> {
 ///
 /// На Windows папку открывают тем же `cmd /c start ""`, что и ссылку, а он
 /// **съедает обратные слэши** и папку не открывает вовсе. Прямой запуск
-/// `explorer.exe` там не сработал тоже — проверено ещё в windows-mqtt
-/// (`src/picker/session-open-helpers.js`), и единственная работающая форма
+/// `explorer.exe` там не сработал тоже — проверено ещё в прежней службе трея, и единственная работающая форма
 /// осталась одна: прямые слэши. Тот же обход стоит в подстановке
 /// `{localPathSlash}` для настроенных человеком действий; здесь он второй раз
 /// не по недосмотру — там путь подставляют в чужой argv, а тут argv наш.
@@ -4025,14 +3753,11 @@ fn answers_hotkey_on(config: &serde_json::Value, windows: bool) -> Option<(Short
 /// Отметки «просмотрено» здесь нет намеренно, как и у пунктов `^K`: окна
 /// встали по местам, но ни в одно из них человек не смотрел.
 ///
-/// Ответа у просьбы нет на ветке MQTT — трекер отчитывается своему человеку
-/// строкой в трее; на ветке http ответ есть, но она попадает туда же, в лог,
-/// а не в статуслайн пикера, — хоткей жмут при скрытом окне, показывать
-/// отказ там некому.
+/// Ответ у просьбы есть, но попадает в лог, а не в статуслайн пикера, —
+/// хоткей жмут при скрытом окне, показывать отказ там некому.
 ///
-/// Транспорт, как и у шести команд, выбирает `transport_for`. Адрес идёт мимо
-/// фронтенда — страница на скрытом окне усыплена целиком, — тем же способом,
-/// каким берётся база: сиблинг `tracker_base` — `place_order::tracker_http`.
+/// Адрес идёт мимо фронтенда — страница на скрытом окне усыплена целиком, —
+/// берёт его `place_order::tracker_http`.
 fn tile_press(app: &tauri::AppHandle) {
     // Идемпотентно: уже скрытое окно повторно не гасит.
     hide_window(app, Win::Picker);
@@ -4088,7 +3813,7 @@ fn tile_press(app: &tauri::AppHandle) {
         ccfzf_log!("no windows of this machine are known, not asking for a tile layout");
         return;
     }
-    let body = match mqtt::place_payload("tile", &ids) {
+    let body = match requests::place_payload("tile", &ids) {
         Ok(b) => b,
         Err(e) => {
             ccfzf_log!("cannot ask for a tile layout: {e}");
@@ -4114,9 +3839,9 @@ struct PlaceContext {
 /// Собрать `PlaceContext` вокруг уже добытого ответа агрегатора. `None` —
 /// конфиг не читается, и это уже сказано в журнале.
 fn place_context(state: serde_json::Value, what: &str) -> Option<PlaceContext> {
-    // Молчаливый откат на `Null` выглядел бы как «брокер не настроен» и для
-    // битого конфига, и для настоящего отсутствия mqtt. Та же строка, за
-    // которую уже заплачено расследованием занятого `Ctrl+F11`.
+    // Молчаливый откат на `Null` выглядел бы одинаково для битого конфига и
+    // для настоящего отсутствия настройки. Та же строка, за которую уже
+    // заплачено расследованием занятого `Ctrl+F11`.
     let raw = match load_config() {
         Ok(v) => v,
         Err(e) => {
@@ -4141,45 +3866,17 @@ fn place_context(state: serde_json::Value, what: &str) -> Option<PlaceContext> {
 
 /// Отправить готовое тело просьбы о раскладке трекеру своей машины.
 ///
-/// Транспорт, как и у шести команд, выбирает `transport_for`. Адрес идёт мимо
-/// фронтенда — страница на скрытом окне усыплена целиком, — тем же способом,
-/// каким берётся база: сиблинг `tracker_base` — `place_order::tracker_http`.
-/// Ответа у просьбы нет на ветке MQTT; на ветке http он есть, но попадает в
-/// журнал, а не в статуслайн: хоткей жмут при скрытом окне.
+/// Адрес идёт мимо фронтенда — страница на скрытом окне усыплена целиком, —
+/// берёт его `place_order::tracker_http`. Запасной дороги нет: разложить окна
+/// сам пикер не умеет ни на одной системе. Отказ, в том числе «нет адреса»,
+/// попадает в журнал — иначе он неотличим от сломанной клавиши.
 fn send_place(ctx: PlaceContext, body: String, what: &'static str) {
     let endpoint = place_order::tracker_http(&ctx.state, &ctx.host);
-    match transport_for(&endpoint) {
-        Transport::Http => {
-            tauri::async_runtime::spawn_blocking(move || {
-                if let Err(e) = manager_http::place_body(&endpoint, body) {
-                    ccfzf_log!("cannot ask for {what}: {e}");
-                }
-            });
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(e) = manager_http::place_body(&endpoint, body) {
+            ccfzf_log!("cannot ask for {what}: {e}");
         }
-        Transport::Mqtt => {
-            let broker = mqtt::broker_from_config(&ctx.raw);
-            if !broker.is_configured() {
-                // Запасной дороги у раскладки нет: разложить окна сам пикер не
-                // умеет ни на одной системе — этим занят трекер. Молчать
-                // нельзя, иначе ненастроенный брокер неотличим от сломанной
-                // клавиши.
-                ccfzf_log!("cannot ask for {what}: {}", broker.refusal());
-                return;
-            }
-            // Адрес называет трекер строки, а не конфиг: у каждой машины свой
-            // префикс топиков. Пустое имя откатывает `resolve_base` на
-            // `<config.base>/windows` — так пикер вёл себя до появления поля и
-            // обязан вести себя со старым трекером.
-            let base = mqtt::resolve_base(&broker, &place_order::tracker_base(&ctx.state, &ctx.host));
-            // Публикация ждёт подтверждения брокера до пяти секунд — держать
-            // на этом потоке, из которого плагин зовёт обработчик, нельзя.
-            tauri::async_runtime::spawn_blocking(move || {
-                if let Err(e) = mqtt::place_body(&broker, &base, &body) {
-                    ccfzf_log!("cannot ask for {what}: {e}");
-                }
-            });
-        }
-    }
+    });
 }
 
 /// Нажали хоткей раскладки группы head.
@@ -4235,7 +3932,7 @@ fn group_press(app: &tauri::AppHandle) {
             ccfzf_log!("the highlighted row is not in a head group, not asking for a group layout");
             return;
         }
-        let body = match mqtt::group_payload(&groups, selected.as_deref()) {
+        let body = match requests::group_payload(&groups, selected.as_deref()) {
             Ok(b) => b,
             Err(e) => {
                 ccfzf_log!("cannot ask for a group layout: {e}");
@@ -4632,9 +4329,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             usage::feature_used, hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
-            copy_to_clipboard, load_ui, save_ui, focus_window_mqtt, unread_session_mqtt, seen_session_mqtt, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
-            restore_snapshot_mqtt, place_windows_mqtt, set_picker_selection, open_session_mqtt, open_project_mqtt,
-            new_session_mqtt, vendor_new_mqtt,
+            copy_to_clipboard, load_ui, save_ui, focus_window, unread_session, seen_session, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
+            restore_snapshot, place_windows, set_picker_selection, open_session, open_project,
+            new_session, vendor_new,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
             set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, session_false_call, task_status, task_statuses, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
@@ -4913,15 +4610,6 @@ fn main() {
                 false,
                 None::<&str>,
             )?;
-            // Подпись связи с брокером — над версией, по той же причине:
-            // её читают, а не нажимают. Текст правит сторож (`mqtt_status`).
-            let mqtt_item = MenuItem::with_id(
-                app,
-                "mqtt",
-                mqtt_status::Link::Connecting.menu_label(),
-                false,
-                None::<&str>,
-            )?;
             // Порядок пунктов — порядок `MODE_MENU`: сперва общий список, за
             // ним режимы, и лишь потом служебное. Пункты-режимы нажимают
             // каждый день, «Settings…» и «Quit» — редко.
@@ -4936,7 +4624,6 @@ fn main() {
             items.push(&reopen_item);
             items.push(&settings_item);
             items.push(&quit_item);
-            items.push(&mqtt_item);
             items.push(&version_item);
             let tray_menu = Menu::with_items(app, &items)?;
             let tray = TrayIconBuilder::new()
@@ -4967,12 +4654,12 @@ fn main() {
                         });
                     }
                     // Та же работа, что и у хоткея, той же функцией: второй
-                    // сбор просьбы разошёлся бы с первым молча — публикация
+                    // сбор просьбы разошёлся бы с первым молча — просьба
                     // прошла бы, а окна встали бы не в том порядке.
                     //
                     // Вызовом на месте, а не через spawn, в отличие от
                     // «Settings…»: окна эта ветка не создаёт, а гашение пикера
-                    // и чтение конфига цикл событий не занимают. Публикация и
+                    // и чтение конфига цикл событий не занимают. Просьба и
                     // так уходит в `spawn_blocking` внутри.
                     "tile" => tile_press(app),
                     // Сначала показ, потом просьба: у скрытого пикера WebView2
@@ -5015,7 +4702,6 @@ fn main() {
                 .build(app)?;
             app.manage(tray_unread::TrayLook::new(app.handle().clone(), tray.id().clone(), tray_icon()));
             apply_tray_icon_color(app.handle(), &config);
-            spawn_mqtt_watch(app.handle().clone(), mqtt_item);
             app.manage(tray_unread::Unread::default());
             // Менеджер с режимом ответов есть только на Windows. Проверка в
             // рантайме, а не `#[cfg]`: код собирается везде и мёртвым не числится.
@@ -5104,11 +4790,11 @@ mod tests {
     fn every_branch_that_ends_in_a_terminal_starts_a_burst() {
         let src = include_str!("main.rs");
         for name in [
-            "async fn restore_snapshot_mqtt(",
-            "async fn open_session_mqtt(",
-            "async fn open_project_mqtt(",
-            "async fn new_session_mqtt(",
-            "async fn vendor_new_mqtt(",
+            "async fn restore_snapshot(",
+            "async fn open_session(",
+            "async fn open_project(",
+            "async fn new_session(",
+            "async fn vendor_new(",
             "fn spawn_detached(",
         ] {
             let body = src
@@ -5370,6 +5056,24 @@ mod tests {
         std::fs::write(&path, "   \n\n").unwrap();
         write_config(&path, &serde_json::json!({"sshHost": "host"})).unwrap();
         assert!(!path.with_extension("yaml.bak").exists());
+    }
+
+    /// Старый блок `mqtt:` пикер не читает, но и не трогает: конфиг с ним
+    /// читается как прежде, а сохранение настроек оставляет его ключ в ключ.
+    #[test]
+    fn an_old_mqtt_block_is_read_past_and_saved_as_it_was() {
+        let path = temp_config_path("old-mqtt-block");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let block = "mqtt:\n  enabled: false\n  host: mqtts://broker.example:8883\n  port: 8883\n  \
+                     user: someone\n  password: secret\n  base: home/room/pc\n  ca: /etc/ca.pem\n";
+        std::fs::write(&path, format!("sshHost: old\n{block}")).unwrap();
+        let old: serde_yaml::Value = serde_yaml::from_str(block).unwrap();
+
+        write_config(&path, &serde_json::json!({"sshHost": "new"})).unwrap();
+
+        let saved: serde_yaml::Value = serde_yaml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved["sshHost"], "new");
+        assert_eq!(saved["mqtt"], old["mqtt"]);
     }
 
     /// `mqtt: null` в патче отклоняется, а не подменяет блок целиком — иначе
@@ -6236,7 +5940,7 @@ mod tests {
     ///
     /// Значение без ветки — самый тихий отказ из возможных: конфиг прочитан,
     /// нажатие прошло, `match` свалился в общую ветку, и клавиша сделала не
-    /// то, что выбрано. Ни ошибки, ни следа: ответа у публикации нет.
+    /// то, что выбрано. Ни ошибки, ни следа.
     ///
     /// Сторож текстовый по той же причине, что и соседний: настоящий вызов
     /// требует `AppHandle`, которого в тестах нет.
@@ -7270,22 +6974,6 @@ actions:
         assert_eq!(h, WIDE_SIZE.1);
     }
 
-    /// Правило выбора транспорта — одной функцией, а не условием по месту в
-    /// шести командах: разойдись копии, одна просьба ушла бы http, соседняя
-    /// MQTT, и объяснялось бы это «иногда не работает».
-    #[test]
-    fn transport_follows_the_address_only() {
-        assert_eq!(super::transport_for("windows-box:9722"), super::Transport::Http);
-        assert_eq!(super::transport_for(""), super::Transport::Mqtt);
-        assert_eq!(super::transport_for("   "), super::Transport::Mqtt);
-    }
-
-    /// `split_targets` — единственное место, где транспорт для нескольких
-    /// целей выбирается не одним `match`, а парой фильтров: опечатка во
-    /// втором (`== Http` вместо `== Mqtt`) отправила бы http-цель туда же, во
-    /// второй раз, — ровно запрещённое удвоение. Три проверки ловят её порознь:
-    /// http-список не должен нести пустых адресов, mqtt-список — непустых, а
-    /// сумма долей — быть равна списку целиком (ни потери, ни задвоения).
     /// Две просьбы к трекерам сессии делят одно тело, и разнятся только
     /// адресом: перепутай плечи в `SessionAsk` — Shift+клик отматывал бы
     /// «просмотрено» вместо того, чтобы гасить кнопку окна. Маршрут виден в
@@ -7293,8 +6981,8 @@ actions:
     #[test]
     fn each_session_ask_goes_to_its_own_route() {
         for (ask, route, command) in [
-            (super::SessionAsk::Unread, "/claude-wt/session-unread", "unread_session_mqtt"),
-            (super::SessionAsk::Seen, "/claude-wt/session-seen", "seen_session_mqtt"),
+            (super::SessionAsk::Unread, "/claude-wt/session-unread", "unread_session"),
+            (super::SessionAsk::Seen, "/claude-wt/session-seen", "seen_session"),
         ] {
             assert_eq!(
                 ask.http("bad", "id"),
@@ -7302,27 +6990,5 @@ actions:
             );
             assert_eq!(ask.command(), command);
         }
-    }
-
-    #[test]
-    fn split_targets_sends_each_target_through_exactly_one_transport() {
-        let targets = vec![
-            super::Target { base: "home/mac/windows".to_string(), http: String::new() },
-            super::Target {
-                base: "home/pc/windows".to_string(),
-                http: "windows-box:9722".to_string(),
-            },
-        ];
-        let (http, mqtt) = super::split_targets(&targets);
-
-        assert_eq!(http.len(), 1, "windows-box:9722 обязана попасть в http-список");
-        assert_eq!(http[0].http, "windows-box:9722");
-        assert!(http.iter().all(|t| !t.http.trim().is_empty()), "в http-список попала mqtt-цель");
-
-        assert_eq!(mqtt.len(), 1, "цель без адреса обязана попасть в mqtt-список");
-        assert_eq!(mqtt[0].base, "home/mac/windows");
-        assert!(mqtt.iter().all(|t| t.http.trim().is_empty()), "в mqtt-список попала http-цель");
-
-        assert_eq!(http.len() + mqtt.len(), targets.len(), "цель потерялась или задвоилась");
     }
 }

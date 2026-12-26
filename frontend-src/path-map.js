@@ -232,7 +232,7 @@
    *
    * `{localPathSlash}` существует ради одной подтверждённой мелочи: `cmd /c
    * start` съедает обратные слэши и папку не открывает. Тот же обход стоял в
-   * windows-mqtt (`src/picker/session-open-helpers.js`).
+   * прежней службе трея.
    */
   function buildActionArgv(action, paths) {
     const { localPath = '', remotePath = '' } = paths || {};

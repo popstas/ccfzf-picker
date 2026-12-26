@@ -94,7 +94,7 @@ test('сессия находится по имени своего окна, а 
     title: 'Active sessions',
     sessions: [{
       id: 'aaaa1111-aaaa-bbbb-cccc-000000000001',
-      label: 'esm-migration', cwd: '/home/user/windows-mqtt',
+      label: 'esm-migration', cwd: '/home/user/windows-tray',
       windowTitle: 'tray-build-time',
     }],
   }];

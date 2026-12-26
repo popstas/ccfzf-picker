@@ -2,8 +2,8 @@
 //
 // Просьба уходит ключом `noAutoplace` в теле `claude-session-open`, а пометку
 // ставит менеджер на той стороне (`placeByCursor` в windows11-manager).
-// Ответа у публикации нет, поэтому ошибка здесь не краснеет нигде: тело
-// уедет верной формы, брокер подтвердит, окно откроется — и через секунду
+// Менеджер отвечает «ок» и без пометки, поэтому ошибка здесь не краснеет нигде: тело
+// уедет верной формы, менеджер примет, окно откроется — и через секунду
 // уползёт в слот, где эта сессия жила вчера. Ровно тот симптом, ради которого
 // модификатор и заведён.
 const { test } = require('node:test');
@@ -29,7 +29,7 @@ function bodyOf(name, opts, args = '') {
   const sent = {};
   const ctx = {
     invoke: (cmd, args) => { sent[cmd] = args || {}; return Promise.resolve(); },
-    CONFIG: { windowHost: 'pc-win', mqtt: { configured: true } },
+    CONFIG: { windowHost: 'pc-win' },
     lastState: { windowHost: 'pc-win', windowPid: 4242, sessions: [] },
     // Модификатор — про просьбу к менеджеру, а под Windows у своей строки
     // просьбы нет вовсе: там открывается папка. Сторож про первую дорогу.
@@ -49,13 +49,10 @@ function bodyOf(name, opts, args = '') {
     takenSessionNames: () => [],
     newSession: () => Promise.resolve(),
     markSeen: () => Promise.resolve(),
-    openManagerHere: () => ({ host: 'pc-win', mqttBase: 'windows/pc-win' }),
-    managerBase: () => 'windows/pc-win',
-    // Пустой адрес — mqtt-ветка: этот сторож про тело просьбы `noAutoplace`, а
-    // не про развилку транспорта, и она у него не предмет.
-    managerHttpHere: () => '',
+    openManagerHere: () => ({ host: 'pc-win' }),
+    managerHttpHere: () => 'pc-win:9722',
     // Достижимость менеджера — заглушка с тем же именем, что и у настоящего
-    // помощника: этот сторож про тело просьбы, а не про развилку транспорта.
+    // помощника: этот сторож про тело просьбы.
     managerReachable: () => true,
     render: () => {},
     error: '',
@@ -71,12 +68,12 @@ function bodyOf(name, opts, args = '') {
 // Четыре просьбы, кончающиеся новым окном терминала. Забудь любую — и модификатор
 // работал бы через раз: строка сессии слушалась бы, а строка проекта молчала.
 const BRANCHES = [
-  ['openViaManager', 'open_session_mqtt'],
-  ['openProjectRow', 'open_project_mqtt'],
-  ['newSessionHere', 'new_session_mqtt'],
+  ['openViaManager', 'open_session'],
+  ['openProjectRow', 'open_project'],
+  ['newSessionHere', 'new_session'],
   // «Open in Codex» и «Open in Antigravity» — тоже новое окно терминала у
   // менеджера. Третий элемент — аргумент сразу после строки.
-  ['vendorNewHere', 'vendor_new_mqtt', "'codex'"],
+  ['vendorNewHere', 'vendor_new', "'codex'"],
 ];
 
 for (const [fn, command, args] of BRANCHES) {

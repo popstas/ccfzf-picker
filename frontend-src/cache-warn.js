@@ -37,10 +37,10 @@
   // статуслайне без конца и перебивал бы ею отказ ssh.
   const CACHE_WARN_RETRY_MS = 60 * 1000;
 
-  const targetKey = t => `${t.base}|${t.http}`;
+  const targetKey = t => t.http;
 
   /**
-   * Наборы по трекерам: ключ `base|http` → `{target, body}`.
+   * Наборы по трекерам: ключ — http-адрес → `{target, body}`.
    *
    * `rows` — строки buildSessionList **до** отсевов списка: мигать должно и
    * то, что человек сейчас не показывает. В набор идёт сессия с меткой кеша,
@@ -90,9 +90,8 @@
     }
     if (wakes.length) {
       const all = [...wakes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      // Запись машины той же формы `{host, mqttBase}`, что и окно, и mqttBase у
-      // них от агрегатора один — ключ совпадает с целью строк, второго набора
-      // тому же трекеру не выходит.
+      // Запись машины называет host так же, как окно, и адрес выходит тот же:
+      // ключ совпадает с целью строк, второго набора тому же трекеру нет.
       const hosts = { sessionWindows: (state || {}).windowHosts || [] };
       for (const target of windowsApi.unreadTargets(hosts, state, from)) ensure(target).body.wakes = all;
     }

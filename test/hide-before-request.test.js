@@ -37,7 +37,7 @@ function callsOf(name, extra = {}, args = '') {
   const ctx = {
     invoke: (cmd) => { calls.push(cmd); return Promise.resolve(); },
     // Ровно то, чем эти четыре функции пользуются снаружи себя.
-    CONFIG: { windowHost: 'pc-win', mqtt: { configured: true } },
+    CONFIG: { windowHost: 'pc-win' },
     lastState: { windowHost: 'pc-win', windowPid: 4242, sessions: [] },
     lastSessions: [],
     // Система пикера: под Windows у openProjectRow своя ветка (папка вместо
@@ -59,7 +59,7 @@ function callsOf(name, extra = {}, args = '') {
     },
     // Отсев тусклых строк из раскладки — не предмет этого сторожа: он про
     // порядок вызовов. Настройка нужна placeWindows снаружи себя, как и
-    // `focusBase` рядом.
+    // `focusHttp` рядом.
     staleSettings: () => ({ enabled: false }),
     snoozeOptsFor: () => undefined,
     rows: [ROW],
@@ -71,17 +71,12 @@ function callsOf(name, extra = {}, args = '') {
     inBackground: () => false,
     // Адрес машины — не предмет этого сторожа, он про порядок вызовов; тут
     // достаточно заглушки с тем же именем, что и у настоящих помощников.
-    // Пустая строка — mqtt-ветка, как вело себя всё до появления http;
-    // http-ветку проверяет отдельный блок тестов ниже, переопределяя обе
-    // заглушки своим адресом.
-    openManagerHere: () => ({ host: 'pc-win', mqttBase: 'windows/pc-win' }),
-    focusBase: () => 'windows/pc-win',
-    focusHttp: () => '',
-    managerBase: () => 'windows/pc-win',
-    managerHttpHere: () => '',
+    openManagerHere: () => ({ host: 'pc-win' }),
+    focusHttp: () => 'pc-win:9722',
+    managerHttpHere: () => 'pc-win:9722',
     // Достижимость менеджера — тоже не предмет этого сторожа: он про порядок
-    // вызовов, а не про развилку транспорта. Заглушка с тем же именем, что и
-    // у настоящего помощника, — та же дорога, что у managerBase рядом.
+    // вызовов. Заглушка с тем же именем, что и
+    // у настоящего помощника, — та же, что у managerHttpHere рядом.
     managerReachable: () => true,
     render: () => {},
     error: '',
@@ -98,17 +93,17 @@ function callsOf(name, extra = {}, args = '') {
 
 const BRANCHES = [
   // Второй аргумент — `raiseOnly`: клик по имени в Answer окно не гасит.
-  ['focusSession', 'focus_window_mqtt', 'false'],
-  ['openProjectRow', 'open_project_mqtt'],
-  ['newSessionHere', 'new_session_mqtt'],
+  ['focusSession', 'focus_window', 'false'],
+  ['openProjectRow', 'open_project'],
+  ['newSessionHere', 'new_session'],
   // «Open in Codex» и «Open in Antigravity» кончаются новым окном агента у
   // менеджера — то же правило. Третий элемент — аргумент сразу после строки.
-  ['vendorNewHere', 'vendor_new_mqtt', "'codex'"],
-  ['openViaManager', 'open_session_mqtt'],
+  ['vendorNewHere', 'vendor_new', "'codex'"],
+  ['openViaManager', 'open_session'],
   // Пятая ветка: разложенные окна трекер выводит на передний план
   // (macos-windows-manager v0.4.0), то есть кончается она окном — и правило
   // про гашение до просьбы у неё то же.
-  ['placeWindows', 'place_windows_mqtt'],
+  ['placeWindows', 'place_windows'],
   // Шестая: сессию Claude Desktop открывает само приложение по ссылке
   // `claude://resume`, то есть ветка тоже кончается чужим окном. На маке
   // пикер вдобавок `alwaysOnTop` — погасив себя после, он накрыл бы окно,
@@ -119,26 +114,6 @@ const BRANCHES = [
 for (const [fn, command, args] of BRANCHES) {
   test(`${fn} гасит пикер до просьбы, а не после`, async () => {
     const calls = await callsOf(fn, {}, args);
-    assert.ok(calls.includes(command), `${fn} не отправила ${command}: ${calls.join(', ')}`);
-    assert.strictEqual(calls.indexOf('hide_picker'), 0,
-      `${fn} должна гасить пикер первой, а вызвала: ${calls.join(', ')}`);
-    assert.ok(calls.indexOf('hide_picker') < calls.indexOf(command),
-      `${fn} гасит пикер после просьбы — окно потеряет фокус: ${calls.join(', ')}`);
-  });
-}
-
-// Правило про гашение до просьбы общее для обоих транспортов: страница не
-// решает, каким транспортом уйдёт просьба, — это делает Rust (`transport_for`
-// по наличию http-адреса), а страница лишь гасит себя раньше любого invoke.
-// Тот же список веток, но с непустым http-адресом у `focusHttp`/
-// `managerHttpHere`, — чтобы находка транспорта на Rust-стороне не осталась
-// незамеченной, если бы страница вдруг стала решать порядок по нему сама.
-for (const [fn, command, args] of BRANCHES) {
-  test(`${fn} гасит пикер до просьбы и на http-ветке`, async () => {
-    const calls = await callsOf(fn, {
-      focusHttp: () => 'windows-box:9722',
-      managerHttpHere: () => 'windows-box:9722',
-    }, args);
     assert.ok(calls.includes(command), `${fn} не отправила ${command}: ${calls.join(', ')}`);
     assert.strictEqual(calls.indexOf('hide_picker'), 0,
       `${fn} должна гасить пикер первой, а вызвала: ${calls.join(', ')}`);

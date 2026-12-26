@@ -24,8 +24,7 @@ windows11-manager, раздел «Контракт».
   `manager_terminal` (он и отдаёт `127.0.0.1:<порт>`); страничный `managerHttpHere()` через `openManager` на
   машине без своего трекера отдаёт адрес чужой машины (на этом уже ловили
   `placeWindows`). Своего трекера с http нет — отказ «this machine's manager
-  has no http address» в панели, MQTT не пробуется: у публикации нет ответа, а
-  без кадра нечего рисовать.
+  has no http address» в панели: без кадра нечего рисовать.
 
 - **С телефона к менеджеру ходят через ssh-туннель на его loopback**
   (`web/`, `deploy/ccfzf-web-tunnel.service`, установка — `docs/web.md`):
@@ -33,8 +32,8 @@ windows11-manager, раздел «Контракт».
   Loopback-защиту менеджера ради телефона не ослаблять: маршруты печатают в
   терминал, а вход и проверка `Origin` живут в службе (`web/server.js`). Список
   команд телефона — в `web/commands.js`, всё вне него отвечает отказом: `poll_now`, `load_config`,
-  `answers_frame`, `answers_press`, `session_answers`, `seen_session_mqtt`, `unread_session_mqtt`,
-  `focus_window_mqtt`, `list_skills`, `suggest_session_name`, `new_session_mqtt`. Запуск и отправку
+  `answers_frame`, `answers_press`, `session_answers`, `seen_session`, `unread_session`,
+  `focus_window`, `list_skills`, `suggest_session_name`, `new_session`. Запуск и отправку
   ответа сами не повторять.
 - **Роли `answers` имя машины менеджера (`windowHost`) не отдаётся** (`web/shim.js`, `load_config`):
   с ним на телефоне оживают клик по имени сессии (поднять окно на PC) и «разрешить» — печать в чужую
@@ -249,8 +248,7 @@ windows11-manager, раздел «Контракт».
   закрытое окно `claude-focus {id}` менеджер делает restore и отвечает 200,
   поэтому клик по имени (и только он) шлёт `raiseOnly: true` — тогда ответ
   `{ok: false, reason}` и есть отказ (`raise_refusal` в `manager_http.rs`); `e`
-  и Enter тело ответа не читают. По MQTT `raiseOnly` уходит в теле, а причины
-  не будет: ответа у публикации нет. **Answer клик по имени не гасит** (Стас
+  и Enter тело ответа не читают. **Answer клик по имени не гасит** (Стас
   23.12): `focusSession` с `raiseOnly` не зовёт `hide_picker`, а при pin `off`
   до просьбы ставит `once` — окно не гаснет по blur и уходит из «поверх всех»,
   так что поднятое окно сессии его не теряет под собой и не прячется под ним.
