@@ -332,11 +332,11 @@ last session, the reason shows the next time Answer opens.
 The panel header is the session's list row: its name and marks, and on the right
 the context used, the prompt cache timer, the message count and the age, with the
 colours and the `context` / `cache` / `prompts` switches of the list (a session
-that is not in the list gets only its name and state). In a narrow window the
+that is not in the list gets only its name and state; the session id is not shown). In a narrow window the
 name is cut, not these figures.
 `Ctrl+↑` / `Ctrl+↓` page through the session's recent significant answers —
 questions and the summaries the agent marked — and the header then says
-`answer 2 of 3 · 00:19` (`· summary` for a marked one). The mode opens on the
+`answer 2 of 3 · 00:19`. The mode opens on the
 newest unanswered one if there is any. Unanswered questions can be answered from
 an older message too; answered or superseded ones are read only, and the panel
 says why. Picks and typed text stay with their own message.
@@ -563,7 +563,7 @@ the panel says so.
 
 A Claude Code session that closed itself (`claude-wt session close --self`) with
 a final summary stays in Answer until it is read, for up to 7 days. It comes
-after all live sessions, its header says `session closed`, and the keys under `?`
+after all live sessions, its header says `closed`, and the keys under `?`
 are `q seen · e reopen · ^R refresh · Tab next · Esc close · Shift+Q false call`
 plus the paging keys: `w`, `s` and `t` answer `the session is closed`; so do `r`
 and `Enter` when the session cannot be replied to. `q` marks it read;
@@ -577,8 +577,7 @@ report closed sessions; with older ones everything works as before.
 
 **Replying to a closed session.** A closed Claude Code session — one that
 closed itself, or any closed one Answer shows because it has no window — can be
-replied to on its latest message: the header says `session closed · reply
-reopens it in background`, and choices, `r`, `Enter`, `Send` and comments work
+replied to on its latest message: the header says `closed`, and choices, `r`, `Enter`, `Send` and comments work
 as usual. Sending starts the session again minimized, without a taskbar button
 and without taking focus, and passes the answer as its first message; meanwhile
 the panel says `reopening the session…` (up to 30 seconds): the reply field is

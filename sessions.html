@@ -964,6 +964,8 @@
             font-size: 11px; color: var(--fg-dim); white-space: nowrap;
             font-variant-numeric: tabular-nums;
         }
+        /* В шапке Answer id не нужен (Стас 27.12), галка `id` — про список. */
+        .ans-row .sid { display: none; }
         /* Буква модели исполнителя (modelNameHtml) — в правом углу под id.
            Размер и тусклость те же, что у id: это подсказка рядом, а не
            колонка; полужирная — одна буква в 11px иначе теряется. Плавает

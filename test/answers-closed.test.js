@@ -42,7 +42,7 @@ test('причина переводится', () => {
 });
 
 test('шапка закрытой несёт метку — и со строкой списка, и без неё', () => {
-  const label = /<span class="ans-waiting ans-closed">session closed<\/span>/;
+  const label = /<span class="ans-waiting ans-closed">closed<\/span>/;
   assert.match(PickerAnswers.render(closed()), label);
   assert.match(PickerAnswers.render(closed(), 0, { headHtml: '<b>demo-session</b>' }), label);
   assert.doesNotMatch(PickerAnswers.render(closed({ closed: undefined })), label);
@@ -232,15 +232,14 @@ test('resumable: w, s, t — только подсказка, и без метк
   }
 });
 
-test('resumable: метка с пояснением и клавиши без w, s, t', () => {
-  const label = /ans-closed">session closed<\/span><span class="ans-waiting">reply reopens it in background<\/span>/;
+test('resumable: метка closed и клавиши без w, s, t', () => {
+  const label = /ans-closed">closed<\/span><\/div>/;
   for (const state of [resumable(), resumable({ closed: undefined })]) {
     const html = PickerAnswers.render(state, 0, { statusKey: true });
     assert.match(html, label);
     assert.strictEqual(keysOf(html), 'q seen · e reopen · ^R refresh · Tab next · Enter or r reply · Esc close · Shift+Q false call');
   }
   assert.match(keysOf(PickerAnswers.render(asking())), /q seen · e reopen · \^R refresh · Tab next · Esc close · r reply/);
-  assert.doesNotMatch(PickerAnswers.render(closed()), /reopens it/);
 });
 
 test('resumable: на время отправки — reopening the session… у кнопки Send', () => {

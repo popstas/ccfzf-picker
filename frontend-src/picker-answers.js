@@ -1251,11 +1251,10 @@
       head.push(`<span class="ans-title">${[esc(f.name || f.id), esc(f.state || '')].filter(Boolean).join(' · ')}</span>`);
     }
     const closed = f.closed || f.resumable;
-    if (closed) head.push('<span class="ans-waiting ans-closed">session closed</span>');
-    if (f.resumable) head.push('<span class="ans-waiting">reply reopens it in background</span>');
+    if (closed) head.push('<span class="ans-waiting ans-closed">closed</span>');
     const h = f.history && f.history.total > 1 ? f.history : null;
     if (h) {
-      const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'marked' ? 'summary' : h.kind === 'log' ? 'log' : ''];
+      const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'log' ? 'log' : ''];
       head.push(`<span class="ans-waiting ans-history">${esc(about.filter(Boolean).join(' · '))}</span>`);
     }
     // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
