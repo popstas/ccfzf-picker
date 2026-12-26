@@ -108,7 +108,7 @@ function page(frame, { rows = [{ id: 's1', label: 'row one', cwd: '/p' }], seenF
     managerHttpHere: () => 'http://127.0.0.1:9722',
     showNotice: text => log.notices.push(text),
     answersState: frame && A.initialState(frame),
-    answersBusy: false,
+    answersBusy: false, answersReopening: new Set(),
     answersDone: new Set(),
     answersPicks: new Map(),
     answersReplies: new Map(),

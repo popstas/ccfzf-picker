@@ -143,7 +143,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     answersState: initialState(frames.s1),
     answersByHotkey: false,
     answersSeq: 0,
-    answersLog: null, answersBusy: false,
+    answersLog: null, answersBusy: false, answersReopening: new Set(),
     answersDone: new Set(), falseCallFailed: '',
     answersNotes: new Map(),
     answersPicks: new Map(),

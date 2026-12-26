@@ -91,7 +91,7 @@ test('answers-open по другой сессии грузит её, комме�
   const review = id => ({ version: 'v', id, name: id, state: 'idle', at: 1, kind: 'review', text: 't', notesOk: true, waiting: [] });
   const ctx = run({
     ROLE: 'answers', CONFIG: { answersIncludeSeen: false }, window: { PickerAnswers, getSelection: () => ({ removeAllRanges() {} }) },
-    answersState: PickerAnswers.initialState(review('s1')), answersSeq: 0, answersLog: null, answersBusy: false, answersDone: new Set(), falseCallFailed: '',
+    answersState: PickerAnswers.initialState(review('s1')), answersSeq: 0, answersLog: null, answersBusy: false, answersReopening: new Set(), answersDone: new Set(), falseCallFailed: '',
     answersDraft: { key: 's1', note: null, quote: 'q', at: 0 }, answersBox: { value: 'мой', hidden: false },
     answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(),
     keepDraft: () => {}, focusSearch: () => {}, syncReplyBox: () => {}, render: () => {}, showMode: () => {}, showLast: () => {},

@@ -160,7 +160,8 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ cmd, args }),
         // Зависший запрос держал бы отправку занятой навсегда.
-        signal: AbortSignal.timeout(30000),
+        // Отправке `resumable` служба сама даёт 30 с — страница ждёт чуть дольше неё.
+        signal: AbortSignal.timeout(args?.resumable ? 35000 : 30000),
       });
       if (res.ok) reply = await res.json();
     } catch { /* обрыв сети или не JSON — разбирается ниже */ }

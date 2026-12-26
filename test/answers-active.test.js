@@ -36,7 +36,7 @@ function page({ first = frame({ active: true }), rows = [SEEN], unreadError = nu
     CONFIG: { answersIncludeSeen: true, windowHost: 'win' },
     answersState: PickerAnswers.errorState('Loading…'),
     answersSeq: 0,
-    answersLog: null, answersBusy: false,
+    answersLog: null, answersBusy: false, answersReopening: new Set(),
     answersEnding: false,
     answersDraft: null,
     answersPicks: new Map(),

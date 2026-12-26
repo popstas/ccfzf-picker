@@ -460,3 +460,13 @@ test('focus_window_mqtt: ok:false в ответе 200 — отказ с прич
   reply = { ok: false };
   assert.strictEqual((await invoke(port, 'focus_window_mqtt', { id: UUID })).json.error, 'the manager did not raise the window');
 });
+
+test('answers_press resumable: ждёт свой долгий срок, тело прежнее', async (t) => {
+  const server = http.createServer((req, res) => { req.resume(); setTimeout(() => res.end('{"result":"sent"}'), 150); });
+  const managerPort = await listen(server);
+  t.after(() => close(server));
+  const { port } = await setup(t, { managerPort, pressTimeoutMs: 20, resumeTimeoutMs: 5000 });
+  const body = { id: UUID, picks: [] };
+  assert.strictEqual((await invoke(port, 'answers_press', { body, resumable: true })).json.value.result, 'sent');
+  assert.match((await invoke(port, 'answers_press', { body })).json.error, /no reply from the manager/);
+});

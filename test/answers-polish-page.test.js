@@ -44,7 +44,7 @@ function page({ frame = review('s1', ['s1', 's2']), endReply = { ok: true } } = 
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'next' },
     answersState: PickerAnswers.initialState(frame),
-    answersBusy: false,
+    answersBusy: false, answersReopening: new Set(),
     answersEnding: false,
     answersDone: new Set(),
     answersNotes: new Map(),

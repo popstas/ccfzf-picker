@@ -1640,6 +1640,9 @@
   // Номер догрузки последнего сообщения: опоздавшая не пишет.
   let answersLastSeq = 0;
   let answersBusy = false;
+  // Сессии, которые сейчас поднимаются ответом (`resumable`, до 30 с): общий
+  // `answersBusy` они не занимают — другим сессиям в это время отвечают.
+  const answersReopening = new Set();
   // Идёт закрытие сессии по `w` (до ~15 с): второе `w` команды не шлёт.
   let answersEnding = false;
   // id, разобранные в этом заходе в режим: отмечены `q` или закрыты `w`.
@@ -4560,7 +4563,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const frame = answersState.frame;
     const h = frame?.history;
     if (!hasLog(frame) || !(older || h?.kind === 'log' || String(h?.next).startsWith('log-'))) return false;
-    if (answersBusy || answersEnding) return true;
+    if (answersBusy || answersEnding || answersReopening.has(frame.id)) return true;
     // Список уже есть или не прочитался; повтор, пока грузится, не просит заново.
     if (answersLog?.id === frame.id) return !answersLog.items && !answersLog.failed;
     loadLog(frame.id, older);
@@ -4586,7 +4589,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     // Пока ждали, открыли поле или пошла отправка — кадр не уводим.
-    const busy = !!(answersDraft || answersState.reply || answersBusy || answersEnding);
+    const busy = !!(answersDraft || answersState.reply || answersBusy || answersEnding || answersReopening.has(id));
     if (answersState.hint === 'Loading…') answersState = { ...answersState, hint: '' };
     const frame = answersState.frame;
     if (failed) {
@@ -4595,7 +4598,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const near = frame.history?.[older ? 'prev' : 'next'];
       const entry = frame.history?.kind === 'log' || String(near).startsWith('log-') ? 'live' : near;
       if (!busy && entry) await loadAnswers(id, { entry });
-      if (answersState?.frame?.id !== id || answersBusy || answersEnding) return;
+      if (answersState?.frame?.id !== id || answersBusy || answersEnding || answersReopening.has(id)) return;
       answersState = { ...answersState, hint: `session log unavailable: ${failed}` };
     } else {
       answersState = { ...answersState, frame: answersPaged(frame) };
@@ -4646,7 +4649,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   async function refreshAnswers() {
     // Ответ из лога у менеджера не спросить: на его `entry` он отдал бы другой кадр.
-    if (answersBusy || answersEnding || answersState.frame?.history?.kind === 'log') return;
+    if (answersBusy || answersEnding || answersReopening.has(answersState.frame?.id) || answersState.frame?.history?.kind === 'log') return;
     const seq = ++answersSeq;
     const was = answersState.frame || {};
     answersState = { ...answersState, hint: 'refreshing…' };
@@ -4662,7 +4665,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (seq !== answersSeq || !answersState) return;
     // Свой «refreshing…» снимается, чужую подсказку (`sending…`, `closing…`) не трогаем.
     const ours = answersState.hint === 'refreshing…';
-    if (failure !== null || answersDraft || answersState.reply || answersBusy || answersEnding) {
+    if (failure !== null || answersDraft || answersState.reply || answersBusy || answersEnding || answersReopening.has(was.id)) {
       if (ours) answersState = { ...answersState, hint: failure || '' };
       render();
       return;
@@ -4685,7 +4688,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const f = state.frame || {};
     const key = window.PickerAnswers.draftKey(f);
     // Пока ответ этой сессии уходит, текст не переезжает: `sent` снимает его по ключу отправки.
-    if (window.PickerAnswers.takesText(f) && answersBusy?.id !== f.id) {
+    if (window.PickerAnswers.takesText(f) && answersBusy?.id !== f.id && !answersReopening.has(f.id)) {
       for (const from of new Set([...carriedKeys(f.id), key])) moveDraftText(from, key, f);
     }
     const text = answersReplies.get(key);
@@ -4846,10 +4849,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   async function sendAnswers(body, { generated = false } = {}) {
-    if (answersBusy) return;
+    if (answersBusy || answersReopening.has(body.id)) return;
+    // Кадр закрытой сессии: отправка её поднимает и идёт долго.
+    const reopen = !!answersState.frame?.resumable;
     // Тело, а не `true`: по нему applyAnswers узнаёт кадр, который уходит.
-    answersBusy = body;
-    answersState = { ...answersState, hint: window.PickerAnswers.SENDING };
+    if (reopen) answersReopening.add(body.id);
+    else answersBusy = body;
+    const release = () => {
+      if (reopen) answersReopening.delete(body.id);
+      else answersBusy = false;
+    };
+    answersState = { ...answersState, hint: window.PickerAnswers.sendingText(answersState.frame) };
     // Ровно те комментарии, что уходят: добавленные позже `sent` не тронет.
     // Ключ — с кадра, с которого шлют: в теле нет `history.id`.
     const key = window.PickerAnswers.draftKey(answersState.frame);
@@ -4869,9 +4879,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     try {
       const reply = await invoke('answers_press', {
         body: window.PickerAnswers.pressBody(body, CONFIG.answersIncludeSeen, CONFIG.answersAllowCommands),
+        ...(reopen && { resumable: true }),
       });
       // Дальше синхронно: принятый кадр вправе забрать набранное.
-      answersBusy = false;
+      release();
       // До проверок ниже: напечатанное убирается и тогда, когда с кадра ушли.
       if (reply && reply.result === 'sent') {
         // Без списка такт опроса — 10 с, а точка состояния в шапке ждала бы его.
@@ -4931,7 +4942,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         goToNeighbour(out.state.frame, body.id, 1);
       }
     } catch (e) {
-      answersBusy = false;
+      release();
       carry();
       keepDraft(key);
       adopt();
@@ -4946,7 +4957,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         showNotice(`${body.id}: ${String(e)}`);
       }
     } finally {
-      answersBusy = false;
+      release();
       render();
       if (stayed) revealReply();
       // Работающая сессия с ответом в очереди: сообщение читается заново.
@@ -4996,7 +5007,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * отвечает, после неясного исхода — лишь просит посмотреть окно.
    */
   async function allowFromAnswers(n) {
-    if (answersBusy || answersEnding) return;
+    if (answersBusy || answersEnding || sendingThis()) return;
     const frame = answersState.frame || {};
     const allow = window.PickerAnswers.allowsOf(frame, answersSessionOf).find(a => a.n === n);
     if (!allow) return;
@@ -5049,7 +5060,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Уходит ли прямо сейчас ответ по кадру на экране: его не меняют. */
   function sendingThis() {
     const f = answersState?.frame || {};
-    return !!answersBusy && answersBusy.id === f.id && answersBusy.version === f.version && answersBusy.entry === f.entry;
+    return answersReopening.has(f.id)
+      || (!!answersBusy && answersBusy.id === f.id && answersBusy.version === f.version && answersBusy.entry === f.entry);
   }
 
   /** Текстовые узлы того, что комментируют: вопросы, варианты, текст хода. */
@@ -5485,7 +5497,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function closeTask() {
     const frame = answersState.frame;
     const task = taskStatusMemory.get(taskStatusKey(frame))?.reply?.task;
-    if (!task || !window.PickerAnswers.takesText(frame) || frame.notesOk !== true) return;
+    // На `resumable` отправка подняла бы закрытую сессию — кнопка этого не обещает.
+    if (!task || frame.resumable || !window.PickerAnswers.takesText(frame) || frame.notesOk !== true) return;
     sendAnswers({ ...window.PickerAnswers.sendOf(frame), picks: [], notes: window.TaskStatus.closeTaskText(task) }, { generated: true });
   }
 
@@ -5899,7 +5912,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     else if (out.go === 'open') { openFromAnswers(id); return; }
     else if (out.go === 'page') {
-      if (answersBusy || answersEnding) return;
+      if (answersBusy || answersEnding || sendingThis()) return;
       showPage(id, out.entry);
     }
     render();

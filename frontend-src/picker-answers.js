@@ -62,6 +62,7 @@
     'в окне другая сессия': 'the window shows another session',
     // Итог самозакрытой сессии (`closed` в кадре): стоит в очереди до `q`.
     'сессия закрыта': 'session closed',
+    'сессия запускается': 'the session is starting',
     // Кадр review (windows11-manager, PR #128).
     'окно сессии сменилось': 'the session window changed',
     'окна не сверены, окно не однозначно': 'the window was not checked and may be ambiguous',
@@ -573,8 +574,10 @@
     if (ctrl) return { state, handled: false };
 
     const frame = state.frame || {};
-    // У самозакрытой сессии окна и процесса нет: закрывать, отвечать и спрашивать статус нечего.
-    if (frame.closed && ['w', 's', 't', 'r', 'Enter'].includes(key)) {
+    // У закрытой сессии окна и процесса нет: закрывать и спрашивать статус нечего. Отвечать —
+    // только на кадре `resumable`: отправка поднимает сессию.
+    const dead = frame.resumable ? ['w', 's', 't'] : frame.closed ? ['w', 's', 't', 'r', 'Enter'] : [];
+    if (dead.includes(key)) {
       return { state: { ...state, hint: 'the session is closed' }, handled: true };
     }
     // `q`, `w`, `e` (Стас 09.12) и `s` (22.12) — действия над сессией, буквами-
@@ -732,6 +735,9 @@
       return { state: next, go: other ? 'next' : 'close' };
     }
     if (r.result === 'refused' || r.result === 'unclear') {
+      // После неясного запуска менеджер отдаёт `none` без поля: набранное и выбор
+      // остаются на прежнем кадре.
+      if (f.resumable && r.frame && !takesText(r.frame)) return { state: { ...state, hint: reasonText(r.reason) } };
       // Набранное остаётся и при отказе, и при неясном исходе (B, PR #128):
       // второго ответа это не печатает — менеджер перед печатью сверяет, что
       // поле ввода сессии пусто, и повтор получит отказ «поле ввода не пустое».
@@ -919,7 +925,8 @@
     const f = frame || {};
     if (f.id !== target) return 'the manager returned another session';
     if (f.kind === 'dialog') return 'a dialog is open';
-    if (f.notesOk === true && !f.readOnly) return '';
+    // Щит печатает в живую сессию: поднимать ради команды закрытую не просили.
+    if (f.notesOk === true && !f.readOnly) return f.resumable ? 'the session is closed' : '';
     return reasonText(f.reason) || 'update windows11-manager';
   }
 
@@ -1218,6 +1225,8 @@
 
   /** Подсказка на время отправки: при кнопке Send рисуется в её строке. */
   const SENDING = 'sending…';
+  const REOPENING = 'reopening the session…';
+  const sendingText = frame => (frame?.resumable ? REOPENING : SENDING);
 
   /**
    * `headHtml` — готовая шапка: первая строка списка, которую собирает страница
@@ -1233,7 +1242,9 @@
     } else if (f.name || f.id) {
       head.push(`<span class="ans-title">${[esc(f.name || f.id), esc(f.state || '')].filter(Boolean).join(' · ')}</span>`);
     }
-    if (f.closed) head.push('<span class="ans-waiting ans-closed">session closed</span>');
+    const closed = f.closed || f.resumable;
+    if (closed) head.push('<span class="ans-waiting ans-closed">session closed</span>');
+    if (f.resumable) head.push('<span class="ans-waiting">reply reopens it in background</span>');
     const h = f.history && f.history.total > 1 ? f.history : null;
     if (h) {
       const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'marked' ? 'summary' : h.kind === 'log' ? 'log' : ''];
@@ -1244,7 +1255,7 @@
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
     const out = [`<div class="ans-head">${head.join('')}</div>`, statusHtml];
-    const act = f.closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
+    const act = closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
     const falseKey = !state.reply && falseCallOf(f) ? ' · Shift+Q false call' : '';
     // Строка под кадром: видно только состояние, клавиши — в подсказке.
     const keysLine = (keys, mark = '') => out.push(`<div class="ans-keys">${mark && `<span>${mark}</span>`}${keysIcon(keys + falseKey)}</div>`);
@@ -1253,7 +1264,8 @@
     // под текстом хода (`.ans-again`), чтобы длинный текст не заставлял листать вверх.
     let ask = '';
     // Блоком под строкой клавиш `sending…` сдвигал бы текст ниже на время отправки.
-    const sending = state.hint === SENDING && f.kind === 'choices' && !f.readOnly;
+    const waitText = sendingText(f);
+    const sending = state.hint === waitText && f.kind === 'choices' && !f.readOnly;
 
     if (f.kind === 'choices') {
       const parts = [];
@@ -1296,7 +1308,7 @@
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден. Свои ответы видны в строке `answer:`.
       const comments = replyCount(notes.filter(n => !isOwn(n)));
       const count = comments && ` + ${comments}`;
-      if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button>${sending ? `<span class="ans-sending">${SENDING}</span>` : ''}</div>`);
+      if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button>${sending ? `<span class="ans-sending">${waitText}</span>` : ''}</div>`);
       ask = parts.join('');
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${noteKey} own answer` : ''}` : '';
@@ -1354,6 +1366,6 @@
   }
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
-    SENDING, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
+    SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf };
 });

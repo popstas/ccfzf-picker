@@ -33,7 +33,7 @@ async function run(call, answersIncludeSeen, answersAllowCommands) {
     CONFIG: { answersIncludeSeen, answersAllowCommands, answersAfterSend: 'stay' },
     answersState: PickerAnswers.initialState(FRAME),
     answersSeq: 0,
-    answersLog: null, answersBusy: false,
+    answersLog: null, answersBusy: false, answersReopening: new Set(),
     answersDone: new Set(),
     answersNotes: new Map(),
     answersPicks: new Map(),

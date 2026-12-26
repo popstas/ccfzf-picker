@@ -147,7 +147,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     document: { activeElement: null },
     CONFIG: { annotateKey: 'Alt+Q', answersAfterSend: 'stay', sshHost: 'agg' },
     answersState: initialState(frames.s1),
-    answersByHotkey: false, answersSeq: 0, answersLog: null, answersBusy: false, answersEnding: false,
+    answersByHotkey: false, answersSeq: 0, answersLog: null, answersBusy: false, answersReopening: new Set(), answersEnding: false,
     answersDone: new Set(),
     answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0,
