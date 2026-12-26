@@ -119,8 +119,6 @@
         #answers .ans-opt.picked:hover { background: var(--row-active); }
         #answers .ans-send { margin-left: 10px; padding: 2px 12px; font: inherit; cursor: pointer; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
         #answers .ans-send:hover { background: var(--row-active); }
-        #answers .ans-false { padding: 1px 8px; font: inherit; cursor: pointer; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
-        #answers .ans-false:hover { color: var(--fg-strong); background: var(--row-active); }
         #answers .ans-sending { margin-left: 8px; color: var(--warn); }
         /* Последний комментарий агента под вопросами: markdown из picker-answers.js. */
         #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; overflow-wrap: anywhere; }
@@ -1379,6 +1377,7 @@
   <button type="button" data-key="Tab">Next</button>
   <button type="button" data-key="q">Seen</button>
   <button type="button">Refresh</button>
+  <button type="button" class="pb-start">Start</button>
 </div>
 <div id="actions-backdrop" aria-hidden="true">
   <div id="actions-menu" role="menu">
@@ -2037,6 +2036,8 @@ let commentRow = null;
   const askBar = document.getElementById('ask-bar');
   const askMenuEl = document.getElementById('ask-menu');
   const askFilterEl = document.getElementById('ask-filter');
+  // Кнопка запуска на телефоне: в окнах пикера панель скрыта.
+  const askStart = document.querySelector('#phone-bar .pb-start');
   const askProjectsEl = document.getElementById('ask-projects');
   const askSkillsEl = document.getElementById('ask-skills');
   // Переписывается только тело: поле комментария переживает перерисовку.
@@ -5789,7 +5790,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-false, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-drop, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session, note, vault } = el.dataset;
@@ -5849,11 +5850,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // а выделенное в другом месте открытию не помеха.
     if (el.classList.contains('ans-own')) {
       openOwn(Number(el.dataset.q));
-      return;
-    }
-    // Выше сторожа выделения, как ✎: кнопка выделенного не снимает.
-    if (el.classList.contains('ans-false')) {
-      applyAnswers(window.PickerAnswers.onClick(answersState, { falseCall: true }));
       return;
     }
     const send = el.classList.contains('ans-send');
@@ -7931,6 +7927,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Набранное — в черновик своего проекта и сразу на диск. */
   function flushAskDraft() {
     clearTimeout(askSaveTimer);
+    askSaveTimer = 0;
     if (!askOpen) return;
     askUi.drafts = window.PickerAsk.setDraft(askUi.drafts, askCwd, { text: askBox.value, on: askOn });
     saveUi();
@@ -7984,6 +7981,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     closeKeys();
     forgetSentTasks();
     askCwd = cwd;
+    // Телефон открывает Ask на последнем проекте (`web/shim.js`).
+    window.rememberAskProject?.(cwd);
     askMenu = false;
     askSentHeight = 0;
     const draft = askUi.drafts[cwd];
@@ -8053,6 +8052,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     skills: () => askSkills.get(askCwd),
     inserted: () => { fitAsk(); saveAskDraftSoon(); },
     escaped: () => fitAsk(),
+    // Телефон: список забрал место у поля — строка с курсором в конце задачи остаётся видна.
+    reveal: () => { if (onPhone() && askBox.selectionStart === askBox.value.length) askBox.scrollTop = askBox.scrollHeight; },
   });
 
   const replyField = suggestField(answersReply, answersReplySkills, {
@@ -8271,6 +8272,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /** Страница открыта на телефоне (`web/`): класс ставит `shim.js`. */
+  function onPhone() {
+    return Boolean(globalThis.document?.body?.classList?.contains?.('phone'));
+  }
+
   /** Что сказать после отказа: задача при этом цела. */
   function askFailure(e, model) {
     const text = String(e);
@@ -8280,7 +8286,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (/timed out|timeout/i.test(text)) {
       return 'No answer from the manager. Check the list before trying again: the session may have started.';
     }
-    return `Not started: ${text}. The text is kept, ${model ? 'Ctrl+Enter' : 'Enter'} tries again.`;
+    const again = onPhone() ? 'Start' : model ? 'Ctrl+Enter' : 'Enter';
+    return `Not started: ${text}. The text is kept, ${again} tries again.`;
   }
 
   /**
@@ -8336,6 +8343,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // До запроса имени: второй Enter не должен открыть вторую сессию.
     askSending = true;
     askBox.readOnly = true;
+    if (askStart) askStart.disabled = true;
     paintAsk();
     let name = '';
     try {
@@ -8365,6 +8373,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } finally {
       askSending = false;
       askBox.readOnly = false;
+      if (askStart) askStart.disabled = false;
       if (askOpen) paintAsk();
     }
   }
@@ -8442,6 +8451,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       return true;
     }
+    // На телефоне Enter клавиатуры — перенос строки: запускает Start, строки списка выбирают нажатием.
+    if (enter && onPhone()) return true;
     if (suggestKeydown(e, askField)) return true;
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -8541,7 +8552,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Высота окна — от содержимого; сверх 70% экрана режет Rust, и прокручивается поле. */
   function fitAsk() {
-    if (!askOpen) return;
+    // На телефоне высоту раздаёт вёрстка (`web/phone.css`): окна под текст там нет.
+    if (!askOpen || onPhone()) return;
     askBox.style.height = 'auto';
     const text = askBox.scrollHeight;
     askBox.style.height = `${text}px`;
@@ -8580,6 +8592,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const item = e.target.closest('[data-cwd]');
     if (item) pickAskProject(item.dataset.cwd);
   });
+  // Свёрнутое приложение телефона Android может убить или перезагрузить: набранное — на диск сразу, а не через 500 мс.
+  // Только несохранённое: вторая вкладка со старым снимком иначе затёрла бы черновики первой.
+  document.addEventListener('visibilitychange', () => { if (onPhone() && document.visibilityState === 'hidden') { if (askSaveTimer) flushAskDraft(); flushAnswersDrafts(); } });
+
   // Курсор ушёл из слова — список гаснет.
   document.addEventListener('selectionchange', () => {
     if (!askOpen) return;
@@ -8929,7 +8945,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   phoneBar?.addEventListener('click', (e) => {
     const button = e.target.closest('button');
     if (!button) return;
-    if (button.dataset.key) pressAnswersKey(button.dataset.key);
+    if (ROLE === 'ask') submitAsk();
+    else if (button.dataset.key) pressAnswersKey(button.dataset.key);
     // Refresh: кадр этой сессии заново, после отказа без кадра — первой ждущей.
     else if (answersState) refreshAnswers();
   });

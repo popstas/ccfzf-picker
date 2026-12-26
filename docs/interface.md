@@ -304,10 +304,9 @@ answer in place: picks and scroll stay if the questions have not changed.
 
 The keys of a panel are not spelled out on it: hover the `?` icon at the right of
 the line under the questions (under the text on a finished answer). That line
-shows only the **⇧Q false call** button, `draft` when a reply is typed but not
+shows only `draft` when a reply is typed but not
 sent, and the number of comments while the reply field is open.
-`q` marks the session seen and moves to the next waiting one. **`Shift+Q`** or the
-button is for a session that should not have called you: it does the same and
+`q` marks the session seen and moves to the next waiting one. **`Shift+Q`** is for a session that should not have called you: it does the same and
 saves the panel's text — the answer, the questions with their options, or the
 dialog — to the false-call file on the aggregator machine
 (`claude-wt session false-call` over ssh; the file is

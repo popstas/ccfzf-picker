@@ -100,8 +100,13 @@ const BINARY_OK = new Set([
   'src-tauri/icons/icon.icns',
   'src-tauri/icons/icon.ico',
   'src-tauri/icons/icon.png',
-  // Уменьшенная копия icon.png для PWA телефона (`web/manifest.webmanifest`).
-  'web/icon-192.png',
+  // Значки PWA телефона: у Picker — уменьшенная копия icon.png, у Answer и Ask —
+  // пиксельные «?» и «+» из `scripts/make-icons.py`.
+  'web/icons/picker-192.png',
+  'web/icons/answer-192.png',
+  'web/icons/answer-512.png',
+  'web/icons/ask-192.png',
+  'web/icons/ask-512.png',
 ]);
 
 /** Текстовые файлы читаем построчно, известные двоичные пропускаем. */

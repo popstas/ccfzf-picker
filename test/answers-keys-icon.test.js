@@ -28,7 +28,7 @@ function line(state, opts) {
 const ACT = ['q seen', 'w close', 'e window', 's snooze', '^R refresh', 'Tab next'];
 const FALSE_CALL = 'Shift+Q false call';
 
-test('видны только кнопка, клавиши кадра — по строке в подсказке', () => {
+test('клавиш кадра не видно, они — по строке в подсказке', () => {
   for (const [name, state, own] of [
     ['choices', initialState(choices()), ['1-9 or letter choose', '↑↓ question', 'r reply', 'Esc close']],
     ['readOnly', initialState(choices({ readOnly: true })), ['Esc close']],
@@ -37,18 +37,18 @@ test('видны только кнопка, клавиши кадра — по �
     ['none', initialState(frame('none', { reason: 'x', notesOk: false })), ['Esc close']],
   ]) {
     const { shown, keys } = line(state);
-    assert.strictEqual(shown, '⇧Q false call', name);
+    assert.strictEqual(shown, '', name);
     for (const k of [...ACT, ...own, FALSE_CALL]) assert.ok(keys.includes(k), `${name}: нет «${k}» в ${keys.join(' | ')}`);
   }
 });
 
 test('черновик виден текстом', () => {
   const { shown, keys } = line({ ...initialState(review()), draft: 'набранное' });
-  assert.strictEqual(shown, '⇧Q false call draft');
+  assert.strictEqual(shown, 'draft');
   assert.ok(keys.includes('Enter or r reply (draft)'), keys.join(' | '));
 });
 
-test('в открытом поле: число комментариев видно, клавиши поля в подсказке, кнопки нет', () => {
+test('в открытом поле: число комментариев видно, клавиши поля в подсказке', () => {
   const state = { ...initialState(review()), reply: { text: '' } };
   const note = { quote: 'Готово.', comment: 'ок', at: 0 };
   assert.strictEqual(line(state).shown, '');
@@ -57,7 +57,7 @@ test('в открытом поле: число комментариев видн
   assert.deepStrictEqual(line(state).keys, ['Enter send', 'Shift+Enter new line', 'Tab next', 'Esc cancel']);
 });
 
-test('без кнопки — без строки о ней', () => {
+test('ложного вызова нет — нет и строки о нём', () => {
   const { shown, keys } = line(errorState('x'));
   assert.strictEqual(shown, '');
   assert.deepStrictEqual(keys, ['Tab next', 'Esc close']);

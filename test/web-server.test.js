@@ -331,3 +331,131 @@ test('poll_now: отказ ccfzf — строка ошибки, а не паде
   assert.deepStrictEqual((await invoke(port, 'poll_now', {})).json,
     { ok: true, value: { state: null, error: 'ccfzf exited with 1: boom' } });
 });
+
+test('/ask/ открывается cookie, полученной на /answer/login; без неё — на вход своего приложения', async (t) => {
+  const { port } = await setup(t);
+  const { cookie } = await signIn(port);
+  for (const [app, role] of [['answer', 'answers'], ['ask', 'ask']]) {
+    const page = await request(port, { path: `/${app}/`, headers: { cookie } });
+    assert.strictEqual(page.status, 200, app);
+    assert.match(page.text, new RegExp(`<script src="shim\\.js" data-role="${role}"></script>`));
+    const anon = await request(port, { path: `/${app}/` });
+    assert.deepStrictEqual([anon.status, anon.headers.location], [302, `/${app}/login`]);
+    assert.strictEqual((await request(port, { path: `/${app}` })).headers.location, `/${app}/`);
+    assert.match((await request(port, { path: `/${app}/login` })).text, /<title>(Answer|Ask)<\/title>/);
+  }
+});
+
+test('у каждого приложения свой манифест и значки, отдаются без cookie; чужих путей нет', async (t) => {
+  const { port } = await setup(t);
+  const manifests = {};
+  for (const app of ['answer', 'ask']) {
+    const res = await request(port, { path: `/${app}/manifest.webmanifest` });
+    assert.strictEqual(res.status, 200, app);
+    const m = manifests[app] = JSON.parse(res.text);
+    assert.deepStrictEqual([m.id, m.start_url, m.scope], [`/${app}/`, `/${app}/`, `/${app}/`]);
+    assert.deepStrictEqual(m.launch_handler, { client_mode: 'navigate-existing' });
+    assert.deepStrictEqual(m.icons.map(i => i.sizes), ['192x192', '512x512']);
+    for (const icon of m.icons) {
+      const png = await request(port, { path: `/${app}/${icon.src}` });
+      assert.deepStrictEqual([png.status, png.headers['content-type']], [200, 'image/png'], `${app}/${icon.src}`);
+    }
+  }
+  assert.deepStrictEqual([manifests.answer.short_name, manifests.answer.name], ['Answer', 'Answer']);
+  assert.deepStrictEqual([manifests.ask.short_name, manifests.ask.name], ['Ask', 'Ask']);
+  const { cookie } = await signIn(port);
+  for (const url of ['/picker/', '/picker/manifest.webmanifest', '/other/', '/other/login', '/constructor/', '/']) {
+    assert.strictEqual((await request(port, { path: url, headers: { cookie } })).status, 404, url);
+  }
+});
+
+test('load_config отдаёт имя машины менеджера, без него — пустую строку', async (t) => {
+  const named = await setup(t, { windowHost: 'pc.test' });
+  assert.deepStrictEqual((await invoke(named.port, 'load_config', {})).json,
+    { ok: true, value: { taskStatusShow: false, windowHost: 'pc.test' } });
+  const bare = await setup(t);
+  assert.strictEqual((await invoke(bare.port, 'load_config', {})).json.value.windowHost, '');
+});
+
+const PROMPT = { cwd: '/srv/project', name: 'fix-login', prompt: 'fix the login\n\n/autopilot' };
+
+test('new_session_mqtt — один session-open с действием terminal-prompt', async (t) => {
+  const { port, manager } = await setup(t, { managerReply: () => [200, { ok: true }] });
+  // Лишнее со страницы (base, http, noAutoplace) до менеджера не доходит.
+  const extra = { base: 'x', http: '127.0.0.1:1', noAutoplace: false, background: false };
+  assert.strictEqual((await invoke(port, 'new_session_mqtt', { ...PROMPT, ...extra })).json.ok, true);
+  assert.deepStrictEqual([manager.seen[0].method, manager.seen[0].url], ['POST', '/claude-wt/session-open']);
+  assert.deepStrictEqual(JSON.parse(manager.seen[0].body), { action: 'terminal-prompt', ...PROMPT });
+  assert.strictEqual((await invoke(port, 'new_session_mqtt', { ...PROMPT, background: true })).json.ok, true);
+  assert.deepStrictEqual(JSON.parse(manager.seen[1].body), { action: 'terminal-prompt', ...PROMPT, background: true });
+  assert.strictEqual(manager.seen.length, 2);
+});
+
+test('new_session_mqtt без cwd, имени или промпта до менеджера не доходит', async (t) => {
+  const { port, manager } = await setup(t);
+  for (const field of ['cwd', 'name', 'prompt']) {
+    for (const bad of ['', '  ', undefined, 5]) {
+      const res = await invoke(port, 'new_session_mqtt', { ...PROMPT, [field]: bad });
+      assert.strictEqual(res.json.ok, false, `${field}=${bad}`);
+    }
+  }
+  assert.strictEqual(manager.seen.length, 0);
+});
+
+test('молчание и обрыв после отправки запуска — timed out, повтора нет', async (t) => {
+  const silent = await setup(t, { managerReply: () => null, openTimeoutMs: 100 });
+  assert.match((await invoke(silent.port, 'new_session_mqtt', PROMPT)).json.error, /timed out/);
+  assert.strictEqual(silent.manager.seen.length, 1);
+  let hits = 0;
+  const server = http.createServer((req) => { hits += 1; req.resume().on('end', () => req.socket.destroy()); });
+  const managerPort = await listen(server);
+  t.after(() => close(server));
+  const cut = await setup(t, { managerPort });
+  assert.match((await invoke(cut.port, 'new_session_mqtt', PROMPT)).json.error, /timed out/);
+  assert.strictEqual(hits, 1);
+});
+
+test('отказ менеджера на запуск называет его причину', async (t) => {
+  const { port } = await setup(t, { managerReply: () => [400, { error: 'unsupported action terminal-prompt' }] });
+  assert.strictEqual((await invoke(port, 'new_session_mqtt', PROMPT)).json.error,
+    'manager refused /claude-wt/session-open: status 400: unsupported action terminal-prompt');
+});
+
+test('менеджер не слушает — запуск, отмотка и подъём отвечают the PC is not reachable', async (t) => {
+  const spare = http.createServer();
+  const managerPort = await listen(spare);
+  await close(spare);
+  const { port } = await setup(t, { managerPort });
+  for (const [cmd, args] of [['new_session_mqtt', PROMPT], ['unread_session_mqtt', { id: UUID }], ['focus_window_mqtt', { id: UUID }]]) {
+    assert.deepStrictEqual((await invoke(port, cmd, args)).json, { ok: false, error: 'the PC is not reachable' }, cmd);
+  }
+});
+
+test('suggest_session_name: текст уходит на stdin, а не аргументом', async (t) => {
+  const { port, ccfzf } = await setup(t, { ccfzf: fakeCcfzf(() => ({ code: 0, stdout: '{"name":"a-rm"}', stderr: '' })) });
+  const head = await invoke(port, 'suggest_session_name', { source: 'x', text: 'a; rm', head: true });
+  assert.deepStrictEqual(head.json, { ok: true, value: { name: 'a-rm' } });
+  await invoke(port, 'suggest_session_name', { text: 'task', head: false });
+  assert.deepStrictEqual(ccfzf.calls, [
+    { args: ['--session-name', 'head'], stdin: 'a; rm' },
+    { args: ['--session-name'], stdin: 'task' },
+  ]);
+});
+
+test('unread_session_mqtt и focus_window_mqtt — свои маршруты, цели страницы не уходят', async (t) => {
+  const { port, manager } = await setup(t, { managerReply: () => [200, { ok: true }] });
+  assert.strictEqual((await invoke(port, 'unread_session_mqtt', { id: UUID, targets: [{ http: 'x' }] })).json.ok, true);
+  assert.strictEqual((await invoke(port, 'focus_window_mqtt', { id: UUID, http: 'x', base: 'y' })).json.ok, true);
+  assert.deepStrictEqual(manager.seen.map(r => [r.url, JSON.parse(r.body)]), [
+    ['/claude-wt/session-unread', { id: UUID }],
+    ['/claude-wt/focus', { id: UUID, raiseOnly: true }],
+  ]);
+});
+
+test('focus_window_mqtt: ok:false в ответе 200 — отказ с причиной менеджера', async (t) => {
+  let reply = { ok: false, reason: 'no window' };
+  const { port } = await setup(t, { managerReply: () => [200, reply] });
+  assert.deepStrictEqual((await invoke(port, 'focus_window_mqtt', { id: UUID })).json, { ok: false, error: 'no window' });
+  reply = { ok: false };
+  assert.strictEqual((await invoke(port, 'focus_window_mqtt', { id: UUID })).json.error, 'the manager did not raise the window');
+});

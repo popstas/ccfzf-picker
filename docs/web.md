@@ -1,8 +1,10 @@
-# Answer on the phone
+# Answer and Ask on the phone
 
-The Answer window of the picker, served as a web app (PWA). A small service runs
-on the machine where the sessions live, serves the same `sessions.html` and talks
-to the window manager of your Windows PC through an SSH tunnel.
+Two windows of the picker, served as web apps (PWA): **Answer** (the questions
+of your sessions) at `/answer/` and **Ask** (start a new task on the PC) at
+`/ask/`. A small service runs on the machine where the sessions live, serves the
+same `sessions.html` and talks to the window manager of your Windows PC through
+an SSH tunnel.
 
 ```
 phone ──https──> nginx ──> 127.0.0.1:5791 (web/server.js) ──> ccfzf (this machine)
@@ -30,6 +32,7 @@ phone ──https──> nginx ──> 127.0.0.1:5791 (web/server.js) ──> cc
    WEB_KEY=$(node -p "require('crypto').randomBytes(32).toString('base64url')")
    WEB_ORIGIN=https://answer.example.com
    MANAGER_SSH=pc.example.com
+   WINDOW_HOST=my-pc
    END
    ```
 
@@ -38,6 +41,7 @@ phone ──https──> nginx ──> 127.0.0.1:5791 (web/server.js) ──> cc
    | `WEB_KEY` | the sign-in secret; the service does not start without it |
    | `WEB_ORIGIN` | the exact address the phone opens, scheme and host; requests from any other origin are refused |
    | `MANAGER_SSH` | SSH host of the PC with windows11-manager |
+   | `WINDOW_HOST` | the name the PC's window tracker goes by (`host` in `windowHosts` of `ccfzf --state`); Ask needs it to start a session, Answer works without it |
 
 3. Start both services:
 
@@ -57,7 +61,7 @@ phone ──https──> nginx ──> 127.0.0.1:5791 (web/server.js) ──> cc
        ssl_certificate     /etc/ssl/example.com/fullchain.pem;
        ssl_certificate_key /etc/ssl/example.com/privkey.pem;
 
-       location /answer {
+       location / {
            proxy_pass http://127.0.0.1:5791;
            proxy_set_header Host $host;
        }
@@ -74,13 +78,14 @@ chat or a log):
 ```
 
 The key sits after `#`, so it never reaches the nginx access log. The phone keeps
-a cookie for a year, counted from the last time the page was opened. Then use
-Chrome's menu → **Install app**.
+a cookie for a year, counted from the last time the page was opened. One sign-in
+covers both apps. Then open `/answer/` and `/ask/` and use Chrome's menu →
+**Install app** on each: they install as two apps with their own icons.
 
 To revoke every signed-in device, change `WEB_KEY` and
 `systemctl --user restart ccfzf-web`.
 
-## What works on the phone
+## Answer
 
 The questions come once, under the agent's text, right above the buttons; a long
 text is read from its start and scrolls down to them. Tap an option, then **Send**. The bar at the bottom: **Reply** (your own text),
@@ -91,3 +96,23 @@ Only answering is available: closing a session, opening its window or files,
 task status and the session list stay on the desktop. A message is never sent
 twice on its own: if the reply does not come back, check the session window.
 While the PC sleeps the page says `the PC is not reachable`.
+
+## Ask
+
+The task field takes the top of the screen, under it the project and the
+modifiers, at the bottom **Start**. Enter of the phone keyboard starts a new
+line.
+
+- It opens on the last project (the first one in the list on the first run); tap
+  the project name to change it. The text of each project is kept as a draft,
+  also when Android closes the app.
+- `/` suggests the skills of the project and `@` the live sessions; tap to insert.
+- The modifiers are the built-in ones: `ask.modifiers` of the PC's `config.yaml`
+  is not read on the phone.
+- The session is named after the task (`ccfzf --session-name`, as on the
+  desktop), or after the project directory when there is no name.
+- After a start the screen says `Started <name>`; **New task** brings the field
+  back.
+- A start is never repeated on its own. `the PC is not reachable` means nothing
+  was started. `No answer from the manager` means the session may have started:
+  check the list before pressing **Start** again. The text is kept in both cases.
