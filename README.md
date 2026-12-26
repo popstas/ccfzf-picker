@@ -110,6 +110,8 @@ and a session opens in the terminal of your choice.
   earlier questions and marked summaries (answered ones are read only). For a
   Claude Code session the earlier answers come from its log too, so `Ctrl+↑`
   reaches the ones the picker never saved (up to 50, marked `log`, read only).
+  If the panel has no answer to show (no window, for example) and the agent is
+  not working, `Ctrl+↑` starts from the last answer.
   Any question can be answered in your own words: `Alt+Q` with nothing selected
   (or `✎` at the end of the question) writes an answer to the current one, with
   or without a picked option. Select any text and press `Alt+Q` to comment on it,
