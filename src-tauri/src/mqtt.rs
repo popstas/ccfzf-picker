@@ -73,6 +73,8 @@ const LAYOUT_MODES: [&str; 2] = ["tile", "cascade"];
 /// `{:?}` в строке лога унёс бы его на вкладку Log.
 #[derive(Clone, PartialEq)]
 pub struct Broker {
+    /// `mqtt.enabled`: выключатель, оставляющий остальные ключи на месте.
+    pub enabled: bool,
     pub host: String,
     pub port: u16,
     /// `mqtts://` в адресе. Голое имя — открытый текст, как было до TLS:
@@ -87,10 +89,20 @@ pub struct Broker {
 }
 
 impl Broker {
-    /// Брокер настроен, если известны и адрес, и префикс топиков: без второго
-    /// публиковать некуда, а угадывать чужой префикс нельзя.
+    /// Брокер настроен, если он не выключен и известны и адрес, и префикс
+    /// топиков: без второго публиковать некуда, а угадывать чужой префикс нельзя.
     pub fn is_configured(&self) -> bool {
-        !self.host.is_empty() && !self.base.is_empty()
+        self.enabled && !self.host.is_empty() && !self.base.is_empty()
+    }
+
+    /// Почему ненастроенному брокеру отказано — текст для человека. У
+    /// выключенного поля заполнены, и совет их заполнить был бы враньём.
+    pub fn refusal(&self) -> &'static str {
+        if self.enabled {
+            "mqtt is not configured: base and a host (name, mqtt:// or mqtts:// address) are required in config.yaml"
+        } else {
+            "mqtt is off (Use MQTT) and the window manager announced no http address"
+        }
     }
 }
 
@@ -119,6 +131,7 @@ pub fn broker_from_config(raw: &serde_json::Value) -> Broker {
     let address = parse_address(&text("host")).unwrap_or_default();
     let default_port = if address.tls { 8883 } else { 1883 };
     Broker {
+        enabled: block.and_then(|m| m.get("enabled")).and_then(|v| v.as_bool()).unwrap_or(true),
         host: address.host,
         port: address.port.or(field_port).unwrap_or(default_port),
         tls: address.tls,
@@ -920,6 +933,29 @@ mod tests {
         let broker = broker_from_config(&serde_json::json!({}));
         assert!(!broker.is_configured());
         assert_eq!(broker.port, 1883);
+    }
+
+    #[test]
+    fn switched_off_broker_is_not_configured_and_keeps_its_settings() {
+        let b = super::broker_from_config(&serde_json::json!(
+            {"mqtt": {"enabled": false, "host": "b", "base": "x"}}
+        ));
+        assert!(!b.is_configured());
+        assert_eq!(b.host, "b");
+        assert!(b.refusal().starts_with("mqtt is off"), "{}", b.refusal());
+    }
+
+    #[test]
+    fn broker_is_on_unless_switched_off_by_a_bool() {
+        for block in [
+            serde_json::json!({"host": "b", "base": "x"}),
+            serde_json::json!({"enabled": true, "host": "b", "base": "x"}),
+            serde_json::json!({"enabled": "false", "host": "b", "base": "x"}),
+            serde_json::json!({"enabled": null, "host": "b", "base": "x"}),
+        ] {
+            let b = super::broker_from_config(&serde_json::json!({ "mqtt": block }));
+            assert!(b.is_configured(), "{block} не должен выключать брокер");
+        }
     }
 
     fn broker_at(host: serde_json::Value, port: Option<u64>) -> super::Broker {

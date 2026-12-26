@@ -38,6 +38,8 @@ pub enum Link {
     /// Брокер не настроен: нет хоста или базы. Метки нет — пикеру без брокера
     /// MQTT не нужен вовсе (менеджер достижим по http).
     Off,
+    /// Выключен галкой `mqtt.enabled`, настройки на месте.
+    Disabled,
     Connecting,
     Connected,
     /// Связи нет, в строке — почему.
@@ -48,6 +50,7 @@ impl Link {
     pub fn menu_label(&self) -> String {
         match self {
             Link::Off => "MQTT: not configured".to_string(),
+            Link::Disabled => "MQTT: off".to_string(),
             Link::Connecting => "MQTT: connecting…".to_string(),
             Link::Connected => "MQTT: connected".to_string(),
             Link::Down(reason) => format!("MQTT: disconnected — {reason}"),
@@ -121,7 +124,7 @@ where
         loop {
             let broker = load();
             if !broker.is_configured() {
-                set(Link::Off);
+                set(if broker.enabled { Link::Off } else { Link::Disabled });
                 std::thread::sleep(TICK);
                 continue;
             }
@@ -202,6 +205,8 @@ mod tests {
         );
         assert_eq!(Link::Connected.menu_label(), "MQTT: connected");
         assert_eq!(Link::Off.menu_label(), "MQTT: not configured");
+        assert_eq!(Link::Disabled.menu_label(), "MQTT: off");
+        assert!(!Link::Disabled.badged());
     }
 
     #[test]

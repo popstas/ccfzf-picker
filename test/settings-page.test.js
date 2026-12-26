@@ -873,7 +873,7 @@ test('renderPage знает columns и paths, а не ui и integrations', () =>
   assert.match(src, /current === 'paths'/);
   assert.doesNotMatch(src, /current === 'ui'/);
   assert.doesNotMatch(src, /current === 'integrations'/);
-  assert.match(src, /Focus, snapshots, and opening a session through a window manager need MQTT/);
+  assert.match(src, /when it announced an address, and over MQTT otherwise/);
 });
 
 // ── <details> терминала открыт ровно когда пресет свой ──────────────────────
