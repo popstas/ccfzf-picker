@@ -844,16 +844,16 @@
         problems.push(`${combo} is taken by the picker window itself — inside it, it will not respond`);
       }
     }
-    // Непригодную клавишу комментария страница молча заменила бы на Alt+Q.
-    const note = String(fields.annotateKey || '').trim();
-    if (note && !isOff(note) && !hotkeyApi.parseAnnotateKey(note) && !hotkeyApi.isReserved(hotkeyApi.parseHotkey(note))) {
-      problems.push(`${note} cannot be the comment key — use a letter or a digit with Ctrl, Alt or Win`);
-    }
-    // Непригодную клавишу закрытия сессии страница молча заменила бы на Control+W.
-    const closeKey = String(fields.closeSessionKey || '').trim();
-    if (closeKey && !isOff(closeKey) && !hotkeyApi.parseCloseSessionKey(closeKey)
-      && !hotkeyApi.isReserved(hotkeyApi.parseHotkey(closeKey))) {
-      problems.push(`${closeKey} cannot be the close session key — use a letter or a digit with Ctrl, Alt or Win`);
+    // Непригодную клавишу комментария или закрытия сессии страница молча
+    // заменила бы на умолчание (Alt+Q, Control+W).
+    for (const [field, parse, what] of [
+      ['annotateKey', hotkeyApi.parseAnnotateKey, 'comment'],
+      ['closeSessionKey', hotkeyApi.parseCloseSessionKey, 'close session'],
+    ]) {
+      const key = String(fields[field] || '').trim();
+      if (key && !isOff(key) && !parse(key) && !hotkeyApi.isReserved(hotkeyApi.parseHotkey(key))) {
+        problems.push(`${key} cannot be the ${what} key — use a letter or a digit with Ctrl, Alt or Win`);
+      }
     }
     // Две одинаковые комбинации — это молчащая вторая: система отдаёт
     // сочетание одному слушателю, и второй регистрируется отказом. Отказ

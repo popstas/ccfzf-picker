@@ -135,14 +135,10 @@ def main():
     written.append("icon.icns")
 
     # Picker на телефоне — тот же значок, что у окна.
-    for size in (192, 512):
-        img.resize((size, size), Image.LANCZOS).save(WEB_ICONS / f"picker-{size}.png")
-        written.append(f"picker-{size}.png")
-
-    for app, rows in WEB_GLYPHS.items():
-        web = master(pixel_glyph(rows))
+    web = {"picker": img, **{app: master(pixel_glyph(rows)) for app, rows in WEB_GLYPHS.items()}}
+    for app, icon in web.items():
         for size in (192, 512):
-            web.resize((size, size), Image.LANCZOS).save(WEB_ICONS / f"{app}-{size}.png")
+            icon.resize((size, size), Image.LANCZOS).save(WEB_ICONS / f"{app}-{size}.png")
             written.append(f"{app}-{size}.png")
 
     print(f"из {SOURCE.name}: " + ", ".join(written))

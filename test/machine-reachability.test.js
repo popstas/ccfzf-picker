@@ -108,7 +108,7 @@ test('markUnread на строке без окон подставляет цел
     render: () => {},
     error: '',
   };
-  run(['markUnread'], 'markUnread(row);', ctx);
+  run(['markUnread', 'sendMark'], 'markUnread(row);', ctx);
   assert.strictEqual(calls.length, 1, 'unread_session_mqtt обязана уйти — менеджер достижим');
   const [cmd, args] = calls[0];
   assert.strictEqual(cmd, 'unread_session_mqtt');
@@ -136,7 +136,7 @@ test('markUnread молчит, если недостижим ни один тр�
     render: () => {},
     error: '',
   };
-  run(['markUnread'], 'markUnread(row);', ctx);
+  run(['markUnread', 'sendMark'], 'markUnread(row);', ctx);
   assert.deepStrictEqual(calls, [], 'без единого транспорта просьба не должна уходить вовсе');
 });
 
@@ -197,7 +197,7 @@ test('markSeenNow просит трекер погасить кнопку окн
     render: () => {},
     error: '',
   };
-  run(['markSeenNow'], 'markSeenNow(row);', ctx);
+  run(['markSeenNow', 'sendMark'], 'markSeenNow(row);', ctx);
   assert.strictEqual(seen.length, 1, 'местная отметка ставится по-прежнему');
   assert.ok(seen[0][1] > row.lastActivity, 'местная отметка — «сейчас»');
   assert.strictEqual(calls.length, 1, 'seen_session_mqtt обязана уйти — менеджер достижим');
@@ -224,7 +224,7 @@ test('markSeenNow без транспорта ставит только мест
     render: () => {},
     error: '',
   };
-  run(['markSeenNow'], 'markSeenNow(row);', ctx);
+  run(['markSeenNow', 'sendMark'], 'markSeenNow(row);', ctx);
   assert.strictEqual(seen, 1);
   assert.strictEqual(calls.length, 0, 'без транспорта просьбу слать некуда');
 });

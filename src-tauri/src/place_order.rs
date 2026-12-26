@@ -491,6 +491,14 @@ fn snoozed_in_tree(rows: &[Row], stale: &Stale) -> HashSet<String> {
     out
 }
 
+/// Тускла ли строка с учётом дерева snooze: отложенность и срок пробуждения
+/// действуют только на живую.
+fn dim(stale: &Stale, r: &Row, snoozed: &HashSet<String>) -> bool {
+    let is_snoozed = r.live && snoozed.contains(&r.id);
+    let wake_at = if r.live { stale.woken.get(&r.id).copied().unwrap_or(0.0) } else { 0.0 };
+    stale.is_stale(r.minimized, r.compact_at, r.last_activity, is_snoozed, wake_at)
+}
+
 /// Строки своей машины в порядке выбранной сортировки — общее у плитки и у
 /// группы. Отбор и сортировка описаны у `tile_ids`.
 fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> Vec<Row> {
@@ -501,9 +509,7 @@ fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> V
     let mut rows = all_rows(state, &mine, sort);
     let snoozed_set = if stale.enabled { snoozed_in_tree(&rows, stale) } else { HashSet::new() };
     rows.retain(|r| {
-        let is_snoozed = r.live && snoozed_set.contains(&r.id);
-        let wake_at = if r.live { stale.woken.get(&r.id).copied().unwrap_or(0.0) } else { 0.0 };
-        r.own_window && !stale.is_stale(r.minimized, r.compact_at, r.last_activity, is_snoozed, wake_at)
+        r.own_window && !dim(stale, r, &snoozed_set)
     });
     rows
 }
@@ -670,9 +676,7 @@ pub fn under_live_ancestor(state: &Value, config_host: &str, stale: &Stale) -> H
     let parent = parent_index(&rows);
     let snoozed_set = if stale.enabled { snoozed_in_tree(&rows, stale) } else { HashSet::new() };
     let holds = |r: &Row| {
-        let is_snoozed = r.live && snoozed_set.contains(&r.id);
-        let wake_at = if r.live { stale.woken.get(&r.id).copied().unwrap_or(0.0) } else { 0.0 };
-        r.live && !stale.is_stale(r.minimized, r.compact_at, r.last_activity, is_snoozed, wake_at)
+        r.live && !dim(stale, r, &snoozed_set)
     };
     let mut out = HashSet::new();
     for (i, row) in rows.iter().enumerate() {

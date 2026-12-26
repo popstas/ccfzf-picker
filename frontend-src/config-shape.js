@@ -521,6 +521,16 @@
     return out;
   }
 
+  /**
+   * Клавиша самого окна из конфига. `none` — клавиши нет (Clear в окне
+   * настроек): пустая строка ничем не нажимается, а откат к умолчанию вернул бы
+   * снятую клавишу.
+   */
+  function windowKey(raw, parse, fallback) {
+    if (String(raw ?? '').trim().toLowerCase() === 'none') return '';
+    return parse(raw) ? raw : fallback;
+  }
+
   /** Имя модели из конфига; негодную называет в журнале Rust (`config_model`). */
   const modelName = v => (typeof v === 'string' && !strategyApi.modelProblem(v) ? v.trim() : '');
 
@@ -541,13 +551,8 @@
         ? src.historyHotkey : DEFAULTS.historyHotkey,
       answersHotkey: typeof src.answersHotkey === 'string'
         ? src.answersHotkey : DEFAULTS.answersHotkey,
-      // `none` — клавиши нет (Clear в окне настроек): пустая строка ничем не
-      // нажимается, а откат к умолчанию вернул бы снятую клавишу.
-      annotateKey: String(src.annotateKey ?? '').trim().toLowerCase() === 'none' ? ''
-        : hotkeyApi.parseAnnotateKey(src.annotateKey) ? src.annotateKey : DEFAULTS.annotateKey,
-      closeSessionKey: String(src.closeSessionKey ?? '').trim().toLowerCase() === 'none' ? ''
-        : hotkeyApi.parseCloseSessionKey(src.closeSessionKey)
-          ? src.closeSessionKey.trim() : DEFAULTS.closeSessionKey,
+      annotateKey: windowKey(src.annotateKey, hotkeyApi.parseAnnotateKey, DEFAULTS.annotateKey),
+      closeSessionKey: windowKey(src.closeSessionKey, hotkeyApi.parseCloseSessionKey, DEFAULTS.closeSessionKey).trim(),
       answersAfterSend: ['next', 'close', 'stay'].includes(src.answersAfterSend)
         ? src.answersAfterSend : DEFAULTS.answersAfterSend,
       answersIncludeSeen: typeof src.answersIncludeSeen === 'boolean'

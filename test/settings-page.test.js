@@ -44,6 +44,7 @@ function persistCoreSrc() {
     + sourceOf(/\n {2}let persisting = false;\n {2}let persistPending = false;\n/, 'persisting/persistPending')
     + sourceOf(/\n {2}function overlayDirtyPanels\(fresh\) \{[\s\S]*?\n {2}\}\n/, 'overlayDirtyPanels')
     + sourceOf(/\n {2}function overlayDirtyToggles\(fresh\) \{[\s\S]*?\n {2}\}\n/, 'overlayDirtyToggles')
+    + sourceOf(/\n {2}async function saveUiFresh\(fresh\) \{[\s\S]*?\n {2}\}\n/, 'saveUiFresh')
     + sourceOf(/\n {2}async function persist\(\) \{[\s\S]*?\n {2}\}\n/, 'persist')
     + sourceOf(/\n {2}async function persistOnce\(\) \{[\s\S]*?\n {2}\}\n/, 'persistOnce')
     // applyTheme зовётся из persistOnce на вкладке General: тема обязана
@@ -442,57 +443,23 @@ test('сохранение без правок ничего не меняет', 
   assert.strictEqual(dirtyAxes.size, 0);
 });
 
-test('вкладка UI возвращает в файл всё, чем распоряжается не она', () => {
-  // Режимом окна, свёрнутостью и порядком секций окно настроек не
-  // распоряжается — ими распоряжается пикер (`^F`, Enter на заголовке и
-  // перетаскивание заголовка). Не верни их uiStateToSave третьим, четвёртым и
-  // пятым аргументом, и первое же сохранение вкладки UI забыло бы и
-  // раскладку, и свёрнутые секции, и их порядок.
-  //
-  // Мина срабатывала уже дважды — на `fullscreen` и на `collapsed`, — и
-  // сторож поэтому сверяет список аргументов дословно: арность одна ничего не
-  // ловит, аргументы можно переставить местами.
+test('окно настроек пишет ui.json только через saveUiFresh, из свежего целиком', () => {
+  // Список полей здесь не перечисляется нигде: забыть поле нечем. Сторожит,
+  // что вторая дорога с перечислением не вернулась.
   const source = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
-  const call = source.match(/uiStateToSave\(([^)]*)\)/);
-  assert.ok(call, 'вызов uiStateToSave не найден в settings.html — тест сторожит не то');
-  const args = call[1].split(',').map(s => s.trim());
-  assert.deepStrictEqual(args,
-    ['fresh.sort', 'fresh.toggles', 'fresh.fullscreen', 'fresh.collapsed', 'fresh.order',
-      'fresh.hidden', 'fresh.tree', 'fresh.wideSplit', 'fresh.answersZoom', 'fresh.pin', 'fresh.ask',
-      'fresh.childRows', 'fresh.answersDrafts']);
+  assert.strictEqual((source.match(/invoke\('save_ui'/g) || []).length, 1);
+  assert.strictEqual((source.match(/await saveUiFresh\(fresh\);/g) || []).length, 2);
+  assert.match(source, /uiStateToSave\(fresh\)/);
 });
 
-test('оба сохранения окна настроек зовут uiStateToSave всеми аргументами', () => {
-  // Вызовов два — вкладка Panels и вкладка UI, — а сторож выше видит только
-  // первый. Забудь второй восьмой аргумент — и сохранение вкладки UI молча
-  // сбрасывало бы ширину колонок на «поровну».
-  const source = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
-  const calls = [...source.matchAll(/uiStateToSave\(([^)]*)\)/g)]
-    .map(m => m[1].split(',').map(s => s.trim()))
-    .filter(args => args[0] === 'fresh.sort');
-  assert.strictEqual(calls.length, 2, `вызовов uiStateToSave не два: ${calls.length}`);
-  for (const args of calls) assert.strictEqual(args[8], 'fresh.answersZoom', args.join(', '));
-  // Десятый — pin: окно настроек его не правит, но обязано вернуть, иначе
-  // сохранение любой вкладки снимало бы запомненный `always`.
-  for (const args of calls) assert.strictEqual(args[9], 'fresh.pin', args.join(', '));
-  // Одиннадцатый — черновики окна ask: без него сохранение настроек стирало бы
-  // набранные задачи.
-  for (const args of calls) assert.strictEqual(args[10], 'fresh.ask', args.join(', '));
-  // Двенадцатый — положение строк детей head.
-  for (const args of calls) assert.strictEqual(args[11], 'fresh.childRows', args.join(', '));
-  // Тринадцатый — черновики режима ответов.
-  for (const args of calls) assert.strictEqual(args[12], 'fresh.answersDrafts', args.join(', '));
-});
-
-test('пикер тоже зовёт uiStateToSave всеми аргументами', () => {
-  // Та же мина с другой стороны: страница пикера пишет ui.json чаще всех, и
-  // забытый аргумент стирал бы поле при каждой смене сортировки.
+test('пикер отдаёт в uiStateToSave все поля ui.json', () => {
+  // Страница пикера пишет ui.json чаще всех, и забытое поле стиралось бы при
+  // каждой смене сортировки.
   const source = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
-  const call = source.match(/uiStateToSave\(([^)]*)\)/);
+  const call = source.match(/uiStateToSave\(\{([^}]*)\}\)/);
   assert.ok(call, 'вызов uiStateToSave не найден в sessions.html — тест сторожит не то');
-  const args = call[1].split(',').map(s => s.trim());
-  assert.deepStrictEqual(args,
-    ['sortMode', 'uiToggles', 'fullscreen', 'collapsed', 'order', 'hidden', 'tree', 'wideSplit', 'answersZoom', 'pin', 'askUi', 'childRows', 'answersDrafts']);
+  const keys = call[1].split(',').map(s => s.split(':')[0].trim()).filter(Boolean);
+  assert.deepStrictEqual(keys.sort(), Object.keys(UiState.normalizeUiState({}, {})).sort());
 });
 
 // ── вкладка Panels ─────────────────────────────────────────────────────────

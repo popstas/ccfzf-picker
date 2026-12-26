@@ -29,14 +29,8 @@ const TYPES = {
   '.png': 'image/png',
 };
 
-// Свои файлы службы поверх `frontend/`; `true` — отдаются и без cookie:
-// значки (и манифест) браузер просит без неё.
-const OWN = {
-  'shim.js': [() => path.join(__dirname, 'shim.js'), false],
-  'phone.css': [() => path.join(__dirname, 'phone.css'), false],
-  'icon-192.png': [app => path.join(__dirname, 'icons', `${app}-192.png`), true],
-  'icon-512.png': [app => path.join(__dirname, 'icons', `${app}-512.png`), true],
-};
+// Свои файлы службы поверх `frontend/`: берутся из `web/`.
+const OWN_FILES = ['shim.js', 'phone.css'];
 
 /** `id` у Answer — прежний `start_url`: установленное приложение остаётся тем же. */
 const manifest = app => JSON.stringify({
@@ -109,17 +103,14 @@ function createWebServer({ key, origin, commands, frontendDir }) {
   const json = (req, res, value) => send(req, res, 200, TYPES['.json'], JSON.stringify(value));
 
   /** Тело запроса; больше предела — `null`, остаток дочитывается и выбрасывается. */
-  function readBody(req) {
-    return new Promise((resolve, reject) => {
-      const chunks = [];
-      let size = 0;
-      req.on('data', (chunk) => {
-        size += chunk.length;
-        if (size <= BODY_LIMIT) chunks.push(chunk);
-      });
-      req.on('end', () => resolve(size > BODY_LIMIT ? null : Buffer.concat(chunks).toString('utf8')));
-      req.on('error', reject);
-    });
+  async function readBody(req) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size <= BODY_LIMIT) chunks.push(chunk);
+    }
+    return size > BODY_LIMIT ? null : Buffer.concat(chunks).toString('utf8');
   }
 
   /** JSON-объект из тела или отказ уже отправлен и вернулось undefined. */
@@ -181,9 +172,9 @@ function createWebServer({ key, origin, commands, frontendDir }) {
       return send(req, res, 204, undefined, '', setCookie);
     }
     if (get && name === 'manifest.webmanifest') return send(req, res, 200, TYPES['.webmanifest'], manifest(app));
-    // Только имя файла: ни слэшей, ни `%`, ни точки в начале.
-    const own = get && Object.hasOwn(OWN, name) ? OWN[name] : null;
-    if (own?.[1]) return file(req, res, own[0](app));
+    // Значки отдаются и без cookie: их (и манифест) браузер просит без неё.
+    const icon = get && /^icon-(192|512)\.png$/.exec(name);
+    if (icon) return file(req, res, path.join(__dirname, 'icons', `${app}-${icon[1]}.png`));
     if (!signedIn(req)) {
       if (name.startsWith('api/')) return send(req, res, 401);
       return send(req, res, 302, undefined, '', { location: `/${app}/login` });
@@ -194,9 +185,9 @@ function createWebServer({ key, origin, commands, frontendDir }) {
     }
     if (!get) return send(req, res, 404);
     if (name === '') return page(req, res, APPS[app].role);
-    if (own) return file(req, res, own[0](app));
+    // Только имя файла: ни слэшей, ни `%`, ни точки в начале.
     if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name) || !Object.hasOwn(TYPES, path.extname(name))) return send(req, res, 404);
-    return file(req, res, path.join(frontendDir, name));
+    return file(req, res, path.join(OWN_FILES.includes(name) ? __dirname : frontendDir, name));
   }
 
   return http.createServer((req, res) => {

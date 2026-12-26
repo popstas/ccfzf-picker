@@ -65,13 +65,7 @@
   function cacheWarnSets(rows, state, warnMin, wakes = [], from = '') {
     const out = new Map();
     const warnOn = warnMin > 0;
-    const wakeById = new Map();
-    for (const w of Array.isArray(wakes) ? wakes : []) {
-      if (w && typeof w.id === 'string' && w.id && typeof w.at === 'number' && Number.isFinite(w.at) && w.at > 0) {
-        wakeById.set(w.id, w.at);
-      }
-    }
-    if (!warnOn && wakeById.size === 0) return out;
+    if (!warnOn && !wakes.length) return out;
     const normalizedWarnMin = warnOn ? warnMin : 0;
     const sender = from ? { from } : {};
     const ensure = (target) => {
@@ -92,9 +86,8 @@
         }
       }
     }
-    if (wakeById.size) {
-      const all = [...wakeById].map(([id, at]) => ({ id, at }))
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    if (wakes.length) {
+      const all = [...wakes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       // Запись машины той же формы `{host, mqttBase}`, что и окно, и mqttBase у
       // них от агрегатора один — ключ совпадает с целью строк, второго набора
       // тому же трекеру не выходит.
@@ -127,7 +120,7 @@
    */
   function blinkingIds(sets, nowSec) {
     const out = new Set();
-    const blinkTtl = (snoozeApi() && snoozeApi().SNOOZE_BLINK_TTL_SEC) || 3600;
+    const blinkTtl = snoozeApi().SNOOZE_BLINK_TTL_SEC;
     for (const { body } of sets.values()) {
       const limit = (Number(body.warnMin) || 0) * 60;
       if (limit > 0) {
@@ -136,11 +129,8 @@
           if (left !== null && left <= limit) out.add(s.id);
         }
       }
-      for (const w of Array.isArray(body.wakes) ? body.wakes : []) {
-        const at = Number(w && w.at);
-        if (w && w.id && Number.isFinite(at) && nowSec >= at && nowSec < at + blinkTtl) {
-          out.add(w.id);
-        }
+      for (const { id, at } of body.wakes || []) {
+        if (nowSec >= at && nowSec < at + blinkTtl) out.add(id);
       }
     }
     return out;

@@ -973,15 +973,15 @@
            ширину, что держит колонкой id. Без тела буква стоит в строке имени
            (`.name .model`), прижатая вправо, а после id — вплотную к нему:
            два `margin-left: auto` поделили бы свободное место пополам. */
-        .text > .model {
+        .text > .model, .text > .cost {
             float: right; padding-left: 8px;
-            font-size: 11px; font-weight: 600; color: var(--fg-dim); white-space: nowrap;
+            font-size: 11px; color: var(--fg-dim); white-space: nowrap;
         }
-        .name .model {
+        .name .model, .name .cost {
             flex: 0 0 auto; margin-left: auto; padding-left: 8px;
-            font-size: 11px; font-weight: 600; color: var(--fg-dim); white-space: nowrap;
+            font-size: 11px; color: var(--fg-dim); white-space: nowrap;
         }
-        .name .sid + .model { margin-left: 0; padding-left: 6px; }
+        .text > .model, .name .model { font-weight: 600; }
         /* Стоимость (costHtml: `$6`, у head — `$6 · Σ$28`) — рядом с буквой
            модели, левее неё, теми же размером и тусклостью: справка, нужная
            нечасто, и в поле зрения ей не место (решение Стаса 06.12). Цифры
@@ -990,18 +990,8 @@
            плавает справа перед телом, а без тела встаёт в строку имени — после
            id, а если есть и буква, то вплотную к ней слева. Сначала в разметке
            идёт буква, потом стоимость — см. sessionItem. */
-        .text > .cost {
-            float: right; padding-left: 8px;
-            font-size: 11px; color: var(--fg-dim); white-space: nowrap;
-            font-variant-numeric: tabular-nums;
-        }
-        .name .cost {
-            flex: 0 0 auto; margin-left: auto; padding-left: 8px;
-            font-size: 11px; color: var(--fg-dim); white-space: nowrap;
-            font-variant-numeric: tabular-nums;
-        }
-        .name .sid + .cost { margin-left: 0; padding-left: 6px; }
-        .name .cost + .model { margin-left: 0; padding-left: 6px; }
+        .text > .cost, .name .cost { font-variant-numeric: tabular-nums; }
+        .name .sid + .model, .name .sid + .cost, .name .cost + .model { margin-left: 0; padding-left: 6px; }
         /* Знак суммы дерева бледнее цифр (Стас 06.12): читают число, а `Σ`
            только помечает его. Прозрачностью, а не `--fg-dimmer`: в тёмной
            теме тот почти не отличается от `--fg-dim`, и знак не бледнел. */
@@ -1660,7 +1650,6 @@
   // первый сам ничего не отправил.
   let answersLastOpt = null;
   // Показано ли поле ответа `review`: перенос текста в узел и фокус — только на открытии.
-  let replyShown = false;
   // Клавиши, которые не встали: записи `{cwd, hotkey, reason}`. Приезжает от
   // Rust — событием project-hotkeys и разовым опросом project_hotkeys_taken на
   // старте — и только оттуда: со страницы не видно, что регистрирует система,
@@ -2108,7 +2097,6 @@ let commentRow = null;
       ? sourceRows
       : (Array.isArray(lastState.sessions) ? rowsOf(lastState) : []);
     snoozeResolved = window.SessionSnooze.resolveSnoozed(all, snoozeState, nowSec);
-    return snoozeResolved;
   }
 
   /** Довод snoozeOpts для StaleItems.isStale / staleClass. */
@@ -2467,7 +2455,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave(sortMode, uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, answersZoom, pin, askUi, childRows, answersDrafts)) })
+    invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave({
+      sort: sortMode, toggles: uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit,
+      answersZoom, pin, ask: askUi, childRows, answersDrafts,
+    })) })
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.
@@ -4319,11 +4310,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // изменились отметки, а не сессии.
     localUnread[row.id] = Math.floor(Date.now() / 1000);
     markSeen(row.id, row.lastActivity - 1).then(regroup);
+    return sendMark('unread_session_mqtt', row);
+  }
+
+  /**
+   * Отослать отметку строки трекерам её окна, без них — менеджеру своей машины.
+   * Промис с текстом ошибки (или ''): режим ответов показывает её подсказкой,
+   * остальным вызовам он не нужен.
+   */
+  function sendMark(command, row) {
     if (!managerReachable()) return Promise.resolve('');
     const targets = window.SessionWindows.unreadTargets(row, lastState);
-    // Промис с текстом ошибки (или ''), как у `markSeenNow`: его ждёт режим
-    // ответов, остальным вызовам он не нужен.
-    return invoke('unread_session_mqtt', {
+    return invoke(command, {
       id: row.id,
       targets: targets.length ? targets : [{ base: '', http: managerHttpHere() }],
     })
@@ -4366,16 +4364,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function markSeenNow(row) {
     delete localUnread[row.id];
     markSeen(row.id, Math.floor(Date.now() / 1000)).then(regroup);
-    if (!managerReachable()) return Promise.resolve('');
-    const targets = window.SessionWindows.unreadTargets(row, lastState);
-    // Промис с текстом ошибки (или ''): `q` режима ответов показывает её
-    // подсказкой, остальным вызовам он не нужен.
-    return invoke('seen_session_mqtt', {
-      id: row.id,
-      targets: targets.length ? targets : [{ base: '', http: managerHttpHere() }],
-    })
-      .then(() => '')
-      .catch((e) => { error = String(e); render(); return String(e); });
+    return sendMark('seen_session_mqtt', row);
   }
 
   /**
@@ -4790,14 +4779,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     closingSessions.add(row.id);
     showNotice(`Closing ${name}…`);
-    let reply;
-    try {
-      reply = await endSession(row.id, row.source);
-    } catch (e) {
-      reply = { ok: false, why: String(e) };
-    } finally {
-      closingSessions.delete(row.id);
-    }
+    const reply = await endSession(row.id, row.source).catch((e) => ({ ok: false, why: String(e) }));
+    closingSessions.delete(row.id);
     if (reply && (reply.ok === true || reply.error === 'not-running')) {
       showNotice(`Closed ${name}`);
       invoke('poll_now').then(applyState).catch(() => {});
@@ -4818,14 +4801,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersEnding = true;
     answersState = { ...answersState, hint: 'closing…' };
     render();
-    let reply;
-    try {
-      reply = await endSession(id);
-    } catch (e) {
-      reply = { ok: false, why: String(e) };
-    } finally {
-      answersEnding = false;
-    }
+    const reply = await endSession(id).catch((e) => ({ ok: false, why: String(e) }));
+    answersEnding = false;
     if (!answersState) return;
     const frame = answersState.frame || {};
     const here = frame.id === id;
@@ -5260,12 +5237,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Список статусов и `settings` машины сессий; порог из них запоминается. */
   async function loadTaskStatusList(source) {
     taskStatusMinAt = Date.now();
-    let reply;
-    try {
-      reply = await invoke('task_statuses', { source, action: 'load', body: '' });
-    } catch (e) {
-      reply = { ok: false, why: String(e) };
-    }
+    const reply = await invoke('task_statuses', { source, action: 'load', body: '' })
+      .catch((e) => ({ ok: false, why: String(e) }));
     // Отказ не запоминается на минуту: порог остался неизвестен.
     if (!reply?.ok) taskStatusMinAt = 0;
     const min = reply?.settings?.minConfidence;
@@ -5968,8 +5941,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function syncReplyBox() {
     const open = !!answersState?.reply;
-    if (open === replyShown) return;
-    replyShown = open;
+    if (open !== answersReply.hidden) return;
     answersReply.hidden = !open;
     if (open) {
       answersReply.value = answersState.reply.text;
@@ -7183,22 +7155,37 @@ const infoBackdrop = document.getElementById('info-backdrop');
         const letter = menuKeysShown[entry.index];
         const shown = letter || formatHotkey(action.hotkey || '');
         const hotkey = shown ? `<span class="action-hotkey">${escapeHtml(shown)}</span>` : '';
-        // Значок: картинка приложения, если Rust её отдал, иначе глиф.
-        // Экранируется здесь, вместе с остальной строкой: data-URI приходит
-        // из Rust, но правило одно на всю сборку разметки.
-        const icon = window.ActionIcons.actionIcon(action, actionIcons, resolvedTheme());
-        const iconHtml = icon.kind === 'img'
-          ? `<span class="action-icon"><img src="${escapeHtml(icon.src)}" alt=""></span>`
-          : `<span class="action-icon${icon.cls ? ` ${icon.cls}` : ''}">${escapeHtml(icon.text)}</span>`;
         return `<div class="action-row${entry.index === 0 ? ' active' : ''}" data-index="${entry.index}" role="menuitem">` +
-          `${iconHtml}<span class="action-label">${escapeHtml(action.label)}</span>${hotkey}</div>`;
+          `${actionIconHtml(action)}<span class="action-label">${escapeHtml(action.label)}</span>${hotkey}</div>`;
       }).join('');
     }
+    showMenu();
+  }
+
+  /**
+   * Значок пункта меню: картинка приложения, если Rust её отдал, иначе глиф.
+   * Экранируется здесь: data-URI приходит из Rust, но правило одно на всю
+   * сборку разметки.
+   */
+  function actionIconHtml(action) {
+    const icon = window.ActionIcons.actionIcon(action, actionIcons, resolvedTheme());
+    return icon.kind === 'img'
+      ? `<span class="action-icon"><img src="${escapeHtml(icon.src)}" alt=""></span>`
+      : `<span class="action-icon${icon.cls ? ` ${icon.cls}` : ''}">${escapeHtml(icon.text)}</span>`;
+  }
+
+  function showMenu() {
     menuOpen = true;
     actionsBackdrop.classList.add('open');
     actionsBackdrop.setAttribute('aria-hidden', 'false');
     actionsList.scrollTop = 0;
     search.blur();
+  }
+
+  /** «Назад» из подменю snooze: к меню строки, а без него — закрыть. */
+  function menuBack() {
+    if (menuMainData?.actions) renderMenu(menuMainData);
+    else closeMenu();
   }
 
   /** Второй экран контекстного меню: выбор периода snooze, «Custom…» (`c`) и «← Back». */
@@ -7224,10 +7211,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     menuKeysShown = [];
     menuActive = 0;
     actionsEmpty.style.display = 'none';
-    const snoozeIcon = window.ActionIcons.actionIcon({ id: 'snooze' }, actionIcons, resolvedTheme());
-    const snoozeIconHtml = snoozeIcon.kind === 'img'
-      ? `<span class="action-icon"><img src="${escapeHtml(snoozeIcon.src)}" alt=""></span>`
-      : `<span class="action-icon">${escapeHtml(snoozeIcon.text)}</span>`;
+    const snoozeIconHtml = actionIconHtml({ id: 'snooze' });
     actionsList.innerHTML = menuActions.map((item, i) => {
       if (item.id === 'snooze:back') {
         return '<div class="action-sep" role="separator"></div>'
@@ -7241,11 +7225,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         + `${snoozeIconHtml}<span class="action-label">${escapeHtml(item.label)}</span>`
         + `<span class="action-hotkey">${escapeHtml(right)}</span></div>`;
     }).join('');
-    menuOpen = true;
-    actionsBackdrop.classList.add('open');
-    actionsBackdrop.setAttribute('aria-hidden', 'false');
-    actionsList.scrollTop = 0;
-    search.blur();
+    showMenu();
   }
 
   /**
@@ -7962,8 +7942,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!action || !menuKey) return;
     if (menuSubmenu === 'snooze') {
       if (action.id === 'snooze:back') {
-        if (menuMainData?.actions) renderMenu(menuMainData);
-        else closeMenu();
+        menuBack();
         return;
       }
       if (action.id === 'snooze:custom') {
@@ -8805,8 +8784,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else if (e.key === 'Enter') { e.preventDefault(); runMenuAction(); }
       else if (menuSubmenu === 'snooze' && (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'Backspace')) {
         e.preventDefault();
-        if (menuMainData?.actions) renderMenu(menuMainData);
-        else closeMenu();
+        menuBack();
       }
       else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
       else if (menuSubmenu === 'snooze' && !(e.ctrlKey || e.metaKey || e.altKey)) {
@@ -9312,6 +9290,30 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  /** Вид списка из ui.json: первая загрузка и `ui-changed` читают его одинаково. */
+  async function loadUi() {
+    // Умолчания — из uiToggles, не из плоской toggles: иначе normalizeUiState
+    // увидела бы булевы умолчания вместо {list, statusline}, и ось statusline
+    // у нетронутых человеком ключей молча обнулилась бы при следующем saveUi().
+    const ui = window.UiState.normalizeUiState(await invoke('load_ui'), {
+      sort: sortMode, toggles: toggleDefaults(),
+    });
+    sortMode = ui.sort;
+    uiToggles = ui.toggles;
+    // toggles тут производная, а не источник: источник — uiToggles, и
+    // именно его, а не эту плоскую карту, пишет saveUi().
+    toggles = window.UiState.listColumns(uiToggles);
+    fullscreen = ui.fullscreen;
+    collapsed = ui.collapsed;
+    order = ui.order;
+    hidden = ui.hidden;
+    tree = ui.tree;
+    childRows = ui.childRows;
+    wideSplit = ui.wideSplit;
+    applyAnswersZoom(ui.answersZoom);
+    return ui;
+  }
+
   /**
    * Перечитать ui.json: по `ui-changed` из окна настроек, а в окнах ask и
    * answers — ещё и на каждом показе (пишет список, читают все). Черновики и
@@ -9319,23 +9321,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   async function reloadUi() {
     try {
-      // Умолчания — из uiToggles, а не из плоской toggles: та же причина,
-      // что и при первой загрузке — иначе ось statusline у нетронутых
-      // человеком ключей молча обнулилась бы при следующем saveUi().
-      const ui = window.UiState.normalizeUiState(await invoke('load_ui'), {
-        sort: sortMode, toggles: toggleDefaults(),
-      });
-      sortMode = ui.sort;
-      uiToggles = ui.toggles;
-      toggles = window.UiState.listColumns(uiToggles);
-      fullscreen = ui.fullscreen;
-      collapsed = ui.collapsed;
-      order = ui.order;
-      hidden = ui.hidden;
-      tree = ui.tree;
-      childRows = ui.childRows;
-      wideSplit = ui.wideSplit;
-      applyAnswersZoom(ui.answersZoom);
+      await loadUi();
       // Тот же размер, что и при первой загрузке, и так же безусловно:
       // дорога сюда гоночная (настройки перечитывают ui.json между ^F и
       // записью saveUi), и `if (fullscreen)` приводил бы ровно в то
@@ -9404,26 +9390,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Вид списка — до первой отрисовки: иначе первый показ рисуется чужой
     // сортировкой и перекладывается на глазах.
     try {
-      // Умолчания — из uiToggles, не из плоской toggles: иначе normalizeUiState
-      // увидела бы булевы умолчания вместо {list, statusline}, и уже сама
-      // считала бы, что statusline у всех ключей по умолчанию false (что
-      // сегодня и так верно, но с сохранением объекта, а не булевой карты).
-      const ui = window.UiState.normalizeUiState(await invoke('load_ui'), {
-        sort: sortMode, toggles: toggleDefaults(),
-      });
-      sortMode = ui.sort;
-      uiToggles = ui.toggles;
-      // toggles тут производная, а не источник: источник — uiToggles, и
-      // именно его, а не эту плоскую карту, пишет saveUi().
-      toggles = window.UiState.listColumns(uiToggles);
-      fullscreen = ui.fullscreen;
-      collapsed = ui.collapsed;
-      order = ui.order;
-      hidden = ui.hidden;
-      tree = ui.tree;
-      childRows = ui.childRows;
-      wideSplit = ui.wideSplit;
-      applyAnswersZoom(ui.answersZoom);
+      const ui = await loadUi();
       askUi = ui.ask;
       applyAskZoom(askUi.zoom);
       restoreAnswersDrafts(ui.answersDrafts);

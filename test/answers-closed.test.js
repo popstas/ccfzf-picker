@@ -77,7 +77,7 @@ const HOSTS = [{ host: 'mac', http: { port: 9 }, openSession: true }, { host: 'b
 
 function seen(sessions) {
   const calls = [];
-  run(['seenFromAnswers', 'answersRow', 'markSeenNow', 'managerReachable', 'managerHttpHere'], "seenFromAnswers('c1')", {
+  run(['seenFromAnswers', 'answersRow', 'markSeenNow', 'sendMark', 'managerReachable', 'managerHttpHere'], "seenFromAnswers('c1')", {
     window: { SessionWindows },
     CONFIG: { windowHost: 'box', mqtt: {} },
     lastState: { sessions, windowHosts: HOSTS },

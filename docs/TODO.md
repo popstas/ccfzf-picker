@@ -114,3 +114,10 @@
 Найдено при /simplify 05.12 (coord co-simplify), вне рефакторинга, не чинилось:
 - [ ] **`state_memo.rs:142` держит lock весь ssh-вызов.** В `memo.lock().unwrap().absorb(source, fetch(None))` guard берётся раньше аргумента: второй круг `fetch_with` (ветка Refetch) держит блокировку memo весь ssh-вызов, до ~10 с; doc-комментарий (122-124) говорит обратное. Дедлока нет (замыкание в `poller.rs:168` memo не блокирует), но опрос и `fresh_state` (автокомпакт, раскладка группы) ждут друг друга. Репро: в тест `fetch_with_shlyot_klyuch_i_povtoryaet_bez_nego` добавить `assert!(memo.try_lock().is_ok())` в замыкание - упадёт на втором круге. Починка: `let reply = fetch(None);` до `lock()`, как на первом круге.
 - [ ] **`activeAgent` в `buildSessionList` - O(N²).** 4,5 мс на 500 сессий против 0,2 мс после правки; код до 21.11, в рефакторинг не вошёл.
+
+Найдено при /simplify 26.12, вне рефакторинга, не чинилось (по чтению кода, живьём не проверено):
+- [ ] **`Open in Codex/Antigravity` на удалённом каталоге.** `runAction` отсекает `row.missing` только для `new`, `terminal`, `open-remote`; пункт `<vendor>-new` уходит в `vendorNewHere` мимо `showGone`.
+- [ ] **Отказ `save_snooze` в окне Answer не виден.** `saveSnoozeState` пишет в `error`, а `renderAnswers` показывает только `notice`.
+- [ ] **Продление кеша не знает про snooze.** `auto_compact::settings_from` строит `Stale` без `with_snooze`: отложенный head тускл в списке, но детям кеш всё равно продлевает (`.` вместо `/compact`). Возможно, задумано.
+- [ ] **`state_source::run_remote` читает вывод ssh после выхода процесса.** Ответ больше буфера канала (`session clarify`, `task statuses`) заблокировал бы ssh до таймаута «no answer».
+- [ ] **Одна занятая проектная клавиша - перевешивание всех на каждом опросе.** Пока `needs_reapply` истинен из-за `TakenReason::System`, `project_hotkeys` снимает и вешает все клавиши раз в секунду.

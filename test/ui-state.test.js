@@ -14,6 +14,11 @@ const DEFAULTS = {
   },
 };
 
+/** uiStateToSave берёт объект; сторожам ниже удобнее перечислять поля по порядку. */
+const UI_KEYS = ['sort', 'toggles', 'fullscreen', 'collapsed', 'order', 'hidden', 'tree', 'wideSplit',
+  'answersZoom', 'pin', 'ask', 'childRows', 'answersDrafts'];
+const saveArgs = (...values) => uiStateToSave(Object.fromEntries(values.map((v, i) => [UI_KEYS[i], v])));
+
 test('пустой файл даёт вид по умолчанию', () => {
   // Первый запуск: ui.json ещё нет, бэкенд отдаёт пустой объект.
   assert.deepStrictEqual(normalizeUiState({}, DEFAULTS), {
@@ -143,7 +148,7 @@ test('listColumns отдаёт плоскую карту для отрисовк
 test('режим окна читается из файла и переживает запись', () => {
   const ui = normalizeUiState({ fullscreen: true }, { toggles: {} });
   assert.strictEqual(ui.fullscreen, true);
-  assert.strictEqual(uiStateToSave(ui.sort, ui.toggles, ui.fullscreen).fullscreen, true);
+  assert.strictEqual(saveArgs(ui.sort, ui.toggles, ui.fullscreen).fullscreen, true);
 });
 
 test('нелогичный режим в файле заменяется умолчанием', () => {
@@ -156,7 +161,7 @@ test('в файл уходит ровно то, что читается обра
     showId: { list: true, statusline: false },
     showCost: { list: true, statusline: false },
   };
-  const saved = uiStateToSave('name', toggles);
+  const saved = saveArgs('name', toggles);
   assert.deepStrictEqual(saved,
     { sort: 'name', toggles, fullscreen: false, collapsed: { narrow: {}, wide: {} },
       order: { narrow: [], wide: [[], [], [], [], []], types: [] },
@@ -165,7 +170,7 @@ test('в файл уходит ровно то, что читается обра
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.
-  assert.strictEqual(uiStateToSave('нет такой', toggles).sort, 'recent');
+  assert.strictEqual(saveArgs('нет такой', toggles).sort, 'recent');
 });
 
 test('свёрнутость читается по раскладкам и чистится от мусора', () => {
@@ -194,7 +199,7 @@ test('старый ui.json без collapsed читается как «челов
 });
 
 test('свёрнутость доезжает до файла четвёртым аргументом', () => {
-  const saved = uiStateToSave('cost', {}, false, { narrow: { past: true }, wide: {} });
+  const saved = saveArgs('cost', {}, false, { narrow: { past: true }, wide: {} });
   assert.deepStrictEqual(saved.collapsed, { narrow: { past: true }, wide: {} });
 });
 
@@ -268,7 +273,7 @@ test('число колонок объявлено и вывешено нару�
 
 test('порядок доезжает до файла пятым аргументом', () => {
   const order = { narrow: ['past', 'live'], wide: [['live'], [], ['past'], [], []], types: ['home'] };
-  const saved = uiStateToSave('cost', {}, false, { narrow: {}, wide: {} }, order);
+  const saved = saveArgs('cost', {}, false, { narrow: {}, wide: {} }, order);
   assert.deepStrictEqual(saved.order, order);
   // И читается обратно тем же: файл пишет и читает одна пара функций.
   assert.deepStrictEqual(normalizeUiState(saved, { toggles: {} }).order, order);
@@ -281,7 +286,7 @@ test('режим иерархии читается только из true', () =
     assert.strictEqual(normalizeUiState({ tree: raw }, DEFAULTS).tree, false, String(raw));
   }
   assert.strictEqual(normalizeUiState({ tree: true }, DEFAULTS).tree, true);
-  assert.strictEqual(uiStateToSave('name', {}, false, {}, {}, {}, true).tree, true);
+  assert.strictEqual(saveArgs('name', {}, false, {}, {}, {}, true).tree, true);
 });
 
 // Восьмое поле — доли ширины широкой раскладки. Умолчание — поровну: у тех,
@@ -292,7 +297,7 @@ test('ширина колонок читается только из извес�
   for (const raw of ['2/3', true, 1, null, {}, 'TwoThirds']) {
     assert.strictEqual(normalizeUiState({ wideSplit: raw }, DEFAULTS).wideSplit, 'equal', String(raw));
   }
-  assert.strictEqual(uiStateToSave('name', {}, false, {}, {}, {}, false, 'twoThirds').wideSplit, 'twoThirds');
+  assert.strictEqual(saveArgs('name', {}, false, {}, {}, {}, false, 'twoThirds').wideSplit, 'twoThirds');
   assert.deepStrictEqual(require('../frontend-src/ui-state').WIDE_SPLITS, ['equal', 'twoThirds']);
 });
 
@@ -300,7 +305,7 @@ test('свёрнутость секции типа проекта пережив
   // Ключ type:<имя> непостоянен, но для свёрнутости это не страшно: она не
   // порядок, и незнакомый ключ normalizeFlagMap не выбрасывает.
   const { normalizeUiState, uiStateToSave } = require('../frontend-src/ui-state');
-  const saved = uiStateToSave('recent', {}, false, { narrow: { 'type:home': true }, wide: {} },
+  const saved = saveArgs('recent', {}, false, { narrow: { 'type:home': true }, wide: {} },
     { narrow: [], wide: [] }, { narrow: {}, wide: {} }, false, 'equal');
   assert.strictEqual(normalizeUiState(JSON.parse(JSON.stringify(saved))).collapsed.narrow['type:home'], true);
 });
@@ -311,7 +316,7 @@ test('order.types — порядок типов проекта, общий дл�
   // Старый файл без поля — «ничего не двигали».
   assert.deepStrictEqual(normalizeUiState({ order: { narrow: ['live'] } }, { toggles: {} }).order.types, []);
   // И уходит в файл тем же полем.
-  const saved = uiStateToSave('recent', {}, false, {}, { narrow: [], wide: [], types: ['work'] }, {}, false, undefined);
+  const saved = saveArgs('recent', {}, false, {}, { narrow: [], wide: [], types: ['work'] }, {}, false, undefined);
   assert.deepStrictEqual(saved.order.types, ['work']);
 });
 
@@ -322,7 +327,7 @@ test('размер текста ответов: мусор — 100, крайне
 
 test('размер текста ответов переживает запись ui.json', () => {
   const { uiStateToSave, normalizeUiState } = require('../frontend-src/ui-state');
-  const saved = uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 130);
+  const saved = saveArgs('recent', {}, false, {}, {}, {}, false, 'equal', 130);
   assert.strictEqual(normalizeUiState(saved, {}).answersZoom, 130);
 });
 
@@ -345,8 +350,8 @@ test('ui.json помнит только pin always: once и мусор чита�
   // once живёт до закрытия окна — после перезапуска это off.
   assert.strictEqual(normalizeUiState({ pin: 'once' }, {}).pin, 'off');
   assert.strictEqual(normalizeUiState({ pin: 5 }, {}).pin, 'off');
-  assert.strictEqual(uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'once').pin, 'off');
-  assert.strictEqual(uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'always').pin, 'always');
+  assert.strictEqual(saveArgs('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'once').pin, 'off');
+  assert.strictEqual(saveArgs('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'always').pin, 'always');
 });
 
 test('прежняя галка compact children rows читается как compact', () => {
@@ -362,7 +367,7 @@ test('прежняя галка compact children rows читается как co
 test('кнопка строк детей ходит по кругу full → compact → minimal → full', () => {
   assert.deepStrictEqual(['full', 'compact', 'minimal', 'мусор'].map(nextChildRows),
     ['compact', 'minimal', 'full', 'compact']);
-  assert.strictEqual(uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'off', {}, 'minimal').childRows,
+  assert.strictEqual(saveArgs('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'off', {}, 'minimal').childRows,
     'minimal');
 });
 
@@ -382,7 +387,7 @@ test('черновики ответов: мусор отбрасывается, 
     [{ key: 'k', reply: 'r' }]);
   assert.strictEqual(read([{ key: 'k', picks: { ...picks, questions: [null] } }])[0].picks.questions, undefined);
   const many = Array.from({ length: 60 }, (_, i) => ({ key: `k${i}`, reply: 'r' }));
-  const kept = uiStateToSave('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'off', {}, 'full', many).answersDrafts;
+  const kept = saveArgs('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'off', {}, 'full', many).answersDrafts;
   assert.deepStrictEqual([kept.length, kept[0].key, kept[49].key], [50, 'k10', 'k59']);
 });
 
@@ -395,8 +400,8 @@ test('черновик ответов: изменённый уходит в ко
 });
 
 test('окна пишут в ui.json только своё, а вместе — всё', () => {
-  const all = Object.keys(uiStateToSave('name', {}, false));
-  const parts = ['picker', 'ask', 'answers'].map((r) => Object.keys(ownedUi(r, uiStateToSave('name', {}, false))));
+  const all = Object.keys(saveArgs('name', {}, false));
+  const parts = ['picker', 'ask', 'answers'].map((r) => Object.keys(ownedUi(r, saveArgs('name', {}, false))));
   assert.deepStrictEqual(parts.flat().sort(), all.slice().sort());
   assert.strictEqual(new Set(parts.flat()).size, parts.flat().length, 'ключ у двух окон сразу');
   assert.deepStrictEqual(parts[1], ['ask']);
@@ -404,7 +409,7 @@ test('окна пишут в ui.json только своё, а вместе — 
 });
 
 test('окно настроек чужих черновиков и pin не пишет', () => {
-  const keys = Object.keys(ownedUi('settings', uiStateToSave('name', {}, false)));
+  const keys = Object.keys(ownedUi('settings', saveArgs('name', {}, false)));
   assert.deepStrictEqual(keys.sort(), ['collapsed', 'hidden', 'order', 'toggles', 'wideSplit']);
 });
 
