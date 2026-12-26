@@ -73,7 +73,7 @@ test('читаем: пустая строка той же высоты', () => {
 
 test('есть статус: цвет по ходу, подробность, задача, t', () => {
   const html = line();
-  assert.match(html, /turn-nobody/);
+  assert.match(html, /turn-c-cyan/);
   assert.strictEqual(text(html), 'Осталась проверка бот до 28.12 Задача про тесты t');
   assert.deepStrictEqual(acts(html), ['menu', 't']);
 });
@@ -84,9 +84,20 @@ test('статуса в файле нет', () => {
 });
 
 test('цвета по ходу', () => {
-  const cls = turn => line({ reply: reply({ task: { title: 'x', status: file('a', turn) } }) }).match(/turn-\w+/)[0];
-  assert.deepStrictEqual(['you', 'agent', 'done', 'nobody', 'unclear', null].map(cls),
-    ['turn-you', 'turn-agent', 'turn-done', 'turn-nobody', 'turn-other', 'turn-other']);
+  const cls = turn => line({ reply: reply({ task: { title: 'x', status: file('a', turn) } }) }).match(/turn-c-\w+/)[0];
+  assert.deepStrictEqual(['you', 'agent', 'done', 'other', 'nobody', 'unclear', null].map(cls),
+    ['amber', 'project', 'green', 'purple', 'cyan', 'grey', 'grey'].map(c => `turn-c-${c}`));
+});
+
+test('цвет ответственного из ответа: в строке, меню, вариантах и по строке списка', () => {
+  const blue = { ...file('a', 'you'), color: 'blue' };
+  assert.match(line({ reply: reply({ task: { title: 'x', status: blue } }) }), /ans-status turn-c-blue/);
+  assert.match(line({ reply: reply({ task: { title: 'x', status: blue } }), list: [{ name: 'b', turn: 'you', color: 'red' }] }),
+    /ts-name turn-c-red" data-act="set" data-name="b"/);
+  assert.match(line({ reply: reply({ detected: { ...det('Решить', 0.93), color: 'orange' } }) }), /turn-c-orange/);
+  assert.match(line({ reply: reply({ detected: { ...det('Решить', 0.2), top: [{ name: 'c', turn: 'agent', color: 'green', p: 0.2 }] } }) }),
+    /ts-name turn-c-green/);
+  assert.match(line({ reply: null, known: { name: 'Решить', turn: 'you', color: 'purple', manual: true } }), /ans-status turn-c-purple/);
 });
 
 test('думает', () => {
@@ -98,7 +109,7 @@ test('думает', () => {
 test('не записан: новый, уверенность, прежний, Save t', () => {
   const html = line({ reply: reply({ detected: det('Решить', 0.931) }) });
   assert.strictEqual(text(html), 'Решить 0.93 in file: Осталась проверка Задача про тесты Save t');
-  assert.match(html, /turn-you/);
+  assert.match(html, /turn-c-amber/);
   assert.match(html, /data-act="save" data-name="Решить"/);
 });
 
@@ -268,7 +279,7 @@ test('до ответа по ssh строка рисуется из taskStatus �
   const known = { name: 'Решить', turn: 'you', confidence: 0.93, manual: false };
   const html = line({ reply: null, busy: 'read', known });
   assert.strictEqual(text(html), 'Решить 0.93');
-  assert.match(html, /turn-you/);
+  assert.match(html, /turn-c-amber/);
   assert.strictEqual(text(line({ reply: null, known: { ...known, confidence: null } })), 'Решить');
   assert.strictEqual(text(line({ reply: null, known: { ...known, manual: true, confidence: 1 } })), 'Решить');
 });

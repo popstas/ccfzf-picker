@@ -66,6 +66,7 @@
     /* Ход закончен, а фоновая команда агента идёт: не зелёный «работает»,
        но и не серый «простаивает». */
     --shell: #39c5cf;
+    --purple: #a371f7;
     /* Фон прокомментированного в режиме ответов. */
     --note-mark: rgba(210, 153, 34, .35);
 }
@@ -97,6 +98,7 @@
         --link: #0969da;
         --idle: #8c959f;
         --shell: #1b7c83;
+        --purple: #8250df;
         --note-mark: rgba(255, 212, 0, .4);
     }
 }
@@ -127,6 +129,7 @@
     --link: #0969da;
     --idle: #8c959f;
     --shell: #1b7c83;
+    --purple: #8250df;
     --note-mark: rgba(255, 212, 0, .4);
 }
 
@@ -145,3 +148,15 @@ html {
     --deploy: #c2185b;
     --deploy-fg: #ffffff;
 }
+
+/* Цвет статуса задачи — по ответственному (turn-colors.js); один в строке
+   списка, в Answer и в настройках. `project` — цвет названия проекта. */
+.turn-c-project { --turn: var(--fg-soft); }
+.turn-c-grey { --turn: var(--idle); }
+.turn-c-amber { --turn: var(--warn); }
+.turn-c-orange { --turn: var(--review); }
+.turn-c-red { --turn: var(--danger); }
+.turn-c-green { --turn: var(--ok); }
+.turn-c-cyan { --turn: var(--shell); }
+.turn-c-blue { --turn: var(--link); }
+.turn-c-purple { --turn: var(--purple); }

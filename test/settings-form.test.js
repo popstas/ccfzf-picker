@@ -1242,7 +1242,7 @@ test('вкладка Task status: в config.yaml только показ, вид
     ['taskStatusAuto', 'Detect when a message opens', false],
   ]);
   assert.deepStrictEqual(page.fields[1].options.map(o => [o.value, o.label]),
-    [['name', 'Label after the name'], ['answer', 'Before the last answer'], ['bar', 'Colour bar only']]);
+    [['name', 'Label after the name'], ['answer', 'After the project name'], ['bar', 'Colour bar only']]);
   // Ключ едет только командой `task_jev_key`: полем формы он лёг бы в config.yaml.
   assert.ok(!page.fields.some(f => f.type === 'password'));
 });

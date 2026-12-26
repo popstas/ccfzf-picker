@@ -14,7 +14,7 @@ function sourceOf(re, what) {
   return found[0];
 }
 const fn = name => sourceOf(new RegExp(`\\n {2}(?:async )?function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`), name);
-const FUNCTIONS = ['taskKeyPlaceholder', 'taskKeyNote', 'taskListHtml', 'paintTaskKey', 'paintTaskStatus', 'loadTaskStatuses', 'applyTaskStatuses', 'askTaskStatuses',
+const FUNCTIONS = ['taskKeyPlaceholder', 'taskKeyNote', 'taskTurnsHtml', 'taskListHtml', 'paintTaskKey', 'paintTaskStatus', 'loadTaskStatuses', 'applyTaskStatuses', 'askTaskStatuses',
   'taskStatusAction', 'taskStatusEdit', 'saveTaskKey', 'testTaskKey',
   'writeTaskStatuses', 'taskDetectHtml', 'taskDetectNote', 'paintTaskDetect', 'taskSettingSet'];
 const SETTINGS = ['atTurnEnd', 'onlyLinked', 'skipQuestions', 'autoWrite', 'minConfidence'];
@@ -26,7 +26,11 @@ const statuses = () => [
   { id: 'later', name: 'Отложена', turn: 'nobody', when: 'потом', detail: 'что', date: 'name' },
   { id: 'done', name: 'Готово', turn: 'done', when: 'всё', detail: '', date: null },
 ];
-const list = (over = {}) => ({ ok: true, owner: 'Ann', statuses: statuses(), custom: false, keyTail: 'a1b2', orphans: [], settings: settings(), ...over });
+const turns = () => [
+  { id: 'you', name: 'You', color: 'amber' }, { id: 'agent', name: 'Agent', color: 'project' },
+  { id: 'nobody', name: 'Nobody', color: 'cyan' },
+];
+const list = (over = {}) => ({ ok: true, owner: 'Ann', turns: turns(), statuses: statuses(), custom: false, keyTail: 'a1b2', orphans: [], settings: settings(), ...over });
 
 /** Вкладка с подставными командами; `answers[cmd:action]` — ответ или функция. */
 async function tab(answers = {}) {
@@ -38,6 +42,7 @@ async function tab(answers = {}) {
     ...Object.fromEntries(SETTINGS.map(k => [`[data-ts-set="${k}"]`, { type: k === 'minConfidence' ? 'text' : 'checkbox', checked: false, value: '', disabled: false }])),
   };
   const ctx = {
+    window: { TurnColors: require('../frontend-src/turn-colors.js') },
     config: { sshHost: 'agg' },
     esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
     page: { querySelector: sel => boxes[sel] || null },
@@ -285,4 +290,104 @@ test('во время Reset галки недоступны и их значен
   await reset;
   assert.strictEqual(t.writes().length, 0);
   assert.deepStrictEqual([t.set('autoWrite').checked, t.set('autoWrite').disabled], [false, false]);
+});
+
+/** Строки раздела Responsible: имя, подпись числа статусов, доступна ли Delete. */
+const responsible = html => [...html.matchAll(/<div class="ts-turn">([\s\S]*?)<\/div>/g)].map(([, row]) => [
+  row.match(/data-ts-edit="turn-name"[^>]* value="([^"]*)"/)[1],
+  row.match(/<span class="hint">([^<]*)<\/span>/)[1],
+  !/data-ts="turn-delete"[^>]* disabled/.test(row),
+]);
+
+test('ответственные: имя, цвет, число статусов; Delete только без статусов', async () => {
+  const more = [...statuses(), { id: 'x', name: 'Ещё', turn: 'you', when: 'w', detail: '', date: null },
+    { id: 'y', name: 'И ещё', turn: 'you', when: 'w', detail: '', date: null }];
+  const t = await tab({ 'task_statuses:load': list({ statuses: more }) });
+  assert.match(t.html(), /Whose move a status means\. Colours are used in the session list and in Answer\./);
+  assert.deepStrictEqual(responsible(t.html()), [['You', '3 statuses', false], ['Agent', 'no statuses', true], ['Nobody', '1 status', false]]);
+  assert.match(t.html(), /<button type="button" class="ts-swatch turn-c-project" data-ts="turn-palette" data-ts-i="1" aria-label="Colour of Agent: project">/);
+  assert.ok(t.html().indexOf('Responsible') < t.html().indexOf('<b>Statuses</b>'), 'раздел над статусами');
+  await t.ctx.taskStatusAction('turn-delete', 0);
+  assert.strictEqual(responsible(t.html()).length, 3, 'за кем есть статусы, не удаляется');
+  await t.ctx.taskStatusAction('turn-delete', 1);
+  assert.deepStrictEqual(responsible(t.html()).map(r => r[0]), ['You', 'Nobody']);
+});
+
+test('новый ответственный: свободный id, серый, сразу в выборе статусов и в теле Save', async () => {
+  const own = [...turns(), { id: 'turn-1', name: 'Lawyer', color: 'blue' }];
+  const t = await tab({ 'task_statuses:load': list({ turns: own }), 'task_statuses:save': list() });
+  await t.ctx.taskStatusAction('turn-add');
+  t.ctx.taskStatusEdit('turn-name', 'Bank', 4);
+  t.ctx.taskStatusEdit('turn', 'turn-2', 0);
+  await t.ctx.taskStatusAction('reset-no');
+  assert.match(t.html(), /<option value="turn-2" selected>Bank<\/option>/);
+  await t.ctx.taskStatusAction('save');
+  const [body] = t.writes();
+  assert.deepStrictEqual(Object.keys(body), ['owner', 'turns', 'statuses']);
+  assert.deepStrictEqual(body.turns[4], { id: 'turn-2', name: 'Bank', color: 'grey' });
+  assert.strictEqual(body.statuses[0].turn, 'turn-2');
+});
+
+test('новый статус берёт первого ответственного списка', async () => {
+  const t = await tab({ 'task_statuses:load': list({ turns: turns().slice(1), statuses: [] }), 'task_statuses:save': list() });
+  await t.ctx.taskStatusAction('add');
+  await t.ctx.taskStatusAction('save');
+  assert.strictEqual(t.writes()[0].statuses[0].turn, 'agent');
+});
+
+test('цвет: квадрат открывает девять, выбор меняет, закрывает и ждёт Save', async () => {
+  const t = await tab({ 'task_statuses:load': () => list() });
+  const palette = () => [...t.html().matchAll(/data-ts="turn-color" data-ts-i="(\d+)" data-ts-color="(\w+)"/g)];
+  assert.strictEqual(palette().length, 0);
+  await t.ctx.taskStatusAction('turn-palette', 1);
+  assert.deepStrictEqual(palette().map(m => m[2]),
+    ['project', 'grey', 'amber', 'orange', 'red', 'green', 'cyan', 'blue', 'purple']);
+  assert.match(t.html(), /data-ts-color="project" aria-label="project" aria-pressed="true"/);
+  await t.ctx.taskStatusAction('turn-color', 1, 'red');
+  assert.strictEqual(palette().length, 0, 'палитра закрылась');
+  assert.match(t.html(), /class="ts-swatch turn-c-red" data-ts="turn-palette" data-ts-i="1"/);
+  assert.match(t.html(), /<b class="turn-c-amber">Решить<\/b>/);
+  assert.strictEqual(t.writes().length, 0, 'до Save ничего не уезжает');
+  // Правка не сохранена: повторный заход на вкладку её не затирает.
+  await t.ctx.loadTaskStatuses();
+  assert.match(t.html(), /ts-swatch turn-c-red/);
+  await t.ctx.taskStatusAction('turn-palette', 1);
+  await t.ctx.taskStatusAction('turn-palette', 1);
+  assert.strictEqual(palette().length, 0, 'второе нажатие закрывает');
+});
+
+test('ccfzf без turns: update ccfzf, ключа turns в записи нет, выбор прежний', async () => {
+  const old = list();
+  delete old.turns;
+  const t = await tab({ 'task_statuses:load': old, 'task_statuses:save': old });
+  assert.match(t.html(), /<b>Responsible<\/b>[\s\S]*update ccfzf[\s\S]*<b>Statuses<\/b>/);
+  assert.doesNotMatch(t.html(), /turn-add|ts-swatch/);
+  assert.match(t.html(), /<option value="unclear">Unclear<\/option>/);
+  await t.ctx.taskStatusAction('save');
+  assert.ok(!('turns' in t.writes()[0]));
+});
+
+test('имя ответственного с разметкой и кавычкой экранировано', async () => {
+  const nasty = [{ id: 'you', name: '<img src=x> "q', color: 'amber' }];
+  const t = await tab({ 'task_statuses:load': list({ turns: nasty }) });
+  assert.doesNotMatch(t.html(), /<img/);
+  assert.match(t.html(), /value="&lt;img src=x&gt; &quot;q"/);
+  assert.match(t.html(), /<option value="you" selected>&lt;img src=x&gt; &quot;q<\/option>/);
+  assert.match(t.html(), /<span data-ts-whose="you">&lt;img src=x&gt; &quot;q<\/span>/);
+});
+
+test('галка определения не несёт недописанных turns; Reset называет список ответственных', async () => {
+  const t = await tab({ 'task_statuses:load': list(), 'task_statuses:save': list() });
+  t.ctx.taskStatusEdit('turn-name', 'Me', 0);
+  await t.ctx.taskSettingSet('atTurnEnd', true);
+  assert.ok(!('turns' in t.writes()[0]));
+  await t.ctx.taskStatusAction('reset');
+  assert.match(t.html(), /the responsible list/);
+});
+
+test('последний ответственный не удаляется: пустой список ccfzf не берёт, а новому статусу нужен ход', async () => {
+  const t = await tab({ 'task_statuses:load': list({ turns: turns().slice(0, 1), statuses: [] }) });
+  assert.deepStrictEqual(responsible(t.html()), [['You', 'no statuses', false]]);
+  await t.ctx.taskStatusAction('turn-delete', 0);
+  assert.strictEqual(responsible(t.html()).length, 1);
 });

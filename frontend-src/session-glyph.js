@@ -19,6 +19,9 @@
   const iconsApi = typeof module === 'object' && module.exports
     ? require('./action-icons')
     : globalThis.ActionIcons;
+  const { turnClass } = typeof module === 'object' && module.exports
+    ? require('./turn-colors')
+    : globalThis.TurnColors;
 
   // Состояние агента приходит в поле `agent` ответа `ccfzf --state`: агрегатор
   // читает его из <id>.state.json, куда пишет хук на стороне сессии. Ключи
@@ -1185,14 +1188,12 @@
       + (task.more ? `<span class="more">+${task.more}</span>` : '');
   }
 
-  const TURN_CLASSES = ['you', 'agent', 'done', 'nobody'];
-
-  /** `taskStatus` строки: название, подсказка с уверенностью и цвет по ходу, как в Answer. */
+  /** `taskStatus` строки: название, подсказка с уверенностью и цвет ответственного, как в Answer. */
   function taskStatusParts(session) {
     const st = session?.taskStatus;
     if (!st) return null;
     const conf = st.manual || typeof st.confidence !== 'number' ? '' : ` · ${st.confidence.toFixed(2)}`;
-    return { label: st.name, hint: `${st.name}${conf}`, cls: `turn-${TURN_CLASSES.includes(st.turn) ? st.turn : 'other'}` };
+    return { label: st.name, hint: `${st.name}${conf}`, cls: turnClass(st.turn, st.color) };
   }
 
   /** Название статуса; `max` — сколько знаков влезает метке, дальше многоточие. */

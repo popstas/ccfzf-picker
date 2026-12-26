@@ -173,6 +173,8 @@
     return {
       name,
       turn: typeof status.turn === 'string' ? status.turn : '',
+      // Цвет ответственного; старый ccfzf и файл без `turns` его не шлют.
+      color: typeof status.color === 'string' ? status.color : '',
       // `null` — статус вопросам, поставленный без модели.
       confidence: typeof status.confidence === 'number' ? status.confidence : null,
       manual: status.manual === true,

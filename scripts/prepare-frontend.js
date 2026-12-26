@@ -28,6 +28,8 @@ const FILES = [
   // Перед ui-state и config-shape: оба берут PickerAsk из globalThis на загрузке.
   'frontend-src/picker-ask.js',
   'frontend-src/ui-state.js',
+  // Перед session-glyph и task-status: оба берут TurnColors из globalThis.
+  'frontend-src/turn-colors.js',
   'frontend-src/session-glyph.js',
   // После session-windows и session-glyph: берёт оба из globalThis на загрузке.
   'frontend-src/taskbar-hide.js',

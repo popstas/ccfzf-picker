@@ -1033,3 +1033,15 @@ test('headGone: живой родитель, спрятанный фильтро
   const rows = buildSessionsPayload(res, undefined, { hideDesktop: true }).groups.flatMap(g => g.sessions);
   assert.deepStrictEqual(rows.map(r => [r.id, r.headGone]), [['c', false]]);
 });
+
+test('статус задачи: цвет из --state едет в строку, без него - пусто', () => {
+  const rows = buildSessionList({
+    sessions: [
+      state({ id: 'a', taskStatus: { name: 'Решить', turn: 'you', color: 'blue' } }),
+      state({ id: 'b', taskStatus: { name: 'Решить', turn: 'you', color: 7 } }),
+    ],
+    seen: {},
+  });
+  const colors = Object.fromEntries(rows.map(r => [r.id, r.taskStatus.color]));
+  assert.deepStrictEqual(colors, { a: 'blue', b: '' });
+});

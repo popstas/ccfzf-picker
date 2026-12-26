@@ -41,16 +41,14 @@
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
         /* Строка статуса задачи: высота занята и пустой, текст под ней не прыгает. Цвет — чей ход. */
         #answers .ans-status { display: flex; align-items: center; gap: 10px; height: 30px; margin-bottom: 8px; padding: 0 8px; white-space: nowrap; background: var(--surface); border-left: 3px solid var(--turn, var(--idle)); border-radius: 0 6px 6px 0; }
-        /* Цвет статуса задачи — чей ход; один и в строке списка, и в Answer. */
-        .turn-you { --turn: var(--warn); }
-        .turn-agent, .turn-done { --turn: var(--ok); }
-        .turn-nobody { --turn: var(--shell); }
-        .turn-other { --turn: var(--idle); }
-        /* Статус задачи в списке (`taskStatusList`). Не сжимается: место уступает имя. */
+        /* Статус задачи в списке (`taskStatusList`), цвет — классы turn-c-* из theme.css.
+           Метка после имени не сжимается: место уступает имя. */
         .tstat { color: var(--turn); font-weight: 600; }
-        .name .tstat { flex: 0 0 auto; margin-left: 6px; padding: 0 5px; border: 1px solid var(--turn); border-radius: 4px; font-size: 11px; white-space: nowrap; }
-        .meta > .tstat { font-size: 11px; white-space: nowrap; }
-        .row.task-title .name .tstat { align-self: flex-start; margin-top: 2px; }
+        .name > .tstat { flex: 0 0 auto; margin-left: 6px; padding: 0 5px; border: 1px solid var(--turn); border-radius: 4px; font-size: 11px; white-space: nowrap; }
+        .row.task-title .name > .tstat { align-self: flex-start; margin-top: 2px; }
+        /* После проекта — шрифтом проекта. Ход агента цвет берёт у строки: в активной проект светлее. */
+        .cwd .tstat, .sub .tstat { font-weight: normal; }
+        .cwd .tstat.turn-c-project, .sub .tstat.turn-c-project { color: inherit; }
         /* Полоса — у левого края списка и у вложенной строки: её сдвиг снимается. */
         .row.has-bar { position: relative; }
         .tstat-bar { position: absolute; top: 0; bottom: 0; width: 4px; left: 0; background: var(--turn); }
@@ -1439,6 +1437,7 @@
 <!-- action-icons до session-glyph: тот берёт из него знаки вендоров в момент
      загрузки. -->
 <script src="action-icons.js"></script>
+<script src="turn-colors.js"></script>
 <script src="session-glyph.js"></script>
 <!-- taskbar-hide после session-glyph: предикат «зовёт человека» берётся
      оттуда в момент загрузки. -->
@@ -2815,19 +2814,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // задачи и без галки `task` строка прежняя.
     const title = toggles.showTaskTitle && toggles.showTask && rowKind === 'session' && !found
       ? taskTitleHtml(session) : '';
+    // Статус задачи в списке (`taskStatusList`): метка после имени, после
+    // проекта (`answer`; проекта не видно — одна в его строке) или полоса слева.
+    const statusWay = CONFIG.taskStatusList;
+    const statusAfter = statusWay === 'answer' ? taskStatusHtml(session) : '';
+    const projectAndStatus = [escapeHtml(sessionCwdLine), statusAfter].filter(Boolean).join(' · ');
     // Имя с подписями и проектом для строки с заголовком. У сжатой карточки
     // широкого вида своей второй строки нет — оно встаёт в конец `.meta`.
     const sub = title
       ? `<div class="sub"><span class="who">${escapeHtml(session.label)}</span>${nameTagsHtml(session, depth)}`
-        + `${sessionCwdLine ? ` · <span class="proj">${escapeHtml(sessionCwdLine)}</span>` : ''}</div>`
+        + `${sessionCwdLine ? ` · <span class="proj">${escapeHtml(sessionCwdLine)}</span>` : ''}`
+        + `${statusAfter && ` · ${statusAfter}`}</div>`
       : '';
     const subInMeta = compact && fullscreen;
-    // Статус задачи в списке (`taskStatusList`): метка после имени, перед
-    // последним ответом (нет его — первым в колонках) или полоса слева.
-    const statusWay = CONFIG.taskStatusList;
-    const answered = !found && toggles.showAnswer && !compact && session.agentDescription;
-    const statusBefore = statusWay === 'answer' && answered ? taskStatusHtml(session) : '';
-    const statusMeta = statusWay === 'answer' && !answered ? taskStatusHtml(session, 20) : '';
     const statusBar = statusWay === 'bar' ? taskStatusBarHtml(session) : '';
     // Тело строки — собирается заранее: от того, есть ли оно, зависит место
     // метки модели.
@@ -2835,7 +2834,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // как у сжатой.
     const body = found ? window.TranscriptSearch.lineHtml(found) :
       (subInMeta ? '' : sub) +
-      (sessionCwdLine && !compact && !title ? `<div class="cwd">${escapeHtml(sessionCwdLine)}</div>` : '') +
+      (projectAndStatus && !compact && !title ? `<div class="cwd">${projectAndStatus}</div>` : '') +
       // Две строки под карточкой: что спросили и чем ответили. Пустой div
       // всё равно занял бы высоту, поэтому рисуем только то, что есть.
       // Склейку «сводка, а у работающей — предыдущая» считает
@@ -2843,7 +2842,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       (toggles.showPrompt && session.agentPrompt
         ? `<div class="prompt">${escapeHtml(session.agentPrompt)}</div>` : '') +
       (toggles.showAnswer && !compact && session.agentDescription
-        ? `<div class="summary">${statusBefore && `${statusBefore} · `}${escapeHtml(session.agentDescription)}</div>` : '') +
+        ? `<div class="summary">${escapeHtml(session.agentDescription)}</div>` : '') +
       // Фоновая команда — под ответом: ответ говорит, чем ход кончился, а
       // эта строка — что после него ещё идёт. См. shellHtml.
       shellHtml(session) +
@@ -2876,7 +2875,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       `<div class="text"><div class="name">` +
       sessionNameHtml(session, depth,
         snoozeBadgeHtml(session, nowSec)
-        + ((compact || found) && !title && sessionCwdLine ? `<span class="cwd">${escapeHtml(sessionCwdLine)}</span>` : ''), title,
+        + ((compact || found) && !title && projectAndStatus ? `<span class="cwd">${projectAndStatus}</span>` : ''), title,
         statusWay === 'name' ? taskStatusHtml(session, 20) : '') +
       (body ? '' : cost + model) +
       `</div>` +
@@ -2886,7 +2885,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // это делала `.state` своим margin-left: auto, и стоило снять с неё
       // чекбокс, как всё съезжало к названию сессии.
       `<div class="meta">` +
-      statusMeta +
       // Счётчики TODO — первой колонкой группы, до пометки терминала: за
       // «сколько там осталось» в строку смотрят чаще, чем за тем, открыто ли
       // окно. Колонка и функция те же, что у строки проекта, и место у неё
@@ -5211,6 +5209,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!reply?.ok) taskStatusMinAt = 0;
     const min = reply?.settings?.minConfidence;
     if (typeof min === 'number') taskStatusMin = min;
+    // Цвет статуса в меню — цвет его ответственного.
+    if (reply?.ok) {
+      const colors = new Map((reply.turns || []).map(t => [t.id, t.color]));
+      reply.statuses = reply.statuses.map(s => ({ ...s, color: colors.get(s.turn) }));
+    }
     return reply;
   }
 

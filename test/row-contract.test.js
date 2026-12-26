@@ -2223,6 +2223,11 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     query: query || '',
     nowSec: NOW,
   };
+  // Находка поиска: поле вешает TranscriptSearch.rows поверх строки сборщика.
+  if (extra.found) {
+    ctx.window.TranscriptSearch = require('../frontend-src/transcript-search.js');
+    for (const group of ctx.groups) for (const row of group.sessions) row.found = extra.found;
+  }
   vm.createContext(ctx);
   const sections = treeMode || extra.childRows
     ? 'sectionsFor(\'sessions\', query)'
@@ -4055,33 +4060,70 @@ test('статус задачи: метка после имени и «?», до
   const extra = { childRows: 'compact' };
   for (const [over, toggles] of [[{}, undefined], [CHILD, undefined], [VAULT_TASK, TITLE], [{ agent: {} }, undefined]]) {
     const html = statusRow('name', { ...over, taskStatus: TASK_STATUS }, toggles, extra);
-    assert.match(nameLine(html), /<span class="tstat turn-you" title="Решить · 0\.93">Решить<\/span>/, html);
+    assert.match(nameLine(html), /<span class="tstat turn-c-amber" title="Решить · 0\.93">Решить<\/span>/, html);
     assert.strictEqual(html.split('tstat').length, 2, 'метка одна');
   }
   const asked = statusRow('name', { ...VAULT_TASK, agent: { asks: true }, taskStatus: TASK_STATUS });
   assert.ok(asked.indexOf('class="asks') < asked.indexOf('tstat') && asked.indexOf('tstat') < asked.indexOf('class="task'), asked);
 });
 
-test('статус задачи: перед последним ответом, без ответа - первым в колонках', () => {
-  const html = statusRow('answer', { taskStatus: TASK_STATUS });
-  assert.match(html, /<div class="summary"><span class="tstat turn-you" title="Решить · 0\.93">Решить<\/span> · сделано<\/div>/);
-  assert.doesNotMatch(nameLine(html), /tstat/);
-  const titled = statusRow('answer', { ...VAULT_TASK, taskStatus: TASK_STATUS }, TITLE);
-  assert.match(titled, /<div class="summary"><span class="tstat/);
-  for (const bare of [
-    statusRow('answer', { ...CHILD, taskStatus: TASK_STATUS }, undefined, { childRows: 'compact' }),
-    statusRow('answer', { agent: {}, taskStatus: TASK_STATUS }),
-    statusRow('answer', { taskStatus: TASK_STATUS }, { showAnswer: false }),
+const YOU = '<span class="tstat turn-c-amber" title="Решить · 0\\.93">Решить</span>';
+const mark = html => new RegExp(html);
+const count = html => html.split('class="tstat ').length - 1;
+
+test('статус задачи после проекта: в строке проекта, в ответе и колонках метки нет', () => {
+  for (const toggles of [{ showPaths: true, showAnswer: true }, { showPaths: true, showAnswer: false }]) {
+    const html = statusRow('answer', { cwd: '/tmp/probe', title: 'Имя', taskStatus: TASK_STATUS }, toggles);
+    assert.match(html, mark(`<div class="cwd">probe · ${YOU}</div>`), html);
+    assert.strictEqual(count(html), 1);
+  }
+  const answered = statusRow('answer', { taskStatus: TASK_STATUS }, { showPaths: true, showAnswer: true });
+  assert.match(answered, /<div class="summary">сделано<\/div>/);
+});
+
+test('статус задачи после проекта: в строке с заголовком - в конце второй строки', () => {
+  const html = statusRow('answer', { ...VAULT_TASK, cwd: '/tmp/probe', title: 'Имя', taskStatus: TASK_STATUS },
+    { ...TITLE, showPaths: true });
+  assert.match(html, mark(`<span class="proj">probe</span> · ${YOU}</div>`), html);
+  assert.strictEqual(count(html), 1);
+});
+
+test('статус задачи после проекта: у сжатого ребёнка и находки - в строке имени, не в колонках', () => {
+  const compact = statusRow('answer', { ...CHILD, cwd: '/tmp/probe', title: 'Имя', taskStatus: TASK_STATUS },
+    { showPaths: true, showAnswer: true }, { childRows: 'compact' });
+  const found = statusRow('answer', { cwd: '/tmp/probe', title: 'Имя', taskStatus: TASK_STATUS },
+    { showPaths: true }, { found: { role: 'user', snippet: 'фрагмент' } });
+  for (const html of [compact, found]) {
+    assert.match(nameLine(html), mark(`<span class="cwd">probe · ${YOU}</span>`), html);
+    assert.doesNotMatch(metaLine(html), /tstat/);
+    assert.strictEqual(count(html), 1);
+  }
+});
+
+test('статус задачи после проекта: проекта не видно - статус один, без « · »', () => {
+  for (const [over, toggles, extra] of [
+    [{ cwd: '/tmp/probe', title: 'Имя' }, { showPaths: false }, {}],
+    [{ cwd: '/tmp/probe', title: 'probe' }, { showPaths: true }, {}],
+    [{ ...CHILD, cwd: '/tmp/probe', title: 'probe' }, { showPaths: true }, { childRows: 'compact' }],
   ]) {
-    assert.match(metaLine(bare), /^<div class="meta"><span class="tstat turn-you"/, bare);
-    assert.strictEqual(bare.split('tstat').length, 2);
+    const html = statusRow('answer', { ...over, taskStatus: TASK_STATUS }, toggles, extra);
+    assert.match(html, mark(`<(div|span) class="cwd">${YOU}</`), html);
+    assert.strictEqual(count(html), 1);
+  }
+});
+
+test('статус задачи: цвет ответственного из --state доходит до метки и полосы', () => {
+  for (const way of ['name', 'answer', 'bar']) {
+    const html = statusRow(way, { taskStatus: { ...TASK_STATUS, color: 'blue' } });
+    assert.match(html, /turn-c-blue/, way);
+    assert.doesNotMatch(html, /turn-c-amber/, way);
   }
 });
 
 test('статус задачи: полоса слева с названием в подсказке', () => {
   for (const [over, toggles, extra] of [[{}, undefined, {}], [CHILD, undefined, { childRows: 'compact' }], [VAULT_TASK, TITLE, {}], [{ agent: {} }, undefined, {}]]) {
     const html = statusRow('bar', { ...over, taskStatus: TASK_STATUS }, toggles, extra);
-    assert.match(html, /^<div class="row [^"]*has-bar[^"]*"[^>]*><span class="tstat-bar turn-you" title="Решить · 0\.93"><\/span>/, html);
+    assert.match(html, /^<div class="row [^"]*has-bar[^"]*"[^>]*><span class="tstat-bar turn-c-amber" title="Решить · 0\.93"><\/span>/, html);
     assert.doesNotMatch(html, /class="tstat /);
   }
 });
@@ -4102,7 +4144,7 @@ test('статус задачи: длинное название режется 
   for (const way of ['name', 'answer', 'bar']) {
     const html = statusRow(way, { taskStatus: { name, turn: 'moon' } });
     assert.doesNotMatch(html, /<img/, way);
-    assert.match(html, /turn-other/, way);
+    assert.match(html, /turn-c-grey/, way);
     assert.match(html, /title="&lt;img src=x onerror=alert\(1\)&gt; очень длинное название статуса"/, way);
   }
   const label = statusRow('name', { taskStatus: { name: 'Очень длинное название статуса задачи', turn: 'you' } });
