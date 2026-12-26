@@ -356,7 +356,7 @@ mod tests {
         assert!(group_payload(&[], None).is_err());
         assert!(group_payload(&[vec!["h".to_string()]], None).is_err());
         assert!(group_payload(&[vec!["h".to_string(), " ".to_string()]], None).is_err());
-        assert!(place_payload("group", &[]).is_err(), "плитка не обязана знать group");
+        assert!(place_payload("group", &["a".to_string()]).is_err(), "плитка не обязана знать group");
     }
 
     // Имена ключей заданы приёмником: claude-commands.js менеджера читает
@@ -727,7 +727,7 @@ mod tests {
     // и опечатка в нём иначе выглядела бы сработавшей просьбой.
     #[test]
     fn an_unknown_layout_mode_is_refused() {
-        assert!(place_payload("mosaic", &[]).is_err());
-        assert!(place_payload("", &[]).is_err());
+        assert!(place_payload("mosaic", &["a".to_string()]).is_err());
+        assert!(place_payload("", &["a".to_string()]).is_err());
     }
 }
