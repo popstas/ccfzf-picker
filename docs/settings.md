@@ -24,7 +24,8 @@ a Mac). Tabs on the left, the page on the right.
   `80% of screen` for the narrow list's height fits noticeably more sessions.
   Alt+arrows write the wide pair in wide view and the answers pair in answers
   mode (the answers size lives on the Answers tab), so an open settings window
-  shows the new value. Also here: dimming the desktop behind the picker, with a separate checkbox per
+  shows the new value. The share is counted without the taskbar (on a Mac, the
+  menu bar and the Dock), so the window never goes under it. Also here: dimming the desktop behind the picker, with a separate checkbox per
   layout.
 - **Columns** — two checkboxes per column: `list` — whether to draw the column
   in the row, `statusline` — whether to put its checkbox in the line at the
