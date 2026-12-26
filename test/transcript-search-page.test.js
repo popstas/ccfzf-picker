@@ -115,7 +115,7 @@ test('Enter до ответа на новый запрос не открывае
   assert.match(HTML, /if \(!staleFound\(\)\) choose\(\{ noAutoplace/);
 });
 
-test('New session, Open terminal и Open on <host> в удалённом каталоге тоже называют причину', () => {
+test('New session, Open terminal, Open on <host> и Open in Codex/Antigravity в удалённом каталоге тоже называют причину', () => {
   const run = (row, id) => {
     const seen = [];
     const context = {
@@ -123,6 +123,7 @@ test('New session, Open terminal и Open on <host> в удалённом кат�
       showNotice: () => seen.push('gone'),
       newSessionHere: () => seen.push('new'), openTerminalHere: () => seen.push('terminal'),
       openViaManager: () => seen.push('open-remote'),
+      vendorNewHere: (r, vendor) => seen.push(`${vendor}-new`),
       window: { Vendors: require('../frontend-src/vendors') },
     };
     vm.createContext(context);
@@ -130,7 +131,7 @@ test('New session, Open terminal и Open on <host> в удалённом кат�
     context.runAction(row, id);
     return seen;
   };
-  for (const id of ['new', 'terminal', 'open-remote']) {
+  for (const id of ['new', 'terminal', 'open-remote', 'codex-new', 'agy-new']) {
     assert.deepStrictEqual(run({ id: 'a', label: 'x', cwd: '/gone', missing: true }, id), ['gone'], id);
     assert.deepStrictEqual(run({ id: 'a', label: 'x', cwd: '/here' }, id), [id], id);
   }

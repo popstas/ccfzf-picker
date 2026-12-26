@@ -7727,8 +7727,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       focusSession(row, true);
       return;
     }
-    // Эти три запускают в каталоге мимо openSession.
-    if (row.missing && ['new', 'terminal', 'open-remote'].includes(id)) return showGone(row);
+    const launcher = window.Vendors.launchers().find(v => id === `${v.id}-new`);
+    // Эти запускают в каталоге мимо openSession.
+    if (row.missing && (launcher || ['new', 'terminal', 'open-remote'].includes(id))) return showGone(row);
     // Настроенные действия проверяются первыми: встроенных id немного, но
     // конфиг им не подчинён, и одинаковое имя не должно молча уводить в
     // встроенную ветку. Путь уже переведён — иначе действия не было бы в списке.
@@ -7758,7 +7759,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
       openTerminalHere(row);
       return;
     }
-    const launcher = window.Vendors.launchers().find(v => id === `${v.id}-new`);
     if (launcher) {
       vendorNewHere(row, launcher.id);
       return;
