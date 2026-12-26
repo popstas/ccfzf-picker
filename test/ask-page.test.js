@@ -1061,10 +1061,20 @@ test('свёрнутое приложение пишет черновики Ask 
   p.ctx.document.addEventListener = (name, fn) => { handler = fn; };
   vm.runInContext(found[0], p.ctx);
   p.type('дело');
+  p.ctx.saveAskDraftSoon(); // это делает обработчик `input`
   p.ctx.document.visibilityState = 'hidden';
   handler();
   assert.strictEqual(p.ctx.askUi.drafts[HOME].text, 'дело');
   assert.strictEqual(answers, 1);
+  // Нетронутая вкладка своим старым снимком не затирает то, что записала соседняя.
+  const saved = p.saved();
+  handler();
+  assert.strictEqual(p.saved(), saved);
+  // В окне пикера сворачивание ничего не пишет.
+  p.classes.delete('phone');
+  p.ctx.saveAskDraftSoon();
+  handler();
+  assert.deepStrictEqual([p.saved(), answers], [saved, 2]);
 });
 
 test('на телефоне список подсказок не прячет строку с курсором в конце задачи', () => {

@@ -7926,6 +7926,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Набранное — в черновик своего проекта и сразу на диск. */
   function flushAskDraft() {
     clearTimeout(askSaveTimer);
+    askSaveTimer = 0;
     if (!askOpen) return;
     askUi.drafts = window.PickerAsk.setDraft(askUi.drafts, askCwd, { text: askBox.value, on: askOn });
     saveUi();
@@ -8591,7 +8592,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (item) pickAskProject(item.dataset.cwd);
   });
   // Свёрнутое приложение телефона Android может убить или перезагрузить: набранное — на диск сразу, а не через 500 мс.
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushAskDraft(); flushAnswersDrafts(); } });
+  // Только несохранённое: вторая вкладка со старым снимком иначе затёрла бы черновики первой.
+  document.addEventListener('visibilitychange', () => { if (onPhone() && document.visibilityState === 'hidden') { if (askSaveTimer) flushAskDraft(); flushAnswersDrafts(); } });
 
   // Курсор ушёл из слова — список гаснет.
   document.addEventListener('selectionchange', () => {
