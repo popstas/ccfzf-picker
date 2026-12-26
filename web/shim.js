@@ -59,14 +59,16 @@
       return;
     }
     asked = true;
+    openAsk(cwd);
+  }
+  function openAsk(cwd) {
     hideScreen();
     emit('picker-ask', { cwd });
   }
   /** Имя только что запущенной задачи — для экрана `Started`. */
   let started = '';
   function newTask() {
-    hideScreen();
-    emit('picker-ask', { cwd: localStorage.getItem(LAST_CWD) });
+    openAsk(localStorage.getItem(LAST_CWD));
   }
 
   // Answer по ссылке из Picker: `#id=` сессии; не UUID — первая ждущая.
@@ -87,8 +89,7 @@
     if (!cwd) return;
     if (!asked) { hashCwd = cwd; return; }
     started = '';
-    hideScreen();
-    emit('picker-ask', { cwd });
+    openAsk(cwd);
   });
 
   /** Ссылка с `target=_blank`: так Android отдаёт её установленному приложению. */
