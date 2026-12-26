@@ -1,5 +1,5 @@
 use crate::proc::hidden_command;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::Stdio;
 
 /// Метка местного источника — она же значение поля `source` у его строк.
@@ -510,10 +510,30 @@ fn run_remote(
             .write_all(text.as_bytes())
             .map_err(|e| format!("cannot write to ssh: {e}"))?;
     }
+    wait_output(child, timeout)
+}
+
+/// Прочитать канал своим потоком до конца; нет канала — пусто.
+fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<std::io::Result<Vec<u8>>> {
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = pipe {
+            pipe.read_to_end(&mut buf)?;
+        }
+        Ok(buf)
+    })
+}
+
+/// Дождаться выхода не дольше `timeout`: stdout, `\n`, stderr. Вывод читается
+/// по ходу: ответ больше буфера канала иначе держал бы процесс на записи до
+/// самого таймаута.
+fn wait_output(mut child: std::process::Child, timeout: std::time::Duration) -> Result<(Option<i32>, String), String> {
+    let (out, err) = (drain(child.stdout.take()), drain(child.stderr.take()));
     let started = std::time::Instant::now();
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(status)) => break status,
+            // Потоки чтения здесь не ждём: канал может держать внук.
             Ok(None) if started.elapsed() >= timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -522,13 +542,17 @@ fn run_remote(
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
             Err(e) => return Err(format!("ssh failed: {e}")),
         }
-    }
-    // Выход уже был: вывод короткий (одна строка JSON), канал его вмещает.
-    let out = child.wait_with_output().map_err(|e| format!("ssh failed: {e}"))?;
-    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    };
+    let read = |thread: std::thread::JoinHandle<std::io::Result<Vec<u8>>>| {
+        thread
+            .join()
+            .map_err(|_| "ssh failed: output reader panicked".to_string())?
+            .map_err(|e| format!("ssh failed: {e}"))
+    };
+    let mut text = String::from_utf8_lossy(&read(out)?).into_owned();
     text.push('\n');
-    text.push_str(&String::from_utf8_lossy(&out.stderr));
-    Ok((out.status.code(), text))
+    text.push_str(&String::from_utf8_lossy(&read(err)?));
+    Ok((status.code(), text))
 }
 
 /// Удалённая команда уточнения вопроса — та же форма, что у `end_remote`;
@@ -1080,5 +1104,39 @@ mod tests {
         // второй — третьей строкой, о которой контракт не знает.
         assert_eq!(search_stdin("gfhcth x", "парсер x"), "gfhcth x\nпарсер x\n");
         assert_eq!(search_stdin("a\nb\r\nc", "d\ne"), "a b  c\nd e\n");
+    }
+
+    #[cfg(unix)]
+    use super::wait_output;
+
+    #[cfg(unix)]
+    fn sh(script: &str) -> std::process::Child {
+        crate::proc::hidden_command("sh")
+            .args(["-c", script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    }
+
+    /// Ответ больше буфера канала доходит целиком: вывод читается по ходу.
+    #[cfg(unix)]
+    #[test]
+    fn bolshoy_otvet_ne_vesit_do_taymauta() {
+        let script = "head -c 300000 /dev/zero | tr '\\0' a; head -c 300000 /dev/zero | tr '\\0' b >&2";
+        let (code, text) = wait_output(sh(script), std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(code, Some(0));
+        assert_eq!(text, format!("{}\n{}", "a".repeat(300_000), "b".repeat(300_000)));
+    }
+
+    /// По таймауту — отказ сразу, даже если канал ещё держит внук.
+    #[cfg(unix)]
+    #[test]
+    fn taymaut_ne_zhdyot_vnuka() {
+        let started = std::time::Instant::now();
+        let got = wait_output(sh("sleep 5; true"), std::time::Duration::from_millis(200));
+        assert_eq!(got, Err("no answer in 0 s".to_string()));
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
     }
 }
