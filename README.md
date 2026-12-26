@@ -208,7 +208,9 @@ and a session opens in the terminal of your choice.
   `Ctrl+Enter` starts the same task on another model — the one in
   `projectHotkeyShiftModel`, e.g. `opus`; without it the key does nothing. When
   Claude Code on the session host already defaults to that model,
-  `projectHotkeyBackupModel` is used instead.
+  `projectHotkeyBackupModel` is used instead. `Ctrl+Shift+Enter` starts it on the
+  model in `ask.strongModel`, e.g. `fable`, with no backup; without the key it
+  does nothing.
   Toggles under the field (`Alt+1`…) append commands such as `/create-task` or
   `/brainstorming` and can start the session in the background; `Ctrl+N` leaves
   only `/create-task` on, `Ctrl+F` turns them all on, `Ctrl+D` brings the defaults

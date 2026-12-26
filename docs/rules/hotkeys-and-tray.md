@@ -90,6 +90,8 @@
   `projectHotkeyShiftModel` с основной (`defaultModel` ответа `--state`) —
   берётся `projectHotkeyBackupModel` (`press_model`/`alt_model`; на странице —
   `altModel()` для Ctrl+Enter, подсказки окна ввода и справочника клавиш).
+  Ctrl+Shift+Enter окна ввода — отдельный ключ `ask.strongModel`, и через
+  `altModel()` он не идёт: модель уезжает, даже если совпала с основной.
   Модель в замыкании клавиши — только признак пары: основную меняют в
   settings.json на машине агрегатора, список клавиш при этом тот же, и
   перевешивания не будет. Правило сравнения живёт дважды (`same_model`,

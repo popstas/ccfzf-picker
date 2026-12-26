@@ -61,10 +61,11 @@
   }
 
   /** Клавиши самого окна ввода: раздел справочника и подсказка знака «?» в нём. */
-  function askKeys(model, modifiers) {
+  function askKeys(model, modifiers, strongModel) {
     return [
       row('Enter', 'Start a session with the task'),
       ...(model ? [row('Ctrl+Enter', `Start it on ${model}`)] : []),
+      ...(strongModel ? [row('Ctrl+Shift+Enter', `Start it on ${strongModel}`)] : []),
       row('Shift+Enter', 'New line'),
       row('/', 'Suggest a skill of the project (Tab or Enter inserts)'),
       row('@', 'Mention a live session (Tab or Enter inserts)'),
@@ -139,7 +140,7 @@
         title: 'Task window',
         rows: o.answersHere === true ? [
           row('Win+project hotkey', 'Open the task window of that project; press again to hide'),
-          ...askKeys(o.askModel, o.askModifiers),
+          ...askKeys(o.askModel, o.askModifiers, o.askStrongModel),
         ] : [],
       },
       {

@@ -175,12 +175,16 @@ a Mac). Tabs on the left, the page on the right.
 
 ## Task window
 
-The [task window](interface.md#task-window) has no tab here; two `config.yaml`
+The [task window](interface.md#task-window) has no tab here; three `config.yaml`
 keys shape it, and saving from this window keeps them.
 
 - `pickerSize.ask` — `width`, `minWidth`, `maxWidth`, like
   `pickerSize.answers`; `0` is the default, 1080 px. There is no height: it
   follows the text. `Alt+←/→` in the window writes the width.
+- `ask.strongModel` — the model of
+  [`Ctrl+Shift+Enter`](interface.md#task-window), a short name like `fable` or a
+  full one. Without the key the combination does nothing; a value that is not a
+  model name is ignored and named in the Log tab.
 - `ask.modifiers` — the toggles under the field. Without the key the built-in
   list is used; with it the list is replaced whole. The
   [`Ctrl+N` preset](interface.md#task-window) looks for the name `create-task`:
