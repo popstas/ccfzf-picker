@@ -1037,3 +1037,28 @@ test('фокус на Send переживает перезапуск и тяне
   await q.load('s1');
   assert.strictEqual(q.ctx.answersState.onSend, true);
 });
+
+test('resumable: после unclear и отказа текст и выбор целы и возвращаются с кадром resumable', async () => {
+  // Как у менеджера: пока идёт запуск — `none` без поля, без `history`.
+  const launching = { id: 's1', version: 'n1', kind: 'none', reason: 'сессия запускается', entry: 'live', history: null, waiting: [] };
+  const back = choices('s1', 'v1', { resumable: true, notesOk: true, closed: true, entry: 'live', history: { id: 'h1', index: 1, total: 1 } });
+  for (const result of ['unclear', 'refused']) {
+    const p = page({ s1: back, s2: review() });
+    p.press('KeyB', 'b');
+    p.ctx.answersState = { ...p.ctx.answersState, reply: null };
+    p.ctx.answersNotes.set('s1 h1', [{ quote: '', comment: 'go on', at: 0 }]);
+    p.ctx.press = { result, reason: 'сессия запускается', frame: launching };
+    await p.ctx.sendAnswers({ id: 's1', version: back.version, entry: 'live', picks: plain(p.ctx.answersState.picks), notes: 'go on' });
+    // Кадр под набранным прежний.
+    assert.deepStrictEqual([p.ctx.answersState.frame.kind, p.ctx.answersState.hint], ['choices', 'the session is starting'], result);
+    assert.deepStrictEqual(plain(p.ctx.answersState.picks), [{ n: 1, letter: 'b' }], result);
+    assert.deepStrictEqual(p.notes('s1 h1'), [['', 'go on']], result);
+    // `^R` или Tab и обратно, пока запуск идёт, потом снова resumable.
+    p.ctx.frames.s1 = launching;
+    await p.load('s1');
+    p.ctx.frames.s1 = back;
+    await p.load('s1');
+    assert.deepStrictEqual(plain(p.ctx.answersState.picks), [{ n: 1, letter: 'b' }], result);
+    assert.deepStrictEqual(p.notes('s1 h1'), [['', 'go on']], result);
+  }
+});

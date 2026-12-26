@@ -62,15 +62,23 @@
     'в окне другая сессия': 'the window shows another session',
     // Итог самозакрытой сессии (`closed` в кадре): стоит в очереди до `q`.
     'сессия закрыта': 'session closed',
+    // Ответ закрытой сессии (`resumable`).
     'сессия запускается': 'the session is starting',
+    'сессия не подтвердила ответ за 25 с: посмотрите на её окно': 'the session did not confirm the reply in 25 s: check its window',
+    'сессия, возможно, ещё работает, а окна нет: сессия не поднята': 'the session may still be running without a window: not reopened',
+    'ответ длиннее 8192 байт': 'the reply is longer than 8192 bytes',
     // Кадр review (windows11-manager, PR #128).
     'окно сессии сменилось': 'the session window changed',
     'окна не сверены, окно не однозначно': 'the window was not checked and may be ambiguous',
     'WezTerm не запустился, ничего не отправлено': 'WezTerm did not start, nothing was sent',
   };
 
+  // Хвост — подробность сбоя запуска от менеджера, переводится только начало.
+  const START_FAILED = 'сессия не запущена: ';
+
   function reasonText(reason) {
     const r = reason == null ? '' : String(reason).trim();
+    if (r.startsWith(START_FAILED)) return `the session did not start: ${r.slice(START_FAILED.length)}`;
     return REASONS[r] || r;
   }
 

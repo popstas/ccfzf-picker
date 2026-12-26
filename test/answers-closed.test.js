@@ -354,3 +354,15 @@ test('страница: Close task закрытую сессию не подни
   });
   assert.deepStrictEqual(sent, []);
 });
+
+test('причины отказа и unclear у resumable переводятся', () => {
+  const to = [
+    ['сессия не подтвердила ответ за 25 с: посмотрите на её окно', 'the session did not confirm the reply in 25 s: check its window'],
+    ['сессия запускается', 'the session is starting'],
+    ['сессия, возможно, ещё работает, а окна нет: сессия не поднята', 'the session may still be running without a window: not reopened'],
+    ['ответ длиннее 8192 байт', 'the reply is longer than 8192 bytes'],
+    // Хвост — подробность запуска, как есть.
+    ['сессия не запущена: spawn ENOENT', 'the session did not start: spawn ENOENT'],
+  ];
+  for (const [from, want] of to) assert.strictEqual(PickerAnswers.reasonText(from), want);
+});
