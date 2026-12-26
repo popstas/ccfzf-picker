@@ -73,6 +73,7 @@
       row('Alt+P', 'Change the project'),
       ...(modifiers || []).filter(m => m.key).map(m => row(m.key, m.name)),
       row('Ctrl+N', 'Only create-task'),
+      row('Ctrl+B', 'Only background'),
       row('Ctrl+F', 'All toggles'),
       row('Ctrl+D', 'Default toggles'),
       row('Ctrl+O', 'All toggles off'),

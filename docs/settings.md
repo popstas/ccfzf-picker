@@ -188,8 +188,9 @@ keys shape it, and saving from this window keeps them.
   model name is ignored and named in the Log tab.
 - `ask.modifiers` — the toggles under the field. Without the key the built-in
   list is used; with it the list is replaced whole. The
-  [`Ctrl+N` preset](interface.md#task-window) looks for the name `create-task`:
-  without such an entry it turns every toggle off.
+  [`Ctrl+N` preset](interface.md#task-window) looks for the name `create-task`,
+  `Ctrl+B` for `background`: without such an entry the preset turns every toggle
+  off.
 
   ```yaml
   ask:
