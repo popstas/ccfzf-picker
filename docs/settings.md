@@ -141,7 +141,7 @@ a Mac). Tabs on the left, the page on the right.
   and of the session list. In `config.yaml`: **Show the task status in Answer**
   (`taskStatusShow`, on; off means no line, no `t`, no calls), **Status in the
   session list** (`taskStatusList`: `name` — **Label after the name**, the
-  default; `answer` — **Before the last answer**; `bar` — **Colour bar only**),
+  default; `answer` — **After the project name**; `bar` — **Colour bar only**),
   **Detect when a message opens** (`taskStatusAuto`, off).
   Not in `config.yaml`, but on the session host through `claude-wt`, saved at
   once and greyed out without a connection or with an older `ccfzf`: **Detect at
@@ -151,10 +151,17 @@ a Mac). Tabs on the left, the page on the right.
   from 0 to 1; a status below it is not listed). Also there: the **TypeSafe API
   key** (sent on Enter or on leaving the field, never read back; only its last 4
   characters are shown; **Test** makes one request), **Your name in agent
-  messages** (it replaces `{owner}` in status descriptions) and the list of
-  statuses (name, whose move, when it fits, what to write after the dash, order).
-  The list is saved by **Save statuses**, not automatically; **Reset to
-  defaults** asks first and also puts the detection settings back to defaults.
+  messages** (it replaces `{owner}` in status descriptions), the **Responsible**
+  list and the list of statuses (name, whose move, when it fits, what to write
+  after the dash, order). **Responsible** is whose move a status means: a colour
+  (click the square and pick one of nine; used in the session list and in
+  Answer), a name and the number of statuses; **+ Add responsible** adds one,
+  **Delete** works only for one with no statuses, and never for the last one. By default: You (amber), Agent
+  (the project's grey), Other (purple), Nobody (cyan), Unclear (dim grey);
+  finished is always green. With an older `ccfzf` the section says `update
+  ccfzf`. Both lists are saved by **Save statuses**, not automatically; **Reset
+  to defaults** asks first, resets both and also puts the detection settings back
+  to defaults.
   Renaming or deleting a status does not rewrite old lines: the tab counts the
   open tasks that still use it.
 - **MQTT** — the broker that carries window raising, layout snapshots and

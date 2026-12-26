@@ -112,7 +112,7 @@
   /** Как статус задачи виден в строке списка (`taskStatusList`). */
   const TASK_STATUS_LIST = [
     { value: 'name', label: 'Label after the name' },
-    { value: 'answer', label: 'Before the last answer' },
+    { value: 'answer', label: 'After the project name' },
     { value: 'bar', label: 'Colour bar only' },
   ];
 

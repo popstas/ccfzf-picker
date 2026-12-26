@@ -142,10 +142,13 @@ way.
 status](#task-status)); it is shown when the session has one and is gone while
 the agent works. The `Status in the session list` setting picks one of three
 looks: a framed label after the name and `?` (a name longer than 20 characters is
-cut); the coloured name and ` · ` before the last answer (a row without one —
-a compact child, the `answer` column off — puts it first among the columns); or a
-4 px bar at the left edge of the list. Hovering shows the name and confidence.
-Amber is your move, green the agent's or done, blue nobody's, grey unclear.
+cut); the coloured name after the project name (`home · Решить`; on the name line
+of a compact child or a search hit, at the end of the second line with `task
+title`; alone there when the row does not show a project); or a 4 px bar at the
+left edge of the list. Hovering shows the name and confidence. The colour is that
+of whoever is responsible for the status — by default amber is your move, the
+project's grey the agent's, purple someone else's, cyan nobody's, dim grey
+unclear; a finished task is green.
 
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. Dimmed rows are also
@@ -415,8 +418,7 @@ quoted text you selected stays in quotes and is never run.
 ### Task status
 
 A line under the header of an answer shows the task of the session and whose move
-it is: amber — yours, green — the agent's (or the task is done), blue — nobody's,
-grey — unclear. The task is the open item of a vault `tasks.md` signed with this
+it is, in the same colours as in the session list. The task is the open item of a vault `tasks.md` signed with this
 session's name; its status is the `Статус:` sub-item. The line appears for
 sessions on the ssh server that have a message to judge.
 
