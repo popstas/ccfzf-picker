@@ -11,6 +11,7 @@ const NO_SUGGEST = require('./no-suggest');
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const UiState = require('../frontend-src/ui-state.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
+const keysOf = require('./keys-of');
 const { initialState, onKey, notesText, restoreDraft, setReply, render, loadingState } = PickerAnswers;
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
@@ -107,7 +108,7 @@ test('у строки комментария кнопка правки пере�
 });
 
 test('подсказка r reply — в choices при notesOk и в review', () => {
-  assert.ok(render(initialState(choices())).includes(' · r reply'));
+  assert.ok(keysOf(render(initialState(choices()))).includes(' · r reply'));
   assert.ok(!render(initialState(choices('s1', 'v1', { notesOk: false }))).includes('r reply'));
   assert.ok(render(initialState(review())).includes('Enter or r reply'));
 });
@@ -853,7 +854,7 @@ test('кадр работающей сессии: r и Enter открывают 
   assert.strictEqual(onKey(open, { key: 'Enter', shift: true }).handled, false);
   assert.strictEqual(onKey(open, 'Escape').state.reply, null);
   assert.strictEqual(onKey(open, 'Tab').go, 'next');
-  const keys = f => render(initialState(f)).match(/<div class="ans-keys">.*?<\/div>/)[0];
+  const keys = f => keysOf(render(initialState(f)));
   assert.strictEqual(keys(working()), keys(review('s1')));
   const silent = initialState(working({ notesOk: undefined }));
   for (const k of ['r', 'Enter']) assert.strictEqual(onKey(silent, k).state.reply, null, k);

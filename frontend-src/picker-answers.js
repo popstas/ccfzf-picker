@@ -1124,7 +1124,13 @@
   const keysSeen = act => `${act} · Tab next · Esc close`;
   const keysReview = (act, draft) => `${act} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc close`;
   const KEYS_REPLY = 'Enter send · Shift+Enter new line · Tab next · Esc cancel';
-  const replyCount = notes => (notes.length ? ` + ${notes.length} comment${notes.length > 1 ? 's' : ''}` : '');
+  const replyCount = notes => (notes.length ? `${notes.length} comment${notes.length > 1 ? 's' : ''}` : '');
+
+  /** Клавиши кадра под иконкой `?` — та же разметка и строка на клавишу, что в окне Ask (Стас 26.12). */
+  function keysIcon(keys) {
+    const text = esc(keys.split(' · ').join('\n'));
+    return `<span class="ask-help" role="img" title="${text}" aria-label="${text}">?</span>`;
+  }
 
   /** Правка и крестик комментария `i` — в списке и под вопросом. */
   const noteButtons = i => `<button type="button" class="ans-edit" data-note="${i}" title="Edit comment" aria-label="Edit comment">✎</button>`
@@ -1185,6 +1191,10 @@
     const act = keysAct(statusKey);
     const falseButton = !state.reply && falseCallOf(f)
       ? '<button type="button" class="ans-false" title="Mark seen and save the text as a false call">⇧Q false call</button>' : '';
+    // Строка под кадром: видны только кнопка и состояние, клавиши — в подсказке.
+    const keysLine = (keys, mark = '') => out.push(`<div class="ans-keys">${falseButton}`
+      + `${mark && `<span>${mark}</span>`}${keysIcon(falseButton ? `${keys} · Shift+Q false call` : keys)}</div>`);
+    const draftMark = state.draft ? 'draft' : '';
     // Вопросы и строка ответа одной строкой: она идёт на своё место и вторично
     // под текстом хода (`.ans-again`), чтобы длинный текст не заставлял листать вверх.
     let ask = '';
@@ -1235,15 +1245,15 @@
       if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button>${sending ? `<span class="ans-sending">${SENDING}</span>` : ''}</div>`);
       ask = parts.join('');
       out.push(ask);
-      const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${esc(noteKey)} own answer` : ''}` : '';
-      const keys = f.notesOk === true && noteKey ? ` · select text, ${esc(noteKey)} comment` : '';
-      out.push(`<div class="ans-keys">${falseButton}${f.readOnly ? keysSeen(act) : `${keysChoices(act)}${own}${clarify ? ' · ? details' : ''}${keys}`}${pages}</div>`);
+      const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${noteKey} own answer` : ''}` : '';
+      const keys = f.notesOk === true && noteKey ? ` · select text, ${noteKey} comment` : '';
+      keysLine(`${f.readOnly ? keysSeen(act) : `${keysChoices(act)}${own}${clarify ? ' · ? details' : ''}${keys}`}${pages}`);
     } else if (f.kind === 'dialog') {
       ask = `<div class="ans-q current"><div class="ans-qtext">${namesHtml(f.dialog?.question || '', sessionOf)}</div>`
         + (f.dialog?.options || []).map(o => `<div class="ans-opt" data-option="${esc(o.n)}">${esc(o.n)}. ${namesHtml(o.text, sessionOf)}</div>`).join('')
         + '</div>';
       out.push(ask);
-      out.push(`<div class="ans-keys">${falseButton}${keysDialog(act)}${pages}</div>`);
+      keysLine(`${keysDialog(act)}${pages}`);
     } else if (f.kind === 'review') {
       // Текст — содержимое кадра, а не хвост под вопросами: сверху, до подсказки.
       if (f.textFrom === 'summary') out.push('<div class="ans-note">summary only - the full answer was not saved</div>');
@@ -1252,14 +1262,15 @@
         : '<div class="ans-note">no text</div>');
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
-      const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${esc(noteKey)} comment` : '';
+      const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${noteKey} comment` : '';
       const actions = f.readOnly ? keysSeen(act) : keysReview(act, state.draft) + keys;
-      out.push(`<div class="ans-keys">${falseButton}${replying ? KEYS_REPLY + replyCount(notes) : actions + pages}</div>`);
+      if (replying) keysLine(KEYS_REPLY, replyCount(notes));
+      else keysLine(actions + pages, f.readOnly ? '' : draftMark);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
-      let keys = `${f.id && !f.loading ? keysSeen(act) : KEYS_NONE}${pages}`;
-      if (takesReply(f)) keys = state.reply ? KEYS_REPLY + replyCount(notes) : keysReview(act, state.draft) + pages;
-      out.push(`<div class="ans-keys">${falseButton}${keys}</div>`);
+      if (!takesReply(f)) keysLine(`${f.id && !f.loading ? keysSeen(act) : KEYS_NONE}${pages}`);
+      else if (state.reply) keysLine(KEYS_REPLY, replyCount(notes));
+      else keysLine(keysReview(act, state.draft) + pages, draftMark);
     }
     const hint = state.hint && !sending ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
     out.push(hint);

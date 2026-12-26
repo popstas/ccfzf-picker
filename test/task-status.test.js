@@ -5,6 +5,7 @@ const assert = require('node:assert');
 
 const TaskStatus = require('../frontend-src/task-status.js');
 const PickerAnswers = require('../frontend-src/picker-answers.js');
+const keysOf = require('./keys-of');
 const { messageText, canDetect, autoMode, keyAction, render, closeTaskText, requestBody } = TaskStatus;
 const { initialState, onKey, keyOfEvent } = PickerAnswers;
 
@@ -196,7 +197,7 @@ test('t при открытом поле - буква; только чтение
 });
 
 test('подсказка t status - только когда t работает', () => {
-  const hint = (frame, opts) => PickerAnswers.render(initialState(frame), 0, opts).match(/<div class="ans-keys">(.*?)<\/div>/)[1];
+  const hint = (frame, opts) => keysOf(PickerAnswers.render(initialState(frame), 0, opts));
   for (const frame of [review(), choices(), dialog()]) {
     assert.match(hint(frame, { statusKey: true }), /s snooze · t status · \^R refresh/, frame.kind);
     assert.doesNotMatch(hint(frame), /t status/, frame.kind);

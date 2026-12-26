@@ -111,7 +111,7 @@
         #answers .ans-line { margin-top: 8px; scroll-margin-bottom: 5px; padding: 3px 0 3px 8px; border-left: 2px solid transparent; font-family: monospace; color: var(--fg-strong); }
         #answers .ans-line.current { border-left-color: var(--warn); }
         #answers .ans-line.current .ans-send { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn); }
-        #answers .ans-keys { margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
+        #answers .ans-keys { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
         #answers .ans-reason { color: var(--fg-muted); margin: 10px 0; }
         #answers .ans-hint { margin-top: 6px; color: var(--warn); }
         /* Повтор вопросов под длинным текстом: отступ и граница, как у текста хода. */
@@ -227,6 +227,7 @@
         .ask-proj { margin-right: 6px; color: var(--fg-strong); background: var(--surface); }
         .ask-proj .winicon { margin: 0; }
         .ask-dot { display: grid; place-items: center; width: 16px; height: 16px; font-size: 10px; font-weight: 700; color: var(--fg-strong); background: var(--row-active); border-radius: 3px; }
+        /* Иконка клавиш — общая для окна ask и режима ответов. */
         .ask-help { display: grid; place-items: center; width: 18px; height: 18px; margin-left: auto; align-self: flex-end; font-size: 11px; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 50%; cursor: help; }
         #ask-menu { flex: 0 0 auto; width: 300px; margin: 0 14px 12px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
         #ask-filter { width: calc(100% - 12px); margin: 2px 6px 4px; padding: 4px 6px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; outline: 0; }

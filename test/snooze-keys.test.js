@@ -14,6 +14,7 @@ const SessionSnooze = require('../frontend-src/session-snooze.js');
 const SessionWindows = require('../frontend-src/session-windows.js');
 const SessionActions = require('../frontend-src/session-actions.js');
 const Vendors = require('../frontend-src/vendors.js');
+const keysOf = require('./keys-of');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
@@ -74,7 +75,7 @@ test('ы — та же s: keyOfEvent берёт букву по code', () => {
 
 test('подсказки: s snooze во всех кадрах с id, без id — нет', () => {
   for (const [kind, f] of Object.entries(FRAMES)) {
-    assert.ok(A.render(A.initialState(f), 0).includes('e window · s snooze · ^R refresh'), kind);
+    assert.ok(keysOf(A.render(A.initialState(f), 0)).includes('e window · s snooze · ^R refresh'), kind);
   }
   assert.ok(!A.render(A.errorState('x'), 0).includes('s snooze'));
 });

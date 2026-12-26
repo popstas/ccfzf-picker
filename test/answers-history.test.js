@@ -12,6 +12,7 @@ const A = require('../frontend-src/picker-answers.js');
 const AnswersLog = require('../frontend-src/answers-log.js');
 const Vendors = require('../frontend-src/vendors.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
+const keysOf = require('./keys-of');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
@@ -166,7 +167,7 @@ const hhmm = at => {
 test('шапка и строка клавиш при total > 1', () => {
   const html = A.render(state());
   assert.ok(html.includes(`answer 2 of 3 · ${hhmm(1797895160)}</span>`), html);
-  assert.ok(html.includes('Ctrl+↑ older · Ctrl+↓ newer'));
+  assert.ok(keysOf(html).includes('Ctrl+↑ older · Ctrl+↓ newer'));
   assert.ok(A.render(A.initialState(review())).includes(`answer 2 of 3 · ${hhmm(1797895160)} · summary</span>`));
   const none = A.initialState({ kind: 'none', id: 's1', entry: 'live', history: history({ at: null }) });
   assert.ok(A.render(none).includes('answer 2 of 3</span>'));
@@ -564,7 +565,7 @@ test('шапка ответа из лога и строка клавиш без 
     AnswersLog.pagesOf(LOG, null));
   const html = A.render(A.initialState(frame), 0, { logKeys: true });
   assert.ok(html.includes(`answer 3 of 4 · ${hhmm(1797899000)} · log</span>`), html);
-  assert.ok(html.includes('Ctrl+↑ older · Ctrl+↓ newer'));
+  assert.ok(keysOf(html).includes('Ctrl+↑ older · Ctrl+↓ newer'));
   for (const over of [{ history: null }, { kind: 'review', history: null }, { kind: 'dialog', history: null }, { kind: 'none', history: null }]) {
     assert.ok(A.render(state(over), 0, { logKeys: true }).includes('Ctrl+↑ older'), over.kind);
   }

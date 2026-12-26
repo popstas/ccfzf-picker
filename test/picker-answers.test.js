@@ -438,7 +438,7 @@ test('render несёт адреса клика, кнопку Send и новые
   assert.ok(html.includes('data-q="2" data-letter="b"'), html);
   assert.ok(/class="ans-q current" data-q="1"/.test(html), html);
   assert.ok(/<button type="button" class="ans-send">Send<\/button>/.test(html), html);
-  assert.ok(html.includes('1-9 or letter choose · ↑↓ question'));
+  assert.ok(keysOf(html).includes('1-9 or letter choose · ↑↓ question'));
   html = A.render(A.initialState(dialogFrame()), 0);
   assert.ok(html.includes('data-option="2"'), html);
   assert.ok(html.includes('digit or click choose'));
@@ -773,6 +773,7 @@ test('Ctrl+=, Ctrl+- и Ctrl+0 меняют размер, остальное —
 // ── Комментарии к выделенному ───────────────────────────────────────────────
 
 const PA = require('../frontend-src/picker-answers.js');
+const keysOf = require('./keys-of');
 const NOTED = {
   kind: 'choices', id: 's1', version: 'v1', waiting: [], notesOk: true, message: 'text',
   questions: [{ n: 1, text: 'q', options: [{ letter: 'a', text: 'x' }] }],
@@ -1105,10 +1106,10 @@ test('у вопроса без своего ответа в конце текс�
   const html = ownRender([]);
   const button = /<span class="ans-acts"><button type="button" class="ans-own" data-q="1" title="Own answer \(Alt\+Q\)" aria-label="Own answer"><svg[^>]*>(<path[^>]*\/>)+<\/svg><\/button><\/span><\/div>/;
   assert.match(html, new RegExp(`Поставить обход\\?${button.source}`));
-  assert.ok(html.includes(' · r reply · Alt+Q own answer'), html);
+  assert.ok(keysOf(html).includes(' · r reply · Alt+Q own answer'), html);
   // Без клавиши кнопка остаётся: это путь мышью.
   const bare = ownRender([], ownState(), '');
-  assert.ok(bare.includes('title="Own answer" aria-label="Own answer"><svg') && !bare.includes('own answer ·'), bare);
+  assert.ok(bare.includes('title="Own answer" aria-label="Own answer"><svg') && !keysOf(bare).includes('own answer'), bare);
   for (const st of [A.initialState(choicesFrame()), ownState({ readOnly: true })]) {
     assert.ok(!ownRender([], st).includes('ans-own'), 'без notesOk и в «только чтение» кнопки нет');
   }
