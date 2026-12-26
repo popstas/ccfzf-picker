@@ -52,6 +52,7 @@ async function run(call, answersIncludeSeen, answersAllowCommands) {
     SEND,
   };
   vm.createContext(ctx);
+  ctx.showLast = () => {};
   vm.runInContext(['loadAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'revealReply', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   await vm.runInContext(call, ctx);
   return calls;

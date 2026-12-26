@@ -289,8 +289,9 @@ survives a restart.
 
 **Answers mode** (Windows only) answers a session's questions without raising
 its window, in an [Answer window](#windows) of its own. Open it with **`Alt+Win+F10`** (the session whose window you are
-in, if it has something to answer — it is marked unread first — otherwise the
-first waiting session), the **`?`** button after a session's name, `^K` →
+in, if it has something to answer — it is marked unread first; a working Claude
+Code session is shown too and is not marked — otherwise the first waiting
+session), the **`?`** button after a session's name, `^K` →
 **Answer**, or `/a` in the search line. The panel shows the questions and options in full, with the
 agent's last message below them: a digit (`1`–`9`) or a letter picks an option
 of the current question and moves on, `↑` / `↓` move between questions,
@@ -341,8 +342,18 @@ an answer from the log keeps it on screen. If the log cannot be read (an older
 A working Claude Code session takes a reply too: `^K` → **Answer** is offered on
 it, and on the `the agent is working` panel press `r` or `Enter`; the text is
 typed into the session, where Claude Code queues it (`queued`). Codex and agy do
-not. The row gets no `?` button and is not counted as waiting. When an answer is
-not sent —
+not. The row gets no `?` button and is not counted as waiting.
+
+Under `the agent is working` the panel shows the session's last message with its
+time (`last message 05:47`): the newest text of the running turn, or the answer of
+the turn before when this one has written none yet. It is read from the session
+log a moment after the panel opens, and again on `Ctrl+R` (**Refresh** on the
+phone) and after a reply is sent; it does not update by itself. `Ctrl+↑` then
+goes to the answers before it. Claude Code does not always write a mid-turn
+remark to the log, so the window may already show something newer. If the log
+cannot be read, the panel stays as it is. Codex and agy show none.
+
+When an answer is not sent —
 refused, unclear, or the questions changed — the comments and reply text are no
 longer tied to their message: they move to the panel you see next, and to the
 session's following messages, until you send or delete them; so does text

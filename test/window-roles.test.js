@@ -94,7 +94,7 @@ test('answers-open по другой сессии грузит её, комме�
     answersState: PickerAnswers.initialState(review('s1')), answersSeq: 0, answersLog: null, answersBusy: false, answersDone: new Set(), falseCallFailed: '',
     answersDraft: { key: 's1', note: null, quote: 'q', at: 0 }, answersBox: { value: 'мой', hidden: false },
     answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(),
-    keepDraft: () => {}, focusSearch: () => {}, syncReplyBox: () => {}, render: () => {}, showMode: () => {},
+    keepDraft: () => {}, focusSearch: () => {}, syncReplyBox: () => {}, render: () => {}, showMode: () => {}, showLast: () => {},
     shownModeAndQuery: () => ({ mode: 'answers' }),
     invoke: (cmd, args) => { list.push([cmd, args.id, args.active]); return Promise.resolve(review(args.id)); },
   }, 'onAnswersOpen', 'openAnswers', 'loadAnswers', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'closeDraft', 'withOpenNote');

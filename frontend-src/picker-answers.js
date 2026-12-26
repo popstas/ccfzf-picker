@@ -124,9 +124,10 @@
    * спрашивается: она из последнего опроса и отстаёт (`focusedAt` сигнал
    * трекера не будит, скрытый пикер опрашивает раз в 1–8 минут), а менеджер уже
    * знает, что ответ прочитали. Непросмотренной «непросмотрено» не вредит.
+   * Кадр `none` — работающая сессия: ждать в нём нечего (Стас 26.12).
    */
   function wantsUnread(frame, row) {
-    return !!(frame?.active && row);
+    return !!(frame?.active && frame.kind !== 'none' && row);
   }
 
   function pressBody(send, includeSeen, allowCommands) {
@@ -1272,6 +1273,10 @@
       else keysLine(actions + pages, f.readOnly ? '' : draftMark);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
+      // Последнее сообщение работающей сессии: страница догружает его из лога.
+      if (f.last?.text) {
+        out.push(`<div class="ans-note">last message ${clock(f.last.at)}</div><div class="ans-msg ans-review">${markdown(f.last.text, pathOf, sessionOf, vault)}</div>`);
+      }
       if (!takesReply(f)) keysLine(`${f.id && !f.loading ? keysSeen(act) : KEYS_NONE}${pages}`);
       else if (state.reply) keysLine(KEYS_REPLY, replyCount(notes));
       else keysLine(keysReview(act, state.draft) + pages, draftMark);

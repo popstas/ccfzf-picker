@@ -229,6 +229,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }, { lo
     answersBusy: false,
     answersEnding: false,
     answersSeq: 0,
+    answersLastSeq: 0,
     answersDraft: null,
     answersBox: box,
     answersDone: new Set(),
@@ -256,7 +257,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }, { lo
   vm.createContext(ctx);
   vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'refreshAnswers', 'revealReply', 'sendAnswers', 'notesNow', 'sendingThis',
     'withOpenNote', 'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers',
-    'hasLog', 'askLog', 'loadLog', 'showPage', 'answersPages', 'answersPaged']
+    'hasLog', 'askLog', 'loadLog', 'showPage', 'answersPages', 'answersPaged', 'showLast']
     .map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = async (code, key, over = {}) => {
     const e = { code, key, preventDefault: () => {}, ...over };
@@ -579,4 +580,181 @@ test('обновление кадра не по ^R: ответ из лога м�
   await newer();
   await ctx.refreshAnswers();
   assert.deepStrictEqual([ctx.answersState.frame.history.index, ctx.answersState.frame.history.total], [4, 4]);
+});
+
+// Работающая сессия: под «the agent is working» — последнее сообщение из лога.
+const working = (over = {}) => ({ kind: 'none', id: 's1', version: 'w1', state: 'active', reason: 'агент работает', notesOk: true, waiting: [], history: null, ...over });
+/** Открытый на работающей сессии Answer: `open` — вход в режим, как по хоткею. */
+function workingPage({ log = () => ({ id: 's1', items: LOG }), frames = {}, pressed } = {}) {
+  const p = page({ a1: working(), live: working(), ...frames }, working(), pressed, { log });
+  return { ...p, open: () => p.ctx.loadAnswers('s1') };
+}
+const lastText = ctx => ctx.answersState.frame.last?.text;
+
+test('кадр работающей сессии догружает последнее сообщение из лога', async () => {
+  const { ctx, calls, open } = workingPage();
+  await open();
+  assert.deepStrictEqual(cmds(calls), ['frame undefined', 'session_answers']);
+  assert.deepStrictEqual({ ...ctx.answersState.frame.last }, { entry: 'log-2', at: 1797899000, text: 'second answer' });
+  assert.strictEqual(ctx.answersState.hint, '');
+});
+
+test('Ctrl+↑ после показа ведёт к предыдущему ответу и лог не просит', async () => {
+  const { ctx, calls, open, older, newer } = workingPage({ frames: { a1: frameOf() } });
+  ctx.invoke = (send => (cmd, args) => (cmd === 'answers_frame' && !args.entry ? Promise.resolve(working()) : send(cmd, args)))(ctx.invoke);
+  await open();
+  await older();
+  assert.strictEqual(ctx.answersState.frame.entry, 'a1');
+  await older();
+  assert.strictEqual(ctx.answersState.frame.text, 'first answer');
+  await newer();
+  await newer();
+  assert.strictEqual(lastText(ctx), 'second answer');
+  assert.strictEqual(calls.filter(c => c.cmd === 'session_answers').length, 1);
+});
+
+test('лог пришёл в открытое поле: набранное на месте, сообщение нарисовано', async () => {
+  const h = held();
+  const p = workingPage({ log: h.log });
+  const opening = p.open();
+  await new Promise(setImmediate);
+  let scrolled = 0;
+  p.ctx.answersReply = Object.assign(p.box, { scrollIntoView: () => { scrolled++; } });
+  p.ctx.answersBody = { querySelector: () => null };
+  p.ctx.answersState = A.setReply(p.ctx.answersState, 'typing');
+  await h.give();
+  await opening;
+  assert.deepStrictEqual([p.ctx.answersState.reply.text, lastText(p.ctx)], ['typing', 'second answer']);
+  // Сообщение встало над полем: его возвращают в окно.
+  assert.strictEqual(scrolled, 1);
+});
+
+test('лог пришёл после Tab или закрытия Answer: чужой кадр не меняется', async () => {
+  const leaves = {
+    tab: ctx => ctx.loadAnswers('s2', { entry: 'x' }),
+    close: ctx => { ctx.answersState = null; },
+  };
+  for (const [name, leave] of Object.entries(leaves)) {
+    const h = held();
+    const p = workingPage({ log: h.log, frames: { x: frameOf({ id: 's2' }) } });
+    p.open();
+    await new Promise(setImmediate);
+    await leave(p.ctx);
+    await h.give();
+    assert.strictEqual(p.ctx.answersState?.frame.last, undefined, name);
+    assert.strictEqual(p.ctx.answersLog, null, name);
+  }
+});
+
+test('последний пункт запомненный: берётся его текст или message, а не более старый ответ', async () => {
+  const items = [{ id: 'log-1', at: 1, text: 'older' }, { id: 'a1', at: 2, stored: true }];
+  for (const [item, want] of [
+    [review({ text: 'marked' }), 'marked'],
+    [frameOf({ message: 'question turn' }), 'question turn'],
+    [frameOf(), undefined],
+    [review({ id: 's2', text: 'чужой' }), undefined],
+  ]) {
+    const p = workingPage({ log: () => ({ id: 's1', items }) });
+    p.ctx.invoke = (send => (cmd, args) => (cmd === 'answers_frame' && args.entry === 'a1' ? Promise.resolve(item) : send(cmd, args)))(p.ctx.invoke);
+    await p.open();
+    assert.strictEqual(lastText(p.ctx), want);
+  }
+});
+
+test('лог пуст или не читается: только причина, r отвечает, Ctrl+↑ спрашивает сам', async () => {
+  for (const log of [() => ({ id: 's1', items: [] }), () => Promise.reject(new Error('update ccfzf')), () => ({ ok: true })]) {
+    const { ctx, box, open, press } = workingPage({ log });
+    ctx.answersReply = box;
+    await open();
+    assert.deepStrictEqual([lastText(ctx), ctx.answersState.hint], [undefined, '']);
+    await press('KeyR', 'r');
+    assert.ok(ctx.answersState.reply);
+  }
+  const { ctx, calls, open, older } = workingPage({ log: () => Promise.reject(new Error('update ccfzf')) });
+  await open();
+  await older();
+  assert.strictEqual(calls.filter(c => c.cmd === 'session_answers').length, 2);
+  assert.strictEqual(ctx.answersState.hint, 'session log unavailable: Error: update ccfzf');
+});
+
+test('Ctrl+↑, пока сообщение грузится, не теряется; опоздавший лог кадр не меняет', async () => {
+  const gives = [];
+  const p = workingPage({ log: () => new Promise(resolve => gives.push(() => resolve({ id: 's1', items: LOG }))) });
+  p.open();
+  await new Promise(setImmediate);
+  await p.older();
+  assert.strictEqual(gives.length, 2);
+  gives[1]();
+  await new Promise(setImmediate);
+  gives[0]();
+  await new Promise(setImmediate);
+  assert.strictEqual(p.ctx.answersState.frame.entry, 'log-2');
+});
+
+test('^R и отправка в очередь перечитывают сообщение', async () => {
+  let text = 'one';
+  const log = () => ({ id: 's1', items: [{ id: `log-${text}`, at: 1, text }] });
+  const p = workingPage({ log, pressed: { result: 'sent', queued: true } });
+  await p.open();
+  text = 'two';
+  await p.press('KeyR', 'r', { ctrlKey: true });
+  assert.strictEqual(lastText(p.ctx), 'two');
+  // Refresh телефона — тот же refreshAnswers, без обнуления в keydown.
+  text = 'three';
+  await p.ctx.refreshAnswers();
+  assert.strictEqual(lastText(p.ctx), 'three');
+  text = 'four';
+  p.ctx.answersReply = p.box;
+  p.ctx.answersState = A.setReply(p.ctx.answersState, 'go');
+  await p.press('Enter', 'Enter');
+  assert.strictEqual(p.ctx.answersState.hint, 'queued');
+  assert.strictEqual(lastText(p.ctx), 'four');
+});
+
+test('пока ^R перечитывает лог, прежнее сообщение на месте', async () => {
+  const gives = [];
+  const p = workingPage({ log: () => new Promise(resolve => gives.push(text => resolve({ id: 's1', items: [{ id: 'log-1', at: 1, text }] }))) });
+  p.open();
+  await new Promise(setImmediate);
+  gives[0]('one');
+  await new Promise(setImmediate);
+  await p.press('KeyR', 'r', { ctrlKey: true });
+  assert.strictEqual(lastText(p.ctx), 'one');
+  gives[1]('two');
+  await new Promise(setImmediate);
+  assert.strictEqual(lastText(p.ctx), 'two');
+});
+
+test('Ctrl+↑ до прихода сообщения: листать некуда — сообщение всё равно встаёт', async () => {
+  const gives = [];
+  const items = [{ id: 'log-1', at: 1, text: 'only', last: true }];
+  const p = workingPage({ log: () => new Promise(resolve => gives.push(() => resolve({ id: 's1', items }))) });
+  p.open();
+  await new Promise(setImmediate);
+  await p.older();
+  gives[1]();
+  await new Promise(setImmediate);
+  gives[0]();
+  await new Promise(setImmediate);
+  assert.deepStrictEqual([lastText(p.ctx), p.ctx.answersState.hint], ['only', 'no older answers']);
+});
+
+test('сессия доработала, Refresh телефона: прежний список лога не держится', async () => {
+  const p = workingPage();
+  await p.open();
+  p.ctx.invoke = async () => review({ entry: 'live', history: null });
+  await p.ctx.refreshAnswers();
+  assert.deepStrictEqual([p.ctx.answersState.frame.kind, p.ctx.answersLog], ['review', null]);
+});
+
+test('после отправки прежнее сообщение на месте, пока лог перечитывается', async () => {
+  let hold = false;
+  const log = () => (hold ? new Promise(() => {}) : { id: 's1', items: LOG });
+  const p = workingPage({ log, pressed: { result: 'sent', queued: true, frame: working() } });
+  await p.open();
+  hold = true;
+  p.ctx.answersReply = p.box;
+  p.ctx.answersState = A.setReply(p.ctx.answersState, 'go');
+  await p.press('Enter', 'Enter');
+  assert.deepStrictEqual([p.ctx.answersState.hint, lastText(p.ctx)], ['queued', 'second answer']);
 });

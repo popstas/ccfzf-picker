@@ -1627,6 +1627,8 @@
   // Прошлые ответы сессии из лога: `{ id, items, live, failed }`, `items` null —
   // грузится. Живёт до другой сессии, отправки, `^R` и нового захода в Answer.
   let answersLog = null;
+  // Номер догрузки последнего сообщения: опоздавшая не пишет.
+  let answersLastSeq = 0;
   let answersBusy = false;
   // Идёт закрытие сессии по `w` (до ~15 с): второе `w` команды не шлёт.
   let answersEnding = false;
@@ -4478,6 +4480,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersState = withDrafts({ ...next, frame: answersPaged(next.frame) });
     render();
     if (next.frame?.active) await unreadActive(next.frame);
+    await showLast();
   }
 
   /** Лог читается только у Claude Code: у Codex и agy `ccfzf --answers` его не знает. */
@@ -4498,6 +4501,40 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Без `entry` — тоже `live`: так приходит `none` без запомненных пунктов.
     if ((frame.entry || 'live') === 'live') answersLog.live = frame;
     return window.AnswersLog.withPages(frame, answersPages());
+  }
+
+  /**
+   * Последнее сообщение работающей сессии под причиной кадра. Лог — в тот же
+   * `answersLog`, откуда его возьмёт `Ctrl+↑`. Не прочитался — кадр без
+   * подсказки и без списка: `Ctrl+↑` спросит сам и назовёт причину.
+   */
+  async function showLast() {
+    const seq = ++answersLastSeq;
+    const frame = answersState?.frame;
+    if (!window.AnswersLog.wantsLast(frame) || !hasLog(frame)) return;
+    const id = frame.id;
+    if (answersLog?.id !== id) {
+      const reply = await invoke('session_answers', { source: answersRow(id)?.source || CONFIG.sshHost, id }).catch(() => null);
+      // `answersLog` уже не пуст — список спросил сам `Ctrl+↑`, его и ждём.
+      if (seq !== answersLastSeq || answersLog || answersState?.frame?.id !== id || !Array.isArray(reply?.items)) return;
+      answersLog = { id, items: reply.items };
+    }
+    const log = answersLog;
+    if (!log.items) return;
+    const last = window.AnswersLog.lastOf(log.items);
+    let text = last?.text;
+    if (last && text == null) {
+      // Запомненный пункт: текст отдаёт только менеджер.
+      const args = window.PickerAnswers.frameArgs(id, CONFIG.answersIncludeSeen, false, last.entry);
+      const item = await invoke('answers_frame', args).catch(() => null);
+      if (item?.id === id) text = item.text || item.message;
+    }
+    if (seq !== answersLastSeq || answersLog !== log || answersState?.frame?.id !== id
+      || !window.AnswersLog.wantsLast(answersState.frame)) return;
+    answersState = { ...answersState, frame: answersPaged({ ...answersState.frame, last: text ? { ...last, text } : null }) };
+    render();
+    // Сообщение встало над открытым полем ответа и увело бы его за край.
+    revealReply();
   }
 
   /**
@@ -4553,6 +4590,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (!busy) answersState = { ...answersState, hint: `no ${older ? 'older' : 'newer'} answers` };
     }
     render();
+    // Догрузку сообщения этот запрос перебил — взять его из уже прочитанного списка.
+    await showLast();
   }
 
   /** Соседняя страница: ответ из лога рисуется сразу, пункт и `live` — кадр менеджера. */
@@ -4614,10 +4653,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return;
     }
-    answersState = withDrafts({ ...next, frame: answersPaged(next.frame) });
+    // Работающая сессия: сообщение читается заново (и по Refresh телефона), а пока
+    // читается, прежнее на месте — иначе кадр прыгнул бы к началу.
+    const working = window.AnswersLog.wantsLast(next.frame);
+    // И когда она за это время доработала: список лога с тех пор устарел.
+    if (working || window.AnswersLog.wantsLast(was)) answersLog = null;
+    const shown = working && was.id === next.frame.id ? { ...next.frame, last: was.last } : next.frame;
+    answersState = withDrafts({ ...next, frame: answersPaged(shown) });
     render();
     // Новая версия — вопросы другие, читать с начала; та же — прокрутка на месте.
     if (next.frame?.id !== was.id || next.frame?.version !== was.version) answersPanel.scrollTop = 0;
+    await showLast();
   }
 
   /** Черновики сессии кадра поверх только что принятого состояния. */
@@ -4862,7 +4908,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
         return;
       }
       const was = answersState.frame || {};
-      answersState = withDrafts({ ...out.state, frame: answersPaged(out.state.frame) });
+      // Работающая сессия: прежнее сообщение на месте, пока лог перечитывается.
+      let got = out.state.frame;
+      if (was.last && got?.id === was.id && window.AnswersLog.wantsLast(got)) got = { ...got, last: was.last };
+      answersState = withDrafts({ ...out.state, frame: answersPaged(got) });
       stayed = !out.go;
       // Телефон: вопросы внизу, и прокрутка стоит на них — новый кадр читается с начала.
       const now = answersState.frame || {};
@@ -4896,6 +4945,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersBusy = false;
       render();
       if (stayed) revealReply();
+      // Работающая сессия с ответом в очереди: сообщение читается заново.
+      await showLast();
     }
   }
 

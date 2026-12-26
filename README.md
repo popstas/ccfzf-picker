@@ -98,9 +98,10 @@ and a session opens in the terminal of your choice.
 - **Answer questions without raising the window** (Windows) — `Alt+Win+F10`, the
   `?` button on a row or `^K` → **Answer** shows a session's questions in full,
   with the agent's last message below them. `^K` → **Answer** is also offered on
-  a working Claude Code session: the text you type is queued in it. Pressed while a session's window is
-  in front, `Alt+Win+F10` shows that session first, and a seen one is marked
-  unread; if it has nothing to answer (working, already answered), the order is
+  a working Claude Code session: the panel shows its last message, and the text
+  you type is queued in it. Pressed while a session's window is in front,
+  `Alt+Win+F10` shows that session first — a waiting one that was seen is marked
+  unread, a working one is not; if it has nothing to answer (already answered), the order is
   the usual one. Pick options with digits, letters or the mouse (`↑↓` moves
   between questions); Enter or **Send** types the answer into its WezTerm
   window. Answered questions fade except the current one, so the ones left stand

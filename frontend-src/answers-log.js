@@ -17,8 +17,21 @@
     const repeated = frame?.entry === 'live' ? frame.history?.id : null;
     const bare = frame?.kind === 'none' && !['active', 'question'].includes(frame.state);
     const pages = (items || []).filter(i => (!i.last || bare) && (!repeated || i.id !== repeated))
+      // Показанный под причиной кадра ответ второй страницей не нужен; запомненный остаётся — на него отвечают.
+      .filter(i => i.stored || i.id !== frame?.last?.entry)
       .map(i => ({ entry: i.id, at: i.at, ...(i.text != null && { text: i.text }) }));
     return [...pages, { entry: 'live' }];
+  }
+
+  /** Кадр работающей сессии Claude Code: под причиной — её последнее сообщение из лога. */
+  function wantsLast(frame) {
+    return frame?.kind === 'none' && frame.state === 'active' && frame.notesOk === true && !!frame.id;
+  }
+
+  /** Последний пункт лога; у запомненного (`stored`) текста здесь нет. */
+  function lastOf(items) {
+    const item = items?.at(-1);
+    return item ? { entry: item.id, at: item.at, text: item.text ?? null } : null;
   }
 
   /** Соседняя страница или null; незнакомый `entry` ведёт к концу списка. */
@@ -46,5 +59,5 @@
     }, pages);
   }
 
-  return { pagesOf, stepOf, withPages, logFrame };
+  return { pagesOf, wantsLast, lastOf, stepOf, withPages, logFrame };
 });
