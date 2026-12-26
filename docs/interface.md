@@ -523,9 +523,9 @@ the panel says so.
 
 A Claude Code session that closed itself (`claude-wt session close --self`) with
 a final summary stays in Answer until it is read, for up to 7 days. It comes
-after all live sessions, its header says `session closed`, and the keys are
-`q seen · e reopen · ^R refresh · Tab next · Esc close` plus the paging keys:
-`w`, `s`, `t`, `r` and `Enter` answer `the session is closed`. `q` marks it read;
+after all live sessions, its header says `session closed`, and the keys under `?`
+are `q seen · e reopen · ^R refresh · Tab next · Esc close · Shift+Q false call`
+plus the paging keys: `w`, `s`, `t`, `r` and `Enter` answer `the session is closed`. `q` marks it read;
 so does its window having come to the front after the summary — just showing it
 in Answer does not. `e` reopens it the way `Enter` opens its row in the list (a
 session that is no longer in the list says so). Reopened, it is an ordinary
