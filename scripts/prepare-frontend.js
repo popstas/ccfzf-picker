@@ -36,6 +36,8 @@ const FILES = [
   'frontend-src/session-info.js',
   'frontend-src/path-map.js',
   'frontend-src/action-hotkey.js',
+  // После action-hotkey и vendors: берёт их из globalThis на загрузке.
+  'frontend-src/features.js',
   'frontend-src/key-reference.js',
   'frontend-src/session-actions.js',
   'frontend-src/config-shape.js',
