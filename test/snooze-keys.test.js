@@ -88,6 +88,7 @@ function page(frame, { rows = [{ id: 's1', label: 'row one', cwd: '/p' }], seenF
   let onKeydown;
   const node = () => ({ classList: { add: () => {}, remove: () => {} }, setAttribute: () => {} });
   const ctx = {
+    phoneList: () => false,
     window: {
       PickerAnswers: A, ActionHotkey, SessionSnooze, SessionWindows, Vendors,
       ActionIcons: { actionIcon: () => ({ kind: 'glyph', text: 'z' }) },
@@ -448,6 +449,7 @@ test('отложенная с непросмотренным итогом ухо
   };
   const sent = [];
   const ctx = {
+    phoneList: () => false,
     window: {
       SessionList: require('../frontend-src/session-list.js'),
       SessionSnooze, SessionWindows,

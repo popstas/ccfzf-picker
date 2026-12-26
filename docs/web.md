@@ -1,8 +1,8 @@
-# Answer and Ask on the phone
+# Answer, Ask and Picker on the phone
 
-Two windows of the picker, served as web apps (PWA): **Answer** (the questions
-of your sessions) at `/answer/` and **Ask** (start a new task on the PC) at
-`/ask/`. A small service runs on the machine where the sessions live, serves the
+Three windows of the picker, served as web apps (PWA): **Answer** (the questions
+of your sessions) at `/answer/`, **Ask** (start a new task on the PC) at `/ask/`
+and **Picker** (the session list) at `/picker/`. A small service runs on the machine where the sessions live, serves the
 same `sessions.html` and talks to the window manager of your Windows PC through
 an SSH tunnel.
 
@@ -41,7 +41,7 @@ phone ──https──> nginx ──> 127.0.0.1:5791 (web/server.js) ──> cc
    | `WEB_KEY` | the sign-in secret; the service does not start without it |
    | `WEB_ORIGIN` | the exact address the phone opens, scheme and host; requests from any other origin are refused |
    | `MANAGER_SSH` | SSH host of the PC with windows11-manager |
-   | `WINDOW_HOST` | the name the PC's window tracker goes by (`host` in `windowHosts` of `ccfzf --state`); Ask needs it to start a session, Answer works without it |
+   | `WINDOW_HOST` | the name the PC's window tracker goes by (`host` in `windowHosts` of `ccfzf --state`); Ask needs it to start a session and Picker to raise a window, Answer works without it |
 
 3. Start both services:
 
@@ -79,8 +79,9 @@ chat or a log):
 
 The key sits after `#`, so it never reaches the nginx access log. The phone keeps
 a cookie for a year, counted from the last time the page was opened. One sign-in
-covers both apps. Then open `/answer/` and `/ask/` and use Chrome's menu →
-**Install app** on each: they install as two apps with their own icons.
+covers all the apps. Then open `/answer/`, `/ask/` and `/picker/` and use
+Chrome's menu → **Install app** on each: they install as separate apps with
+their own icons.
 
 To revoke every signed-in device, change `WEB_KEY` and
 `systemctl --user restart ccfzf-web`.
@@ -92,8 +93,8 @@ text is read from its start and scrolls down to them. Tap an option, then **Send
 **Next**, **Seen**, **Refresh**. While a text field is open the bar holds **Send**
 (or **Save**) and **Cancel**.
 
-Only answering is available: closing a session, opening its window or files,
-task status and the session list stay on the desktop. A message is never sent
+Only answering is available: closing a session, opening its window or files and
+task status stay on the desktop. A message is never sent
 twice on its own: if the reply does not come back, check the session window.
 While the PC sleeps the page says `the PC is not reachable`.
 
@@ -116,3 +117,19 @@ line.
 - A start is never repeated on its own. `the PC is not reachable` means nothing
   was started. `No answer from the manager` means the session may have started:
   check the list before pressing **Start** again. The text is kept in both cases.
+
+## Picker
+
+The session list: state dot, name, **?** and age, under them the project and the
+task. The search field is at the top; the keyboard does not open by itself.
+**Refresh** and **+ Task** (opens Ask) are at the bottom.
+
+- Tap a session with something to answer: it opens in Answer. Any other session
+  answers `"<name>" has nothing to answer`.
+- Long press a session: **Mark seen** / **Mark unread**, **Raise window on the
+  PC**, **Session info**, and **Answer** when there is something to answer.
+- Tap a section header to fold it; tap a project (`/p` in the search) to start a
+  task in it.
+- Snapshots and transcript search (`*`) are not available on the phone.
+
+Nothing happens on the PC without your tap: the list only reads.

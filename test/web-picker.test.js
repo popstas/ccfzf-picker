@@ -1,0 +1,294 @@
+// Picker на телефоне: вся страница (shim.js, модули, sessions.html) исполняется в vm с
+// подставным DOM, и проверяется то, что уходит службе.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '..');
+const HTML = fs.readFileSync(path.join(ROOT, 'sessions.html'), 'utf8');
+const SHIM = fs.readFileSync(path.join(ROOT, 'web', 'shim.js'), 'utf8');
+const MODULES = [...HTML.matchAll(/<script src="([^"]+)"><\/script>/g)]
+  .map(m => [m[1], fs.readFileSync(path.join(ROOT, 'frontend-src', m[1]), 'utf8')]);
+const PAGE = HTML.match(/<script>\n([\s\S]*?)<\/script>/g).at(-1).replace(/^<script>|<\/script>$/g, '');
+
+const flush = () => new Promise(resolve => setTimeout(resolve, 10));
+const plain = value => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
+const UUID = n => `0f8fad5b-d9cb-469f-a165-7086772895${n}`;
+
+/** Элемент, которому всё можно: помнит слушателей, классы и что в него записали. */
+function element(log) {
+  const listeners = {};
+  const classes = new Set();
+  const found = {};
+  const node = {
+    listeners, classes, value: '', textContent: '', innerHTML: '', hidden: false, dataset: {}, children: [], childNodes: [],
+    scrollTop: 0, scrollHeight: 0, clientHeight: 0, offsetHeight: 0, offsetWidth: 0,
+    style: { setProperty() {}, removeProperty() {} },
+    classList: {
+      add: (...c) => c.forEach(x => classes.add(x)),
+      remove: (...c) => c.forEach(x => classes.delete(x)),
+      toggle: (c, on = !classes.has(c)) => { classes[on ? 'add' : 'delete'](c); return on; },
+      contains: c => classes.has(c),
+    },
+    addEventListener: (name, fn) => { (listeners[name] ||= []).push(fn); },
+    querySelector: sel => (found[sel] ||= element(log)),
+    querySelectorAll: () => [],
+    getAttribute: () => null,
+    closest: () => null,
+    contains: () => false,
+    getBoundingClientRect: () => ({ x: 0, y: 0, top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0 }),
+    focus: () => { if (node.name) log.focused.push(node.name); },
+    select: () => { if (node.name) log.focused.push(node.name); },
+    click: () => log.links.push({ href: node.href, target: node.target, rel: node.rel }),
+  };
+  for (const noop of ['setAttribute', 'removeAttribute', 'toggleAttribute', 'append', 'appendChild', 'prepend', 'remove', 'replaceChildren', 'replaceWith', 'insertBefore', 'insertAdjacentHTML', 'removeChild', 'blur', 'setSelectionRange', 'scrollIntoView', 'removeEventListener', 'setPointerCapture', 'releasePointerCapture']) node[noop] = () => {};
+  return node;
+}
+
+const NOW = Math.floor(Date.now() / 1000);
+const session = (id, title, extra = {}) => ({
+  id, title, cwd: `/srv/demo/${title}`, projectCwd: `/srv/demo/${title}`, live: true, kind: 'interactive',
+  pid: 1, mtime: NOW - 60, ...extra,
+  agent: { updated: NOW - 60, state: 'idle', ...extra.agent },
+});
+const STATE = {
+  generated: NOW,
+  sessions: [
+    session(UUID(1), 'asks-one', { agent: { state: 'question', asks: true }, window: { host: 'pc', pid: 7 } }),
+    session(UUID(2), 'busy-one', { agent: { state: 'active' }, window: { host: 'pc', pid: 8 } }),
+    session(UUID(3), 'closed-one', { live: false, pid: 0 }),
+  ],
+  projects: [{ path: '/srv/demo/web shop', name: 'web shop', sessions: 1, live: 0, mtime: NOW - 60 }],
+  windowHosts: [{ host: 'pc', pid: 1, canFocus: true, http: { port: 9722 } }],
+};
+
+/** Страница Picker целиком. `requests` — всё, что ушло службе. */
+async function pickerPage({ stored = {}, config = { taskStatusShow: false, windowHost: 'pc' } } = {}) {
+  const log = { requests: [], links: [], focused: [] };
+  const store = new Map(Object.entries(stored));
+  const ids = {};
+  const byId = id => (ids[id] ||= Object.assign(element(log), { name: id }));
+  const docListeners = {};
+  const on = (name, fn) => { (docListeners[name] ||= []).push(fn); };
+  const timers = [];
+  const document = {
+    visibilityState: 'visible', activeElement: null,
+    currentScript: { dataset: { role: 'picker' } },
+    body: element(log), documentElement: element(log),
+    getElementById: byId,
+    querySelector: sel => byId(sel),
+    querySelectorAll: () => [],
+    createElement: () => element(log),
+    createDocumentFragment: () => element(log),
+    addEventListener: on,
+    removeEventListener: () => {},
+    hasFocus: () => true,
+    getSelection: () => null,
+    listeners: docListeners,
+  };
+  const ctx = {
+    console, document, URLSearchParams, URL, AbortSignal,
+    navigator: { platform: 'Linux armv8l', userAgent: 'Android', clipboard: { writeText: async () => {} } },
+    localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
+    location: { assign: () => {}, hash: '', pathname: '/picker/' },
+    history: { replaceState: () => {} },
+    matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+    addEventListener: on,
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    getSelection: () => null,
+    requestAnimationFrame: fn => setTimeout(fn, 0),
+    ResizeObserver: class { observe() {} },
+    MutationObserver: class { observe() {} },
+    // Отложенное на ноль исполняется, таймеры подольше тесту не нужны.
+    setTimeout: (fn, ms) => (ms ? 0 : setTimeout(fn, 0)),
+    clearTimeout: () => {}, clearInterval: () => {},
+    setInterval: (fn) => { timers.push(fn); return 1; },
+    fetch: async (url, init) => {
+      const sent = JSON.parse(init.body);
+      log.requests.push(sent);
+      const value = sent.cmd === 'poll_now' ? { state: STATE, error: '' } : sent.cmd === 'load_config' ? config : null;
+      return { status: 200, ok: true, json: async () => ({ ok: true, value }) };
+    },
+  };
+  ctx.window = ctx;
+  ctx.self = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(SHIM, ctx, { filename: 'shim.js' });
+  for (const [file, code] of MODULES) vm.runInContext(code, ctx, { filename: file });
+  vm.runInContext(PAGE, ctx, { filename: 'sessions.html' });
+  for (const fn of docListeners.DOMContentLoaded) fn();
+  for (let i = 0; i < 5; i++) await flush();
+
+  const run = code => vm.runInContext(code, ctx);
+  const list = byId('list');
+  const fire = async (node, name, event) => {
+    for (const fn of node.listeners[name] || []) fn({ preventDefault() {}, stopPropagation() {}, detail: 1, button: 0, ...event });
+    await flush();
+  };
+  /** Событие по строке списка: `find` — условие на строку, `also` — что ещё под пальцем. */
+  const row = async (name, find, also = []) => {
+    const index = run(`rows.findIndex(${find})`);
+    assert.ok(index >= 0, `строки нет: ${find}`);
+    const node = { dataset: { index: String(index) } };
+    await fire(list, name, {
+      target: { closest: sel => (sel === '.row' || sel === '.row, .subagent-row' || also.includes(sel) ? node : null) },
+    });
+  };
+  return {
+    ...log, ctx, store, run, fire, row, list, byId,
+    message: () => byId('message').textContent,
+    sent: () => plain(log.requests.map(r => r.cmd)),
+    tap: (find, also) => row('click', find, also),
+    hold: find => row('contextmenu', find),
+    menu: () => plain(run('menuOpen ? menuActions.map(a => a.id) : []')),
+    async pick(id) {
+      const index = run(`menuActions.findIndex(a => a.id === ${JSON.stringify(id)})`);
+      const node = { dataset: { index: String(index) } };
+      await fire(byId('actions-list'), 'click', { target: { closest: () => node } });
+    },
+    async type(text) {
+      byId('search').value = text;
+      await fire(byId('search'), 'input', {});
+    },
+    async poll() {
+      for (const fn of timers) fn();
+      await flush();
+    },
+    async bar(cls) {
+      const button = element(log);
+      button.classList.add(cls);
+      await fire(byId('phone-bar'), 'click', { target: { closest: () => button } });
+    },
+  };
+}
+
+const bySession = n => `r => r.id === ${JSON.stringify(UUID(n))}`;
+const onlyRead = cmds => cmds.filter(cmd => cmd !== 'poll_now' && cmd !== 'load_config');
+
+test('старт, три опроса и возврат из фона — к службе только poll_now и load_config', async () => {
+  const p = await pickerPage();
+  for (let i = 0; i < 3; i++) await p.poll();
+  await p.fire(p.ctx.document, 'visibilitychange', {});
+  assert.ok(p.run('rows.length') > 0, p.message());
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+  assert.ok(p.sent().filter(c => c === 'poll_now').length >= 4);
+});
+
+test('клавиатура сама не выскакивает: поиск в фокус не берётся', async () => {
+  const p = await pickerPage();
+  assert.ok(!p.focused.includes('search'), p.focused.join());
+  await p.hold(bySession(1));
+  await p.fire(p.byId('actions-backdrop'), 'click', { target: p.byId('actions-backdrop') });
+  assert.ok(!p.focused.includes('search'), p.focused.join());
+});
+
+test('строка телефона — имя, «?», возраст и проект; широкой разметки нет', async () => {
+  const p = await pickerPage();
+  const html = p.run("rendered.html.join('')");
+  assert.ok(html.includes('asks-one') && html.includes('answer-btn'));
+  for (const cls of ['usage', 'winhost', 'summary', 'prompt']) assert.ok(!html.includes(`class="${cls}`), cls);
+  assert.strictEqual(p.message(), '');
+  assert.ok(p.ctx.document.body.classList.contains('picker'));
+});
+
+test('касание ждущей строки и «?» открывают её Answer', async () => {
+  const p = await pickerPage();
+  await p.tap(bySession(1));
+  await p.tap(bySession(1), ['.answer-btn']);
+  const link = { href: `/answer/#id=${UUID(1)}`, target: '_blank', rel: 'noopener' };
+  assert.deepStrictEqual(plain(p.links), [link, link]);
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+});
+
+test('касание прочей живой и закрытой строки — сообщение, на PC ничего не уходит', async () => {
+  const p = await pickerPage();
+  await p.tap(bySession(2));
+  assert.strictEqual(p.message(), '"busy-one" has nothing to answer');
+  await p.type('closed');
+  await p.tap(bySession(3));
+  assert.strictEqual(p.message(), '"closed-one" has nothing to answer');
+  assert.deepStrictEqual(plain(p.links), []);
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+});
+
+test('долгое касание — только answer, seen или unread, raise и info', async () => {
+  const p = await pickerPage();
+  await p.hold(bySession(1));
+  const menu = p.menu();
+  assert.deepStrictEqual(menu.filter(id => !['seen', 'unread'].includes(id)), ['answer', 'raise', 'info']);
+  assert.ok(menu.some(id => id === 'seen' || id === 'unread'), menu.join());
+});
+
+test('пункты меню: raise поднимает окно, seen и unread уходят службе, answer — ссылкой', async () => {
+  for (const [id, cmd] of [['raise', 'focus_window_mqtt'], ['seen', 'seen_session_mqtt'], ['unread', 'unread_session_mqtt'], ['info', null]]) {
+    const p = await pickerPage();
+    await p.hold(bySession(1));
+    if (!p.menu().includes(id)) {
+      // Непрочитанной строке предлагают `seen`; `unread` появляется после него.
+      await p.pick('seen');
+      await p.hold(bySession(1));
+      p.requests.length = 0;
+    }
+    await p.pick(id);
+    assert.deepStrictEqual(onlyRead(p.sent()), cmd ? [cmd] : [], id);
+  }
+});
+
+test('на строке с окном нет ни одного лишнего действия: имя, значок, Shift, Enter, перетаскивание', async () => {
+  const p = await pickerPage();
+  for (const also of [['.name'], ['.win'], ['.comment']]) await p.tap(bySession(2), also);
+  await p.row('click', bySession(2));
+  await p.fire(p.list, 'click', { shiftKey: true, target: { closest: sel => (sel === '.row, .subagent-row' ? { dataset: { index: '1' } } : null) } });
+  for (const key of ['Enter', 'ArrowDown']) {
+    for (const fn of p.ctx.document.listeners?.keydown || []) fn({ key });
+    await p.fire(p.byId('search'), 'keydown', { key });
+  }
+  await p.row('pointerdown', 'r => r.kind === "section"');
+  assert.strictEqual(p.run('drag'), null);
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+});
+
+test('заголовок секции сворачивается, черновики Ask и Answer запись списка не трогает', async () => {
+  const ui = { ask: { drafts: { '/srv/demo/web-shop': { text: 'недописанное', at: Date.now() } } }, answersDrafts: { x: { text: 'ответ', at: Date.now() } } };
+  const p = await pickerPage({ stored: { 'answer.ui': JSON.stringify(ui) } });
+  const before = p.run('rows.length');
+  await p.tap('r => r.kind === "section"');
+  assert.ok(p.run('rows.length') < before);
+  const saved = JSON.parse(p.store.get('answer.ui'));
+  assert.ok(saved.collapsed);
+  assert.deepStrictEqual([saved.ask, saved.answersDrafts], [ui.ask, ui.answersDrafts]);
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+});
+
+test('проект открывается в Ask, поиск `*` на телефоне не работает, + Task и Refresh', async () => {
+  const p = await pickerPage();
+  await p.type('/p web');
+  const project = p.run("rendered.html.join('')");
+  assert.ok(project.includes('web shop') && !project.includes('class="count'), project);
+  await p.tap('r => r.kind === "project"');
+  await p.bar('pb-task');
+  assert.deepStrictEqual(plain(p.links.map(l => l.href)), ['/ask/#cwd=%2Fsrv%2Fdemo%2Fweb%20shop', '/ask/']);
+  await p.type('*web');
+  assert.strictEqual(p.message(), 'not available on the phone');
+  p.requests.length = 0;
+  await p.bar('pb-refresh');
+  assert.deepStrictEqual(p.sent(), ['poll_now']);
+});
+
+test('снимок не восстанавливается, `/a` уходит в приложение Answer', async () => {
+  const p = await pickerPage();
+  p.run("rows.push({ kind: 'snapshot', id: 's1' })");
+  await p.tap('r => r.kind === "snapshot"');
+  assert.strictEqual(p.message(), 'not available on the phone');
+  await p.type('/a ');
+  assert.deepStrictEqual(plain(p.links.map(l => l.href)), ['/answer/']);
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+});
+
+test('без WINDOW_HOST пункта raise нет', async () => {
+  const p = await pickerPage({ config: { taskStatusShow: false, windowHost: '' } });
+  await p.hold(bySession(1));
+  assert.ok(!p.menu().includes('raise'), p.menu().join());
+});

@@ -12,6 +12,8 @@
   const handlers = {};
   const listen = (name, handler) => {
     (handlers[name] ||= []).push(handler);
+    // Страница подписалась — ей можно отдать то, что пришло в адресе.
+    if (name === 'answers-open') setTimeout(openPicked);
     return Promise.resolve(() => {});
   };
   const emit = (name, payload) => { for (const handler of handlers[name] || []) handler({ payload }); };
@@ -40,9 +42,13 @@
   // Ask: проект — из `#cwd=` адреса, иначе последний, иначе первый из списка.
   const LAST_CWD = 'answer.askCwd';
   window.rememberAskProject = cwd => localStorage.setItem(LAST_CWD, cwd);
-  // Адрес читается раз: после перезапуска вкладки решает память, а не прошлая ссылка.
-  const hashCwd = ROLE === 'ask' ? new URLSearchParams(location.hash.slice(1)).get('cwd') : null;
-  if (hashCwd) history.replaceState(null, '', location.pathname);
+  /** Что назвала ссылка (`#id=`, `#cwd=`): читается раз — после перезапуска вкладки решает память. */
+  function fromHash(name) {
+    const value = new URLSearchParams(location.hash.slice(1)).get(name);
+    if (value !== null) history.replaceState(null, '', location.pathname);
+    return value;
+  }
+  let hashCwd = ROLE === 'ask' ? fromHash('cwd') : null;
   let asked = false;
   /** Один раз после ответа опроса; пока страница не подписалась, ждём следующего. */
   function firstAsk({ state, error }) {
@@ -63,11 +69,57 @@
     emit('picker-ask', { cwd: localStorage.getItem(LAST_CWD) });
   }
 
+  // Answer по ссылке из Picker: `#id=` сессии; не UUID — первая ждущая.
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  let pickedAt = 0;
+  function openPicked() {
+    // До подписки страницы адрес не трогать: событие ушло бы в пустоту.
+    const id = ROLE === 'answers' && handlers['answers-open'] ? fromHash('id') : null;
+    if (id === null) return;
+    pickedAt = Date.now();
+    hideScreen();
+    emit('answers-open', UUID.test(id) ? { id } : {});
+  }
+  // Уже открытое приложение получает ссылку сменой фрагмента, без перезагрузки.
+  window.addEventListener('hashchange', () => {
+    openPicked();
+    const cwd = ROLE === 'ask' ? fromHash('cwd') : null;
+    if (!cwd) return;
+    if (!asked) { hashCwd = cwd; return; }
+    started = '';
+    hideScreen();
+    emit('picker-ask', { cwd });
+  });
+
+  /** Ссылка с `target=_blank`: так Android отдаёт её установленному приложению. */
+  function follow(href) {
+    const a = document.createElement('a');
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.click();
+  }
+  const link = (path, name, value) => follow(value ? `${path}#${name}=${encodeURIComponent(value)}` : path);
+
+  // Карта отметок общая с соседними приложениями: пишется только то, что эта страница изменила сама.
+  let ownSeen = {};
+
   const local = {
+    open_answers: ({ id }) => link('/answer/', 'id', id),
+    open_ask: ({ cwd }) => link('/ask/', 'cwd', cwd),
     load_ui: () => read('ui'),
     save_ui: ({ ui }) => write('ui', { ...read('ui'), ...ui }),
-    load_seen: () => read('seen'),
-    save_seen: ({ seen }) => write('seen', seen),
+    load_seen: () => ({ ...(ownSeen = read('seen')) }),
+    save_seen: ({ seen }) => {
+      const all = read('seen');
+      for (const id of new Set([...Object.keys(ownSeen), ...Object.keys(seen)])) {
+        if (seen[id] === ownSeen[id]) continue;
+        if (id in seen) all[id] = seen[id];
+        else delete all[id];
+      }
+      ownSeen = { ...seen };
+      write('seen', all);
+    },
     load_snooze: () => ({}),
     copy_to_clipboard: ({ text }) => navigator.clipboard.writeText(text),
     open_url: ({ url }) => {
@@ -75,6 +127,8 @@
       window.open(url, '_blank', 'noopener');
     },
     hide_picker: () => {
+      // Списку прятаться некуда и незачем.
+      if (ROLE === 'picker') return;
       if (ROLE === 'ask') {
         // Без запуска (Esc приставной клавиатуры) прятаться некуда: поле остаётся.
         if (!started) return;
@@ -173,11 +227,13 @@
     // Ask возвращается как был: набранное и экран `Started` не трогаются.
     if (ROLE !== 'answers') return;
     // Приложение могли свернуть на час: кадр заново, если человек не набирает ответ.
-    if (!['ans-reply', 'ans-box'].some(id => document.getElementById(id)?.hidden === false)) reopen();
+    // Только что выбранную в Picker сессию «первой ждущей» не перебивать.
+    if (Date.now() - pickedAt > 2000 && !['ans-reply', 'ans-box'].some(id => document.getElementById(id)?.hidden === false)) reopen();
   });
 
   document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.add('phone');
+    if (ROLE === 'picker') document.body.classList.add('picker');
     done = document.createElement('div');
     done.id = 'phone-done';
     done.hidden = true;

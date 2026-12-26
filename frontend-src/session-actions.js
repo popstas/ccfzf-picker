@@ -509,8 +509,16 @@
     return `${n} session${n === 1 ? '' : 's'} waiting`;
   }
 
+  /** Что из готового меню строки можно с телефона; `raise` — только если окно поднимается. */
+  function phoneActions(actions, { canRaise } = {}) {
+    const out = actions.filter(a => ['answer', 'seen', 'unread', 'info'].includes(a.id));
+    const at = out.findIndex(a => a.id === 'info');
+    if (canRaise) out.splice(at < 0 ? out.length : at, 0, { id: 'raise', label: 'Raise window on the PC' });
+    return out;
+  }
+
   return {
-    prNumber, availableActions, menuEntries, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
+    phoneActions, prNumber, availableActions, menuEntries, reopenableRows, projectTypeChoices, projectTypeTarget, canAnswerRow,
     waitsForAnswer, countWaiting, waitingLabel,
   };
 });

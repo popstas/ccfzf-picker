@@ -17,6 +17,7 @@ function sourceOf(name) {
 }
 
 function run(ctx, ...names) {
+  ctx.phoneList ||= () => false;
   vm.createContext(ctx);
   vm.runInContext(names.map(sourceOf).join('\n'), ctx);
   return ctx;

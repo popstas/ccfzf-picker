@@ -25,6 +25,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 function page(windowFields = {}) {
   const log = [];
   const ctx = {
+    phoneList: () => false,
     CONFIG: { windowHost: 'box', actions: [], mqtt: { configured: true } },
     PICKER_OS: 'windows',
     window: {
