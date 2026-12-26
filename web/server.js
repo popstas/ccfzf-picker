@@ -1,0 +1,198 @@
+// Служба Answer для телефона: отдаёт страницу пикера из `frontend/` с заменой
+// моста Tauri (`shim.js`) и исполняет её команды (`commands.js`). Слушает
+// только 127.0.0.1, наружу её выводит nginx. Установка — `docs/web.md`.
+const http = require('node:http');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { createCommands, runCcfzf } = require('./commands.js');
+
+const PORT = 5791;
+// Порт туннеля на loopback машины менеджера (`deploy/ccfzf-web-tunnel.service`).
+const TUNNEL_PORT = 9732;
+const BODY_LIMIT = 64 * 1024;
+const COOKIE = 'cw';
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
+};
+
+// Свои файлы службы поверх `frontend/`; `true` — отдаются и без cookie:
+// манифест и значки браузер просит без неё.
+const OWN = {
+  'shim.js': [path.join(__dirname, 'shim.js'), false],
+  'phone.css': [path.join(__dirname, 'phone.css'), false],
+  'manifest.webmanifest': [path.join(__dirname, 'manifest.webmanifest'), true],
+  'icon-192.png': [path.join(__dirname, 'icon-192.png'), true],
+  'icon-512.png': [path.join(__dirname, '..', 'src-tauri', 'icons', 'icon.png'), true],
+};
+
+// Ключ едет после `#`: в запрос и журнал nginx он не попадает.
+const LOGIN_PAGE = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Answer</title></head>
+<body style="font:16px sans-serif;padding:24px"><p id="m">Signing in…</p>
+<script>
+const m = document.getElementById('m');
+const key = new URLSearchParams(location.hash.slice(1)).get('k');
+history.replaceState(null, '', location.pathname);
+if (!key) m.textContent = 'Open the sign-in link to use Answer on this device.';
+else fetch('login', { method: 'POST', body: JSON.stringify({ key }) }).then(
+  r => { if (r.ok) location.replace('./'); else m.textContent = 'Wrong key - open a fresh sign-in link.'; },
+  () => { m.textContent = 'The server is not reachable.'; });
+</script></body></html>`;
+
+function createWebServer({ key, origin, commands, frontendDir }) {
+  const mac = text => crypto.createHmac('sha256', key).update(text).digest();
+  const session = crypto.createHmac('sha256', key).update('answer-cookie-v1').digest('hex');
+  const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(a, b);
+
+  const signedIn = req => String(req.headers.cookie || '').split(';').some((part) => {
+    const [name, value] = part.trim().split('=');
+    return name === COOKIE && same(Buffer.from(value || ''), Buffer.from(session));
+  });
+
+  function send(req, res, code, type = 'text/plain; charset=utf-8', body = '', headers = {}) {
+    const out = {
+      'content-type': type,
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'no-referrer',
+      ...headers,
+    };
+    // Снимок состояния и страница — сотни килобайт, а телефон бывает не дома.
+    if (body.length > 1024 && type !== TYPES['.png'] && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      zlib.gzip(body, (err, packed) => {
+        if (err) { res.writeHead(500); res.end(); return; }
+        res.writeHead(code, { ...out, 'content-encoding': 'gzip' });
+        res.end(packed);
+      });
+      return;
+    }
+    res.writeHead(code, out);
+    res.end(body);
+  }
+
+  const json = (req, res, value) => send(req, res, 200, TYPES['.json'], JSON.stringify(value));
+
+  /** Тело запроса; больше предела — `null`, остаток дочитывается и выбрасывается. */
+  function readBody(req) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let size = 0;
+      req.on('data', (chunk) => {
+        size += chunk.length;
+        if (size <= BODY_LIMIT) chunks.push(chunk);
+      });
+      req.on('end', () => resolve(size > BODY_LIMIT ? null : Buffer.concat(chunks).toString('utf8')));
+      req.on('error', reject);
+    });
+  }
+
+  /** JSON-объект из тела или отказ уже отправлен и вернулось undefined. */
+  async function readJson(req, res) {
+    const text = await readBody(req);
+    if (text === null) { send(req, res, 413); return undefined; }
+    try {
+      const value = JSON.parse(text);
+      if (value && typeof value === 'object') return value;
+    } catch { /* тот же отказ, что ниже */ }
+    send(req, res, 400);
+    return undefined;
+  }
+
+  async function invoke(req, res) {
+    const body = await readJson(req, res);
+    if (!body) return;
+    if (!Object.hasOwn(commands, body.cmd)) {
+      json(req, res, { ok: false, error: 'not available on the phone' });
+      return;
+    }
+    try {
+      json(req, res, { ok: true, value: await commands[body.cmd](body.args || {}) });
+    } catch (err) {
+      json(req, res, { ok: false, error: err.message });
+    }
+  }
+
+  function page(req, res) {
+    let html = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8');
+    // shim.js — первым: мост нужен раньше любого скрипта страницы. Стили — последними, чтобы перебивать.
+    html = html.replace('<head>', () => `<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="shim.js"></script>`)
+      .replace('</head>', () => '<link rel="stylesheet" href="phone.css">\n</head>');
+    send(req, res, 200, TYPES['.html'], html);
+  }
+
+  function file(req, res, full) {
+    fs.readFile(full, (err, data) => {
+      if (err) send(req, res, 404);
+      else send(req, res, 200, TYPES[path.extname(full)], data);
+    });
+  }
+
+  async function route(req, res) {
+    const url = req.url.split('?')[0];
+    const get = req.method === 'GET';
+    if (get && url === '/answer') return send(req, res, 308, undefined, '', { location: '/answer/' });
+    if (url === '/answer/login') {
+      if (get) return send(req, res, 200, TYPES['.html'], LOGIN_PAGE);
+      const body = await readJson(req, res);
+      if (!body) return;
+      if (typeof body.key !== 'string' || !same(mac(body.key), mac(key))) return send(req, res, 403);
+      return send(req, res, 204, undefined, '', {
+        'set-cookie': `${COOKIE}=${session}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=31536000`,
+      });
+    }
+    if (!url.startsWith('/answer/')) return send(req, res, 404);
+    // Только имя файла: ни слэшей, ни `%`, ни точки в начале.
+    const name = url.slice('/answer/'.length);
+    const own = get && Object.hasOwn(OWN, name) ? OWN[name] : null;
+    if (own?.[1]) return file(req, res, own[0]);
+    if (!signedIn(req)) {
+      if (url.startsWith('/answer/api/')) return send(req, res, 401);
+      return send(req, res, 302, undefined, '', { location: '/answer/login' });
+    }
+    if (req.method === 'POST' && url === '/answer/api/invoke') {
+      if (req.headers.origin !== origin) return send(req, res, 403);
+      return invoke(req, res);
+    }
+    if (!get) return send(req, res, 404);
+    if (name === '') return page(req, res);
+    if (own) return file(req, res, own[0]);
+    if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name) || !Object.hasOwn(TYPES, path.extname(name))) return send(req, res, 404);
+    return file(req, res, path.join(frontendDir, name));
+  }
+
+  return http.createServer((req, res) => {
+    route(req, res).catch((err) => {
+      console.error(`${req.method} ${req.url.split('?')[0]}: ${err.message}`);
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
+  });
+}
+
+module.exports = { createWebServer };
+
+if (require.main === module) {
+  const { WEB_KEY, WEB_ORIGIN } = process.env;
+  if (!WEB_KEY || !WEB_ORIGIN) {
+    console.error('WEB_KEY and WEB_ORIGIN are required (see docs/web.md)');
+    process.exit(1);
+  }
+  createWebServer({
+    key: WEB_KEY,
+    origin: WEB_ORIGIN.replace(/\/+$/, ''),
+    commands: createCommands({ managerPort: TUNNEL_PORT, runCcfzf }),
+    frontendDir: path.join(__dirname, '..', 'frontend'),
+  }).listen(PORT, '127.0.0.1', () => console.log(`answer web on 127.0.0.1:${PORT}`));
+}
