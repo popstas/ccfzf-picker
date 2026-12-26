@@ -18,6 +18,10 @@
   Любая интерполяция на увеличении добавила бы кайму серых пикселей там, где её
   не рисовали. Кратность целая по той же причине.
 
+* **Значки телефонных приложений** (`web/icons/`, Answer и Ask) — глифы
+  того же пиксельного письма на той же подложке, заданные прямо здесь. Значок
+  Picker (`web/icons/picker-192.png`) — прежний значок приложения.
+
 * **Тёмная подложка остаётся.** Глиф белый, и на прозрачном фоне он исчез бы на
   светлой теме дока. Цвет и скругление взяты у прежней `icon.png`
   (`#1e1f22`, радиус 103 из 512), чтобы силуэт в доке не поменялся.
@@ -30,8 +34,34 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-ICONS = Path(__file__).resolve().parent.parent / "src-tauri" / "icons"
+ROOT = Path(__file__).resolve().parent.parent
+ICONS = ROOT / "src-tauri" / "icons"
 SOURCE = ICONS / "favicon.png"
+WEB_ICONS = ROOT / "web" / "icons"
+
+WEB_GLYPHS = {
+    "answer": (
+        ".####.",
+        "##..##",
+        "....##",
+        "...##.",
+        "..##..",
+        "..##..",
+        "......",
+        "..##..",
+        "..##..",
+    ),
+    "ask": (
+        "...##...",
+        "...##...",
+        "...##...",
+        "########",
+        "########",
+        "...##...",
+        "...##...",
+        "...##...",
+    ),
+}
 
 MASTER = 1024
 BACKDROP = (30, 31, 34, 255)
@@ -61,8 +91,16 @@ def backdrop(size):
     return img
 
 
-def master():
-    glyph = Image.open(SOURCE).convert("RGBA")
+def pixel_glyph(rows):
+    img = Image.new("RGBA", (len(rows[0]), len(rows)), (0, 0, 0, 0))
+    for y, row in enumerate(rows):
+        for x, cell in enumerate(row):
+            if cell == "#":
+                img.putpixel((x, y), (255, 255, 255, 255))
+    return img
+
+
+def master(glyph):
     # Обрезка по чернилам: в исходнике глиф прижат к левому краю, и без обрезки
     # он оказался бы в подложке не по центру.
     box = glyph.getbbox()
@@ -81,7 +119,7 @@ def master():
 
 
 def main():
-    img = master()
+    img = master(Image.open(SOURCE).convert("RGBA"))
     written = []
 
     for name, size in PNG_SIZES.items():
@@ -95,6 +133,12 @@ def main():
 
     img.save(ICONS / "icon.icns")
     written.append("icon.icns")
+
+    for app, rows in WEB_GLYPHS.items():
+        web = master(pixel_glyph(rows))
+        for size in (192, 512):
+            web.resize((size, size), Image.LANCZOS).save(WEB_ICONS / f"{app}-{size}.png")
+            written.append(f"{app}-{size}.png")
 
     print(f"из {SOURCE.name}: " + ", ".join(written))
 

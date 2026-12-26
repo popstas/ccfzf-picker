@@ -146,6 +146,9 @@ and a session opens in the terminal of your choice.
   of their own, next to the list and the task window: `Esc` closes it, and the
   list hotkey leaves it open. `Ctrl+=` / `Ctrl+-` change the text size of this
   panel. Needs windows11-manager on the same machine.
+- **From a phone** — a small web service on the machine with the sessions serves
+  two installable apps: **Answer** to reply to a waiting session and **Ask** to
+  type a task and start a session on the PC. Setup: [docs/web.md](docs/web.md).
 - **Task status** — in Answer, a line under the header names the vault task the
   session is signed with and whose move it is (the `Статус:` line of `tasks.md`).
   `t` asks [TypeSafe](https://typesafe.ai) Jev to judge it from the last message
@@ -379,7 +382,7 @@ comments**, keeping the previous version as `config.yaml.bak`.
 - [docs/interface.md](docs/interface.md) — panels, the session row, keys, status line
 - [docs/configuration.md](docs/configuration.md) — `config.yaml`, local sources, path mapping, MQTT
 - [docs/settings.md](docs/settings.md) — the settings window
-- [docs/web.md](docs/web.md) — the Answer window on a phone, as a web app
+- [docs/web.md](docs/web.md) — Answer and Ask on a phone, as web apps
 - [docs/architecture.md](docs/architecture.md) — source layout, build and tests
 - [docs/stack.md](docs/stack.md) — Rust, Node, Python and shell in each part of the stack (ru)
 - [docs/window-layouts.md](docs/window-layouts.md) — asking the tracker to tile or cascade (ru)

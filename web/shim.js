@@ -1,9 +1,10 @@
-// Замена window.__TAURI__ для страницы пикера в браузере телефона: окно роли
-// answers, часть команд — на месте, остальные уходят службе (`server.js`).
+// Замена window.__TAURI__ для страницы пикера в браузере телефона: роль окна —
+// из `data-role` своего тега, часть команд — на месте, остальные уходят службе (`server.js`).
 // Исполняется раньше всех скриптов страницы.
 (function () {
   const MAY_BE_TYPED = 'the answer may still be in the input box, check the session window';
   const POLL_MS = 5000;
+  const ROLE = document.currentScript?.dataset.role || 'answers';
 
   // Режим ответов страница включает только на Windows (`answersHere`).
   Object.defineProperty(navigator, 'platform', { get: () => 'Win32', configurable: true });
@@ -22,10 +23,44 @@
 
   /** Экран вместо погашенного окна: прятаться странице некуда. */
   let done = null;
-  const showDone = (on) => { if (done) done.hidden = !on; };
+  let action = () => {};
+  const hideScreen = () => { if (done) done.hidden = true; };
+  function showScreen(text, label, onClick) {
+    if (!done) return;
+    done.querySelector('p').textContent = text;
+    done.querySelector('button').textContent = label;
+    action = onClick;
+    done.hidden = false;
+  }
   function reopen() {
-    showDone(false);
+    hideScreen();
     emit('answers-open', {});
+  }
+
+  // Ask: проект — из `#cwd=` адреса, иначе последний, иначе первый из списка.
+  const LAST_CWD = 'answer.askCwd';
+  window.rememberAskProject = cwd => localStorage.setItem(LAST_CWD, cwd);
+  // Адрес читается раз: после перезапуска вкладки решает память, а не прошлая ссылка.
+  const hashCwd = ROLE === 'ask' ? new URLSearchParams(location.hash.slice(1)).get('cwd') : null;
+  if (hashCwd) history.replaceState(null, '', location.pathname);
+  let asked = false;
+  /** Один раз после ответа опроса; пока страница не подписалась, ждём следующего. */
+  function firstAsk({ state, error }) {
+    if (asked || !handlers['picker-ask']) return;
+    const cwd = hashCwd || localStorage.getItem(LAST_CWD) || state?.projects?.find(p => p?.path)?.path;
+    if (!cwd) {
+      showScreen(error || 'No projects', 'Refresh', () => { hideScreen(); poll(); });
+      return;
+    }
+    asked = true;
+    hideScreen();
+    emit('picker-ask', { cwd });
+  }
+  /** Имя только что запущенной задачи — для экрана `Started`. */
+  let started = '';
+  function newTask() {
+    hideScreen();
+    emit('picker-ask', { cwd: localStorage.getItem(LAST_CWD) });
   }
 
   const local = {
@@ -33,7 +68,6 @@
     save_ui: ({ ui }) => write('ui', { ...read('ui'), ...ui }),
     load_seen: () => read('seen'),
     save_seen: ({ seen }) => write('seen', seen),
-    load_config: () => ({ taskStatusShow: false }),
     load_snooze: () => ({}),
     copy_to_clipboard: ({ text }) => navigator.clipboard.writeText(text),
     open_url: ({ url }) => {
@@ -41,7 +75,12 @@
       window.open(url, '_blank', 'noopener');
     },
     hide_picker: () => {
-      showDone(true);
+      if (ROLE === 'ask') {
+        // Без запуска (Esc приставной клавиатуры) прятаться некуда: поле остаётся.
+        if (!started) return;
+        showScreen(`Started ${started}`, 'New task', newTask);
+        started = '';
+      } else showScreen('Nothing is waiting', 'Refresh', reopen);
       // Как Rust: событие приходит после того, как вызвавший доделал своё.
       setTimeout(() => emit('picker-hidden'), 0);
     },
@@ -75,16 +114,40 @@
     if (res && res.status < 500 && !res.ok) throw `the server refused the request: ${res.status}`;
     if (!reply) {
       // Служба могла успеть передать отправку менеджеру — повторять нельзя.
+      if (cmd === 'new_session_mqtt') throw 'timed out: the server is not reachable';
       throw cmd === 'answers_press' ? `the server is not reachable - ${MAY_BE_TYPED}` : 'the server is not reachable';
     }
     if (!reply.ok) throw reply.error;
     return reply.value;
   }
 
+  // Конфиг не дошёл (нет сети на старте): без имени машины менеджера задачу не запустить.
+  let configLost = false;
+
   async function invoke(cmd, args = {}) {
     if (Object.hasOwn(local, cmd)) return local[cmd](args);
     // Отказ опроса — это состояние с причиной, как у поллера: иначе start() не дошёл бы до кадра.
-    if (cmd === 'poll_now') return remote(cmd, args).catch(e => ({ state: null, error: String(e) }));
+    if (cmd === 'poll_now') {
+      const reply = await remote(cmd, args).catch(e => ({ state: null, error: String(e) }));
+      if (configLost && reply.state) {
+        configLost = false;
+        setTimeout(() => emit('config-changed'), 0);
+      }
+      // Таймером, а не сразу: страница должна сначала разобрать этот ответ.
+      if (ROLE === 'ask') setTimeout(firstAsk, 0, reply);
+      return reply;
+    }
+    if (cmd === 'load_config') {
+      // Answer имени машины менеджера не получает: с ним клик по имени поднимал бы окно
+      // на PC, а «разрешить» печатало бы в чужую сессию.
+      return remote(cmd, args).then(
+        config => (ROLE === 'answers' ? { ...config, windowHost: '' } : config),
+        () => {
+          configLost = true;
+          return { taskStatusShow: false };
+        });
+    }
+    if (cmd === 'new_session_mqtt') return remote(cmd, args).then((value) => { started = args.name; return value; });
     return remote(cmd, args);
   }
 
@@ -92,7 +155,7 @@
     core: { invoke },
     // Соседних окон нет: общим событиям слушать некого.
     event: { emit: () => Promise.resolve(), listen },
-    webviewWindow: { getCurrentWebviewWindow: () => ({ label: 'answers', listen }) },
+    webviewWindow: { getCurrentWebviewWindow: () => ({ label: ROLE, listen }) },
     window: { getCurrentWindow: () => ({ isVisible: () => Promise.resolve(true) }) },
   };
 
@@ -107,6 +170,8 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     poll();
+    // Ask возвращается как был: набранное и экран `Started` не трогаются.
+    if (ROLE !== 'answers') return;
     // Приложение могли свернуть на час: кадр заново, если человек не набирает ответ.
     if (!['ans-reply', 'ans-box'].some(id => document.getElementById(id)?.hidden === false)) reopen();
   });
@@ -116,8 +181,8 @@
     done = document.createElement('div');
     done.id = 'phone-done';
     done.hidden = true;
-    done.innerHTML = '<p>Nothing is waiting</p><button type="button">Refresh</button>';
-    done.querySelector('button').addEventListener('click', reopen);
+    done.innerHTML = '<p></p><button type="button"></button>';
+    done.querySelector('button').addEventListener('click', () => action());
     document.body.append(done);
   });
 })();
