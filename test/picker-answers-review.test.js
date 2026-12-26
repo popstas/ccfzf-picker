@@ -4,6 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const A = require('../frontend-src/picker-answers');
+const keysOf = require('./keys-of');
 
 function reviewFrame(over = {}) {
   return {
@@ -47,7 +48,6 @@ test('q с модификатором — не «просмотрено»', () =
   const st = A.initialState(reviewFrame());
   assert.strictEqual(A.onKey(st, { key: 'q', ctrl: true }).seen, undefined);
   assert.strictEqual(A.onKey(st, { key: 'q', ctrl: true }).handled, false);
-  assert.strictEqual(A.onKey(st, { key: 'q', shift: true }).seen, undefined);
 });
 
 test('q на «Loading…» и без id ничего не отмечает: кадра человек не видел', () => {
@@ -201,7 +201,7 @@ test('render review: шапка, markdown с таблицей, подсказк�
   assert.ok(html.includes('sign-pdf'), html);
   assert.ok(html.includes('<strong>обе</strong>'), html);
   assert.ok(html.includes('class="md-table"'), html);
-  assert.ok(html.includes('q seen · w close · e window · s snooze · ^R refresh · Tab next · Enter or r reply · Esc close'), html);
+  assert.ok(keysOf(html).includes('q seen · w close · e window · s snooze · ^R refresh · Tab next · Enter or r reply · Esc close'), html);
   assert.ok(html.includes('1 of 2 waiting'), html);
 });
 
@@ -228,8 +228,8 @@ test('render review: пустой text не даёт пустую панель',
 
 test('render review: при открытом поле подсказка про отправку и перенос', () => {
   const html = A.render(opened('x'), 0);
-  assert.ok(html.includes('Enter send · Shift+Enter new line · Tab next · Esc cancel'), html);
-  assert.ok(!html.includes('q seen · w close · e window · s snooze · ^R refresh · Tab next · Enter or r reply · Esc close'), html);
+  assert.ok(keysOf(html).includes('Enter send · Shift+Enter new line · Tab next · Esc cancel'), html);
+  assert.ok(!keysOf(html).includes('q seen · w close · e window · s snooze · ^R refresh · Tab next · Enter or r reply · Esc close'), html);
 });
 
 test('render review: комментарии к выделенному под текстом', () => {

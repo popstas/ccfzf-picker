@@ -9,6 +9,7 @@ const vm = require('node:vm');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const AnswersLog = require('../frontend-src/answers-log.js');
+const keysOf = require('./keys-of');
 const SessionWindows = require('../frontend-src/session-windows.js');
 const { countWaiting } = require('../frontend-src/session-actions.js');
 
@@ -47,12 +48,12 @@ test('шапка закрытой несёт метку — и со строко
 
 test('строка клавиш закрытой — без w, s, t и ответа', () => {
   const html = PickerAnswers.render(closed(), 0, { noteKey: 'Alt+Q', statusKey: true });
-  assert.ok(html.includes(`<div class="ans-keys">${KEYS}</div>`), html);
+  assert.strictEqual(keysOf(html), `${KEYS} · Shift+Q false call`);
 });
 
 test('у закрытой с историей остаётся листание', () => {
   const html = PickerAnswers.render(closed({ history: { total: 2, index: 2, prev: 'e1' } }));
-  assert.ok(html.includes(`<div class="ans-keys">${KEYS} · Ctrl+↑ older · Ctrl+↓ newer</div>`), html);
+  assert.strictEqual(keysOf(html), `${KEYS} · Ctrl+↑ older · Ctrl+↓ newer · Shift+Q false call`);
 });
 
 test('w, s, t, r и Enter — только подсказка: ни отправки, ни команды', () => {

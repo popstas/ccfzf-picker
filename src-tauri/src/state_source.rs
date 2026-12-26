@@ -578,6 +578,18 @@ pub fn clarify_question(source: &Source, id: &str, body: &str) -> Result<serde_j
     Ok(clarify_outcome(code, &output))
 }
 
+/// Удалённая команда записи ложного вызова; текст кадра — через stdin.
+fn false_call_remote(id: &str) -> String {
+    format!("exec $SHELL -ic 'claude-wt session false-call --session-id {id}'")
+}
+
+/// `Shift+Q` режима ответов: `body` — JSON `{kind, text}` на stdin команды.
+/// Команда только дописывает файл, поэтому потолок тот же, что у `task ...`.
+pub fn session_false_call(source: &Source, id: &str, body: &str) -> Result<serde_json::Value, String> {
+    let (code, output) = run_bounded(source, id, false_call_remote(id), Some(body), TASK_TIMEOUT)?;
+    Ok(clarify_outcome(code, &output))
+}
+
 /// `claude-wt task status`: в шелл уезжают только id, известный режим и число —
 /// текст ответа и название статуса едут через stdin.
 fn task_status_remote(id: &str, mode: &str, write: bool, force: bool, min_confidence: f64) -> Result<String, String> {
@@ -676,7 +688,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, answers_args, answers_outcome, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
+        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, answers_args, answers_outcome, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
         task_jev_key, task_jev_key_remote, task_status, task_status_remote, task_statuses, task_statuses_remote,
     };
@@ -755,6 +767,16 @@ mod tests {
         // Обрыв ssh остаётся собой.
         let v = clarify_outcome(Some(255), "\nssh: connect to host x port 22: Connection refused\n");
         assert!(v["why"].as_str().unwrap().contains("Connection refused"));
+    }
+
+    #[test]
+    fn false_call_id_v_stroke_a_tekst_tolko_cherez_stdin() {
+        assert_eq!(
+            false_call_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76"),
+            "exec $SHELL -ic 'claude-wt session false-call --session-id b5a54ce3-a022-4c9a-aa91-e306d75bdc76'"
+        );
+        assert!(session_false_call(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", "{}").is_err());
+        assert!(session_false_call(&Source::Ssh("h".into()), "x; rm -rf ~", "{}").is_err());
     }
 
     #[test]

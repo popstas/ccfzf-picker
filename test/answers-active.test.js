@@ -93,7 +93,7 @@ test('хоткей просит кадр окна, остальные входы
     window: { PickerAnswers },
     answersByHotkey: false,
     answersState: null,
-    answersDone: new Set(),
+    answersDone: new Set(), falseCallFailed: '',
     search: { value: '/a ' },
     shownModeAndQuery: () => ({ mode: 'answers' }),
     showMode: () => {},
