@@ -25,7 +25,7 @@
   #tabs { width: 170px; flex: none; padding: 12px 0; background: var(--surface); border-right: 1px solid var(--border); }
   .tab { padding: 7px 16px; cursor: pointer; }
   .tab.active { background: var(--row-active); }
-  #page { flex: 1; overflow-y: auto; padding: 18px 22px; }
+  #page { flex: 1; overflow-y: auto; padding: 18px 22px 0; }
   .field { margin-bottom: 14px; }
   .field label { display: block; margin-bottom: 4px; }
   .field input[type=text], .field input[type=password], .field input[type=number],
@@ -66,7 +66,8 @@
   .range-row { display: flex; align-items: center; gap: 10px; }
   .range-row input[type=range] { flex: 1; }
   .range-current { white-space: nowrap; color: var(--fg-muted); }
-  #bar { position: sticky; bottom: 0; padding: 12px 0 0; background: var(--bg); }
+  /* Нижний отступ страницы — у панели: с отступом у `#page` она липла на 18px выше края, и строки были видны под ней. */
+  #bar { position: sticky; bottom: 0; padding: 12px 0 18px; background: var(--bg); }
   /* Лог прокручивается сам, а не страницей: строк в буфере тысяча, и уедь они
      страницей — вместе с ними уехал бы липкий `#bar`. */
   #log-view {
