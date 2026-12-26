@@ -443,6 +443,19 @@ test('лог не прочитан: листаются запомненные, �
   assert.deepStrictEqual(cmds(calls), ['session_answers', 'frame a1', 'frame live', 'frame a1']);
 });
 
+test('живого ответа нет: Ctrl+↑ ведёт к последнему ходу лога, новый live его убирает', async () => {
+  // Кадр `none` менеджера — без `entry`: это тоже `live`.
+  const bare = state => ({ kind: 'none', id: 's1', version: state, state, reason: 'окна нет', history: null, waiting: [] });
+  const log = () => ({ id: 's1', items: [...LOG, { id: 'log-3', at: 1797899500, text: 'last answer', last: true }] });
+  const p = page({ live: bare('active') }, bare('idle'), undefined, { log });
+  await p.older();
+  assert.deepStrictEqual([p.ctx.answersState.frame.entry, p.ctx.answersState.frame.text], ['log-3', 'last answer']);
+  // Следующий live — агент уже работает: недописанный ход страницей не идёт.
+  await p.newer();
+  await p.older();
+  assert.deepStrictEqual([p.ctx.answersState.frame.entry, p.ctx.answersState.frame.history.total], ['log-2', 4]);
+});
+
 test('не список вместо ответа — тоже ошибка лога', async () => {
   const { ctx, older } = logPage({ log: () => ({ ok: true }) });
   await older();

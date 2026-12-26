@@ -28,6 +28,18 @@ test('страницы — от старых к новым, последняя l
   assert.deepStrictEqual(entries(L.pagesOf([], live())), ['live']);
 });
 
+test('последний ход лога (last) — страница, только когда в живом кадре ответа нет', () => {
+  const items = [...ITEMS, { id: 'log-3', at: 500, text: 'last', last: true }];
+  const bare = state => ({ kind: 'none', id: 's1', state, history: null });
+  for (const state of ['review', 'idle', '']) {
+    assert.strictEqual(entries(L.pagesOf(items, bare(state))).at(-2), 'log-3', state);
+  }
+  // Идёт ход или открыт диалог, ответ уже в кадре, живого кадра не видели.
+  for (const frame of [bare('active'), bare('question'), live({ kind: 'review', history: null }), live(), null]) {
+    assert.ok(!entries(L.pagesOf(items, frame)).includes('log-3'), JSON.stringify(frame));
+  }
+});
+
 test('соседняя страница и края; незнакомый entry ведёт к последней перед live', () => {
   const pages = L.pagesOf(ITEMS, live());
   assert.strictEqual(L.stepOf(pages, 'live', true).entry, 'log-2');
