@@ -239,7 +239,9 @@ for the `Snoozed - N` sublist at the end of them (with grouping by project type,
 a section of its own). It is collapsed by default, and a non-empty search opens
 it. Snoozed rows are dimmed, so `hide dimmed windows` and tiling skip them,
 while a question or an unseen result still calls for you; `hide dimmed` keeps
-the sublist. Opening a snoozed session does not wake it.
+the sublist. Opening a snoozed session does not wake it. The picker does not
+keep the children of a snoozed session warm
+([Keep child sessions warm](settings.md)): they are compacted as usual.
 
 **`Unsnooze`** wakes the whole tree at once, silently. When the time runs out
 instead, the tree comes back and the taskbar button of the session you snoozed

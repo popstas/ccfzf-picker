@@ -66,8 +66,9 @@ a Mac). Tabs on the left, the page on the right.
   to a child session: while a parent up its head tree is live and not dimmed,
   the picker types `.` into it through `claude-wt session extend` after
   `extendAfter` idle minutes (52, at most 55) instead of compacting it, and
-  repeats that every cache period. "Dimmed" uses the `stale` thresholds and
-  minimized windows, whether or not **dim stale** is ticked. A session that is
+  repeats that every cache period. "Dimmed" uses the `stale` thresholds,
+  minimized windows and [snoozes](interface.md#snooze), whether or not
+  **dim stale** is ticked. A session that is
   kept warm does not blink before its cache expires. If the `.` cannot be sent,
   `/compact` follows after `after` minutes as usual.
 - **Statusline** — whether to show the sort switch and the session menu hint on
