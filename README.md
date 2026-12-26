@@ -366,6 +366,7 @@ comments**, keeping the previous version as `config.yaml.bak`.
 - [docs/interface.md](docs/interface.md) — panels, the session row, keys, status line
 - [docs/configuration.md](docs/configuration.md) — `config.yaml`, local sources, path mapping, MQTT
 - [docs/settings.md](docs/settings.md) — the settings window
+- [docs/web.md](docs/web.md) — the Answer window on a phone, as a web app
 - [docs/architecture.md](docs/architecture.md) — source layout, build and tests
 - [docs/stack.md](docs/stack.md) — Rust, Node, Python and shell in each part of the stack (ru)
 - [docs/window-layouts.md](docs/window-layouts.md) — asking the tracker to tile or cascade (ru)

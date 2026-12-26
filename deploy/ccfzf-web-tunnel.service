@@ -1,0 +1,16 @@
+[Unit]
+Description=ccfzf-picker: SSH tunnel to the window manager (127.0.0.1:9732 -> PC 127.0.0.1:9722)
+After=network-online.target
+Wants=network-online.target
+# The PC sleeps for hours: keep retrying instead of giving up.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/ccfzf-picker/web.env
+ExecStart=/usr/bin/ssh -N -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o ConnectTimeout=15 -o BatchMode=yes -L 127.0.0.1:9732:127.0.0.1:9722 ${MANAGER_SSH}
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

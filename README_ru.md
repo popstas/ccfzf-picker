@@ -504,6 +504,7 @@ panels пишет `~/.config/ccfzf-picker/ui.json`, остальных —
 ## Документы
 
 - [AGENTS.md](AGENTS.md) — как собирать и какие правила уже оплачены багами.
+- [docs/web.md](docs/web.md) — окно Answer на телефоне, как веб-приложение (англ.).
 - [docs/stack.md](docs/stack.md) — Rust, Node, Python и shell в каждой части стека.
 - [docs/TODO.md](docs/TODO.md) — что отложено и почему.
 - [docs/window-layouts.md](docs/window-layouts.md) — как просить оконный трекер
