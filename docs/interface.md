@@ -312,7 +312,7 @@ saves the panel's text — the answer, the questions with their options, or the
 dialog — to the false-call file on the aggregator machine
 (`claude-wt session false-call` over ssh; the file is
 `~/.ccfzf/stats/false-calls.jsonl`). It works in any layout; in a reply or comment
-field it types the letter. There is no button on `Loading…` and on older answers.
+field it types the letter. It does nothing on `Loading…` and on older answers.
 If the text is not saved, the status line says why (`update ccfzf` for an older
 one), and the session is seen anyway; if the window has already closed on the
 last session, the reason shows the next time Answer opens.
