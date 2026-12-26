@@ -504,3 +504,27 @@ test('уже открытый Ask меняет проект по hashchange и �
   assert.strictEqual(p.screen.hidden, true);
   assert.deepStrictEqual(p.replaced, ['/ask/']);
 });
+
+test('#id=, пришедший до подписки Answer, не теряется', async () => {
+  const p = shimPage();
+  p.listeners.DOMContentLoaded();
+  p.ctx.location.hash = `#id=${ID}`;
+  p.listeners.hashchange();
+  assert.deepStrictEqual(p.replaced, []);
+  const events = [];
+  await p.tauri.webviewWindow.getCurrentWebviewWindow().listen('answers-open', e => events.push(plain(e.payload)));
+  await flush();
+  assert.deepStrictEqual(events, [{ id: ID }]);
+});
+
+test('отметки просмотра соседнего приложения запись своей не затирает', async () => {
+  const p = shimPage(undefined, { role: 'picker', stored: { 'answer.seen': '{"a":1,"gone":1}' } });
+  const seen = await p.invoke('load_seen');
+  p.store.set('answer.seen', '{"a":1,"gone":1,"neighbour":5}');
+  delete seen.gone;
+  seen.b = 2;
+  await p.invoke('save_seen', { seen });
+  seen.a = 0; // Mark unread отматывает назад
+  await p.invoke('save_seen', { seen });
+  assert.deepStrictEqual(JSON.parse(p.store.get('answer.seen')), { a: 0, neighbour: 5, b: 2 });
+});

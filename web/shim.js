@@ -73,7 +73,8 @@
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   let pickedAt = 0;
   function openPicked() {
-    const id = ROLE === 'answers' ? fromHash('id') : null;
+    // До подписки страницы адрес не трогать: событие ушло бы в пустоту.
+    const id = ROLE === 'answers' && handlers['answers-open'] ? fromHash('id') : null;
     if (id === null) return;
     pickedAt = Date.now();
     hideScreen();
@@ -100,13 +101,25 @@
   }
   const link = (path, name, value) => follow(value ? `${path}#${name}=${encodeURIComponent(value)}` : path);
 
+  // Карта отметок общая с соседними приложениями: пишется только то, что эта страница изменила сама.
+  let ownSeen = {};
+
   const local = {
     open_answers: ({ id }) => link('/answer/', 'id', id),
     open_ask: ({ cwd }) => link('/ask/', 'cwd', cwd),
     load_ui: () => read('ui'),
     save_ui: ({ ui }) => write('ui', { ...read('ui'), ...ui }),
-    load_seen: () => read('seen'),
-    save_seen: ({ seen }) => write('seen', seen),
+    load_seen: () => ({ ...(ownSeen = read('seen')) }),
+    save_seen: ({ seen }) => {
+      const all = read('seen');
+      for (const id of new Set([...Object.keys(ownSeen), ...Object.keys(seen)])) {
+        if (seen[id] === ownSeen[id]) continue;
+        if (id in seen) all[id] = seen[id];
+        else delete all[id];
+      }
+      ownSeen = { ...seen };
+      write('seen', all);
+    },
     load_snooze: () => ({}),
     copy_to_clipboard: ({ text }) => navigator.clipboard.writeText(text),
     open_url: ({ url }) => {
