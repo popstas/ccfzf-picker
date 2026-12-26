@@ -628,7 +628,6 @@
    */
   function onClick(state, target, notes = []) {
     if (target.send) return onKey(state, 'Enter', notes);
-    if (target.falseCall) return onKey(state, { key: 'q', shift: true }, notes);
     const kind = state.frame?.kind;
     if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
@@ -1196,11 +1195,9 @@
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
     const out = [`<div class="ans-head">${head.join('')}</div>`, statusHtml];
     const act = f.closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
-    const falseButton = !state.reply && falseCallOf(f)
-      ? '<button type="button" class="ans-false" title="Mark seen and save the text as a false call">⇧Q false call</button>' : '';
-    // Строка под кадром: видны только кнопка и состояние, клавиши — в подсказке.
-    const keysLine = (keys, mark = '') => out.push(`<div class="ans-keys">${falseButton}`
-      + `${mark && `<span>${mark}</span>`}${keysIcon(falseButton ? `${keys} · Shift+Q false call` : keys)}</div>`);
+    const falseKey = !state.reply && falseCallOf(f) ? ' · Shift+Q false call' : '';
+    // Строка под кадром: видно только состояние, клавиши — в подсказке.
+    const keysLine = (keys, mark = '') => out.push(`<div class="ans-keys">${mark && `<span>${mark}</span>`}${keysIcon(keys + falseKey)}</div>`);
     const draftMark = state.draft ? 'draft' : '';
     // Вопросы и строка ответа одной строкой: она идёт на своё место и вторично
     // под текстом хода (`.ans-again`), чтобы длинный текст не заставлял листать вверх.

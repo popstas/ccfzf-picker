@@ -1,5 +1,5 @@
-// Ложный вызов в режиме ответов (Стас 26.12): `Shift+Q` и кнопка делают то же,
-// что `q`, и шлют текст кадра команде `claude-wt session false-call`. Чистые
+// Ложный вызов в режиме ответов (Стас 26.12): `Shift+Q` делает то же,
+// что `q`, и шлёт текст кадра команде `claude-wt session false-call`. Чистые
 // функции — напрямую, страница — функциями из sessions.html в vm.
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -10,12 +10,12 @@ const NO_SUGGEST = require('./no-suggest');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
-const { initialState, errorState, loadingState, falseCallOf, onKey, onClick, render, keyOfEvent } = PickerAnswers;
+const { initialState, errorState, loadingState, falseCallOf, onKey, render, keyOfEvent } = PickerAnswers;
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
 const SHIFT_Q = { key: 'q', shift: true };
-const BUTTON = '<button type="button" class="ans-false" title="Mark seen and save the text as a false call">⇧Q false call</button>';
+const HINT = 'Shift+Q false call';
 
 const waiting = ids => ids.map(id => ({ id, name: id }));
 const review = (id = 's1', ids = ['s1', 's2'], over = {}) => ({
@@ -46,18 +46,17 @@ test('текст по виду кадра: ответ, вопросы, диал�
     { kind: 'none', text: 'answer sent' });
 });
 
-test('Shift+Q — просмотрено, переход и запись; кнопка — то же', () => {
+test('Shift+Q — просмотрено, переход и запись', () => {
   const state = initialState(review());
   const out = onKey(state, SHIFT_Q);
   assert.strictEqual(out.seen, 's1');
   assert.strictEqual(out.go, 'next');
   assert.deepStrictEqual(out.falseCall, { kind: 'review', text: 'Жду сборку.' });
-  assert.deepStrictEqual(onClick(state, { falseCall: true }), out);
   // Простая `q` файла не пишет.
   assert.strictEqual(onKey(state, { key: 'q' }).falseCall, undefined);
 });
 
-test('не работает и кнопки нет: без id, на Loading…, при открытом поле, на старом ответе', () => {
+test('не работает и в подсказке нет: без id, на Loading…, при открытом поле, на старом ответе', () => {
   const old = review('s1', ['s1'], { readOnly: true, history: { index: 1, total: 3, next: 'x' } });
   const states = {
     'без id': errorState('x'),
@@ -69,7 +68,7 @@ test('не работает и кнопки нет: без id, на Loading…, 
     const out = onKey(state, SHIFT_Q);
     assert.strictEqual(out.falseCall, undefined, name);
     assert.strictEqual(out.seen, undefined, name);
-    assert.ok(!render(state).includes('ans-false'), name);
+    assert.ok(!render(state).includes(HINT), name);
   }
   // Последний ответ истории — не старый, даже отвеченный.
   const latest = initialState(review('s1', ['s1'], { readOnly: true, history: { index: 3, total: 3 } }));
@@ -84,13 +83,13 @@ test('в поле ответа Shift+Q — набор', () => {
 test('кадр самозакрытой сессии: q на нём работает, значит и ложный вызов', () => {
   const state = initialState(review('s1', ['s1'], { closed: true, readOnly: true }));
   assert.deepStrictEqual(onKey(state, SHIFT_Q).falseCall, { kind: 'review', text: 'Жду сборку.' });
-  assert.ok(render(state).includes(BUTTON));
+  assert.ok(render(state).includes(HINT));
 });
 
-test('кнопка есть на кадрах ответа, вопросов, диалога и без вопросов', () => {
+test('строка в подсказке есть на кадрах ответа, вопросов, диалога и без вопросов', () => {
   for (const frame of [review(), choices(), dialog(), review('s1', ['s1'], { kind: 'none', reason: 'x' })]) {
     const html = render(initialState(frame));
-    assert.ok(html.includes(BUTTON), `${frame.kind}: ${html}`);
+    assert.ok(html.includes(HINT), `${frame.kind}: ${html}`);
   }
 });
 
@@ -145,25 +144,13 @@ function page({ frame = review(), rows = [], reply = () => Promise.resolve({ ok:
     'applyAnswers', 'answersKeydown', 'answersClick', 'openAnswers'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, key, mods = {}) => ctx.answersKeydown({ code, key, preventDefault() {}, ...mods });
-  const click = () => {
-    const el = { dataset: {}, classList: { contains: c => c === 'ans-false' } };
-    ctx.answersClick({ detail: 1, target: { closest: sel => (sel.includes('.ans-false') ? el : null) } });
-  };
-  return { ctx, log, press, click };
+  return { ctx, log, press };
 }
 
 test('Shift+Q: запись уходит с источником строки, переход не ждёт ответа', () => {
   const { log, press } = page({ rows: [{ id: 's1', source: 'box' }], reply: () => new Promise(() => {}) });
   assert.strictEqual(press('KeyQ', 'Й', { shiftKey: true }), true);
   assert.deepStrictEqual(plain(log.sent), [{ source: 'box', id: 's1', body: { kind: 'review', text: 'Жду сборку.' } }]);
-  assert.deepStrictEqual(log.seen, ['s1']);
-  assert.deepStrictEqual(log.loaded, ['s2']);
-});
-
-test('клик по кнопке — тот же вызов и тот же переход', () => {
-  const { log, click } = page();
-  click();
-  assert.deepStrictEqual(plain(log.sent), [{ source: 'agg', id: 's1', body: { kind: 'review', text: 'Жду сборку.' } }]);
   assert.deepStrictEqual(log.seen, ['s1']);
   assert.deepStrictEqual(log.loaded, ['s2']);
 });

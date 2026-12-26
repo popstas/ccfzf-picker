@@ -135,10 +135,10 @@ test('rootRowOf: цикл разорван там же, где у nestByHead', (
   assert.deepStrictEqual(nestByHead([a, b]).map(r => [r.id, r.treeDepth]), [['a', 0], ['b', 1]]);
 });
 
-test('snoozed-group делит участки: дерево над ним и внутри него не смешивается', () => {
+test('sublist-group делит участки: дерево над ним и внутри него не смешивается', () => {
   const rows = [
     { id: 'p', title: 'lead' },
-    { kind: 'snoozed-group', key: 'snoozed', label: 'Snoozed', count: 2, collapsed: false },
+    { kind: 'sublist-group', key: 'snoozed', label: 'Snoozed', count: 2, collapsed: false },
     { id: 'c', title: 'kid', headId: 'p' },
     { id: 'g', title: 'grand', headId: 'c' },
   ];

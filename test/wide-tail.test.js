@@ -127,7 +127,7 @@ test('sectionsFor пропускает секции через foldTails тол�
       PickerSections: { buildSections: () => sections, foldTails },
     },
     toggles: {}, projectRows: [], groups: [], snapshotItemsFor: noop, trackerIsHere: noop,
-    transcriptRows: noop, snapshotsUnavailableHere: noop, waitingNow: noop, snoozedCollapsed: true,
+    transcriptRows: noop, snapshotsUnavailableHere: noop, waitingNow: noop, sublistCollapsed: {},
     layoutName: () => (ctx.fullscreen ? 'wide' : 'narrow'), collapsed: {}, order: {}, hidden: {},
     childRows: '', tree: false, openTails: new Set(), fullscreen: true,
   });

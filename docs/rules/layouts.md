@@ -799,18 +799,26 @@
   показа (`beginShow`), в `ui.json` не пишется: Стас 25.12 — запомненное
   раскрытие место само не освободило бы.
 
-- **Отложенные локальные живые сессии уходят в свёрнутый по умолчанию подсписок
-  `Snoozed` внутри `Local sessions` — в обоих режимах группировки.** В обычном
-  списке (`groupByProjectType: false`) группа `live` несёт поле `snoozed`
-  (даже при нуле обычных локальных), а `buildSections` дописывает в конец её
-  строк переключатель `kind: 'snoozed-group'` (`▸ Snoozed - N`, свёрнутость в
-  памяти страницы `snoozedCollapsed`, стоит в `HEADER_KINDS`); `section.count`
-  считает только обычные локальные сессии. В `groupByProjectType: true`
-  отложенные идут отдельной секцией `key: 'snoozed'` с `typeBlock: true` в
-  конце `.block-stack`: `orderKeyOf` сводит её к `live`, `defaultCollapsed`
-  возвращает `true` в обеих раскладках, `typeDrop` не перетаскивает её в
-  `order.types`, а `picker-panels.js` пропускает `'snoozed'` в настройках
-  панелей. Непустой поиск фильтрует отложенные тем же `filterSessions` и
-  автоматически разворачивает `Snoozed` в обоих режимах. `nestByHead` рвёт
-  сегмент на `snoozed-group`, чтобы дерево над подсписком и внутри него не
+- **Подсписки `Closed` и `Snoozed` под своими живыми — в обоих режимах
+  группировки, один механизм на два ключа (`SUBLISTS` в `picker-sections.js`).**
+  `Snoozed` — отложенные локальные живые с потомками, свёрнут по умолчанию.
+  `Closed` стоит перед ним, развёрнут и нужен для прочтения: это ровно закрытые
+  из очереди Answer (`closed` в `waiting`, событие `closed-waiting` несёт их id),
+  а не все закрытые — для тех есть History (Стас 26.12). В обычном списке
+  (`groupByProjectType: false`) группа `live` несёт поля `closed` и `snoozed`
+  (даже при нуле живых локальных), а `buildSections` дописывает в конец её строк
+  переключатели `kind: 'sublist-group'` (`▸ Snoozed - N`, свёрнутость в памяти
+  страницы `sublistCollapsed`, стоит в `HEADER_KINDS`); `section.count` считает
+  только живые локальные. В `groupByProjectType: true` это отдельные секции
+  `key: 'closed'` и `'snoozed'` с `typeBlock: true` в конце `.block-stack`:
+  `orderKeyOf` сводит их к `live`, `typeDrop` не переносит в `order.types`, а
+  `picker-panels.js` пропускает в настройках панелей. Непустой поиск фильтрует
+  подсписки тем же `filterSessions` и разворачивает их. `nestByHead` рвёт
+  сегмент на `sublist-group`, чтобы дерево над подсписком и внутри него не
   смешивалось.
+- **Отбор `Closed` живёт только в режиме без префикса (`regroup` передаёт
+  `isClosed`).** Под `/l`, `/r`, `/h` закрытые стоят в History, как раньше. С
+  настройками по умолчанию группу держат два пропуска в `buildSessionsPayload`:
+  мимо `onlyLive` и мимо `hide dimmed`. Строка с `live: true` в `Closed` не
+  идёт. Отказ опроса менеджера — пустой список, и строки до следующего ответа
+  возвращаются в History.
