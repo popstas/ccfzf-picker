@@ -82,7 +82,8 @@ test('блок: заголовок, ответ markdown, asking…, причин
   assert.ok(html.includes('asking…'), html);
   assert.match(html, /Details</);
   assert.ok(html.includes('class="ans-retry" data-at="3"'), html);
-  assert.ok(html.includes('class="ans-drop" data-at="1"'), html);
+  assert.ok(html.includes('<button type="button" class="ans-dhead" data-at="1" aria-expanded="true">▾ Details: '), html);
+  assert.ok(!html.includes('ans-drop'), html);
   assert.ok(html.indexOf('data-at="1"') < html.indexOf('data-at="2"'), 'по порядку');
   // Блок — после вариантов своего вопроса и до следующего вопроса.
   const q2 = html.indexOf('class="ans-q" data-q="2"');
@@ -193,10 +194,10 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
   vm.createContext(ctx);
   ctx.showLast = () => {};
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'openOwn', 'closeDraft', 'draftKeydown',
-    'guardFieldKeys', 'replyKeydown', 'dropNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
+    'guardFieldKeys', 'finishDraft', 'replyKeydown', 'dropNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
     'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'flushAnswersDrafts',
     'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers', 'hasLog',
-    'clarifyRefusal', 'askable', 'openClarify', 'askDetails', 'settleAsk', 'retryAsk', 'dropAsk', 'renderKeeping'].map(sourceOf).join('\n')
+    'clarifyRefusal', 'askable', 'openClarify', 'askDetails', 'settleAsk', 'retryAsk', 'foldAsk', 'renderKeeping'].map(sourceOf).join('\n')
     + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   if (ui) ctx.restoreAnswersDrafts(UiState.normalizeUiState(ui).answersDrafts);
   ctx.render();
@@ -204,9 +205,9 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
   const question = () => key('Slash', '?', { shiftKey: true });
   const enter = () => key('Enter', 'Enter');
   const esc = () => key('Escape', 'Escape');
-  const click = (cls, dataset = {}) => {
+  const click = (cls, dataset = {}, detail = 1) => {
     const el = { classList: { contains: c => c === cls }, dataset, ...rectAt(() => 10) };
-    ctx.answersClick({ detail: 1, target: { closest: s => (s.split(', ').includes(`.${cls}`) ? el : null) } });
+    ctx.answersClick({ detail, target: { closest: s => (s.split(', ').includes(`.${cls}`) ? el : null) } });
   };
   const type = text => { ctx.answersBox.value = text; ctx.typeNote(); };
   const ask = text => { question(); type(text); enter(); };
@@ -365,15 +366,105 @@ test('ошибка ssh, отказ команды и retry: причина на 
   assert.ok(p.html().includes('empty'), p.html());
 });
 
-test('× убирает блок, запоздавший ответ на убранный отбрасывается', async () => {
+/** Заголовок первого блока уточнения: `at`, развёрнут ли, подпись. */
+function dhead(p) {
+  const found = /class="ans-dhead" data-at="(\d+)" aria-expanded="(true|false)">([^<]*)<\/button>/.exec(p.html());
+  assert.ok(found, p.html());
+  return { at: found[1], open: found[2], title: found[3] };
+}
+
+test('заголовок блока сворачивает и разворачивает; второй клик двойного назад не переключает', async () => {
   const p = page();
   p.ask('x');
-  const at = /class="ans-drop" data-at="(\d+)"/.exec(p.html())[1];
-  p.click('ans-drop', { at });
-  assert.ok(!p.html().includes('ans-detail'));
   await p.reply(0, OK);
-  assert.ok(!p.html().includes('ans-detail'));
-  assert.strictEqual(p.onDisk().includes('Пояснение'), false);
+  const { at, open, title } = dhead(p);
+  assert.deepStrictEqual([open, title], ['true', '▾ Details: x']);
+  p.click('ans-dhead', { at });
+  p.click('ans-dhead', { at }, 2);
+  assert.deepStrictEqual(dhead(p), { at, open: 'false', title: '▸ Details: x' });
+  assert.ok(!p.html().includes('Пояснение'), p.html());
+  p.click('ans-dhead', { at });
+  assert.strictEqual(dhead(p).open, 'true');
+  assert.ok(p.html().includes('Пояснение'), p.html());
+});
+
+test('свёрнутый asking… получает ответ и остаётся свёрнутым; свёрнутость в запрос не идёт', async () => {
+  const p = page();
+  p.ask('x');
+  const { at } = dhead(p);
+  p.click('ans-dhead', { at });
+  assert.ok(!p.html().includes('asking…'), p.html());
+  await p.reply(0, OK);
+  assert.strictEqual(dhead(p).open, 'false');
+  assert.ok(!p.html().includes('Пояснение'), p.html());
+  assert.ok(p.onDisk().includes('Пояснение'), 'платный ответ не потерян');
+  p.click('ans-dhead', { at });
+  assert.ok(p.html().includes('Пояснение'), p.html());
+  p.click('ans-dhead', { at });
+  p.ask('ещё');
+  assert.deepStrictEqual(p.calls[1].body.earlier, [{ ask: 'x', text: 'Пояснение' }]);
+});
+
+test('свёрнутая ошибка прячет причину и retry, развёрнутая — показывает', async () => {
+  const p = page();
+  p.ask('x');
+  await p.reply(0, { ok: false, error: 'empty' });
+  const { at } = dhead(p);
+  p.click('ans-dhead', { at });
+  assert.ok(!p.html().includes('ans-retry') && !p.html().includes('empty'), p.html());
+  p.click('ans-dhead', { at });
+  assert.ok(p.html().includes('ans-retry'), p.html());
+});
+
+test('свёрнутость переживает перезапуск; мусор в folded на диске — развёрнут', async () => {
+  const p = page();
+  p.ask('x');
+  await p.reply(0, OK);
+  const { at } = dhead(p);
+  p.click('ans-dhead', { at });
+  assert.strictEqual(dhead(page({ ui: p.ctx.disk })).open, 'false');
+  p.click('ans-dhead', { at });
+  assert.ok(!p.onDisk().includes('folded'), p.onDisk());
+  assert.strictEqual(dhead(page({ ui: p.ctx.disk })).open, 'true');
+  const junk = { q: 1, at: 1, qv: 'v1', ask: '', text: 'ответ', folded: 'yes' };
+  const [draft] = UiState.normalizeUiState({ answersDrafts: [{ key: 's1', asks: [junk] }] }).answersDrafts;
+  assert.ok(!('folded' in draft.asks[0]));
+});
+
+test('второй клик по ? того же вопроса отправляет: пустое поле — пустой ask, набранное — с ним', () => {
+  const p = page();
+  p.click('ans-ask', { q: '1' });
+  p.click('ans-ask', { q: '1' });
+  assert.deepStrictEqual(p.calls.map(c => c.body.ask), ['']);
+  assert.strictEqual(p.ctx.answersDraft, null);
+  assert.strictEqual(p.ctx.answersBox.hidden, true);
+  p.click('ans-ask', { q: '2' });
+  p.type(' что тут ');
+  p.click('ans-ask', { q: '2' });
+  assert.strictEqual(p.calls[1].body.ask, 'что тут');
+});
+
+test('двойной клик по ? открывает поле и сразу отправляет', () => {
+  const p = page();
+  p.click('ans-ask', { q: '1' });
+  p.click('ans-ask', { q: '1' }, 2);
+  assert.strictEqual(p.calls.length, 1);
+  assert.strictEqual(p.ctx.answersDraft, null);
+});
+
+test('? другого вопроса и ? при поле своего ответа только возвращают фокус', () => {
+  const p = page();
+  for (const [open, q] of [[() => p.ctx.openClarify(1), '2'], [() => p.ctx.openOwn(1), '1']]) {
+    open();
+    p.type('не уходи');
+    const focused = p.ctx.answersBox.focused;
+    p.click('ans-ask', { q });
+    assert.strictEqual(p.ctx.answersBox.focused, focused + 1);
+    assert.strictEqual(p.ctx.answersBox.value, 'не уходи');
+    assert.strictEqual(p.ctx.answersDraft.q, 1);
+    p.esc();
+  }
+  assert.strictEqual(p.calls.length, 0);
 });
 
 test('ответ отправлен — уточнения уходят с черновиком, пришедшее позже молча отбрасывается', async () => {

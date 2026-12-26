@@ -416,3 +416,10 @@ test('черновик ответов: onSend переживает нормал�
   // Все вопросы отвечены своим текстом: букв нет, а фокус есть.
   assert.strictEqual(read({ ...picks, picks: [], onSend: true }).onSend, true);
 });
+
+test('свёрнутость уточнения читается только как true', () => {
+  const asks = [true, false, 'yes', 1, undefined].map((folded, i) => ({ q: 1, at: i + 1, ask: '', text: 't', folded }));
+  const [draft] = normalizeUiState({ answersDrafts: [{ key: 's1', asks }] }).answersDrafts;
+  assert.deepStrictEqual(draft.asks.map(a => a.folded), [true, undefined, undefined, undefined, undefined]);
+  assert.strictEqual(Object.keys(draft.asks[1]).includes('folded'), false);
+});

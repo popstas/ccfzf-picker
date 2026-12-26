@@ -79,7 +79,7 @@ function page({ frames = {} } = {}) {
     syncReplyBox: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
+  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'finishDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'goToNeighbour', 'endFromAnswers', 'applyAnswers', 'answersKeydown',
     'showMode', 'openAnswers', 'leaveAnswers'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}\nfunction refreshAnswers() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });

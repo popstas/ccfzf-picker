@@ -257,7 +257,7 @@ function page(frames = {}, first = frameOf(), pressed = { result: 'sent' }, { lo
   };
   vm.createContext(ctx);
   vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'loadAnswers', 'refreshAnswers', 'revealReply', 'sendAnswers', 'notesNow', 'sendingThis',
-    'withOpenNote', 'closeDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers',
+    'withOpenNote', 'closeDraft', 'finishDraft', 'draftKeydown', 'replyKeydown', 'guardFieldKeys', 'answersKeydown', 'applyAnswers',
     'hasLog', 'askLog', 'loadLog', 'showPage', 'answersPages', 'answersPaged', 'showLast']
     .map(sourceOf).join('\n') + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = async (code, key, over = {}) => {

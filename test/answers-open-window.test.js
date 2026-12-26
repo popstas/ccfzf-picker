@@ -114,7 +114,7 @@ function page(frame, { rows = [{ id: 's1', kind: 'session' }] } = {}) {
     shownModeAndQuery: () => ({ mode: 'answers' }),
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
+  vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'finishDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
     'answersRow', 'seenFromAnswers', 'openFromAnswers', 'applyAnswers', 'answersKeydown'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}\nfunction sendAnswers() {}\nfunction endFromAnswers() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   return { ctx, log };
