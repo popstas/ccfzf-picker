@@ -344,7 +344,7 @@ test('тик с той же разметкой не пишет панель за
     answersRow: () => undefined,
     answersSessionOf: () => null,
     notesNow: () => [],
-    paintNotes: () => {},
+    placeQuoted: () => {}, paintNotes: () => {},
     CONFIG: {},
     list: { style: {} },
     message: { style: {} },
@@ -643,7 +643,7 @@ test('renderAnswers переводит путь по строке кадра и 
     answersHeadHtml: () => '',
     answersRow: id => (id === 's1' ? { cwd: '/home/user/x', source: 'host' } : undefined),
     notesNow: () => [],
-    paintNotes: () => {},
+    placeQuoted: () => {}, paintNotes: () => {},
     CONFIG: { pathMap: { remote: '/home/user', local: '/Volumes/r' } },
     list: { style: {} },
     message: { style: {} },
@@ -674,7 +674,7 @@ test('renderAnswers: вольт ссылок — по каталогу стро�
     answersHeadHtml: () => '',
     answersRow: () => ({ cwd: '/home/user/obsidian/home', source: 'host' }),
     notesNow: () => [],
-    paintNotes: () => {},
+    placeQuoted: () => {}, paintNotes: () => {},
     CONFIG: {},
     list: { style: {} },
     message: { style: {} },
@@ -929,7 +929,7 @@ function ownPage(frame = OWN) {
     },
   });
   ctx.paintNotes = () => {};
-  vm.runInContext(['openDraft', 'placeBox', 'openOwn', 'editNote', 'annotateSelection'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['openDraft', 'placeBox', 'openOwn', 'editNote', 'selectedQuote', 'annotateSelection'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   const altQ = () => ctx.answersKeydown(key('KeyQ', 'q', { altKey: true }));
   const write = (text, how = 'Enter') => {
     ctx.answersBox.value = text;

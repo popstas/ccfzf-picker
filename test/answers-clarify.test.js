@@ -36,14 +36,15 @@ test('? в любой раскладке: US, русская (Shift+7 и кла�
   assert.strictEqual(keyOfEvent({ code: 'Slash', key: '.', shiftKey: false }), '.');
 });
 
-test('? в choices просит уточнение текущего вопроса; в readOnly, dialog и review — нет', () => {
+test('? в choices просит уточнение текущего вопроса, в review — без вопроса; в readOnly и dialog — нет', () => {
   const out = onKey(initialState(choices()), { key: '?', shift: true });
   assert.strictEqual(out.clarify, 1);
   assert.deepStrictEqual(out.state.picks, []);
   for (const frame of [
-    choices('s1', 'v1', { readOnly: true }), review(), { kind: 'dialog', id: 's1', version: 'd', dialog: { options: [] } },
+    choices('s1', 'v1', { readOnly: true }), { kind: 'dialog', id: 's1', version: 'd', dialog: { options: [] } },
     { kind: 'none', id: 's1' },
   ]) assert.strictEqual(onKey(initialState(frame), { key: '?', shift: true }).clarify, undefined, frame.kind);
+  assert.strictEqual(onKey(initialState(review()), { key: '?', shift: true }).clarify, null);
 });
 
 test('чужой вопрос под тем же номером уточнения не получает', () => {
@@ -197,8 +198,9 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     'guardFieldKeys', 'finishDraft', 'replyKeydown', 'dropNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
     'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'flushAnswersDrafts',
     'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers', 'hasLog',
-    'clarifyRefusal', 'askable', 'openClarify', 'askDetails', 'settleAsk', 'retryAsk', 'foldAsk', 'renderKeeping'].map(sourceOf).join('\n')
-    + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
+    'clarifyRefusal', 'sameAsk', 'askable', 'openClarify', 'selectedQuote', 'askKey', 'askDetails', 'settleAsk', 'retryAsk', 'foldAsk', 'renderKeeping',
+    'quotedNow', 'quotedPlaces', 'placeQuoted'].map(sourceOf).join('\n')
+    + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}\nfunction answersTextNodes() { return []; }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   if (ui) ctx.restoreAnswersDrafts(UiState.normalizeUiState(ui).answersDrafts);
   ctx.render();
   const key = (code, k, mods = {}) => ctx.answersKeydown({ code, key: k, preventDefault: () => {}, ...mods });
@@ -556,4 +558,216 @@ test('✎ и ? уводят фокус с Send на вопрос', () => {
     p.ctx[name](1);
     assert.deepStrictEqual([p.ctx.answersState.current, p.ctx.answersState.onSend], [1, false], name);
   }
+});
+
+// ── уточнение выделенного (`?` по цитате) ───────────────────────────────────
+
+const cited = (frame, quote, over = {}, near = 0) => ({ ...askRecord(frame, null, '', { quote, near }), ...over });
+const shown = (list, frame) => asksFor(list, frame).length;
+
+test('цитата держится за сообщение: version и имя сессии её не прячут, чужой текст — прячет', () => {
+  const frame = choices('s1', 'v1', { message: 'Первое сообщение' });
+  const bare = [cited(frame, 'Первое')];
+  assert.strictEqual(shown(bare, { ...frame, version: 'v9', name: 'переименована', state: 'idle' }), 1);
+  assert.strictEqual(shown(bare, { ...frame, message: 'Другое сообщение' }), 0);
+  // С пунктом истории сообщение называет ключ черновика: текст мог догрузиться целиком.
+  const item = { ...frame, history: { id: 'h1' } };
+  assert.strictEqual(shown([cited(item, 'Первое')], { ...item, version: 'v9', message: 'Первое сообщение целиком' }), 1);
+  for (const kind of [{ kind: 'dialog' }, { kind: 'none' }]) assert.strictEqual(shown(bare, { ...frame, ...kind }), 0);
+});
+
+test('блоки цитат — контейнером в конце: заголовок с цитатой до 60 знаков, экранирован', () => {
+  const frame = choices('s1', 'v1', { message: 'текст' });
+  const quote = `a <b> & "c"\n${'я'.repeat(80)}`;
+  const html = render(initialState(frame), 0, { asks: [cited(frame, quote, { ask: 'что <i>', text: 'ответ' })], canClarify: true });
+  assert.ok(html.indexOf('class="ans-quoted"') > html.indexOf('class="ans-again"'), html);
+  assert.ok(html.includes(`▾ Details: «a &lt;b&gt; &amp; &quot;c&quot; ${'я'.repeat(48)}…» - что &lt;i&gt;</button>`), html);
+  assert.match(html, /<div class="ans-detail" data-at="\d+">/);
+  assert.ok(!render(initialState(frame), 0, { canClarify: true }).includes('ans-quoted'));
+});
+
+test('подсказка select text, ? ask — в choices и review, где можно спросить', () => {
+  for (const frame of [choices(), review()]) {
+    assert.ok(render(initialState(frame), 0, { canClarify: true }).includes('select text, ? ask'), frame.kind);
+    assert.ok(!render(initialState(frame), 0, {}).includes('? ask'), frame.kind);
+    assert.ok(!render(initialState({ ...frame, readOnly: true }), 0, { canClarify: true }).includes('? ask'), frame.kind);
+  }
+});
+
+test('одинаковые слова дважды — берётся выделенное; выделенное в копии вопросов — в обеих', () => {
+  const places = PickerAnswers.quotePlaces;
+  // Два вопроса, текст хода; копия вопросов — те же два узла с конца.
+  const texts = ['слово тут', 'ещё', 'слово там', 'слово тут', 'ещё'];
+  const from = (quote, near, copy = 3) => places(texts, copy, quote, near).map(p => p.from);
+  assert.deepStrictEqual(from('слово', 11), [[2, 0]], 'в тексте хода');
+  assert.deepStrictEqual(from('слово', 0), [[0, 0], [3, 0]], 'в вопросе — и в копии');
+  // Выделено в копии: перед «ещё» стоит весь основной текст (19) и первый узел копии (8).
+  assert.deepStrictEqual(from('ещё', 19 + 8), [[1, 0], [4, 0]]);
+  assert.deepStrictEqual(from('нет такого', 0), []);
+  assert.deepStrictEqual(from('слово', 11, texts.length), [[2, 0]], 'копии нет');
+});
+
+/** Узел ровно с тем DOM, что спрашивает `placeQuoted`: классы и теги, соседи, вставка. */
+function el(name, ...kids) {
+  const node = {
+    name, children: [], parentElement: null,
+    is: sel => (sel.startsWith('.') ? name.split('.').slice(1).includes(sel.slice(1)) : name.split('.')[0] === sel),
+    closest(list) {
+      for (let n = this; n; n = n.parentElement) if (list.split(', ').some(n.is)) return n;
+      return null;
+    },
+    classList: { contains: c => name.split('.').slice(1).includes(c) },
+    get lastElementChild() { return this.children.at(-1) || null; },
+    get nextElementSibling() {
+      const all = this.parentElement.children;
+      return all[all.indexOf(this) + 1] || null;
+    },
+    detach() {
+      if (this.parentElement) this.parentElement.children.splice(this.parentElement.children.indexOf(this), 1);
+    },
+    append(kid) { kid.detach(); kid.parentElement = this; this.children.push(kid); },
+    after(other) {
+      other.detach();
+      other.parentElement = this.parentElement;
+      const all = this.parentElement.children;
+      all.splice(all.indexOf(this) + 1, 0, other);
+    },
+    cloneNode() { return el(name); },
+  };
+  kids.forEach(k => node.append(k));
+  return node;
+}
+
+test('блок встаёт под место цитаты: пункт списка, абзац, код, таблица, вариант; не нашлась — в конце', () => {
+  const span = el('span');
+  const item = el('div.md-li', el('span.md-m'), span);
+  const code = el('code');
+  const pre = el('pre', code);
+  const cell = el('td');
+  const table = el('div.md-table', el('table', cell));
+  const p = el('p');
+  const opt = el('div.ans-opt');
+  const question = el('div.ans-q', opt, el('div.ans-opt'));
+  const copyOpt = el('div.ans-opt');
+  const again = el('div.ans-again', el('div.ans-q', copyOpt));
+  const message = el('div.ans-msg', p, pre, table, item);
+  const nodes = [['вариант', opt], ['абзац', p], ['второй', p], ['код', code], ['ячейка', cell], ['пункт', span], ['вариант', copyOpt]]
+    .map(([data, parentElement]) => ({ data, parentElement }));
+  const quotes = ['вариант', 'абзац', 'абзацвторой', 'код', 'ячейка', 'пункт', 'пропавшее'];
+  const asks = quotes.map((quote, i) => ({ at: i + 1, quote, near: 0 }));
+  const box = el('div.ans-quoted', ...asks.map(() => el('div.ans-detail')));
+  const blocks = [...box.children];
+  const root = el('div', question, message, again, box);
+  const ctx = {
+    window: { PickerAnswers },
+    quotedNow: () => asks,
+    answersTextNodes: () => nodes,
+    answersBody: { querySelector: sel => blocks[Number(/data-at="(\d+)"/.exec(sel)[1]) - 1] },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['quotedPlaces', 'placeQuoted'].map(sourceOf).join('\n'), ctx);
+  ctx.placeQuoted();
+  const names = node => node.children.map(n => (blocks.includes(n) ? blocks.indexOf(n) + 1 : n.name));
+  assert.deepStrictEqual(names(question), ['div.ans-opt', 1, 'div.ans-opt']);
+  // Два куска одного абзаца — по порядку, выделение через два куска — по его концу.
+  assert.deepStrictEqual(names(message), ['p', 2, 3, 'pre', 4, 'div.md-table', 5, 'div.md-li']);
+  assert.deepStrictEqual(names(span), [6]);
+  assert.deepStrictEqual(names(box), [7]);
+  assert.deepStrictEqual(again.children[0].children.map(n => n.name), ['div.ans-opt', 'div.ans-detail'], 'и в копии вопросов');
+  assert.strictEqual(root.children.length, 4);
+});
+
+test('текст блока, перенесённого в ход, в цитируемое не идёт', () => {
+  const area = el('div.ans-msg');
+  const inBlock = el('div.ans-detail');
+  area.append(inBlock);
+  const texts = [{ data: 'ход', parentElement: area }, { data: 'уточнение', parentElement: inBlock }];
+  let i = 0;
+  const ctx = {
+    answersBody: { querySelectorAll: () => [area] },
+    NodeFilter: { SHOW_TEXT: 4 },
+    document: { createTreeWalker: () => ({ nextNode: () => texts[i++] || null }) },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('answersTextNodes'), ctx);
+  assert.deepStrictEqual(plain(ctx.answersTextNodes().map(n => n.data)), ['ход']);
+});
+
+/** «Выделить» на странице: вёрстка подставная, поэтому подменяется сам `selectedQuote`. */
+const select = (p, quote, at = 0) => {
+  p.ctx.selectedQuote = () => (quote ? { quote, at, range: { getBoundingClientRect: () => ({ top: 0, bottom: 20 }) } } : null);
+};
+
+test('? с выделением: то же поле, в команду идёт цитата без номера и вариантов', async () => {
+  const p = page();
+  select(p, 'один <кусок>', 3);
+  p.question();
+  assert.strictEqual(p.ctx.answersBox.placeholder, 'Ask about the selected text - Enter asks, Shift+Enter new line, Esc cancels');
+  assert.strictEqual(p.ctx.answersBox.ariaLabel, 'Ask about the selected text');
+  p.type('что это');
+  p.pause();
+  assert.strictEqual(p.onDisk(), '[]', 'набранное — не комментарий');
+  p.enter();
+  assert.deepStrictEqual(p.calls[0].body, { question: 'Человек читает твоё сообщение и выделил в нём:\n«один <кусок>»', ask: 'что это', earlier: [] });
+  assert.deepStrictEqual(plain(p.ctx.answersState.picks), []);
+  assert.ok(p.html().includes('Details: «один &lt;кусок&gt;» - что это') && p.html().includes('asking…'), p.html());
+  await p.reply(0, OK);
+  assert.ok(p.html().includes('Пояснение'), p.html());
+  assert.deepStrictEqual(plain(p.ctx.answersNotes.get('s1') || []), []);
+});
+
+test('? без выделения: в choices — вопрос, в review — подсказка; с выделением review спрашивает', async () => {
+  const p = page();
+  select(p, '');
+  p.question();
+  assert.match(p.ctx.answersBox.placeholder, /details on 1/);
+  p.esc();
+  await p.ctx.loadAnswers('s2');
+  p.question();
+  assert.strictEqual(p.ctx.answersDraft, null);
+  assert.strictEqual(p.ctx.answersState.hint, 'select text first');
+  select(p, 'Готово');
+  p.question();
+  assert.strictEqual(p.ctx.answersState.hint, '', 'подсказка снята');
+  p.enter();
+  assert.strictEqual(p.calls[0].id, 's2');
+  assert.strictEqual(p.calls[0].body.ask, '');
+});
+
+test('две цитаты и повторный вопрос: earlier только свой, вопрос его не видит', async () => {
+  const p = page();
+  const about = async (quote, ask, i) => { select(p, quote); p.ask(ask); await p.reply(i, { ...OK, text: `про ${ask}` }); };
+  await about('первая', 'раз', 0);
+  await about('вторая', 'два', 1);
+  select(p, 'первая');
+  p.ask('три');
+  assert.deepStrictEqual(p.calls[2].body.earlier, [{ ask: 'раз', text: 'про раз' }]);
+  p.question();
+  assert.strictEqual(p.ctx.answersDraft, null);
+  assert.strictEqual(p.ctx.answersState.hint, 'already asking');
+  select(p, '');
+  p.ask('по вопросу');
+  assert.deepStrictEqual(p.calls[3].body.earlier, []);
+});
+
+test('цитата: перезапуск и свёрнутость, retry, отправка без неё', async () => {
+  const p = page();
+  select(p, 'кусок', 5);
+  p.ask('x');
+  await p.reply(0, { ok: false, error: 'empty' });
+  p.click('ans-retry', { at: /class="ans-retry" data-at="(\d+)"/.exec(p.html())[1] });
+  assert.deepStrictEqual(p.calls[1].body, p.calls[0].body);
+  await p.reply(1, OK);
+  const { at } = dhead(p);
+  p.click('ans-dhead', { at });
+  const again = page({ ui: p.ctx.disk });
+  assert.deepStrictEqual(dhead(again), { at, open: 'false', title: '▸ Details: «кусок» - x' });
+  assert.strictEqual(again.ctx.answersAsks.get('s1')[0].near, 5);
+  select(p, '');
+  p.key('KeyA', 'a');
+  p.key('KeyA', 'a');
+  p.enter();
+  await settle();
+  assert.deepStrictEqual(Object.keys(p.sent[0]).sort(), ['id', 'picks', 'version']);
+  assert.strictEqual(p.onDisk(), '[]');
 });

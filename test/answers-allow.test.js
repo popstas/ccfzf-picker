@@ -162,7 +162,7 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
     shownQuestions: () => ({ querySelector: () => null }),
     selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
     lastState: { sessions: [] }, rowsOf: state => state.sessions, answersHeadHtml: () => '', answersSessionOf: sessionOf,
-    syncAgain: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, requestWindowIcons: () => {},
+    syncAgain: () => {}, placeQuoted: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, requestWindowIcons: () => {},
     showNotice: text => notices.push(text),
     frames: { s1, 'id-x': x, 'id-y': target('id-y'), s2: target('s2') },
     press,
