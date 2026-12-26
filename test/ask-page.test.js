@@ -343,7 +343,7 @@ test('Alt+цифра и Alt+P работают в русской расклад�
   assert.strictEqual(p.ctx.askKeydown(two), true);
   assert.strictEqual(two.prevented, true);
   assert.strictEqual(p.ctx.askOn.brainstorming, true);
-  assert.strictEqual(p.ctx.askOn.background, false);
+  assert.strictEqual(p.ctx.askOn.background, true);
   const sw = key('KeyP', { key: 'з', altKey: true });
   p.ctx.askKeydown(sw);
   assert.strictEqual(sw.prevented, true);

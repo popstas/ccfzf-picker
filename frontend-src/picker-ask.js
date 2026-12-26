@@ -29,7 +29,7 @@
   // лежит только в вольтах, в репозиториях такой команды нет.
   const DEFAULT_MODIFIERS = [
     modifier('create-task', '/create-task', 'Alt+1', { on: true, projects: ['home', 'ExpertizeMe'] }),
-    modifier('brainstorming', '/brainstorming', 'Alt+2', { turnsOff: ['background'] }),
+    modifier('brainstorming', '/brainstorming', 'Alt+2'),
     modifier('autopilot', '/head-session autopilot', 'Alt+3', { on: true }),
     modifier('autoclose', '/head-session autoclose', 'Alt+4', { on: true }),
     modifier('background', '/head-session background', 'Alt+5', { on: true, background: true }),
