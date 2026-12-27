@@ -237,7 +237,7 @@ test('resumable: метка closed и клавиши без w, s, t', () => {
   for (const state of [resumable(), resumable({ closed: undefined })]) {
     const html = PickerAnswers.render(state, 0, { statusKey: true });
     assert.match(html, label);
-    assert.strictEqual(keysOf(html), 'q seen · e reopen · ^R refresh · Tab next · Enter or r reply · Esc close · Shift+Q false call');
+    assert.strictEqual(keysOf(html), 'q seen · e reopen · ^R refresh · Tab next · Enter or r reply · Ctrl+Enter send and stay · Esc close · Shift+Q false call');
   }
   assert.match(keysOf(PickerAnswers.render(asking())), /q seen · e reopen · \^R refresh · Tab next · Esc close · r reply/);
 });
