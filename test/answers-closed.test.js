@@ -233,7 +233,7 @@ test('resumable: w, s, t — только подсказка, и без метк
 });
 
 test('resumable: метка closed и клавиши без w, s, t', () => {
-  const label = /ans-closed">closed<\/span><\/div>/;
+  const label = /ans-closed">closed<\/span><span class="ans-waiting ans-queue"><\/span><\/div>/;
   for (const state of [resumable(), resumable({ closed: undefined })]) {
     const html = PickerAnswers.render(state, 0, { statusKey: true });
     assert.match(html, label);

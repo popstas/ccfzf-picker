@@ -715,6 +715,54 @@
     return ids[(i + (dir < 0 ? -1 : 1) + ids.length) % ids.length];
   }
 
+  /** Само сообщение кадра: по нему тихий кадр узнаёт новый ответ. */
+  const contentOf = f => JSON.stringify([f.kind, f.text, f.questions, f.message, f.dialog]);
+  /**
+   * Всё видимое — с причиной. Отдельно от сообщения: у пропавшего окна менеджер с минуту отдаёт
+   * тот же вопрос с «окна нет», и это не новый ответ.
+   */
+  const shownOf = f => `${contentOf(f)} ${f.reason}`;
+  const shut = f => !!(f.closed || f.resumable);
+  /** Показан последний ответ, а не прошлый: `latest` ставит страница кадру, спрошенному без `entry`. */
+  const isLatest = f => f.latest === true || !f.history?.next;
+
+  /**
+   * Тихий кадр (раз в 5 с, без `entry`) поверх показанного. Текст под чтением не
+   * подменяется: тело берётся (`took`), только когда терять нечего — «никто не
+   * ждёт» и «сессия работает» без набранного. `typed` — есть несданный текст.
+   */
+  function mergeQuiet(state, next, { typed = false } = {}) {
+    const was = state.frame || {};
+    if (was.loading || (!was.id && !was.version)) return { state, took: false };
+    const take = () => ({ state: initialState(next), took: true });
+    if (!was.id && next.id) return take();
+    const { newer, ...kept } = was;
+    const frame = { ...kept, waiting: next.waiting };
+    const out = () => ({ state: { ...state, frame }, took: false });
+    if ((was.id || null) !== (next.id || null)) return out();
+    const idle = was.kind === 'none' && !state.reply && !typed;
+    if (shownOf(was) === shownOf(next)) {
+      // У работающей новая версия при той же причине — вышло новое сообщение: тело берётся (лог
+      // перечитает страница), а прежнее сообщение стоит, пока читается.
+      return { state: { ...state, frame: { ...next, ...(was.last !== undefined && { last: was.last }) } }, took: idle && was.version !== next.version };
+    }
+    if (idle) return take();
+    const latest = isLatest(was);
+    if (latest && next.kind !== 'none' && contentOf(was) !== contentOf(next)) frame.newer = true;
+    if (shut(next) || shut(was)) {
+      // Прошлому ответу права последнего не раздаются: только метка.
+      if (latest) for (const k of ['closed', 'resumable', 'readOnly', 'reason', 'notesOk']) frame[k] = next[k];
+      else if (shut(next)) frame.closed = true;
+    }
+    return out();
+  }
+
+  /** Разобранная сессия, ушедшая из очереди, забывается: придёт снова — снова в очереди. */
+  function forgetDone(done, waiting) {
+    const ids = new Set((waiting || []).map(w => w && w.id));
+    for (const id of done) if (!ids.has(id)) done.delete(id);
+  }
+
   /**
    * Ответ менеджера на отправку → новое состояние и куда идти.
    *
@@ -1189,6 +1237,16 @@
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
+  /**
+   * Правый угол шапки: очередь и весть о новом ответе. Узел в разметке пуст и
+   * наполняется страницей: смена счётчика не должна переписывать панель. На
+   * телефоне клавиш нет — новый ответ берёт кнопка Refresh.
+   */
+  function queueText(frame, phone = false) {
+    const w = waitingText(frame);
+    return [frame?.newer && (phone ? 'new answer' : 'new answer · ^R'), w && `[${w}]`].filter(Boolean).join(' ');
+  }
+
   /** Секунды → местное HH:MM. */
   function clock(at) {
     const d = new Date(at * 1000);
@@ -1276,8 +1334,7 @@
     }
     // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
-    const w = waitingText(f);
-    if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
+    head.push('<span class="ans-waiting ans-queue"></span>');
     const out = [`<div class="ans-head">${head.join('')}</div>`, taskHtml && `<div class="ans-task">${taskHtml}</div>`, statusHtml];
     const act = closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
     const falseKey = !state.reply && falseCallOf(f) ? ' · Shift+Q false call' : '';
@@ -1391,5 +1448,5 @@
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
-    allowsOf, allowRefusal, allowAnswered, sendOf };
+    allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText };
 });

@@ -122,7 +122,7 @@ test('onResult после sent: из соседей остались тольк�
 test('шапка: готовая разметка строки списка кладётся как есть, справа остаётся счёт ждущих', () => {
   const html = A.render(A.initialState(frame()), 0, { headHtml: '<div class="dot idle"></div><b>row</b>' });
   assert.ok(html.includes('<div class="dot idle"></div><b>row</b>'), html);
-  assert.ok(html.includes('[1 of 2 waiting]'), html);
+  assert.strictEqual(A.queueText(frame()), '[1 of 2 waiting]');
   // Прежней шапки нет: ни `? имя`, ни возраста.
   assert.ok(!html.includes('? sign-pdf'), html);
   assert.ok(!html.includes('ans-age'), html);
