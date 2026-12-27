@@ -135,12 +135,11 @@ The session list: state dot, name, **?** and age, under them the project and the
 task. The search field is at the top; the keyboard does not open by itself.
 **Refresh** and **+ Task** (opens Ask) are at the bottom.
 
-- Tap a session with something to answer: it opens in Answer. Any other session
-  answers `"<name>" has nothing to answer`.
+- Tap a session: it opens in Answer, whatever its status. When there is nothing
+  to answer, Answer says why.
 - Long press a session: **Mark seen** / **Mark unread**, **Raise window on the
-  PC**, **Session info**, and **Answer** when there is something to answer or on a
-  working Claude Code session (its last message is shown, and a reply typed there
-  is queued in it).
+  PC**, **Session info**, and **Answer** (on a working Claude Code session its last
+  message is shown, and a reply typed there is queued in it).
 - Tap a section header to fold it; tap a project (`/p` in the search) to start a
   task in it.
 - Snapshots and transcript search (`*`) are not available on the phone.

@@ -41,7 +41,7 @@ test('^B — To / from background, только на Windows', () => {
 
 test('^R обещается только там, где есть режим ответов', () => {
   const win = buildKeyReference({ trackerHere: false, answersHere: true });
-  assert.strictEqual(findKey(win, '^R')?.label, 'Waiting sessions, refresh in answers');
+  assert.strictEqual(findKey(win, '^R')?.label, 'Answer for the selected session, refresh in answers');
   // На маке режима нет — и клавиши в справочнике нет, даже при живом трекере.
   assert.strictEqual(findKey(buildKeyReference({ trackerHere: true }), '^R'), undefined);
 });

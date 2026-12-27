@@ -3158,14 +3158,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /**
    * Строка «N sessions waiting». В `rows` не кладётся: стрелки и Enter её не
    * видят — иначе Enter сразу после открытия окна уводил бы в режим ответов.
-   * Входы — клик и `^R`.
+   * Входы — клик и `/a`.
    */
   function waitingItem(section) {
     return {
       key: 'waiting',
       html: `<div class="waiting-line" role="button" title="Answer the waiting sessions">` +
         `<span>${escapeHtml(window.SessionActions.waitingLabel(section.count))}</span>` +
-        `<span class="waiting-key">^R</span></div>`,
+        `<span class="waiting-key">/a</span></div>`,
     };
   }
 
@@ -4477,7 +4477,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /**
    * Показать режим ответов на сессии `id` или, без него, на первой
    * ждущей (порядок задаёт менеджер). Входы: хоткей (`answers-open`),
-   * строка «N sessions waiting» и `^R`, пункт `Answer` в
+   * строка «N sessions waiting», `^R`, пункт `Answer` в
    * `^K`, набранный `/a`. `byHotkey` — только у хоткея: он просит кадр окна,
    * из которого нажали. У списка режима нет: Answer — своё окно.
    */
@@ -8641,13 +8641,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return ROLE === 'picker' && onPhone();
   }
 
+  /** id строки, у которой есть пункт `Answer`, иначе `null` — для `openAnswers` это первая ждущая. */
+  function answerIdOf(row) {
+    return row && actionsFor(row).some(a => a.id === 'answer') ? row.id : null;
+  }
+
   /** Касание строки телефона. Окно на PC не поднимает и ничего там не открывает. */
   function phoneTap(row) {
     if (!row || row.kind === 'snapshot' || row.kind === 'snapshot-session') return showNotice(PHONE_NO);
     if (row.kind === 'project') return void invoke('open_ask', { cwd: row.cwd });
     // Свёртки меняют только сам список.
     if (['section', 'snapshot-day', 'sublist-group', 'tail', 'child-strip'].includes(row.kind)) return void choose();
-    if (window.SessionActions.canAnswerRow(row)) return openAnswers(row.id);
+    const id = answerIdOf(row);
+    if (id) return openAnswers(id);
     showNotice(`"${sessionName(row)}" has nothing to answer`);
   }
 
@@ -9219,10 +9225,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (plainCtrl && e.code === 'KeyR') {
-      // Режим ответов на первой ждущей. preventDefault и там, где режима нет:
-      // иначе Ctrl+R перезагрузил бы страницу.
+      // `Answer` выделенной сессии, без неё — первой ждущей. preventDefault и там,
+      // где режима нет: иначе Ctrl+R перезагрузил бы страницу.
       e.preventDefault();
-      if (answersHere()) openAnswers();
+      if (answersHere()) openAnswers(answerIdOf(rows[active]));
       if (answersHere()) globalThis.used?.('list.answers-key');
       return;
     }

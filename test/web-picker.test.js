@@ -203,14 +203,12 @@ test('касание ждущей строки открывает её Answer', 
   assert.deepStrictEqual(onlyRead(p.sent()), []);
 });
 
-test('касание прочей живой и закрытой строки — сообщение, на PC ничего не уходит', async () => {
+test('касание живой не ждущей и закрытой строки тоже открывает Answer', async () => {
   const p = await pickerPage();
   await p.tap(bySession(2));
-  assert.strictEqual(p.message(), '"busy-one" has nothing to answer');
   await p.type('closed');
   await p.tap(bySession(3));
-  assert.strictEqual(p.message(), '"closed-one" has nothing to answer');
-  assert.deepStrictEqual(plain(p.links), []);
+  assert.deepStrictEqual(p.links.map(l => l.href), [`/answer/#id=${UUID(2)}`, `/answer/#id=${UUID(3)}`]);
   assert.deepStrictEqual(onlyRead(p.sent()), []);
 });
 
