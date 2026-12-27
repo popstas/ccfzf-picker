@@ -74,7 +74,8 @@
       if (!p) return null;
       if (hasDrive(p)) return /\s(?:-\S|~?\/)/.test(p) ? null : slashes(p);
       // Один сегмент от корня — слэш-команда, а не файл.
-      if (isRooted(p)) return isWindowsPath(mdPath) ? mapRooted(p) : (/^\/[^/]*$/.test(p) ? null : p);
+      // `~/` раскрывает `pathMap`, какой бы ни была эта машина.
+      if (isRooted(p)) return isWindowsPath(mdPath) || p[0] === '~' ? mapRooted(p) : (/^\/[^/]*$/.test(p) ? null : p);
       // Пробел в сыром тексте — это команда (`node x.md`); в адресе он `%20`.
       return /\s/.test(src) || !kindOf(p) ? null : join(mdPath, p);
     }
@@ -104,6 +105,26 @@
   }
 
   /**
+   * Картинки документа: по одной, вместе не больше `budget` байт (md с сотней
+   * снимков иначе съел бы память), и только пока документ на экране.
+   * `take(item, байты | null, ошибка)`.
+   */
+  async function loadEach(items, load, take, budget, fresh) {
+    let total = 0;
+    for (const item of items) {
+      if (!fresh()) return;
+      if (total > budget) { take(item, null, `too many pictures: over ${size(budget)} together`); continue; }
+      let data;
+      try { data = await load(item); } catch (e) { take(item, null, e); continue; }
+      if (!fresh()) return;
+      total += data.byteLength;
+      if (total > budget) take(item, null, `too many pictures: over ${size(budget)} together`);
+      else take(item, data);
+    }
+  }
+  const size = bytes => (bytes >= 1 << 20 ? `${bytes >> 20} MB` : `${bytes} bytes`);
+
+  /**
    * Открытие файлов по одному: на экран идёт только последний просимый, даже
    * если прошлый (сетевой диск) дочитался позже. `cancel` — окно погасили.
    * `apply` получает `fresh()`: после своих ожиданий он обязан спросить снова.
@@ -122,5 +143,5 @@
     };
   }
 
-  return { kindOf, imageType, resolveRelative, docLinks, splitFrontmatter, zoomStep, latest };
+  return { kindOf, imageType, resolveRelative, docLinks, splitFrontmatter, zoomStep, loadEach, latest };
 });

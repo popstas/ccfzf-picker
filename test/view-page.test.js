@@ -175,3 +175,33 @@ test('показ узнаёт, что его обогнали, и после с�
   await first;
   assert.deepStrictEqual(shown, ['b']);
 });
+
+test('картинки md грузятся по одной, в общем пределе и только для текущего файла', async () => {
+  const put = [];
+  let running = 0;
+  const load = async (item) => {
+    assert.strictEqual(running++, 0, 'две загрузки разом');
+    await new Promise(setImmediate);
+    running--;
+    if (item === 'bad') throw new Error('not found: bad');
+    return { byteLength: 40 };
+  };
+  const take = (item, data, error) => put.push([item, error ? String(error) : data.byteLength]);
+  await ViewPage.loadEach(['a', 'bad', 'b', 'c', 'd'], load, take, 100, () => true);
+  assert.deepStrictEqual(put, [
+    ['a', 40], ['bad', 'Error: not found: bad'], ['b', 40],
+    ['c', 'too many pictures: over 100 bytes together'], ['d', 'too many pictures: over 100 bytes together'],
+  ]);
+  // Открыли другой файл: следующих уже не просят.
+  put.length = 0;
+  let alive = true;
+  await ViewPage.loadEach(['a', 'b'], load, (...args) => { take(...args); alive = false; }, 100, () => alive);
+  assert.deepStrictEqual(put, [['a', 40]]);
+});
+
+test('`~/` из md переводится по pathMap и у не-windows файла', () => {
+  const unix = ViewPage.docLinks('/d/n.md', p => `/mapped${p.slice(1)}`);
+  assert.strictEqual(unix.link('~/a.md'), '/mapped/a.md');
+  assert.match(unix.image('~/a.png', ''), /data-image="\/mapped\/a\.png"/);
+  assert.strictEqual(unix.link('/srv/a.md'), '/srv/a.md');
+});

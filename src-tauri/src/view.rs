@@ -7,7 +7,7 @@
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{mpsc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -65,6 +65,8 @@ pub(crate) struct View {
     /// одной меткой пропускает) и вокруг уничтожения по таймеру. Главный поток
     /// берёт только `try_lock`: `build` из другого потока ждёт главный.
     build: Mutex<()>,
+    /// Поток отсчёта, один на пикер.
+    timer: OnceLock<mpsc::Sender<u64>>,
 }
 
 /// Окно есть или сейчас будет. Только не с главного потока и под `View::build`:
@@ -110,25 +112,50 @@ pub(crate) fn hidden(app: &tauri::AppHandle) {
     expire_later(app);
 }
 
-/// Уничтожить окно через `KEEP_HIDDEN`, если до тех пор его не тронули.
+/// Уничтожить окно через `KEEP_HIDDEN`, если до тех пор его не тронули. Поток
+/// один: наведений за десять минут бывают десятки.
 fn expire_later(app: &tauri::AppHandle) {
-    let app = app.clone();
-    let gen = app.state::<View>().gen.fetch_add(1, Ordering::SeqCst) + 1;
-    std::thread::spawn(move || {
-        std::thread::sleep(KEEP_HIDDEN);
-        let main = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            let state = main.state::<View>();
-            // Занят — окно сейчас открывают или готовят, и отсчёт начнут заново.
-            let Ok(_held) = state.build.try_lock() else { return };
-            let Some(window) = main.get_webview_window(Win::View.label()) else { return };
-            let visible = window.is_visible().unwrap_or(false);
-            if expired(gen, state.gen.load(Ordering::SeqCst), visible) {
-                if let Err(e) = window.destroy() {
-                    ccfzf_log!("cannot destroy the view window: {e}");
-                }
+    let state = app.state::<View>();
+    let gen = state.gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let timer = state.timer.get_or_init(|| {
+        let (tx, rx) = mpsc::channel();
+        let app = app.clone();
+        std::thread::spawn(move || {
+            while let Some(gen) = settled(&rx, KEEP_HIDDEN) {
+                destroy_if_expired(&app, gen);
             }
         });
+        tx
+    });
+    let _ = timer.send(gen);
+}
+
+/// Дождаться, пока просьбы об отсчёте не прекратятся на `keep`, и вернуть
+/// последнюю; `None` — просить больше некому.
+fn settled(rx: &mpsc::Receiver<u64>, keep: Duration) -> Option<u64> {
+    let mut gen = rx.recv().ok()?;
+    loop {
+        match rx.recv_timeout(keep) {
+            Ok(next) => gen = next,
+            Err(mpsc::RecvTimeoutError::Timeout) => return Some(gen),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+        }
+    }
+}
+
+fn destroy_if_expired(app: &tauri::AppHandle, gen: u64) {
+    let main = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let state = main.state::<View>();
+        // Занят — окно сейчас открывают или готовят, и отсчёт начнут заново.
+        let Ok(_held) = state.build.try_lock() else { return };
+        let Some(window) = main.get_webview_window(Win::View.label()) else { return };
+        let visible = window.is_visible().unwrap_or(false);
+        if expired(gen, state.gen.load(Ordering::SeqCst), visible) {
+            if let Err(e) = window.destroy() {
+                ccfzf_log!("cannot destroy the view window: {e}");
+            }
+        }
     });
 }
 
@@ -211,6 +238,29 @@ mod tests {
         assert!(!wants_view(Kind::Image, &peek));
         assert!(wants_view(Kind::Markdown, &peek));
         assert!(!wants_view(Kind::Markdown, &json!({ "view": { "markdown": "peek" } })));
+    }
+
+    /// Один поток на все отсчёты: новая просьба начинает ожидание заново.
+    #[test]
+    fn отсчёт_один_и_перезапускается() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        for gen in [1, 2, 3] {
+            tx.send(gen).unwrap();
+        }
+        assert_eq!(settled(&rx, Duration::from_millis(20)), Some(3));
+        let late = std::thread::spawn({
+            let tx = tx.clone();
+            move || {
+                for gen in [4, 5] {
+                    tx.send(gen).unwrap();
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+            }
+        });
+        assert_eq!(settled(&rx, Duration::from_millis(500)), Some(5));
+        late.join().unwrap();
+        drop(tx);
+        assert_eq!(settled(&rx, Duration::from_millis(20)), None);
     }
 
     #[test]

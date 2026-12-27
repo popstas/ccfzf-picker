@@ -122,7 +122,9 @@ and `Shift`+click (Obsidian) work as before.
   the browser, links to files open like paths in Answer (a picture or markdown in
   the same window). A relative link is clickable only when it points to a picture
   or markdown; `[[Note]]` stays text.
-- A missing or empty file, or one over 64 MB, is named in the window.
+- An empty file or one over 64 MB is named in the window; a missing one is
+  reported in Answer, as before. The pictures of one markdown file are loaded one
+  by one, up to 256 MB together.
 - `--view <absolute path>` hands the path to the running picker, which opens it
   as a click in Answer would (so a kind set to **PowerToys Peek** opens there),
   and exits with 0. It exits with 1 when the picker is not running, did not answer

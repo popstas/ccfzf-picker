@@ -74,6 +74,7 @@
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const used = (id, via) => invoke('feature_used', { id, via }).catch(() => {});
 
+  const PICTURES_LIMIT = 256 * 1024 * 1024;   // все картинки одного md вместе
   let zoom = 100;       // шрифт markdown, живёт в ui.json
   let scale = 100;      // картинка от вписанной, не запоминается
   let image = null;     // показанная картинка
@@ -134,14 +135,15 @@
     doc.innerHTML = (front ? `<pre>${window.PickerAnswers.COPY_BUTTON}<code>${esc(front)}</code></pre>` : '')
       + window.PickerAnswers.markdown(body, links.link, null, null, links.image);
     view.replaceChildren(doc);
-    await Promise.all([...doc.querySelectorAll('img[data-image]')].map(async (img) => {
-      try {
-        const data = await invoke('view_file', { path: img.dataset.image });
-        if (fresh()) img.src = fileUrl(data, img.dataset.image);
-      } catch (err) {
-        img.replaceWith(`[${String(err)}]`);
-      }
-    }));
+    await window.ViewPage.loadEach(
+      [...doc.querySelectorAll('img[data-image]')],
+      img => invoke('view_file', { path: img.dataset.image }),
+      (img, data, err) => {
+        if (err) img.replaceWith(`[${String(err)}]`);
+        else img.src = fileUrl(data, img.dataset.image);
+      },
+      PICTURES_LIMIT, fresh,
+    );
   }
 
   const loader = window.ViewPage.latest(
