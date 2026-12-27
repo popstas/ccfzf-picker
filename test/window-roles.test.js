@@ -167,7 +167,7 @@ test('страница подписана только на события св�
 });
 
 test('клавиши списка в окнах ask и answers не работают', () => {
-  assert.match(SESSIONS_HTML, /ROLE !== 'picker' && plainCtrl && \/\^Key\[PLHF\]\$\/\.test\(e\.code\)/);
+  assert.match(SESSIONS_HTML, /ROLE !== 'picker' && plainCtrl && \/\^Key\[PLHFJ\]\$\/\.test\(e\.code\)/);
 });
 
 test('выданное имя и его снятие доходят до соседних окон', () => {

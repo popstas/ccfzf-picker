@@ -53,6 +53,8 @@ test('текст: вопрос, стоя на вопросе; иначе wait.as
   assert.strictEqual(text({ agentState: 'question', agentDescription: '', waitAsk: 'ждём' }), 'ждём');
   assert.strictEqual(text({ waitAsk: 'Юля до пятницы' }), 'Юля до пятницы');
   assert.strictEqual(text({}), 'ответ');
+  // Стоит на вопросе без его текста (разрешение): ответ прошлого хода не вопрос.
+  assert.strictEqual(text({ agentState: 'question', agentDescription: 'сделал', agentAnswer: 'сделал', waitAsk: 'ждём' }), 'ждём');
 });
 
 test('waitAsk и agentAnswer доезжают до строки, мусор — пустая строка', () => {

@@ -34,9 +34,9 @@ a Mac). Tabs on the left, the page on the right.
   in the line at the bottom, `answer` — whether to show it in the header of the
   Answer window. Space in the status line is limited, and what goes there is
   your call.
-  `answer` exists for `id` (off by default), `context`, `cache`, `prompts` (as
-  their `list` until you change it), `last turn age` and `autopilot` (on); it
-  lives in `ui.json` next to `list`.
+  `answer` exists for `id` (off by default), `context`, `cache`, `prompts` (they
+  start with the value `list` had when you upgraded), `last turn age` and
+  `autopilot` (on); it lives in `ui.json` next to `list`.
   `last turn age` is the time since the last turn at the end of the row.
   The `autopilot` row has a choice instead of the `list` checkbox
   (`autopilotMark` in `config.yaml`: `always` — **Always, after the name**, the

@@ -1776,12 +1776,16 @@
         // из него же — иначе на экране остались бы отметки, которых в файле
         // уже нет.
         ui = fresh;
+        const focused = document.activeElement?.dataset?.field;
         renderPage();
+        if (focused) page.querySelector(`[data-field="${focused}"]`)?.focus();
         document.getElementById('status').textContent = 'saved';
       }
-      // Остальные вкладки пишут config.yaml; Columns — только когда правили
-      // его поле (autopilotMark).
-      if (current !== 'panels' && (current !== 'columns' || dirtyFields.size)) {
+      // Остальные вкладки пишут config.yaml; Columns — только когда его поле
+      // (autopilotMark) расходится с файлом. По значению, а не по dirtyFields:
+      // пометка очищается до записи, и после отказа повтор молча ничего не писал.
+      if (current !== 'panels' && (current !== 'columns'
+        || fields.autopilotMark !== configToFields(config).autopilotMark)) {
         // Проверка до записи: сохранённый пустой sshHost оставил бы человека
         // с пикером, который не работает и не говорит почему.
         const problems = validate(fields, hotkeyDefaults);

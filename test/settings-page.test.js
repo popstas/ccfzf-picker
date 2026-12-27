@@ -80,6 +80,8 @@ async function saveUiTab({ onDisk, snapshot, dirty }) {
     ui: snapshot,
     dirtyAxes,
     dirtyFields: new Set(),
+    config: {}, fields: require('../frontend-src/settings-form').configToFields({}),
+    configToFields: require('../frontend-src/settings-form').configToFields,
     renderPage: () => {},
   };
   vm.createContext(ctx);
@@ -1743,4 +1745,34 @@ test('заголовок Recommended по-прежнему правит толь
   const before = allToggles();
   const next = applyRecommendedToggle(before, new Map());
   assert.strictEqual(next.showContext.answer, before.showContext.answer);
+});
+
+test('autopilotMark: запись не удалась — повторный Save пишет её, а не говорит saved впустую', async () => {
+  const patches = [];
+  const status = { className: '', textContent: '' };
+  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const config = { autopilotMark: 'always' };
+  const ctx = {
+    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    document: { getElementById: () => status, documentElement: { dataset: {} } },
+    invoke: (cmd, args) => {
+      if (cmd === 'save_config') {
+        patches.push(args.patch);
+        if (patches.length === 1) return Promise.reject(new Error('disk'));
+      }
+      return Promise.resolve(cmd === 'load_config' ? { ...config, autopilotMark: 'never' } : {});
+    },
+    current: 'columns', ui: defaults(), config,
+    fields: { ...configToFields(config), autopilotMark: 'never' },
+    dirtyAxes: new Map(), dirtyFields: new Set(['autopilotMark']), renderPage: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${sourceOf(/\n {2}const UI_DEFAULTS = \{[\s\S]*?\n {2}\};\n/, 'UI_DEFAULTS')}
+    ${persistCoreSrc()}`, ctx, { filename: 'settings.html' });
+  await vm.runInContext('persist()', ctx);
+  assert.strictEqual(status.className, 'bad');
+  await vm.runInContext('persist()', ctx);
+  assert.strictEqual(patches.length, 2, 'повтор обязан дойти до save_config');
+  assert.strictEqual(patches[1].autopilotMark, 'never');
+  assert.strictEqual(status.textContent, 'saved');
 });

@@ -1021,8 +1021,8 @@
         .row.task-title .name .vicon { align-self: flex-start; margin-top: 3px; }
         .row.task-title .name .wtname { align-self: flex-start; margin-top: 4px; }
         .row.task-title .name .apname { align-self: flex-start; margin-top: 3px; }
-        /* `autopilotMark`: только список, шапка Answer (`#answers`) значок держит
-           всегда. `hoverName` прячет через visibility — место за значком
+        /* `autopilotMark`: только список, шапка Answer (`#answers`) его не читает
+           (там значок прячет ось `answer`). `hoverName` прячет через visibility — место за значком
            остаётся, и наведение ничего не двигает и не переносит. */
         #list[data-apmark="never"] .name .apname,
         #list[data-apmark="hoverTime"] .name .apname { display: none; }
@@ -9751,7 +9751,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     // Окна ask и answers списка не показывают: его префиксы и раскладка не их.
-    if (ROLE !== 'picker' && plainCtrl && /^Key[PLHF]$/.test(e.code)) {
+    if (ROLE !== 'picker' && plainCtrl && /^Key[PLHFJ]$/.test(e.code)) {
       e.preventDefault();
       return;
     }

@@ -86,8 +86,10 @@
       : ['Idle', 'turn-c-grey'];
     const tone = dot === 'question' || (!working && session.taskStatus?.turn === 'you') ? 'you'
       : dot === 'review' ? 'review' : '';
-    // Стоящий на вопросе говорит вопросом (он и есть agentDescription).
-    const text = (session.agentState === 'question' && session.agentDescription)
+    // Стоящий на вопросе говорит вопросом: он и есть agentDescription, когда
+    // отличается от ответа без вопроса (agentAnswer). Вопроса без текста нет.
+    const text = (session.agentState === 'question' && session.agentDescription !== session.agentAnswer
+      && session.agentDescription)
       || session.waitAsk || session.agentDescription || '';
     return { label, hint: status ? status.hint : '', cls, tone, text };
   }
