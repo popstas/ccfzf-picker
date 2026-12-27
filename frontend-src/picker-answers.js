@@ -1240,8 +1240,9 @@
    * `headHtml` — готовая шапка: первая строка списка, которую собирает страница
    * (там её код, тумблеры и иконки). Пусто — сессии нет в списке, и шапка
    * запасная: имя и состояние из кадра, без «?» (метка списка — про вопросы).
+   * `taskHtml` — задача сессии своей строкой под шапкой, тоже готовая.
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, statusHtml = '', statusKey = false, askLast = false } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, taskHtml = '', statusHtml = '', statusKey = false, askLast = false } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1261,7 +1262,7 @@
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
     const w = waitingText(f);
     if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
-    const out = [`<div class="ans-head">${head.join('')}</div>`, statusHtml];
+    const out = [`<div class="ans-head">${head.join('')}</div>`, taskHtml && `<div class="ans-task">${taskHtml}</div>`, statusHtml];
     const act = closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
     const falseKey = !state.reply && falseCallOf(f) ? ' · Shift+Q false call' : '';
     // Строка под кадром: видно только состояние, клавиши — в подсказке.

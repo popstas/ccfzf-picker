@@ -456,9 +456,11 @@ settings tab (`answersAllowCommands`) lets the `/` ones through as commands;
 quoted text you selected stays in quotes and is never run.
 ### Task status
 
-A line under the header of an answer shows the task of the session and whose move
-it is, in the same colours as in the session list. The task is the open item of a vault `tasks.md` signed with this
-session's name; its status is the `Статус:` sub-item. The line appears for
+The task of the session stands under the header of an answer in larger type, up to
+two lines (the session host sends at most 120 characters), whatever the `task` column switch of the
+list says. The line below it shows whose move it is, in the same colours as in the
+session list. The task is the open item of a vault `tasks.md` signed with this
+session's name; its status is the `Статус:` sub-item. The status line appears for
 sessions on the ssh server that have a message to judge.
 
 - **`t`** (or the `t` button) asks the model to judge the last message and writes

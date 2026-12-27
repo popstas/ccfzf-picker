@@ -40,6 +40,7 @@ function page() {
     row: { id: 's1', agentContextTokens: 91000, agentCacheAt: 0, promptCount: 2, lastActivity: 0 },
     head: '<div class="meta"></div>',
     answersHeadHtml: () => ctx.head,
+    taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml,
     answersRow: () => ctx.row,
     usageHtml: Glyph.usageHtml,
     promptsHtml: Glyph.promptsHtml,
@@ -73,6 +74,15 @@ test('в шапке контекст, кеш, промпты и возраст �
   p.ctx.row = { ...p.ctx.row, agentCacheAt: now() - 60, lastActivity: now() - 360 };
   p.ctx.renderAnswers();
   assert.match(p.meta(), /class="usage".*91k.*class="cache.*class="prompts".*2.*class="age">6m/);
+});
+
+test('задача строки списка стоит своей строкой под шапкой; без задачи строки нет', () => {
+  const p = page();
+  p.ctx.renderAnswers();
+  assert.doesNotMatch(p.ctx.answersHtml, /ans-task/);
+  p.ctx.row = { ...p.ctx.row, task: { text: 'Починить <b>', vault: 'home', more: 1 } };
+  p.ctx.renderAnswers();
+  assert.match(p.ctx.answersHtml, /<\/div><div class="ans-task"><span class="label ttl" title="home: Починить &lt;b&gt; \(\+1 more\)">Починить &lt;b&gt;<\/span><span class="more">\+1<\/span><\/div>/);
 });
 
 test('смена одного возраста не переписывает панель, а только величины', () => {

@@ -178,6 +178,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     lastState: { sessions: rows },
     rowsOf: state => state.sessions,
     answersHeadHtml: () => '',
+    taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml,
     answersSessionOf: () => null,
     syncAgain: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, showNotice: () => {},
     shownModeAndQuery: () => ({ mode: 'answers' }),

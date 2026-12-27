@@ -161,7 +161,7 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
     answersPanel: { querySelector: () => null, scrollTop: 0, style: {} },
     shownQuestions: () => ({ querySelector: () => null }),
     selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
-    lastState: { sessions: [] }, rowsOf: state => state.sessions, answersHeadHtml: () => '', answersSessionOf: sessionOf,
+    lastState: { sessions: [] }, rowsOf: state => state.sessions, answersHeadHtml: () => '', taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml, answersSessionOf: sessionOf,
     syncAgain: () => {}, placeQuoted: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, requestWindowIcons: () => {},
     showNotice: text => notices.push(text),
     frames: { s1, 'id-x': x, 'id-y': target('id-y'), s2: target('s2') },
