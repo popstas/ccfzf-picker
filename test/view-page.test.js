@@ -205,3 +205,10 @@ test('`~/` из md переводится по pathMap и у не-windows фай
   assert.match(unix.image('~/a.png', ''), /data-image="\/mapped\/a\.png"/);
   assert.strictEqual(unix.link('/srv/a.md'), '/srv/a.md');
 });
+
+test('явная ссылка открывает любой файл рядом с md, код и голые пути — по-прежнему только картинку и md', () => {
+  const html = require('../frontend-src/picker-answers.js').markdown(
+    '[log](build.log) [up](../a.txt:3) `b.log` [top](#top) [s](//h/a.log) [m](mailto:a@b.c)', links.link, null, null, links.image);
+  const paths = [...html.matchAll(/data-path="([^"]+)"/g)].map(m => m[1]);
+  assert.deepStrictEqual(paths, ['x:\\d\\build.log', 'x:\\a.txt']);
+});

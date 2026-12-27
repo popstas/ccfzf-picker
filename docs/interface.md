@@ -120,8 +120,9 @@ and `Shift`+click (Obsidian) work as before.
 - Local pictures (`![](path)`, relative to the file) are shown; pictures by
   `http` are not loaded, and HTML in the file is not run. `http(s)` links open in
   the browser, links to files open like paths in Answer (a picture or markdown in
-  the same window). A relative link is clickable only when it points to a picture
-  or markdown; `[[Note]]` stays text.
+  the same window). A `[text](path)` link relative to the markdown file works for
+  any file; a relative path written as code or plain text is clickable only when it
+  is a picture or markdown. `[[Note]]` stays text.
 - An empty file or one over 64 MB is named in the window; a missing one is
   reported in Answer, as before. The pictures of one markdown file are loaded one
   by one, up to 256 MB together.

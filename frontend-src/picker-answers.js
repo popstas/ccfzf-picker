@@ -784,8 +784,9 @@
   }
 
   /** Ссылка на файл этой машины, или null: `pathOf` получает неэкранированный текст. */
-  function pathHtml(escaped, label, pathOf) {
-    const path = pathOf ? pathOf(unesc(escaped)) : null;
+  function pathHtml(escaped, label, pathOf, explicit) {
+    // `explicit` — адрес из `[…](…)`: там путь назван ссылкой, а не угадывается в тексте.
+    const path = pathOf ? pathOf(unesc(escaped), explicit) : null;
     return path ? `<span class="md-link" data-path="${esc(path)}" title="${esc(path)}">${label}</span>` : null;
   }
 
@@ -810,7 +811,7 @@
   function linkHtml(text, escapedUrl, pathOf) {
     const label = text || escapedUrl;
     const web = isHttpUrl(escapedUrl);
-    const file = web ? null : pathHtml(escapedUrl, label, pathOf);
+    const file = web ? null : pathHtml(escapedUrl, label, pathOf, true);
     if (file) return file;
     const data = web ? ` data-url="${escapedUrl}"` : '';
     return `<span class="md-link"${data} title="${escapedUrl}">${label}</span>`;

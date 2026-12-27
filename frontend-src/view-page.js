@@ -63,12 +63,14 @@
   }
 
   /**
-   * Пути документа для `markdown`: `link(текст)` → путь или `null` (ссылки, код,
-   * голые пути), `image(адрес, подпись)` → `<img data-image>` или `null`.
+   * Пути документа для `markdown`: `link(текст, явная)` → путь или `null` (ссылки,
+   * код, голые пути), `image(адрес, подпись)` → `<img data-image>` или `null`.
+   * Относительный путь явной ссылки — любой файл, в коде и тексте — только
+   * картинка и md: иначе ссылкой стало бы всякое `a.b`.
    * `mapRooted` переводит `/…` и `~/…` машины агента в путь этой (`pathMap`).
    */
   function docLinks(mdPath, mapRooted) {
-    function local(src) {
+    function local(src, explicit) {
       // Номер строки за путём (`a.md:12`) — не часть имени.
       const p = cleanPath(String(src || '').replace(/(?::\d+)+(?:-\d+)?$/, ''));
       if (!p) return null;
@@ -77,7 +79,8 @@
       // `~/` раскрывает `pathMap`, какой бы ни была эта машина.
       if (isRooted(p)) return isWindowsPath(mdPath) || p[0] === '~' ? mapRooted(p) : (/^\/[^/]*$/.test(p) ? null : p);
       // Пробел в сыром тексте — это команда (`node x.md`); в адресе он `%20`.
-      return /\s/.test(src) || !kindOf(p) ? null : join(mdPath, p);
+      // `#раздел` без имени файла — не файл.
+      return /\s/.test(src) || !(kindOf(p) || (explicit && p[0] !== '#')) ? null : join(mdPath, p);
     }
     function image(src, alt) {
       // `![a](<b c.png> "подпись")`: подпись и скобки — не часть пути.
