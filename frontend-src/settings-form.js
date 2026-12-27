@@ -295,10 +295,15 @@
           type: 'bool', default: false,
           hint: 'While a parent session up the head tree is live and not dimmed, types "." '
             + 'into the idle child session to refresh its prompt cache. Needs Auto-compact on.' },
+        { id: 'autoCompact.extendParents', label: 'Keep parent sessions warm while their children are working',
+          type: 'bool', default: false,
+          hint: 'While a session down the head tree is running a turn or a background command, types "." '
+            + 'into the idle parent session to refresh its prompt cache. Stops when that child has been '
+            + 'silent for the "dim stale" hours. Needs Auto-compact on.' },
         { id: 'autoCompact.extendAfter', label: 'Send "." after idle for, minutes', type: 'number', default: 52,
           hint: 'From 1 to 55: Claude Code compacts on its own at minute 56.' },
         { id: 'autoCompact.extendThreshold', label: 'Send "." from context used, %', type: 'number', default: 10,
-          hint: 'Below the compact threshold a child only gets "." and is never compacted.' },
+          hint: 'Below the compact threshold a session only gets "." and is never compacted.' },
       ],
     },
     // Строка внизу пикера: блоки слева и usage лимитов Claude. Выключатели

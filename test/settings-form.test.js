@@ -885,13 +885,15 @@ test('autoCompact: своя вкладка, умолчания совпадаю�
   assert.ok(page, 'вкладки autocompact нет');
   assert.deepStrictEqual(page.fields.map(f => f.id),
     ['autoCompact.enabled', 'autoCompact.threshold', 'autoCompact.after',
-      'autoCompact.extend', 'autoCompact.extendAfter', 'autoCompact.extendThreshold']);
+      'autoCompact.extend', 'autoCompact.extendParents', 'autoCompact.extendAfter',
+      'autoCompact.extendThreshold']);
   const fields = configToFields({});
   const shape = normalizeConfig({}).autoCompact;
   assert.strictEqual(fields['autoCompact.enabled'], shape.enabled);
   assert.strictEqual(fields['autoCompact.threshold'], shape.threshold);
   assert.strictEqual(fields['autoCompact.after'], shape.after);
   assert.strictEqual(fields['autoCompact.extend'], shape.extend);
+  assert.strictEqual(fields['autoCompact.extendParents'], shape.extendParents);
   assert.strictEqual(fields['autoCompact.extendAfter'], shape.extendAfter);
   assert.strictEqual(fields['autoCompact.extendThreshold'], shape.extendThreshold);
 });
@@ -935,6 +937,11 @@ test('autoCompact: порог продления 1…100, только целы�
 test('autoCompact: галка продления уходит в патч одним ключом', () => {
   const fields = { ...configToFields(NO_PICKER_SIZE), 'autoCompact.extend': true };
   assert.deepStrictEqual(fieldsToPatch(fields, NO_PICKER_SIZE), { autoCompact: { extend: true } });
+});
+
+test('autoCompact: галка прогрева родителей уходит в патч одним ключом', () => {
+  const fields = { ...configToFields(NO_PICKER_SIZE), 'autoCompact.extendParents': true };
+  assert.deepStrictEqual(fieldsToPatch(fields, NO_PICKER_SIZE), { autoCompact: { extendParents: true } });
 });
 
 test('autoCompact: включение уходит в патч одним ключом', () => {

@@ -49,7 +49,7 @@
   const CONFIG_FLAGS = [
     'localSource', 'onlyLive', 'hideOnBlur', 'backgroundRefresh', 'editorSshRemote',
     'answersIncludeSeen', 'answersDimAnswered', 'answersAllowCommands', 'taskStatusShow', 'taskStatusAuto',
-    'autoCompact.enabled', 'autoCompact.extend', 'statusline.sortControl', 'statusline.menuHint',
+    'autoCompact.enabled', 'autoCompact.extend', 'autoCompact.extendParents', 'statusline.sortControl', 'statusline.menuHint',
     'scrim.narrow', 'scrim.wide',
   ];
 

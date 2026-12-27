@@ -74,6 +74,15 @@ a Mac). Tabs on the left, the page on the right.
   and `threshold` gets `.` but is never compacted. If the `.` cannot be sent,
   `/compact` follows after `after` minutes as usual; below `threshold` the `.`
   is retried while the cache is alive.
+  **Keep parent sessions warm** (`extendParents`, off by default) keeps the
+  other end of the tree warm: a head session gets the same `.` while a session
+  anywhere down its head tree is working — running a turn or a background
+  command. A child that has been silent for `stale.sessionHours` (2) stops
+  counting, which also means a command that runs longer than that without a
+  sound no longer holds its head. A minimized or compacted child still counts, a
+  [snoozed](interface.md#snooze) branch does not, and a child waiting for your
+  answer is not working. The two switches are independent; `extendAfter`,
+  `extendThreshold` and the fallback to `/compact` are shared.
 - **Statusline** — whether to show the sort switch and the session menu hint on
   the left of the statusline (both on by default, applied at once), and the URL
   of a JSON with Claude usage limits (`claudeUsageUrl`). With a URL the

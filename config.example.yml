@@ -301,11 +301,17 @@ contextLevels:
 # Code сжимает сам. `extendThreshold` — порог контекста для `.`, целое 1–100:
 # ребёнок между ним и `threshold` получает `.`, но не `/compact`. Работает
 # только при `enabled: true`.
+#
+# `extendParents` — та же `.` head-сессии, пока на любой глубине под ней идёт
+# ход агента или фоновая команда и он молчит меньше `stale.sessionHours` (2 ч).
+# От `extend` не зависит: работает любая галка или обе. Свёрнутое окно ребёнка
+# не мешает, отложенная ветка не греется.
 autoCompact:
   enabled: false
   threshold: 16
   after: 58
   extend: false
+  extendParents: false
   extendAfter: 52
   extendThreshold: 10
 
