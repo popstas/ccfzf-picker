@@ -14,10 +14,11 @@ test('умолчания модификаторов — таблица диза�
     ['autopilot', '/head-session autopilot', 'Alt+3', true],
     ['autoclose', '/head-session autoclose', 'Alt+4', true],
     ['background', '/head-session background', 'Alt+5', true],
+    ['answer', '', 'Alt+6', false],
   ]);
   assert.deepStrictEqual(DEFAULTS[0].projects, ['home', 'ExpertizeMe']);
   assert.ok(DEFAULTS.every(m => !m.turnsOff.length), 'умолчания друг друга не выключают');
-  assert.deepStrictEqual(DEFAULTS.filter(m => m.background).map(m => m.name), ['background']);
+  assert.deepStrictEqual(DEFAULTS.filter(m => m.background).map(m => m.name), ['background', 'answer']);
   assert.ok(DEFAULTS.every(m => A.ICONS[m.icon]), 'у каждого умолчания своя иконка');
 });
 
@@ -40,6 +41,18 @@ test('свой модификатор без команды не склеива�
   ]);
   assert.strictEqual(A.buildPrompt('t', modifiers, { a: true, b: true, c: true, d: true }),
     't\n\nОтвечай по-русски\n/x one');
+});
+
+test('answer: сама прячет сессию и в промпт ничего не добавляет', () => {
+  assert.strictEqual(A.buildPrompt(' дело ', DEFAULTS, on('answer')), 'дело');
+  assert.strictEqual(A.buildPrompt('дело', DEFAULTS, on('brainstorming', 'answer')), 'дело\n\n/brainstorming');
+  assert.strictEqual(A.isBackground(DEFAULTS, on('answer')), true);
+  assert.strictEqual(A.opensAnswer(DEFAULTS, on('answer')), true);
+  assert.strictEqual(A.opensAnswer(DEFAULTS, on('background')), false);
+  const { modifiers, problems } = A.normalizeModifiers([{ name: 'a', answer: true, background: true }]);
+  assert.deepStrictEqual(problems, []);
+  assert.strictEqual(modifiers[0].text, '');
+  assert.strictEqual(modifiers[0].answer, true);
 });
 
 test('background читается по включённым', () => {
@@ -67,15 +80,15 @@ test('пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B', () => {
   const all = A.visibleModifiers(DEFAULTS, '/p/obsidian/home');
   assert.deepStrictEqual(A.preset(all, 'KeyN'), on('create-task'));
   assert.deepStrictEqual(A.preset(all, 'KeyF'),
-    on('create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'));
+    on('create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'), 'answer пресет «всё» выключает');
   assert.deepStrictEqual(A.preset(all, 'KeyD'), A.defaultsOn(all));
   assert.deepStrictEqual(A.preset(all, 'KeyO'), on());
-  assert.deepStrictEqual(A.preset(all, 'KeyB'), on('background'));
+  assert.deepStrictEqual(A.preset(all, 'KeyB'), on('background', 'answer'));
   const repo = A.visibleModifiers(DEFAULTS, '/p/js/ccfzf-picker');
   assert.deepStrictEqual(A.preset(repo, 'KeyN'),
-    { brainstorming: false, autopilot: false, autoclose: false, background: false }, 'create-task не виден');
+    { brainstorming: false, autopilot: false, autoclose: false, background: false, answer: false }, 'create-task не виден');
   assert.deepStrictEqual(A.preset(repo, 'KeyB'),
-    { brainstorming: false, autopilot: false, autoclose: false, background: true });
+    { brainstorming: false, autopilot: false, autoclose: false, background: true, answer: true });
   assert.strictEqual(A.preset(all, 'KeyA'), null);
 });
 
@@ -87,7 +100,7 @@ test('умолчания включённости', () => {
 test('модификатор с projects виден только в своих каталогах', () => {
   const names = cwd => A.visibleModifiers(DEFAULTS, cwd).map(m => m.name);
   assert.deepStrictEqual(names('/p/js/ccfzf-picker'),
-    ['brainstorming', 'autopilot', 'autoclose', 'background']);
+    ['brainstorming', 'autopilot', 'autoclose', 'background', 'answer']);
   assert.ok(names('/p/obsidian/home/').includes('create-task'), 'по последней части пути');
   assert.ok(names('/p/ExpertizeMe').includes('create-task'));
   const { modifiers } = A.normalizeModifiers([{ name: 'a', text: '/a', projects: ['/p/one'] }]);
@@ -118,7 +131,7 @@ test('кривые записи выброшены с причиной, оста
   assert.ok(problems.some(p => p.includes('samekey')), problems.join('; '));
   assert.deepStrictEqual(modifiers[1], {
     name: 'last', text: '/last', key: 'Alt+Q', on: true, projects: null,
-    turnsOff: [], background: false, icon: '',
+    turnsOff: [], background: false, answer: false, icon: '',
   });
 });
 

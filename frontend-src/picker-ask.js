@@ -16,11 +16,12 @@
     autopilot: '<path d="M21 3L3 10.5l7 3 3 7z"/>',
     autoclose: '<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/>',
     background: '<path d="M3 3l18 18M10.6 6.2A9.7 9.7 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-3 3.7M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.5 0 2.8-.3 4-.9"/>',
+    answer: '<path d="M21 5H3v11h4v4l5-4h9z"/>',
   };
 
   function modifier(name, text, key, extra) {
     return {
-      name, text, key, on: false, projects: null, turnsOff: [], background: false,
+      name, text, key, on: false, projects: null, turnsOff: [], background: false, answer: false,
       icon: name, ...extra,
     };
   }
@@ -33,6 +34,8 @@
     modifier('autopilot', '/head-session autopilot', 'Alt+3', { on: true }),
     modifier('autoclose', '/head-session autoclose', 'Alt+4', { on: true }),
     modifier('background', '/head-session background', 'Alt+5', { on: true, background: true }),
+    // Команды нет: кнопка прячет сессию и просит открыть Answer на первом ответе.
+    modifier('answer', '', 'Alt+6', { background: true, answer: true }),
   ];
 
   // Alt+P занят сменой проекта.
@@ -59,7 +62,7 @@
       const src = item && typeof item === 'object' ? item : {};
       const name = isText(src.name) ? src.name.trim() : '';
       const drop = why => problems.push(`ask.modifiers ${name || `#${i + 1}`}: ${why}`);
-      if (!name || !isText(src.text)) return drop('needs both name and text');
+      if (!name || (!isText(src.text) && src.answer !== true)) return drop('needs both name and text');
       if (names.has(name)) return drop('this name is already taken');
       const key = isText(src.key) ? src.key.trim() : '';
       const code = key.toLowerCase();
@@ -74,12 +77,13 @@
       if (key) keys.add(code);
       modifiers.push({
         name,
-        text: src.text.trim(),
+        text: isText(src.text) ? src.text.trim() : '',
         key,
         on: src.on === true,
         projects: src.projects ? src.projects.map(p => p.trim()) : null,
         turnsOff: (src.turnsOff || []).map(n => n.trim()),
         background: src.background === true,
+        answer: src.answer === true,
         icon: Object.prototype.hasOwnProperty.call(ICONS, src.icon) ? src.icon : '',
       });
     });
@@ -106,7 +110,7 @@
     return next;
   }
 
-  const PRESETS = { KeyN: m => m.name === 'create-task', KeyF: () => true, KeyD: m => m.on, KeyO: () => false, KeyB: m => m.name === 'background' };
+  const PRESETS = { KeyN: m => m.name === 'create-task', KeyF: m => !m.answer, KeyD: m => m.on, KeyO: () => false, KeyB: m => m.name === 'background' || m.answer };
 
   /** Пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O, Ctrl+B по `e.code`; `turnsOff` тут не действует. */
   function preset(modifiers, code) {
@@ -124,7 +128,7 @@
     const lines = [];
     const commands = new Map();
     for (const m of modifiers) {
-      if (!on[m.name]) continue;
+      if (!on[m.name] || !m.text) continue;
       if (!m.text.startsWith('/') || m.text.includes('\n')) {
         lines.push({ text: m.text });
         continue;
@@ -145,6 +149,11 @@
 
   function isBackground(modifiers, on) {
     return modifiers.some(m => m.background && on[m.name]);
+  }
+
+  /** Открыть ли Answer на первом ответе этой сессии (`new_session`). */
+  function opensAnswer(modifiers, on) {
+    return modifiers.some(m => m.answer && on[m.name]);
   }
 
   function modifierByCode(modifiers, code) {
@@ -274,7 +283,7 @@
   return {
     commandAt, mentionAt, matchCommands, matchMentions, insertCommand,
     ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, preset, buildPrompt,
-    isBackground, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
+    isBackground, opensAnswer, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
     takePending,
   };
 });

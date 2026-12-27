@@ -35,6 +35,7 @@
     }, {
       "label": "answers",
       "create": false,
+      "focus": false,
       "title": "claude answers",
       "width": 1080,
       "height": 640,

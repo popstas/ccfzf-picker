@@ -8277,7 +8277,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   function askModifiers() {
-    return window.PickerAsk.visibleModifiers(CONFIG.ask.modifiers, askCwd);
+    // Answer сам открывается только на Windows: ловит это опрос менеджера.
+    const answer = PICKER_OS === 'windows' && !onPhone();
+    return window.PickerAsk.visibleModifiers(CONFIG.ask.modifiers, askCwd).filter(m => answer || !m.answer);
   }
 
   /** Набранное — в черновик своего проекта и сразу на диск. */
@@ -8747,7 +8749,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       issueName(name);
       await invoke('new_session', {
         cwd: dir, name, http, noAutoplace: false,
-        prompt, background: A.isBackground(modifiers, on), ...(model && { model }),
+        prompt, background: A.isBackground(modifiers, on), openAnswer: A.opensAnswer(modifiers, on),
+        ...(model && { model }),
       });
       askUi.drafts = A.clearDraft(askUi.drafts, cwd);
       askUi.pending = askUi.pending.concat({ name, cwd, text, on, at: Date.now() });

@@ -39,7 +39,7 @@ const FUNCTIONS = [
 const HOME = '/p/home';
 const PICKER = '/p/js/ccfzf-picker';
 
-function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
+function page({ invoke, http = 'manager:9722', action = 'manager', os = 'windows' } = {}) {
   const invoked = [];
   let saved = 0;
   // Как у textarea: новое значение уводит курсор в конец.
@@ -53,6 +53,7 @@ function page({ invoke, http = 'manager:9722', action = 'manager' } = {}) {
   const classes = new Set();
   const ctx = {
     ROLE: 'ask',
+    PICKER_OS: os,
     window: {
       PickerAsk, OpenStrategy, ActionHotkey, PickerAnswers, SessionName, KeyReference, PickerFilter,
       SessionList, SessionGroups,
@@ -198,7 +199,7 @@ test('Enter шлёт одну просьбу с собранным промпт�
   assert.deepStrictEqual(sent[0], {
     cwd: HOME, name: 'home', http: 'manager:9722', noAutoplace: false,
     prompt: 'сделай "x"; $HOME 🙂\n/вторая\n\n/create-task\n/head-session autopilot autoclose background',
-    background: true,
+    background: true, openAnswer: false,
   });
   assert.strictEqual(p.box.readOnly, true, 'пока ждём ответа, поле не правится');
   release();
@@ -350,8 +351,38 @@ test('Alt+цифра и Alt+P работают в русской расклад�
   assert.strictEqual(p.ctx.askMenu, true);
 });
 
+test('кнопка answer одна: чистый текст задачи, скрытая сессия и просьба открыть Answer', async () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  p.type('дело');
+  p.ctx.askKeydown(key('KeyO', { key: 'o', ctrlKey: true }));
+  p.ctx.askKeydown(key('Digit6', { key: '6', altKey: true }));
+  p.ctx.askKeydown(key('Enter'));
+  await tick();
+  const [sent] = p.calls('new_session');
+  assert.strictEqual(sent.prompt, 'дело');
+  assert.strictEqual(sent.background, true);
+  assert.strictEqual(sent.openAnswer, true);
+});
+
+test('answer нет на маке и телефоне, черновик с ней ничего не включает', async () => {
+  for (const [os, phone] of [['macos', false], ['windows', true]]) {
+    const p = page({ os });
+    if (phone) p.classes.add('phone');
+    p.ctx.askUi.drafts = { [PICKER]: { text: 'дело', on: { answer: true, background: false } } };
+    p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+    assert.ok(!p.ctx.askModifiers().some(m => m.name === 'answer'));
+    // Не Enter: на телефоне он переносит строку, задачу шлёт кнопка.
+    await p.ctx.submitAsk();
+    const [sent] = p.calls('new_session');
+    assert.strictEqual(sent.openAnswer, false);
+    assert.strictEqual(sent.background, false);
+  }
+});
+
 const enabled = p => Object.keys(p.ctx.askOn).filter(name => p.ctx.askOn[name]);
 const ALL = ['create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'];
+const BUTTONS = [...ALL, 'answer'];
 
 test('Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B ставят пресет и в русской раскладке, черновик его помнит', () => {
   const p = page();
@@ -365,8 +396,8 @@ test('Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B ставят пресет и в �
     // Повторное нажатие ничего не возвращает.
     ['KeyO', 'щ', []],
     // `true` от askKeydown: до «To background» списка Ctrl+B не доходит.
-    ['KeyB', 'и', ['background']],
-    ['KeyB', 'и', ['background']],
+    ['KeyB', 'и', ['background', 'answer']],
+    ['KeyB', 'и', ['background', 'answer']],
   ]) {
     const e = key(code, { key: ru, ctrlKey: true });
     assert.strictEqual(p.ctx.askKeydown(e), true);
@@ -669,10 +700,10 @@ test('клавиши окна названы подсказкой знака «?
       '/ — Suggest a skill of the project (Tab or Enter inserts)', '@ — Mention a live session (Tab or Enter inserts)',
     'Esc — Close the open list, then hide (the text is kept)',
       'Alt+P — Change the project',
-      ...ALL.map((name, i) => `Alt+${i + 1} — ${name}`),
+      ...BUTTONS.map((name, i) => `Alt+${i + 1} — ${name}`),
       'Ctrl+N — Only create-task',
-      'Ctrl+B — Only background',
-      'Ctrl+F — All toggles',
+      'Ctrl+B — Only background and answer',
+      'Ctrl+F — All toggles except answer',
       'Ctrl+D — Default toggles',
       'Ctrl+O — All toggles off',
     ]);
