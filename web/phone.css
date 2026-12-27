@@ -86,7 +86,6 @@ body.phone.picker .waiting-key { display: none; }
 body.phone.picker #list .row .text { min-width: 0; }
 body.phone.picker #list .row .label { font-size: 16px; }
 body.phone.picker #list .row :is(.cwd, .task) { font-size: 14px; }
-body.phone.picker #list .row .answer-btn { min-width: 32px; text-align: center; }
 body.phone.picker #message { overflow-wrap: anywhere; font-size: 15px; }
 body.phone.picker .action-row { box-sizing: border-box; min-height: 48px; font-size: 16px; }
 body.phone.picker .action-hotkey { display: none; }

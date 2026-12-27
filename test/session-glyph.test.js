@@ -1257,48 +1257,6 @@ test('текст задачи экранируется: его пишет чел
   assert.ok(!html.includes('"><i>'), html);
 });
 
-// ── Метка вопросов у имени (поле `asks` записи агента от ccfzf) ─────────────
-
-test('вопросы в последнем ответе помечены «?» с английской подсказкой', () => {
-  const { asksNameHtml } = require('../frontend-src/session-glyph');
-  assert.strictEqual(asksNameHtml({ live: true, agentAsks: true }),
-    '<span class="asks" title="The last answer has questions for you">?</span>');
-});
-
-test('без признака вопросов метки нет', () => {
-  const { asksNameHtml } = require('../frontend-src/session-glyph');
-  for (const row of [null, undefined, {}, { live: true }, { live: true, agentAsks: false },
-    { live: true, agentAsks: 'true' },
-    // Открытый вопрос и запрос разрешения показывает кружок, а не метка.
-    { live: true, agentState: 'question' }]) {
-    assert.strictEqual(asksNameHtml(row), '', JSON.stringify(row));
-  }
-});
-
-test('у закрытой сессии метки вопросов нет, даже если признак есть', () => {
-  const { asksNameHtml } = require('../frontend-src/session-glyph');
-  for (const live of [false, undefined]) {
-    assert.strictEqual(asksNameHtml({ live, agentAsks: true }), '', String(live));
-  }
-});
-
-// ── Кнопка режима ответов в строке ──────────────────────────────────────────
-// Та же «?», но кнопкой: клик открывает режим ответов на этой сессии. Решает,
-// можно ли ответить, зовущий (`canAnswerRow` и Windows) — здесь только вид.
-test('у отвечаемой сессии «?» — кнопка режима ответов, у прочих прежняя метка', () => {
-  const { answerNameHtml, asksNameHtml } = require('../frontend-src/session-glyph');
-  const btn = answerNameHtml({ live: true, agentAsks: true }, true);
-  assert.ok(btn.includes('class="asks answer-btn"'));
-  assert.ok(btn.includes('data-answer'));
-  assert.ok(btn.includes('>?</span>'));
-  assert.match(btn, /title="Answer [^"]*"/);
-  // Диалог AskUserQuestion без «?» в ответе — кнопка тоже есть.
-  assert.ok(answerNameHtml({ live: true, agentDialog: true }, true).includes('answer-btn'));
-  for (const row of [{ live: true, agentAsks: true }, { live: true }, null]) {
-    assert.strictEqual(answerNameHtml(row, false), asksNameHtml(row), JSON.stringify(row));
-  }
-});
-
 // ── Метка выкатки у имени (поле `deploy` от ccfzf) ─────────────────────────
 
 test('живой держатель цели помечен знаком выкатки, цели — в подсказке', () => {

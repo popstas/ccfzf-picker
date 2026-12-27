@@ -184,21 +184,20 @@ test('клавиатура сама не выскакивает: поиск в �
   assert.ok(!p.focused.includes('search'), p.focused.join());
 });
 
-test('строка телефона — имя, «?», возраст и проект; широкой разметки нет', async () => {
+test('строка телефона — имя, возраст и проект; «?» и широкой разметки нет', async () => {
   const p = await pickerPage();
   const html = p.run("rendered.html.join('')");
-  assert.ok(html.includes('asks-one') && html.includes('answer-btn'));
+  assert.ok(html.includes('asks-one') && !html.includes('answer-btn') && !html.includes('>?<'), html);
   for (const cls of ['usage', 'winhost', 'summary', 'prompt']) assert.ok(!html.includes(`class="${cls}`), cls);
   assert.strictEqual(p.message(), '');
   assert.ok(p.ctx.document.body.classList.contains('picker'));
 });
 
-test('касание ждущей строки и «?» открывают её Answer', async () => {
+test('касание ждущей строки открывает её Answer', async () => {
   const p = await pickerPage();
   await p.tap(bySession(1));
-  await p.tap(bySession(1), ['.answer-btn']);
   const link = { href: `/answer/#id=${UUID(1)}`, target: '_blank', rel: 'noopener' };
-  assert.deepStrictEqual(plain(p.links), [link, link]);
+  assert.deepStrictEqual(plain(p.links), [link]);
   assert.deepStrictEqual(onlyRead(p.sent()), []);
 });
 

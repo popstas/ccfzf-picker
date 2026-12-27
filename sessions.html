@@ -844,22 +844,10 @@
         .name .wname, .name .sname, .name .zname, .name .hname {
             margin-left: 6px; font-size: 11px; color: var(--fg-dim); font-weight: normal;
         }
-        /* Метка «?» — в последнем ответе есть вопросы (asksNameHtml). Цвет тот
-           же, что у кружка «агент спрашивает»: в обоих случаях ждут человека.
-           Не сжимается: в узком списке место уступает имя, у него есть
-           многоточие. */
-        .name .asks {
-            flex: 0 0 auto; margin-left: 5px; color: var(--warn); font-weight: 600;
-        }
-        /* Та же «?» кнопкой режима ответов (answerNameHtml) — только на
-           Windows и только у сессии, на которую можно ответить. */
-        .name .asks.answer-btn { cursor: pointer; padding: 0 3px; border-radius: 3px; }
-        .name .asks.answer-btn:hover { background: var(--row-hover); }
-        /* Метка выкатки (deployNameHtml) — `↑` в залитом круге, а не
-           цветной знак, как «?»: два знака подряд («?↑») читались бы одной
-           подписью. Круг — токен `--deploy` (малиновый, решение Стаса 05.12),
-           от оранжевого «?» и красного кольца hot его отличает оттенок. Не
-           сжимается, по той же причине, что «?».
+        /* Метка выкатки (deployNameHtml) — `↑` в залитом круге. Круг — токен
+           `--deploy` (малиновый, решение Стаса 05.12), от красного кольца hot
+           его отличает оттенок. Не сжимается: в узком списке место уступает
+           имя, у него есть многоточие.
 
            Размер и сдвиг сняты замером рендера (headless Chromium, шрифты с
            самих машин, 05.12): на 9px стрелка в 1× читалась точкой, на 11px
@@ -870,8 +858,8 @@
            пределах ±0,12px у обоих шрифтов.
 
            Обводка `-webkit-text-stroke` цветом знака — потому что в 1×
-           ножка стрелки выходила в 0,65–0,87px и бледнее штриха «?» рядом
-           (~2px); на доске то же лечили белой обводкой. 0,8px дают ножку
+           ножка стрелки выходила в 0,65–0,87px и бледнее штриха соседнего
+           текста (~2px); на доске то же лечили белой обводкой. 0,8px дают ножку
            1,7–1,8px, наконечник ещё не слипается (на 1px — слипается);
            центровку обводка не сдвигает. WebView2 и WKWebView свойство
            знают. */
@@ -885,7 +873,7 @@
             -webkit-text-stroke: 0.8px var(--deploy-fg);
         }
         /* Метка вендора (vendorNameHtml) — подпись того же рода, что head и
-           zellij, но не сжимается, как «?»: вендор решает, что сделает Enter,
+           zellij, но не сжимается: вендор решает, что сделает Enter,
            и в узком списке место уступает имя. Цвет ссылки, а не тусклый:
            отличить codex от Claude — то, ради чего метка и заведена. */
         .name .vname {
@@ -2237,7 +2225,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml, snapshotNameHtml,
-    worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
+    worktreeNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
     taskStatusHtml, taskStatusBarHtml,
     visibleSubagents, subagentRowHtml, subagentMoreHtml,
   } = window.SessionGlyph;
@@ -2735,7 +2723,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Содержимое `.name` строки сессии: иконка окна, имя, «?», метки, id.
+   * Содержимое `.name` строки сессии: иконка окна, имя, метки, id.
    * Общая у строки списка и шапки режима ответов — вторая сборка разошлась бы
    * с первой на первой же новой метке. Чистая: в `rows` ничего не кладёт.
    * `depth` — глубина в дереве head-сессий (у вложенной подписи `head:` нет).
@@ -2748,13 +2736,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // не сдвигается. См. windowIconHtml и requestWindowIcons.
       windowIconHtml(session, windowIcons) +
       (title || `<span class="label">${escapeHtml(session.label)}</span>`) +
-      // Вопросы в последнем ответе — раньше всех подписей: в узком списке
-      // видно то, что ближе к имени. См. asksNameHtml. На Windows у сессии,
-      // на которую можно ответить, «?» — кнопка режима ответов.
-      answerNameHtml(session, answersInRow(session)) +
-      // Сессия держит цель выкатки — малиновый кружок сразу за «?»: порядок
-      // связки «вопрос > выкатка», и в узком списке метка должна остаться на
-      // виду, место уступает имя. См. deployNameHtml.
+      // Сессия держит цель выкатки — малиновый кружок сразу за именем: в
+      // узком списке метка должна остаться на виду, место уступает имя.
+      // См. deployNameHtml.
       deployNameHtml(session) +
       // Codex- и agy-сессия — знак вендора (или слово) у имени: Enter у неё
       // другой (без перехвата, продолжение через ccfzf). См. vendorNameHtml.
@@ -2766,7 +2750,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // taskNameHtml. После имени и подписей родства: опознают строку по
       // имени, задача уточняет, чем она занята. С заголовком-задачей здесь
       // только snooze: он в первой строке перед PR.
-      // Статус задачи — после имени и «?», до задачи. Шапка Answer его не
+      // Статус задачи — после имени, до задачи. Шапка Answer его не
       // передаёт: там он своей строкой под ней.
       mark +
       (title ? tail : nameTagsHtml(session, depth) + taskNameHtml(session, toggles.showTask)) +
@@ -4466,15 +4450,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return PICKER_OS === 'windows';
   }
 
-  /** Можно ли открыть режим ответов на строке — кнопка «?» и пункт `^K`. */
-  function answersInRow(session) {
-    return answersHere() && window.SessionActions.canAnswerRow(session);
-  }
-
   /**
    * Показать режим ответов на сессии `id` или, без него, на первой
    * ждущей (порядок задаёт менеджер). Входы: хоткей (`answers-open`),
-   * строка «N sessions waiting» и `^R`, кнопка «?» в строке, пункт `Answer` в
+   * строка «N sessions waiting» и `^R`, пункт `Answer` в
    * `^K`, набранный `/a`. `byHotkey` — только у хоткея: он просит кадр окна,
    * из которого нажали. У списка режима нет: Answer — своё окно.
    */
@@ -5751,7 +5730,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Шапка кадра — первая строка списка: точка состояния, иконка окна, имя, «?»
+   * Шапка кадра — первая строка списка: точка состояния, иконка окна, имя
    * и прочие метки, теми же функциями, что строка (`sessionNameHtml`). Сессии
    * нет в списке (в режиме ответов он не строится, сессия может прийти только
    * из `waiting` менеджера) — пусто, и `render` рисует запасную шапку.
@@ -8541,14 +8520,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     showNotice(`"${sessionName(row)}" has nothing to answer`);
   }
 
-  /** Строка телефона: кружок, имя, «?», возраст; ниже проект и задача. */
+  /** Строка телефона: кружок, имя, возраст; ниже проект и задача. */
   function phoneRowHtml(session, index, rowKind, stale, nowSec) {
     const project = projectLine(session.label, session.cwd, session);
     const second = [escapeHtml(project || ''), taskNameHtml(session, true)].filter(Boolean).join(' ');
     return `<div class="row ${rowKind}${session.live ? '' : ' closed'}${stale}" data-index="${index}">` +
       statusDotHtml(session, bellMode) +
-      `<div class="text"><div class="name"><span class="label">${escapeHtml(session.label)}</span>` +
-      `${answerNameHtml(session, answersInRow(session))}</div>` +
+      `<div class="text"><div class="name"><span class="label">${escapeHtml(session.label)}</span></div>` +
       (second ? `<div class="cwd">${second}</div>` : '') +
       `</div><div class="meta">${ageHtml(session, nowSec)}</div></div>`;
   }
@@ -9318,12 +9296,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
         globalThis.used?.('list.child-dot');
         openSession(child, { noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
       }
-      return;
-    }
-    // Кнопка «?» — режим ответов на этой сессии, а не открытие её окна.
-    if (e.target.closest('.answer-btn') && rows[active]) {
-      globalThis.used?.('list.answer-button');
-      openAnswers(rows[active].id);
       return;
     }
     // Shift+клик переключает отметку вместо открытия: прочитанную строку

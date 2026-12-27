@@ -1051,33 +1051,6 @@
   }
 
   /**
-   * Метка «?» у имени: в последнем ответе есть вопросы, и они ждут человека.
-   *
-   * Есть ли вопросы, решает агрегатор (`asks` в ccfzf), здесь добавлена
-   * только живость. Она та же, что у подписи zellij: закрытая сессия в
-   * истории ответа не ждёт. Окно не спрашивается, его проверяет только доска,
-   * поэтому у живой сессии без окна метка есть, а кнопок ответов нет.
-   *
-   * Просмотр метку не снимает: вопрос ждёт ответа, а не взгляда. Знак —
-   * обычный ASCII, он есть в любом шрифте, и SVG, как у worktree, не нужен.
-   */
-  function asksNameHtml(session) {
-    if (!session?.live || session.agentAsks !== true) return '';
-    return '<span class="asks" title="The last answer has questions for you">?</span>';
-  }
-
-  /**
-   * «?» кнопкой: клик открывает режим ответов на этой сессии, не поднимая её
-   * окна. `clickable` решает зовущий — `canAnswerRow` (session-actions.js) и
-   * Windows: кадр строит windows11-manager своей машины. Без неё — прежняя
-   * метка `asksNameHtml`, вид у обеих один, класс `asks` общий.
-   */
-  function answerNameHtml(session, clickable) {
-    if (!clickable) return asksNameHtml(session);
-    return '<span class="asks answer-btn" data-answer title="Answer here, without raising the window">?</span>';
-  }
-
-  /**
    * Знак метки выкатки — `↑` (U+2191): «ветка уехала на машину». Решение
    * Стаса 05.12: сначала «символ в круге контекста, отдельный цвет, можно
    * малиновый» (круга контекста в пикере нет, круг здесь свой), затем `↑`
@@ -1094,7 +1067,7 @@
    * её ветка стоит на живой машине, и другая выкатка туда сейчас откажет.
    *
    * Держателя считает агрегатор (поле `deploy`, только у живой сессии), здесь
-   * живость проверяется ещё раз — та же оговорка, что у «?»: закрытая
+   * живость проверяется ещё раз: закрытая
    * сессия в истории ничего не держит, а старый ответ мог остаться в кеше.
    * Цели — в подсказке, по строке на захват: сессия держит сразу и
    * `nb:ccfzf-picker`, и `mac:ccfzf-picker`, а в кружке место на один знак.
@@ -1140,8 +1113,8 @@
    * почти нет: `c` занята приложением Claude, `z k g i w a T` — терминалами.
    *
    * Значок или слово, но не буква: читаются без легенды; ищется слово
-   * (`codex` в стоге поиска, picker-filter.js) при любом виде. Не сжимается,
-   * как «?»: место уступает имя, у него многоточие. Живость не спрашивается —
+   * (`codex` в стоге поиска, picker-filter.js) при любом виде. Не сжимается:
+   * место уступает имя, у него многоточие. Живость не спрашивается —
    * вендор у закрытой сессии тот же.
    */
   function vendorNameHtml(session, mode, theme) {
@@ -1445,7 +1418,7 @@
     TERMINAL_GLYPHS, terminalOf,
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml,
-    worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, snapshotNameHtml,
+    worktreeNameHtml, vendorNameHtml, snapshotNameHtml,
     DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
     taskStatusHtml, taskStatusBarHtml, taskStatusParts,
