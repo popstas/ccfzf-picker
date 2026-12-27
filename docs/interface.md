@@ -82,10 +82,13 @@ The picker has up to three windows, and all of them can be open at once: the
   do not wait for it.
 - **`Esc`** closes only the window it is pressed in (in the list the first `Esc`
   still clears the search). Closing after a sent answer, a started task or an
-  opened session, and `Alt+F4`, also close that window alone.
-- **Answer** opened from the list (`?`, `^R`, `^K`, the waiting line, `/a`)
+  opened session, and `Alt+F4`, also close that window alone. Raising a
+  session's window from Answer (`e`, a child dot, a session name in the text)
+  closes nothing.
+- **Answer** opened from the list (`^R`, `^K`, the waiting line, `/a`)
   closes the list; an Answer window that is already open switches to the chosen
-  session.
+  session. The other way round, a click on the session name in the Answer header
+  opens the list on that session and leaves Answer open.
 - Without pin, moving the focus to another application hides all the picker's
   windows; switching between the picker's own windows hides none. With pin none
   is hidden; “until closed” lasts until the last window is closed.
@@ -150,7 +153,7 @@ way.
 **Task status** — whose move it is, judged from the last answer (see [task
 status](#task-status)); it is shown when the session has one and is gone while
 the agent works. The `Status in the session list` setting picks one of three
-looks: a framed label after the name and `?` (a name longer than 20 characters is
+looks: a framed label after the name (a name longer than 20 characters is
 cut); the coloured name after the project name (`home · Решить`; on the name line
 of a compact child or a search hit, at the end of the second line with `task
 title`; alone there when the row does not show a project); or a 4 px bar at the
@@ -305,7 +308,7 @@ survives a restart.
 its window, in an [Answer window](#windows) of its own. Open it with **`Alt+Win+F10`** (the session whose window you are
 in, if it has something to answer — it is marked unread first; a working Claude
 Code session is shown too and is not marked — otherwise the first waiting
-session), the **`?`** button after a session's name, `^K` →
+session), `^R` or the waiting line in the list, `^K` →
 **Answer**, or `/a` in the search line. The panel shows the questions and options in full, with the
 agent's last message below them: a digit (`1`–`9`) or a letter picks an option
 of the current question and moves on, `↑` / `↓` move between questions,
@@ -335,6 +338,23 @@ the context used, the prompt cache timer, the message count and the age, with th
 colours and the `context` / `cache` / `prompts` switches of the list (a session
 that is not in the list gets only its name and state; the session id is not shown). In a narrow window the
 name is cut, not these figures.
+
+After the name and its marks stands a dot for each running child session
+(children, their executors and so on), the same status circle and deploy mark as
+in the [`minimal` child rows](#the-session-row), with the child's name in the
+tooltip; closed children are not shown. The dots give way before the name:
+those that do not fit are counted as `+N`. A click on a dot brings that
+session's window forward the way `e` does, and Answer stays on its own session.
+
+A click on the name opens the list with this session selected, and Answer stays
+open. If the row is folded away (a collapsed panel, a `minimal` child row), the
+name is put into the search field; if it is not in the list at all, the status
+line says `Session is not in the list`. Not on the phone.
+
+`e` brings the window of the session on screen forward — the same way `Enter`
+opens its row in the list — and Answer stays open on it: with pin off it is
+pinned until closed, so the raised window ends up on top. If the window cannot
+be raised, the panel says why and the pin goes back.
 `Ctrl+↑` / `Ctrl+↓` page through the session's recent significant answers —
 questions and the summaries the agent marked — and the header then says
 `answer 2 of 3 · 00:19`. The mode opens on the
@@ -356,7 +376,7 @@ an answer from the log keeps it on screen. If the log cannot be read (an older
 A working Claude Code session takes a reply too: `^K` → **Answer** is offered on
 it, and on the `the agent is working` panel press `r` or `Enter`; the text is
 typed into the session, where Claude Code queues it (`queued`). Codex and agy do
-not. The row gets no `?` button and is not counted as waiting.
+not. It is not counted as waiting.
 
 Under `the agent is working` the panel shows the session's last message with its
 time (`last message 05:47`): the newest text of the running turn, or the answer of
@@ -572,7 +592,8 @@ are `q seen · e reopen · ^R refresh · Tab next · Esc close · Shift+Q false 
 plus the paging keys: `w`, `s` and `t` answer `the session is closed`; so do `r`
 and `Enter` when the session cannot be replied to. `q` marks it read;
 so does its window having come to the front after the summary — just showing it
-in Answer does not. `e` reopens it the way `Enter` opens its row in the list (a
+in Answer does not. `e` reopens it the way `Enter` opens its row in the list, leaving Answer
+open (a
 session that is no longer in the list says so). Reopened, it is an ordinary
 session again. The `N sessions waiting` line of the list counts these sessions
 with the live ones. Sessions closed by a head session, by hand or with `/exit`
