@@ -42,6 +42,8 @@ mod tracker_signal;
 mod tray_unread;
 mod usage;
 mod user_idle;
+mod view;
+mod view_pipe;
 mod webview_memory;
 mod wezterm_bell;
 // После `mod log`: макрос `ccfzf_log!` виден модулю только ниже своего объявления.
@@ -59,10 +61,12 @@ pub(crate) enum Win {
     Picker,
     Ask,
     Answers,
+    /// Картинка или md (`view.rs`). Последним: порядок — индексы массивов.
+    View,
 }
 
 impl Win {
-    pub(crate) const ALL: [Win; 3] = [Win::Picker, Win::Ask, Win::Answers];
+    pub(crate) const ALL: [Win; 4] = [Win::Picker, Win::Ask, Win::Answers, Win::View];
 
     /// Метка окна в `tauri.conf.json` и в capabilities.
     pub(crate) fn label(self) -> &'static str {
@@ -70,6 +74,7 @@ impl Win {
             Win::Picker => "picker",
             Win::Ask => "ask",
             Win::Answers => "answers",
+            Win::View => "view",
         }
     }
 
@@ -86,14 +91,16 @@ impl Win {
     }
 }
 
-/// Видно ли хоть одно окно — поллеру, подложке и pin «до закрытия» нужно это,
-/// а не видимость какого-то одного.
-fn poll_visible(visible: [bool; 3]) -> bool {
-    visible.contains(&true)
+/// Видно ли хоть одно окно со списком — это нужно поллеру. View списка не
+/// показывает.
+fn poll_visible(visible: [bool; 4]) -> bool {
+    Win::ALL.into_iter().zip(visible).any(|(w, visible)| visible && w != Win::View)
 }
 
+/// Видно ли хоть одно окно — подложке и pin «до закрытия» нужно это, а не
+/// видимость какого-то одного.
 fn any_visible(app: &tauri::AppHandle) -> bool {
-    poll_visible(Win::ALL.map(|w| w.visible(app)))
+    Win::ALL.into_iter().any(|w| w.visible(app))
 }
 
 /// Видимые окна пикера, окно в фокусе — последним: подложка поднимает их над
@@ -107,10 +114,10 @@ pub(crate) fn visible_windows(app: &tauri::AppHandle) -> Vec<tauri::WebviewWindo
 }
 
 /// Дребезг хоткеев — по окну (`Win as usize`).
-struct LastToggle(Mutex<[Option<Instant>; 3]>);
+struct LastToggle(Mutex<[Option<Instant>; 4]>);
 
 /// Когда окно погасло в последний раз. См. `picker_toggle`.
-struct LastHidden(Mutex<[Option<Instant>; 3]>);
+struct LastHidden(Mutex<[Option<Instant>; 4]>);
 
 /// Подсвеченная строка пикера, как её прислала страница (`picker-selection.js`).
 ///
@@ -259,7 +266,7 @@ fn apply_on_top(app: &tauri::AppHandle) {
 /// дочернем окне WebView2 — ответ там под вопросом. События же те самые, по
 /// которым годами гаснет blur, то есть проверены живьём.
 #[derive(Default)]
-struct PickerFocus(Mutex<[(bool, Option<Instant>); 3]>);
+struct PickerFocus(Mutex<[(bool, Option<Instant>); 4]>);
 
 /// Считать ли окно сфокусированным для хоткея вызова.
 ///
@@ -392,7 +399,10 @@ fn hide_window(app: &tauri::AppHandle, win: Win) {
             *state.0.lock().unwrap() = None;
         }
     }
-    if !up {
+    if win == Win::View {
+        view::hidden(app);
+    }
+    if !poll_visible(Win::ALL.map(|w| w.visible(app))) {
         if let Some(poller) = app.try_state::<poller::Poller>() {
             poller.hidden();
         }
@@ -402,6 +412,15 @@ fn hide_window(app: &tauri::AppHandle, win: Win) {
 fn hide_all(app: &tauri::AppHandle) {
     for win in Win::ALL {
         hide_window(app, win);
+    }
+}
+
+/// Кому отдать фокус закрытого окна, по порядку. View открывают из Answer — туда
+/// и назад.
+fn focus_heirs(win: Win) -> [Win; 4] {
+    match win {
+        Win::View => [Win::Answers, Win::Picker, Win::Ask, Win::View],
+        _ => Win::ALL,
     }
 }
 
@@ -417,7 +436,7 @@ fn dismiss_window(app: &tauri::AppHandle, win: Win) {
     if !had_focus {
         return;
     }
-    if let Some(next) = Win::ALL.into_iter().find(|w| *w != win && w.visible(app)).and_then(|w| w.window(app)) {
+    if let Some(next) = focus_heirs(win).into_iter().find(|w| *w != win && w.visible(app)).and_then(|w| w.window(app)) {
         let _ = next.set_focus();
     }
 }
@@ -695,7 +714,8 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
     }
     webview_memory::set_low(&window, false);
     // Свежий список — раньше показа и раньше событий, которые на него смотрят.
-    if let Some(poller) = app.try_state::<poller::Poller>() {
+    let poller = app.try_state::<poller::Poller>().filter(|_| win != Win::View);
+    if let Some(poller) = &poller {
         poller.send_snapshot(app, win);
     }
     let _ = window.show();
@@ -722,7 +742,7 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
     // Список обновляется на показе: между открытиями он устаревает, а
     // опрашивать закрытый пикер незачем.
     let _ = app.emit_to(win.label(), "picker-shown", ());
-    if let Some(poller) = app.try_state::<poller::Poller>() {
+    if let Some(poller) = &poller {
         poller.shown();
     }
     match (win, mode) {
@@ -820,9 +840,17 @@ struct PickerScale {
     ask_width: f64,
     ask_min: f64,
     ask_max: f64,
+    /// Рама окна View (`pickerSize.view`); нули подменены умолчанием.
+    view: (f64, f64),
 }
 
 impl PickerScale {
+    /// Рама View на месте широкой — чтобы размер и пол ширины считала
+    /// `wanted_size`.
+    fn as_view(self) -> PickerScale {
+        PickerScale { wide: self.view, ..self }
+    }
+
     /// Рама ввода на месте рамы ответов — чтобы ширину считала одна формула.
     fn as_ask(self) -> PickerScale {
         PickerScale {
@@ -839,6 +867,9 @@ impl PickerScale {
 /// окно можно расширить). У верхней границы умолчания нет — «без границы»; у
 /// нижней её человек пишет как `1`.
 const ANSWERS_WIDTH_DEFAULT: f64 = 1080.0;
+
+/// Умолчание рамы View, доли экрана.
+const VIEW_SIZE_DEFAULT: (f64, f64) = (70.0, 85.0);
 
 /// Одна сторона из конфига.
 ///
@@ -904,7 +935,15 @@ fn picker_scale(config: &serde_json::Value) -> PickerScale {
     let or_default = |v: f64| if v > 0.0 { v } else { ANSWERS_WIDTH_DEFAULT };
     let mut answers = axes("answers");
     answers.0 = or_default(answers.0);
+    let mut view = axes("view");
+    if view.0 == 0.0 {
+        view.0 = VIEW_SIZE_DEFAULT.0;
+    }
+    if view.1 == 0.0 {
+        view.1 = VIEW_SIZE_DEFAULT.1;
+    }
     PickerScale {
+        view,
         narrow: axes("narrow"),
         wide: axes("wide"),
         answers,
@@ -1047,6 +1086,7 @@ fn resize_step(
         Win::Picker => ("wide", scale.wide, resized_half(scale.wide, size, screen, (dx, dy))),
         Win::Answers => ("answers", scale.answers, resized_answers(scale, fullscreen, size, screen, (dx, dy))),
         Win::Ask => ("ask", (scale.ask_width, 0.0), resized_answers(scale.as_ask(), false, size, screen, (dx, 0))),
+        Win::View => ("view", scale.view, resized_half(scale.view, size, screen, (dx, dy))),
     };
     let mut sides = serde_json::Map::new();
     // Ширину, которую шаг не сдвинул (границы её держат), в конфиг не пишем.
@@ -1060,6 +1100,7 @@ fn resize_step(
         Win::Picker => scale.wide = next,
         Win::Answers => scale.answers = next,
         Win::Ask => scale.ask_width = next.0,
+        Win::View => scale.view = next,
     }
     let mut halves = serde_json::Map::new();
     halves.insert(key.into(), sides.into());
@@ -1295,6 +1336,7 @@ fn place_window(
     let scale = picker_scale_now(app);
     match win {
         Win::Ask => place_ask(window, monitor, scale, ask_height_now(app)),
+        Win::View => place_picker(window, monitor, true, false, scale.as_view()),
         _ => place_picker(window, monitor, fullscreen, win == Win::Answers, scale),
     }
 }
@@ -3196,8 +3238,8 @@ async fn open_url(url: String) -> Result<(), String> {
 /// Открыть файл или папку по пути из текста хода (`local_path.rs`). В стороне
 /// от главного потока: сетевой диск может не отвечать секундами.
 #[tauri::command]
-async fn open_local_path(path: String, app: String) -> Result<(), String> {
-    blocking("open_local_path", move || local_path::open(&path, &app)).await
+async fn open_local_path(handle: tauri::AppHandle, path: String, app: String) -> Result<(), String> {
+    blocking("open_local_path", move || view::open_path(&handle, &path, &app)).await
 }
 
 /// Вольты Obsidian этой машины (`local_path.rs`): ссылки `[[…]]` в тексте хода.
@@ -4376,15 +4418,71 @@ fn tile_item_label(hotkey_registered: Option<bool>) -> &'static str {
     }
 }
 
+/// Окно из `tauri.conf.json` со своими обработчиками; `None` — такого там нет.
+fn build_window(app: &tauri::AppHandle, win: Win) -> tauri::Result<Option<tauri::WebviewWindow>> {
+    let conf = app.config().app.windows.iter().find(|c| c.label == win.label()).cloned();
+    let Some(conf) = conf else { return Ok(None) };
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &conf)?
+        .on_page_load(|window, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                webview_memory::low_after_load(window);
+            }
+        });
+    // View показывается сразу, как создан: тему ему называют до первой
+    // отрисовки, как окну настроек.
+    if win == Win::View {
+        if let Some(script) = theme_script(&load_config().unwrap_or_default()) {
+            builder = builder.initialization_script(script);
+        }
+    }
+    let window = builder.build()?;
+    let handle = app.clone();
+    window.on_window_event(move |event| match event {
+        tauri::WindowEvent::Focused(focused) => {
+            // Учёт фокуса для хоткея вызова — см. `PickerFocus`.
+            // Замок отпущен до гашения.
+            if let Some(state) = handle.try_state::<PickerFocus>() {
+                let mut all = state.0.lock().unwrap();
+                let f = &mut all[win as usize];
+                f.0 = *focused;
+                if !*focused {
+                    f.1 = Some(Instant::now());
+                }
+            }
+            if !*focused {
+                blur_later(&handle, win);
+            } else if win == Win::Answers {
+                if let Some(state) = handle.try_state::<QuietAnswers>() {
+                    state.0.store(false, Ordering::Relaxed);
+                }
+            }
+        }
+        // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
+        // снова.
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            dismiss_window(&handle, win);
+        }
+        _ => {}
+    });
+    Ok(Some(window))
+}
+
 fn main() {
+    // `--view <путь>` — не запуск пикера, а просьба работающему (`view_pipe.rs`).
+    let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    if let Some(path) = view_pipe::arg(&args) {
+        std::process::exit(if view_pipe::send(path) { 0 } else { 1 });
+    }
     // До всего: значок в трее и хоткеи второго экземпляра появиться не должны.
     if single_instance::already_running() {
         ccfzf_log!("already running, exiting");
         return;
     }
     tauri::Builder::default()
-        .manage(LastToggle(Mutex::new([None; 3])))
-        .manage(LastHidden(Mutex::new([None; 3])))
+        .manage(LastToggle(Mutex::new([None; 4])))
+        .manage(LastHidden(Mutex::new([None; 4])))
+        .manage(view::View::default())
         .manage(TrayOpened::default())
         .manage(PickerSelection(Mutex::new(None)))
         .manage(AnswersForeground(Mutex::new(None)))
@@ -4396,7 +4494,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            usage::feature_used, hide_picker, open_answers, open_list, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            usage::feature_used, hide_picker, open_answers, open_list, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, view::view_file, view::view_current, view::view_preload, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window, unread_session, seen_session, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
             restore_snapshot, place_windows, set_picker_selection, open_session, open_project,
@@ -4478,46 +4576,11 @@ fn main() {
             // это до `setup`, а WebView2 крутит очередь сообщений, пока создаётся
             // следующее окно. Страница первого успевала прислать `set_pin` и
             // `set_picker_size` раньше `manage` выше, и просьбы молча пропадали.
-            for win in Win::ALL {
-                let conf = app.config().app.windows.iter().find(|c| c.label == win.label()).cloned();
-                let Some(conf) = conf else { continue };
-                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?
-                    .on_page_load(|window, payload| {
-                        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                            webview_memory::low_after_load(window);
-                        }
-                    })
-                    .build()?;
-                let handle = app.handle().clone();
-                window.on_window_event(move |event| match event {
-                    tauri::WindowEvent::Focused(focused) => {
-                        // Учёт фокуса для хоткея вызова — см. `PickerFocus`.
-                        // Замок отпущен до гашения.
-                        if let Some(state) = handle.try_state::<PickerFocus>() {
-                            let mut all = state.0.lock().unwrap();
-                            let f = &mut all[win as usize];
-                            f.0 = *focused;
-                            if !*focused {
-                                f.1 = Some(Instant::now());
-                            }
-                        }
-                        if !*focused {
-                            blur_later(&handle, win);
-                        } else if win == Win::Answers {
-                            if let Some(state) = handle.try_state::<QuietAnswers>() {
-                                state.0.store(false, Ordering::Relaxed);
-                            }
-                        }
-                    }
-                    // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
-                    // снова.
-                    tauri::WindowEvent::CloseRequested { api, .. } => {
-                        api.prevent_close();
-                        dismiss_window(&handle, win);
-                    }
-                    _ => {}
-                });
+            // View — не здесь: оно создаётся по требованию (`view.rs`).
+            for win in Win::ALL.into_iter().filter(|w| *w != Win::View) {
+                build_window(app.handle(), win)?;
             }
+            view_pipe::serve(app.handle().clone());
 
             // Хоткей пикера ставится общей с `apply_config` функцией: раньше
             // здесь была вторая копия того же кода со своей обработкой
@@ -5245,7 +5308,8 @@ mod tests {
         }
         let src = include_str!("main.rs");
         let setup = src.split_once(".setup(move |app| {").unwrap().1;
-        let built = setup.find("WebviewWindowBuilder::from_config(").expect("окна никто не создаёт");
+        let built = setup.find("build_window(").expect("окна никто не создаёт");
+        assert!(src.contains("WebviewWindowBuilder::from_config("), "окна строятся из конфига");
         for state in ["poller::Poller::start(", "HideOnBlur(", "Pin(", "PickerFocus::", "WindowScale(", "ScrimFlags(",
             "ActiveDisplay(", "project_hotkeys::Registered::", "PickerSize::", "icons::Cache::", "icons::WindowCache::"] {
             let at = setup.find(&format!("app.manage({state}")).unwrap_or_else(|| panic!("{state} не найден"));
@@ -5288,7 +5352,8 @@ mod tests {
         assert_eq!(src.matches("window.hide();").count(), 1, "гашение мимо hide_window");
         // Второй `show()` — окна настроек, оно не из `Win`.
         assert_eq!(src.matches("window.show();").count(), 2, "показ мимо show_window");
-        assert!(body(".setup(move |app| {").contains("webview_memory::low_after_load("), "скрытое с запуска окно");
+        assert!(body("fn build_window(").contains("webview_memory::low_after_load("), "скрытое с запуска окно");
+        assert!(body(".setup(move |app| {").contains("build_window("), "окна запуска идут общей дорогой");
     }
 
     /// Клик по имени сессии в Answer: список показывается раньше, чем ему
@@ -5304,7 +5369,32 @@ mod tests {
     /// Позиция pin приходит со страницы строкой; незнакомое слово — отказ,
     /// а не молчаливое `off`: опечатка в вызове выглядела бы сломанной
     /// кнопкой, а не ошибкой.
-    /// Три окна — три метки: одна таблица на Rust, конфиг и права.
+    #[test]
+    fn view_frame_has_its_own_half() {
+        let scale = picker_scale(&serde_json::json!({}));
+        assert_eq!(scale.view, (70.0, 85.0));
+        let named = picker_scale(&serde_json::json!({ "pickerSize": { "view": { "width": 50 } } }));
+        assert_eq!(named.view, (50.0, 85.0));
+        let (next, halves) = resize_step(scale, Win::View, false, (1344.0, 918.0), (1920.0, 1080.0), (1, 0));
+        assert!(next.view.0 > 70.0, "{:?}", next.view);
+        assert_eq!(next.view.1, 85.0);
+        assert_eq!((next.wide, next.answers, next.narrow), (scale.wide, scale.answers, scale.narrow));
+        assert_eq!(halves.as_object().unwrap().keys().collect::<Vec<_>>(), ["view"], "{halves}");
+        assert_eq!(wanted_size(true, false, scale.as_view(), Some((1920.0, 1080.0))), (1344.0, 918.0));
+        // Пол ширины — узкое окно, как у ответов.
+        let narrow = wanted_size(true, false, named.as_view(), Some((1280.0, 1024.0)));
+        assert_eq!(narrow.0, NARROW_SIZE.0);
+    }
+
+    /// Спека: Esc в View гасит только его, а фокус возвращается в Answer —
+    /// даже если открыт и список.
+    #[test]
+    fn closing_view_hands_focus_back_to_answers() {
+        assert_eq!(focus_heirs(Win::View)[0], Win::Answers);
+        assert_eq!(focus_heirs(Win::Ask), Win::ALL);
+    }
+
+    /// Четыре окна — четыре метки: одна таблица на Rust, конфиг и права.
     #[test]
     fn win_labels_round_trip() {
         let conf: serde_json::Value =
@@ -5333,9 +5423,12 @@ mod tests {
     /// Пикер виден поллеру и подложке, пока видно хоть одно окно.
     #[test]
     fn poller_sees_the_picker_while_any_window_is_up() {
-        assert!(!poll_visible([false, false, false]));
-        assert!(poll_visible([false, false, true]));
-        assert!(poll_visible([true, false, false]));
+        assert!(!poll_visible([false, false, false, false]));
+        assert!(poll_visible([false, false, true, false]));
+        assert!(poll_visible([true, false, false, false]));
+        // Окно View списка не показывает: открытое из терминала одно, оно не
+        // должно гонять ssh.
+        assert!(!poll_visible([false, false, false, true]));
     }
 
     /// Окно шлёт только свои ключи: остальные из файла остаются как были.
