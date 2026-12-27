@@ -715,6 +715,46 @@
     return ids[(i + (dir < 0 ? -1 : 1) + ids.length) % ids.length];
   }
 
+  /** Видимое в кадре: по нему тихий кадр отличает то же сообщение от нового. */
+  const shownOf = f => JSON.stringify([f.kind, f.text, f.questions, f.message, f.dialog, f.reason]);
+  const shut = f => !!(f.closed || f.resumable);
+  /** Показан последний ответ, а не прошлый: `latest` ставит страница кадру, спрошенному без `entry`. */
+  const isLatest = f => f.latest === true || !f.history?.next;
+
+  /**
+   * Тихий кадр (раз в 5 с, без `entry`) поверх показанного. Текст под чтением не
+   * подменяется: тело берётся (`took`), только когда терять нечего — «никто не
+   * ждёт» и «сессия работает» без набранного. `typed` — есть несданный текст.
+   */
+  function mergeQuiet(state, next, { typed = false } = {}) {
+    const was = state.frame || {};
+    if (was.loading || (!was.id && !was.version)) return { state, took: false };
+    const take = () => ({ state: initialState(next), took: true });
+    if (!was.id && next.id) return take();
+    const { newer, ...kept } = was;
+    const frame = { ...kept, waiting: next.waiting };
+    const out = () => ({ state: { ...state, frame }, took: false });
+    if ((was.id || null) !== (next.id || null)) return out();
+    if (shownOf(was) === shownOf(next)) {
+      return { state: { ...state, frame: { ...next, ...(was.last !== undefined && { last: was.last }) } }, took: false };
+    }
+    if (was.kind === 'none' && !state.reply && !typed) return take();
+    const latest = isLatest(was);
+    if (latest && next.kind !== 'none') frame.newer = true;
+    if (shut(next) || shut(was)) {
+      // Прошлому ответу права последнего не раздаются: только метка.
+      if (latest) for (const k of ['closed', 'resumable', 'readOnly', 'reason', 'notesOk']) frame[k] = next[k];
+      else if (shut(next)) frame.closed = true;
+    }
+    return out();
+  }
+
+  /** Разобранная сессия, ушедшая из очереди, забывается: придёт снова — снова в очереди. */
+  function forgetDone(done, waiting) {
+    const ids = new Set((waiting || []).map(w => w && w.id));
+    for (const id of done) if (!ids.has(id)) done.delete(id);
+  }
+
   /**
    * Ответ менеджера на отправку → новое состояние и куда идти.
    *
@@ -1375,5 +1415,5 @@
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
-    allowsOf, allowRefusal, allowAnswered, sendOf };
+    allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone };
 });
