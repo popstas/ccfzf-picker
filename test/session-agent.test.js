@@ -67,7 +67,10 @@ test('тихий ход — просмотрено, если видел посл
   assert.strictEqual(seenSinceUpdate(quiet, 150), true);
   assert.strictEqual(seenSinceUpdate(quiet, 99), false, 'нетихий итог не видел');
   assert.strictEqual(seenSinceUpdate(quiet, 150, 160), false, 'unreadAt сильнее');
-  assert.strictEqual(seenSinceUpdate({ updated: 200, quiet: true }, 150), false, 'без loudAt — как раньше');
+  // Без loudAt громкого хода не было вовсе: смотреть нечего, даже если окно не открывали.
+  assert.strictEqual(seenSinceUpdate({ updated: 200, quiet: true }, 150), true);
+  assert.strictEqual(seenSinceUpdate({ updated: 200, quiet: true }, undefined), true);
+  assert.strictEqual(seenSinceUpdate({ updated: 200, quiet: true }, 150, 160), false, 'unreadAt сильнее');
   assert.strictEqual(seenSinceUpdate({ updated: 200, quiet: false, loudAt: 100 }, 150), false);
 });
 
