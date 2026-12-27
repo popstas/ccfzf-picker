@@ -4103,9 +4103,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * для одного, разошлась бы с тем, что человек видит в списке.
    */
   function rowsOf(state) {
-    return window.SessionList.buildSessionList({
-      sessions: state.sessions, seen, unread: localUnread, state, configHost: CONFIG.windowHost,
-    });
+    // Одна запись: тику и заплатке строки нужны нескольким читателям, а построение
+    // всех — самое дорогое в такте. Строки общие, писать в них нельзя.
+    const key = [state, seen, localUnread, CONFIG.windowHost];
+    if (!rowsOf.last || key.some((part, i) => part !== rowsOf.last.key[i])) {
+      rowsOf.last = {
+        key,
+        rows: window.SessionList.buildSessionList({
+          sessions: state.sessions, seen, unread: localUnread, state, configHost: CONFIG.windowHost,
+        }),
+      };
+    }
+    return rowsOf.last.rows;
   }
 
   /** Строки ответа, которые поднял бы пункт трея: та же мерка, что у `^K`. */
@@ -4407,7 +4416,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   function markSeen(id, at) {
-    seen[id] = at;
+    // Новая карта, а не правка на месте: по ссылке `rowsOf` узнаёт о перемене.
+    seen = { ...seen, [id]: at };
     // Карта уходит целиком: она маленькая (одна запись на сессию), а частичная
     // запись потребовала бы слияния на стороне Rust.
     return invoke('save_seen', { seen }).then(tellMarks);
@@ -4468,7 +4478,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function markUnread(row) {
     // Перерисовка — из последнего ответа, без похода на удалённый хост:
     // изменились отметки, а не сессии.
-    localUnread[row.id] = Math.floor(Date.now() / 1000);
+    localUnread = { ...localUnread, [row.id]: Math.floor(Date.now() / 1000) };
     markSeen(row.id, row.lastActivity - 1).then(regroup);
     return sendMark('unread_session', row);
   }
@@ -4522,6 +4532,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * адреса — остаётся одна местная отметка, как было.
    */
   function markSeenNow(row) {
+    localUnread = { ...localUnread };
     delete localUnread[row.id];
     markSeen(row.id, Math.floor(Date.now() / 1000)).then(regroup);
     return sendMark('seen_session', row);
