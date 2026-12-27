@@ -24,6 +24,9 @@ and a session opens in the terminal of your choice.
   middle, grouped by host and ordered by freshness.
 - **Projects panel** — favourites, session counts, per-project hotkeys, and a
   dim of everything that does not belong to the project you point at.
+- **Stale sessions are dimmed**, and so are the ones whose window is minimized;
+  **dim stale** turns that off. Age and an old compaction do not dim a session
+  while another one down its head tree is working.
 - **Status at a glance** — a colored circle per session (working, asking,
   finished-unread, background command running, idle, closed), the terminal it is open in, context used
   (lighter from 15%, yellow from 30%, red from 40%; thresholds in settings),
@@ -81,7 +84,8 @@ and a session opens in the terminal of your choice.
   child session with a live, not dimmed parent up its head tree gets `.`
   instead: after 52 idle minutes (`extendAfter`, at most 55) and again every
   cache period, and it does not blink before its cache expires. Dimmed means a
-  minimized window or the **dim stale** thresholds, ticked or not. The `.` has
+  minimized window or the **dim stale** thresholds, ticked or not; a parent left
+  bright only by the work below it counts as dimmed here. The `.` has
   its own context threshold, `extendThreshold` (10%): a child between it and
   16% gets `.` but never `/compact`. If the `.` cannot be sent, `/compact` goes
   out as usual for a session that has enough context for it.

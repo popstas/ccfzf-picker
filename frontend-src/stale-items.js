@@ -47,6 +47,9 @@
     if (minimized === true) return true;
     const snooze = kind === 'session' && snoozeOpts && typeof snoozeOpts === 'object' ? snoozeOpts : null;
     if (snooze && snooze.snoozed === true) return true;
+    // Под сессией работает потомок (`place_order::mark_working_below`):
+    // молчание head — ожидание, а не заброшенность (Стас 27.12).
+    if (row && row.workingBelow === true) return false;
     const compactAt = kind === 'session' ? Number(row && row.agentCompactAt) : 0;
     const rawActivity = row && row.lastActivity;
     const baseActivity = typeof rawActivity === 'number' && Number.isFinite(rawActivity) ? rawActivity : 0;

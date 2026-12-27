@@ -74,7 +74,9 @@ a Mac). Tabs on the left, the page on the right.
   `extendAfter` idle minutes (52, at most 55) instead of compacting it, and
   repeats that every cache period. "Dimmed" uses the `stale` thresholds,
   minimized windows and [snoozes](interface.md#snooze), whether or not
-  **dim stale** is ticked. A session that is
+  **dim stale** is ticked. A parent that stays bright in the list only because
+  something below it is working still counts as dimmed here, so idle children are
+  not kept warm on account of a busy sibling. A session that is
   kept warm does not blink before its cache expires. The `.` has its own
   context threshold, `extendThreshold` (10, from 1 to 100): a session between it
   and `threshold` gets `.` but is never compacted. If the `.` cannot be sent,

@@ -203,7 +203,12 @@ project's grey the agent's, purple someone else's, cyan nobody's, dim grey
 unclear; a finished task is green.
 
 Stale sessions are dimmed — and so are the ones whose window is minimized on
-this machine; the `dim stale` checkbox turns that off. Dimmed rows are also
+this machine; the `dim stale` checkbox turns that off. A session is not dimmed
+by age or by an old compaction while another one down its head tree is working —
+running a turn or a background command, and heard from within
+`stale.sessionHours`: it is waiting, not abandoned. So `hide dimmed` keeps its
+row and `hide dimmed windows` its taskbar button. A minimized window and a
+snooze still dim it. Dimmed rows are also
 excluded from a tile layout. With nothing left to arrange, the tracker is not
 asked and the picker stays open: the status line says `nothing to tile` (or
 `nothing to cascade`).

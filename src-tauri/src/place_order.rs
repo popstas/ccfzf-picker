@@ -509,8 +509,16 @@ fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> V
     }
     let mut rows = all_rows(state, &mine, sort);
     let snoozed_set = if stale.enabled { snoozed_in_tree(&rows, stale) } else { HashSet::new() };
+    let waiting = over_working_descendant(state, config_host, stale);
     rows.retain(|r| {
-        r.own_window && !dim(stale, r, &snoozed_set)
+        r.own_window
+            && if waiting.contains(&r.id) {
+                // Под строкой работают: возраст и сжатие не спрашиваются,
+                // свёрнутость и snooze гасят по-прежнему.
+                !stale.is_stale(r.minimized, 0.0, 0.0, r.live && snoozed_set.contains(&r.id), 0.0)
+            } else {
+                !dim(stale, r, &snoozed_set)
+            }
     });
     rows
 }
@@ -704,7 +712,8 @@ pub fn under_live_ancestor(state: &Value, config_host: &str, stale: &Stale) -> H
 }
 
 /// Id всех предков тех строк, что прямо сейчас работают, — кому греть кеш,
-/// пока внизу дерева идёт работа (`auto_compact.rs`).
+/// пока внизу дерева идёт работа (`auto_compact.rs`), и кого не гасить по
+/// возрасту (`mark_working_below`, `sorted_rows`).
 ///
 /// Держит живая строка с ходом агента или фоновой командой (`Row::working`),
 /// молчащая меньше `session_hours`: забытый фоновый сервер держит `shell`, пока
@@ -728,6 +737,21 @@ pub fn over_working_descendant(state: &Value, config_host: &str, stale: &Stale) 
         }
     }
     out
+}
+
+/// Метка `workingBelow` строкам, под которыми работают: страница по ней не гасит
+/// их по возрасту и сжатию (`isStale`), тем же правилом, что `sorted_rows` здесь.
+/// От ключей `autoCompact` не зависит.
+pub fn mark_working_below(state: &mut Value, config: &Value, snooze: &Value, now: i64) {
+    let host = config.get("windowHost").and_then(|v| v.as_str()).unwrap_or("");
+    let stale = Stale::from_config(config, true, now as f64).with_snooze(snooze);
+    let held = over_working_descendant(state, host, &stale);
+    let Some(sessions) = state.get_mut("sessions").and_then(|v| v.as_array_mut()) else { return };
+    for session in sessions {
+        if session.get("id").and_then(|v| v.as_str()).is_some_and(|id| held.contains(id)) {
+            session["workingBelow"] = Value::Bool(true);
+        }
+    }
 }
 
 /// Группы для раскладки `mode: "group"`: `[head, его живые прямые дети...]`,
@@ -1092,6 +1116,28 @@ mod tests {
                 .collect();
             assert_eq!(tile_ids(state, host, mode, &off), want, "сортировка {mode} без галки");
         }
+    }
+
+    /// Метку `workingBelow` страница читает из фикстуры, а Rust считает сам —
+    /// и обязан поставить ровно те же.
+    #[test]
+    fn the_shared_fixture_marks_what_rust_marks() {
+        let f: Value = serde_json::from_str(FIXTURE).expect("фикстура не разобралась");
+        let marked = |state: &Value| -> Vec<Value> {
+            state["sessions"].as_array().unwrap().iter()
+                .filter(|s| s["workingBelow"] == json!(true))
+                .map(|s| s["id"].clone())
+                .collect()
+        };
+        let want = marked(&f["state"]);
+        assert!(!want.is_empty(), "в фикстуре нет ни одной метки");
+        let mut state = f["state"].clone();
+        for s in state["sessions"].as_array_mut().unwrap() {
+            s.as_object_mut().unwrap().remove("workingBelow");
+        }
+        let config = json!({"windowHost": f["configHost"], "stale": f["stale"]});
+        mark_working_below(&mut state, &config, &Value::Null, f["nowSec"].as_i64().unwrap());
+        assert_eq!(marked(&state), want);
     }
 
     /// Окна соседней машины трекер этой всё равно не ведёт, а порядок сдвинули
@@ -1551,4 +1597,49 @@ mod tests {
         // `head` вернулась, старый `child` остался тусклым, свёрнутая `min-head` — тоже.
         assert_eq!(tile_ids(&st, "pc", "recent", &stale), vec!["head".to_string()]);
     }
+
+    /// Head молчит три часа и давно сжата, ребёнок работает.
+    fn waiting_head(patch: Value) -> Vec<Value> {
+        let mut head = kin("head", json!({"agent": {"state": "idle", "updated": KIN_NOW - 3 * 3600, "compactAt": KIN_NOW - 3600}}));
+        head["window"] = json!({"host": "this-host", "pid": 1});
+        for (k, v) in patch.as_object().unwrap() {
+            head[k] = v.clone();
+        }
+        let kid = json!({"headId": "head", "window": {"host": "this-host", "pid": 2}, "agent": {"state": "active", "updated": KIN_NOW - 60}});
+        vec![head, kin("kid", kid)]
+    }
+
+    #[test]
+    fn pod_head_rabotayut_i_ona_ostayotsya_v_plitke() {
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: KIN_NOW as f64, ..Stale::default() };
+        let tile = |sessions: Vec<Value>, stale: &Stale| tile_ids(&json!({"sessions": sessions}), "this-host", "name", stale);
+        assert_eq!(tile(waiting_head(json!({})), &stale), ["head", "kid"]);
+        // Свёрнутое окно и snooze — слово человека, метка их не снимает.
+        let minimized = json!({"window": {"host": "this-host", "pid": 1, "minimized": true}});
+        assert_eq!(tile(waiting_head(minimized.clone()), &stale), ["kid"]);
+        let snoozed = stale.clone().with_snooze(&json!({"active": {"head": KIN_NOW + 60}}));
+        assert!(tile(waiting_head(json!({})), &snoozed).is_empty());
+        // Снятая галка гасит всё правило, и свёрнутость тоже.
+        assert_eq!(tile(waiting_head(minimized), &Stale::off()), ["head", "kid"]);
+    }
+
+    /// Прогрев детей новым правилом не меняется: простаивающие дети грелись бы
+    /// за деньги, пока работает сосед.
+    #[test]
+    fn rabotayushchiy_sosed_ne_derzhit_predka_dlya_detey() {
+        let mut sessions = waiting_head(json!({}));
+        sessions.push(kin("idle", json!({"headId": "head"})));
+        assert!(under(sessions).is_empty());
+    }
+
+    #[test]
+    fn metka_working_below_ne_zavisit_ot_auto_compact() {
+        let config = json!({"windowHost": "this-host", "autoCompact": {"enabled": false, "extendParents": false}});
+        let mut state = json!({"sessions": waiting_head(json!({}))});
+        mark_working_below(&mut state, &config, &Value::Null, KIN_NOW);
+        assert_eq!(state["sessions"][0]["workingBelow"], json!(true));
+        assert!(state["sessions"][1].get("workingBelow").is_none());
+        assert!(include_str!("poller.rs").contains("place_order::mark_working_below"));
+    }
+
 }

@@ -174,3 +174,13 @@ test('wakeAt снимает возрастной и compact-dimmed с просн
   // Свёрнутое окно wakeAt не отменяет.
   assert.strictEqual(isStale(old, NOW, STALE, 'session', true, { wakeAt: NOW - 60 }), true);
 });
+
+test('workingBelow снимает возраст и сжатие, но не свёрнутое окно и не snooze', () => {
+  // Метку ставит Rust (`place_order::mark_working_below`): под сессией работают.
+  const old = { lastActivity: NOW - 5 * 3600, workingBelow: true };
+  const compacted = { lastActivity: NOW - 3600, agentCompactAt: NOW - 3600, workingBelow: true };
+  assert.strictEqual(isStale(old, NOW, STALE, 'session'), false);
+  assert.strictEqual(isStale(compacted, NOW, STALE, 'session'), false);
+  assert.strictEqual(isStale(old, NOW, STALE, 'session', true), true);
+  assert.strictEqual(isStale(old, NOW, STALE, 'session', false, { snoozed: true }), true);
+});
