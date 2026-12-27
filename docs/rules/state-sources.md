@@ -612,3 +612,7 @@
   проверки прежние (`test/codex-sessions.test.js`, `test/vendors.test.js`).
   Пикер прежней версии этого послабления не знает, поэтому ccfzf отдаёт у
   codex-строк числовые `pid` и `agent.updated` (договорено с coord 02.12).
+- **`rowsOf` отдаёт те же строки, пока те же документ, отметки и `windowHost`** (построение всех —
+  самое дорогое в такте). Поэтому `seen` и `localUnread` меняются только новой картой, а в строки
+  `rowsOf` и в `lastState.sessions` не пишут: кеш отдал бы старое или чужое
+  (`test/rows-cache.test.js`).
