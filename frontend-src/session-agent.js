@@ -66,8 +66,8 @@
     // Тихий конец хода (хук: `quiet`, решение Стаса 26.11) — итог не для
     // человека, и смотреть его не нужно: сравнивается с концом последнего
     // нетихого хода (`loudAt`), как у windows11-manager (`agentLoudUnseen`).
-    // Без `loudAt` (старый хук) — как раньше, по `updated`.
-    const ref = a.quiet === true && a.loudAt > 0 ? Math.min(a.loudAt, updated) : updated;
+    // Нет `loudAt` — громких ходов не было (ccfzf ноль не отдаёт), смотреть нечего.
+    const ref = a.quiet === true ? Math.min(a.loudAt || 0, updated) : updated;
     const seen = Number.isFinite(focusedAt) ? focusedAt : 0;
     return seen >= ref;
   }

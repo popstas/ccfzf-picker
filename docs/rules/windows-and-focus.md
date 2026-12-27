@@ -187,7 +187,8 @@
   агентом в этом ходе (`claude-wt wait set --kind external`). Тогда
   `seenSinceUpdate` сравнивает отметку взгляда не с `updated`, а с `loudAt` —
   концом последнего нетихого хода, как `agentLoudUnseen` у windows11-manager.
-  `unreadAt` сильнее и тут; без `loudAt` (старый хук) — по `updated`.
+  `unreadAt` сильнее и тут. Тихий ход без `loudAt` — просмотрено (решение Стаса
+  27.12): громких ходов у сессии не было, а ноль `ccfzf --state` не отдаёт.
 
   Своя кнопка «Mark unread» идёт той же дорогой и ничего нового не шлёт: она
   и так просит `claude-session-unread` у всех трекеров сессии, а новый менеджер
