@@ -946,11 +946,13 @@
         #list[data-apmark="never"] .name .apname,
         #list[data-apmark="hoverTime"] .name .apname { display: none; }
         #list[data-apmark="hoverName"] .row:not(:hover) .name .apname { visibility: hidden; }
-        /* `hoverTime`: элемент нулевой ширины вплотную за возрастом (`margin-left`
-           гасит gap группы), сам значок выходит в правый отступ строки — колонки
-           соседних строк не расходятся и высота не меняется. */
+        /* `hoverTime`: элемент без ширины и высоты вплотную за возрастом
+           (`margin-left` гасит gap группы), сам значок выходит в правый отступ
+           строки — колонки соседних строк не расходятся и высота строки та же
+           (с высотой значка карточка росла на пиксель). */
         .meta > .apname {
-            flex: 0 0 0; width: 0; margin-left: -12px; display: inline-flex; color: var(--fg-dim);
+            flex: 0 0 0; width: 0; height: 0; margin-left: -12px;
+            display: inline-flex; align-items: center; color: var(--fg-dim);
         }
         .meta > .apname svg { flex: none; margin-left: 2px; }
         #list.blocks .row.session .meta > .apname { margin-left: -10px; }
