@@ -183,6 +183,17 @@ a Mac). Tabs on the left, the page on the right.
   to defaults.
   Renaming or deleting a status does not rewrite old lines: the tab counts the
   open tasks that still use it.
+- **View** — the [View window](interface.md#view-window) (Windows). **Open
+  images in** and **Open markdown in** (`view.images`, `view.markdown`): `View
+  window` (`view`, the default) or `PowerToys Peek` (`peek`). **View width** and
+  **View height** (`pickerSize.view.width`, `height`): like the other sizes;
+  `Default` is 70% of the screen wide and 85% high. `Alt`+arrows in the View
+  window write them. **Destroy the hidden View window after, minutes**
+  (`view.keepMinutes`, 10 by default): a closed window stays ready that long and
+  then frees its memory; from 0.1 to 10080 (a week), anything else means 10.
+  The new value works from the next time the window is closed. The markdown text
+  size is not here: `Ctrl =` / `-` in the
+  window keeps it in `ui.json`.
 - **Paths** — the directory mapping (`pathMap`) between this machine and the
   remote one. Folder-opening actions are shown, but are edited only in
   `config.yaml`.
