@@ -299,7 +299,7 @@ contextLevels:
 # `extendAfter` минутах простоя ребёнку набирается `.` через
 # `claude-wt session extend`. `extendAfter` — целое 1–55: на 56-й минуте Claude
 # Code сжимает сам. `extendThreshold` — порог контекста для `.`, целое 1–100:
-# ребёнок между ним и `threshold` получает `.`, но не `/compact`. Работает
+# сессия между ним и `threshold` получает `.`, но не `/compact`. Работает
 # только при `enabled: true`.
 #
 # `extendParents` — та же `.` head-сессии, пока на любой глубине под ней идёт

@@ -70,7 +70,7 @@ a Mac). Tabs on the left, the page on the right.
   minimized windows and [snoozes](interface.md#snooze), whether or not
   **dim stale** is ticked. A session that is
   kept warm does not blink before its cache expires. The `.` has its own
-  context threshold, `extendThreshold` (10, from 1 to 100): a child between it
+  context threshold, `extendThreshold` (10, from 1 to 100): a session between it
   and `threshold` gets `.` but is never compacted. If the `.` cannot be sent,
   `/compact` follows after `after` minutes as usual; below `threshold` the `.`
   is retried while the cache is alive.
