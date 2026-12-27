@@ -752,7 +752,13 @@
   function mergeQuiet(state, next, { typed = false } = {}) {
     const was = state.frame || {};
     if (was.loading || (!was.id && !was.version)) return { state, took: false };
-    const take = () => ({ state: initialState(next), took: true });
+    // Причина отказа отправки (`failed` из onResult) держится до действия или нового ответа той же сессии.
+    const take = () => {
+      const { failed, hint } = state;
+      const keep = failed && hint === failed.hint && next.id === failed.id
+        && (next.kind === 'none' || contentOf(next) === failed.content);
+      return { state: { ...initialState(next), ...(keep && { hint, failed }) }, took: true };
+    };
     if (!was.id && next.id) return take();
     const { newer, ...kept } = was;
     const frame = { ...kept, waiting: next.waiting };
@@ -816,7 +822,9 @@
       // второго ответа это не печатает — менеджер перед печатью сверяет, что
       // поле ввода сессии пусто, и повтор получит отказ «поле ввода не пустое».
       const next = keepReply(initialState(r.frame || state.frame), state);
-      return { state: { ...next, hint: reasonText(r.reason) } };
+      // Кадр отказа бывает `none`, и тихий кадр берёт вопросы заново: причина должна это пережить.
+      const hint = reasonText(r.reason);
+      return { state: { ...next, hint, failed: { id: f.id, content: contentOf(f), hint } } };
     }
     return { state: { ...state, hint: reasonText(r.error || r.reason) || 'unexpected reply' } };
   }

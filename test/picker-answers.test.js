@@ -1308,6 +1308,27 @@ test('render: подсказки кадра в разметке нет ни у �
   }
 });
 
+test('отказ отправки: причина переживает тихий кадр, взявший те же вопросы заново', () => {
+  const sent = choicesFrame();
+  const none = { kind: 'none', id: 's1', version: 'n1', reason: 'поле ввода не пустое', waiting: [] };
+  const refuse = result => A.onResult(A.initialState(sent), { result, reason: 'поле ввода не пустое', frame: none }, 'next', A.sendOf(sent)).state;
+  for (const result of ['refused', 'unclear']) {
+    const state = refuse(result);
+    const quiet = (next, over = {}) => A.mergeQuiet({ ...state, ...over }, next).state.hint;
+    const same = choicesFrame({ version: 'v2' });
+    assert.strictEqual(quiet(same), state.hint, result);
+    assert.strictEqual(A.mergeQuiet(A.mergeQuiet(state, same).state, same).state.hint, state.hint, 'и следующий такт');
+    assert.strictEqual(quiet({ ...none, version: 'n2', reason: 'working' }), state.hint, 'кадр без ответа - не новый ответ');
+    assert.strictEqual(quiet(choicesFrame({ message: 'Новый ответ' })), '', 'новый ответ');
+    // Уход на другую сессию идёт через «Loading…» - новое состояние без причины.
+    assert.strictEqual(A.loadingState(state.frame, 's2').failed, undefined);
+    assert.strictEqual(quiet(same, { hint: '' }), '', 'действие человека уже сняло');
+    assert.strictEqual(quiet(same, { hint: 'choose an answer' }), '', 'другая подсказка гаснет как раньше');
+  }
+  const queued = A.onResult(A.initialState(sent), { result: 'sent', queued: true, frame: none }, 'stay', A.sendOf(sent)).state;
+  assert.strictEqual(A.mergeQuiet(queued, sent).state.hint, '');
+});
+
 test('ссылки Obsidian: только в сессии вольта', () => {
   const md = (s, vault = 'home') => A.markdown(s, pathOf, sessionOf, vault);
   const link = (note, label) => `<span class="md-link" data-note="${note}" data-vault="home" title="${note}">${label}</span>`;

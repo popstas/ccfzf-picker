@@ -886,5 +886,6 @@ hierarchy and [child sessions](#the-session-row) buttons and the settings gear.
 The Answer window keeps the key reference, the bell, pin and the gear: the rest
 is about the list, and Claude usage is not shown there. Its place on the left is
 where Answer says `sending…`, why something was not sent and its other notices,
-so you see them however far you have scrolled; a long one wraps. On the phone the
+so you see them however far you have scrolled; a long one wraps. The reason of a
+refused send stays until you do something or the session answers again. On the phone the
 line appears only while there is something to say.
