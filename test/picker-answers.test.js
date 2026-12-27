@@ -261,7 +261,7 @@ test('render экранирует текст вопроса и показыва�
   assert.ok(!html.includes('<b>evil'));
   assert.ok(html.includes('(recommended)'));
   assert.ok(html.includes('budva-head'));
-  assert.ok(html.includes('1 of 3 waiting'));
+  assert.strictEqual(A.queueText(f), '[1 of 3 waiting]');
   assert.ok(html.includes('answer: 1a 2_'));
   // Возраста в шапке больше нет (шапка — строка списка, у неё свой возраст справа).
   assert.ok(!html.includes('2m'));
@@ -281,8 +281,9 @@ test('render диалога и none', () => {
   assert.ok(html.includes('2. Второй'));
   html = A.render(A.initialState({ version: 'n', id: null, kind: 'none', reason: 'никто не ждёт', waiting: [] }), 0);
   assert.ok(html.includes('nobody is waiting'));
-  html = A.render(A.initialState({ version: 'n', id: 's9', name: 'x', kind: 'none', reason: 'окна нет', waiting: [{ id: 's2' }] }), 0);
-  assert.ok(html.includes('1 waiting'), 'сессии нет в waiting — счёт без позиции');
+  assert.strictEqual(A.queueText({ id: 's9', waiting: [{ id: 's2' }] }), '[1 waiting]', 'сессии нет в waiting — счёт без позиции');
+  assert.strictEqual(A.queueText({ id: 's2', waiting: [{ id: 's2' }], newer: true }), 'new answer · ^R [1 of 1 waiting]');
+  assert.strictEqual(A.queueText({ id: 's2', waiting: [], newer: true }, true), 'new answer', 'на телефоне клавиш нет');
 });
 
 test('render показывает подсказку и ошибку состояния', () => {

@@ -47,6 +47,8 @@
         #answers .ans-kids[hidden] { display: none; }
         #answers .ans-kids .child-dot { cursor: pointer; }
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
+        /* Пустая очередь не занимает зазор в шапке. */
+        #answers .ans-queue:empty { display: none; }
         /* Задача крупно, до двух строк, между строкой сессии и статусом (Стас 27.12, макет A).
            В строке статуса её тогда не видно, но место остаётся: оно держит кнопки справа. */
         #answers .ans-task { display: flex; align-items: baseline; margin-bottom: 8px; }
@@ -1658,6 +1660,8 @@
   // отмеченную сессию — Tab и переход их пропускают, а «последняя» считается
   // без них. Сбрасывается при показе режима и при выходе из него.
   const answersDone = new Set();
+  // Тихий запрос кадра (раз в 5 с) ещё не вернулся.
+  let answersQuiet = false;
   let answersHtml = '';
   // Черновики по сессиям — до отправки: скрытие пикера, Tab, выход из режима и
   // перезапуск их не теряют. Комментарии (свой ответ — с пустой цитатой),
@@ -4515,7 +4519,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     let next;
     try {
       const args = window.PickerAnswers.frameArgs(id, CONFIG.answersIncludeSeen, active, entry);
-      next = window.PickerAnswers.initialState(await invoke('answers_frame', args));
+      next = window.PickerAnswers.initialState({ ...await invoke('answers_frame', args), latest: entry === undefined });
     } catch (e) {
       next = window.PickerAnswers.errorState(String(e));
     }
@@ -4683,8 +4687,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     let next;
     let failure = null;
     try {
-      const args = window.PickerAnswers.frameArgs(was.id || null, CONFIG.answersIncludeSeen, false, was.entry);
-      next = window.PickerAnswers.initialState(await invoke('answers_frame', args));
+      // «new answer» — за новым ответом, а не за показанным пунктом.
+      const entry = was.newer ? undefined : was.entry;
+      const args = window.PickerAnswers.frameArgs(was.id || null, CONFIG.answersIncludeSeen, false, entry);
+      next = window.PickerAnswers.initialState({ ...await invoke('answers_frame', args), latest: !entry || was.latest === true });
     } catch (e) {
       failure = String(e);
     }
@@ -4707,6 +4713,71 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Новая версия — вопросы другие, читать с начала; та же — прокрутка на месте.
     if (next.frame?.id !== was.id || next.frame?.version !== was.version) answersPanel.scrollTop = 0;
     await showLast();
+  }
+
+  /** Когда тихий кадр не спрашивать и не принимать. */
+  function quietBlocked() {
+    const f = answersState?.frame;
+    // Без `version` — «Loading…» и кадр ошибки: сливать не с чем.
+    return !f?.version || !!answersBusy || answersEnding || answersReopening.has(f.id) || document.visibilityState === 'hidden';
+  }
+
+  /**
+   * Раз в 5 с, пока открыт Answer: очередь, счётчик и `closed` без клавиш
+   * (Стас 27.12). `answersSeq` не двигает — иначе отменял бы Tab и `^R`; об
+   * ошибке молчит. Кадр на экране сменился за время запроса — ответ устарел.
+   */
+  async function quietAnswers() {
+    if (answersQuiet || quietBlocked()) return;
+    const seq = answersSeq;
+    const was = answersState.frame;
+    answersQuiet = true;
+    let next;
+    try {
+      next = await invoke('answers_frame', window.PickerAnswers.frameArgs(was.id || null, CONFIG.answersIncludeSeen));
+    } catch (e) {
+      return;
+    } finally {
+      answersQuiet = false;
+    }
+    if (seq !== answersSeq || quietBlocked() || answersState.frame !== was) return;
+    const typed = !!answersDraft || !!carriedKeys(was.id).length
+      || [answersNotes, answersReplies].some(m => m.get(window.PickerAnswers.draftKey(was))?.length);
+    const out = window.PickerAnswers.mergeQuiet(answersState, { ...next, latest: true }, { typed });
+    // Работающая сессия сменилась новым телом: список лога устарел.
+    if (out.took && (window.AnswersLog.wantsLast(was) || window.AnswersLog.wantsLast(out.state.frame))) answersLog = null;
+    answersState = { ...out.state, frame: answersPaged(out.state.frame) };
+    if (out.took) answersState = withDrafts(answersState);
+    else if (answersState.frame.version !== was.version || window.PickerAnswers.draftKey(answersState.frame) !== window.PickerAnswers.draftKey(was)) {
+      followDrafts(was, answersState.frame);
+    }
+    window.PickerAnswers.forgetDone(answersDone, answersState.frame.waiting);
+    render();
+    if (!out.took) return;
+    answersPanel.scrollTop = 0;
+    await showLast();
+  }
+
+  /**
+   * То же сообщение под новой версией или ключом (менеджер дописал пункт
+   * истории): набранное идёт за ним, а не остаётся невидимым под прежним.
+   */
+  function followDrafts(was, now) {
+    const from = window.PickerAnswers.draftKey(was);
+    const to = window.PickerAnswers.draftKey(now);
+    if (from !== to) {
+      for (const map of [answersNotes, answersReplies, answersPicks, answersAsks]) {
+        if (!map.has(from) || map.has(to)) continue;
+        map.set(to, map.get(from));
+        map.delete(from);
+      }
+      if (answersCarry.delete(from)) answersCarry.add(to);
+      if (answersDraft?.key === from) answersDraft.key = to;
+      keepDraft(from);
+    }
+    const picked = answersPicks.get(to);
+    if (picked?.version === was.version) answersPicks.set(to, { ...picked, version: now.version });
+    keepDraft(to);
   }
 
   /** Черновики сессии кадра поверх только что принятого состояния. */
@@ -6217,6 +6288,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersHtml = html;
       // До `syncAgain` и `paintNotes`: блоки меняют высоту и места.
       placeQuoted();
+    }
+    // Очередь меняется сама (тихий кадр) — тоже мимо неё, и до замера кружков.
+    const queue = answersBody.querySelector('.ans-head .ans-queue');
+    if (queue) {
+      const text = window.PickerAnswers.queueText(answersState.frame, globalThis.document?.body?.classList?.contains('phone'));
+      if (queue.shown !== text) {
+        queue.textContent = text;
+        queue.shown = text;
+      }
     }
     // Величины шапки — мимо сравниваемой разметки: кеш и возраст меняются сами,
     // и переписывать из-за них всю панель нельзя. `shown` живёт на узле, поэтому
@@ -9836,6 +9916,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       error = String(e);
     }
     setInterval(paintUsage, 60 * 1000);
+    if (ROLE === 'answers') setInterval(quietAnswers, 5000);
 
     await listen('marks-changed', (event) => applyMarks(event.payload));
     await listen('name-issued', (event) => applyIssuedName(event.payload));
