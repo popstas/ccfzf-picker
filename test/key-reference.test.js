@@ -179,6 +179,9 @@ test('окно ввода задачи — своим разделом и тол
   assert.match(text, /Alt\+2 — brainstorming/);
   assert.match(text, /Ctrl\+N — Only create-task\nCtrl\+B — Only background\nCtrl\+F — All toggles\nCtrl\+D — Default toggles\nCtrl\+O — All toggles off/);
   assert.doesNotMatch(text, /quiet/);
+  const withAnswer = buildKeyReference({ answersHere: true, askModifiers: [{ name: 'answer', key: 'Alt+6', answer: true }] })
+    .find(s => s.title === 'Task window').rows.map(r => r.label);
+  assert.ok(withAnswer.includes('Only background and answer') && withAnswer.includes('All toggles except answer'));
   assert.ok(!buildKeyReference({ askModifiers: modifiers }).some(s => s.title === 'Task window'));
 });
 

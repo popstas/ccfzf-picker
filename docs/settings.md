@@ -196,8 +196,9 @@ keys shape it, and saving from this window keeps them.
 - `ask.modifiers` — the toggles under the field. Without the key the built-in
   list is used; with it the list is replaced whole. The
   [`Ctrl+N` preset](interface.md#task-window) looks for the name `create-task`,
-  `Ctrl+B` for `background`: without such an entry the preset turns every toggle
-  off.
+  `Ctrl+B` for `background` and for entries with `answer: true`: without such an
+  entry the preset turns every toggle off. `Ctrl+F` skips entries with
+  `answer: true`. A list of your own has no `answer` toggle until you add it.
 
   ```yaml
   ask:
@@ -207,7 +208,7 @@ keys shape it, and saving from this window keeps them.
         key: Alt+1               # Alt+letter or digit; Alt+P is taken
         on: true                 # default state
         projects: [home]         # only there (folder name or full path)
-        icon: create-task        # create-task, brainstorming, autopilot, autoclose, background
+        icon: create-task        # create-task, brainstorming, autopilot, autoclose, background, answer
       - name: brainstorming
         text: /brainstorming
         key: Alt+2
@@ -216,6 +217,10 @@ keys shape it, and saving from this window keeps them.
         key: Alt+5
         on: true
         background: true         # do not bring the new window to the front
+      - name: answer
+        key: Alt+6
+        background: true
+        answer: true             # open Answer on the first reply (Windows); text is optional here
   ```
 
   `turnsOff: [name, …]` on a modifier switches the named ones off when it is

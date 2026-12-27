@@ -274,6 +274,100 @@ impl Unread {
     }
 }
 
+/// Скрытая сессия, на чьём первом ответе Answer открывается сам (кнопка `answer`
+/// окна Ask).
+pub struct FirstAnswer {
+    name: String,
+    /// Из снимка поллера: сессию могли переименовать до первого ответа.
+    id: Option<String>,
+    /// Когда она впервые ответила или спросила — по часам её хуков.
+    answered: Option<f64>,
+}
+
+/// Ждущие первого ответа. Только в памяти: перезапуск пикера забывает, и
+/// остаётся обычная кнопка на панели задач.
+#[derive(Default)]
+pub struct FirstAnswers(pub Mutex<Vec<FirstAnswer>>);
+
+impl FirstAnswer {
+    pub fn new(name: &str) -> Self {
+        FirstAnswer { name: name.to_string(), id: None, answered: None }
+    }
+}
+
+impl FirstAnswer {
+    /// Запись с id сверяется только по нему: имя к этому часу могло достаться другой.
+    fn is(&self, id: &str, name: &serde_json::Value) -> bool {
+        match &self.id {
+            Some(own) => own == id,
+            None => *name == self.name.as_str(),
+        }
+    }
+
+    /// Человек уже смотрел на окно сессии после её первого ответа или вопроса.
+    /// Просмотренных в `/waiting` нет, и без этого запись дождалась бы второго хода.
+    fn seen(&mut self, rows: &[serde_json::Value]) -> bool {
+        let Some(row) = rows.iter().find(|s| self.id.as_deref().is_some_and(|id| s["id"] == id)) else {
+            return false;
+        };
+        if self.answered.is_none() && reached_human(&row["agent"]) {
+            self.answered = row["agent"]["updated"].as_f64();
+        }
+        let focused = row["window"]["focusedAt"].as_f64().unwrap_or(0.0);
+        self.answered.is_some_and(|at| focused >= at)
+    }
+}
+
+/// Дошёл ли ход до человека — те же состояния, что ставят сессию в `/waiting`.
+fn reached_human(agent: &serde_json::Value) -> bool {
+    let asks = agent["state"] == "question" || agent["question"].as_str().is_some_and(|q| !q.is_empty());
+    let done = agent["quiet"] != true
+        && (agent["state"] == "review" || (agent["state"] == "idle" && agent["event"] == "attention"));
+    asks || done
+}
+
+/// Такт: чей Answer открыть сейчас. `sessions` — из снимка поллера, `frame` —
+/// ответ `/waiting` (`None` — менеджер не ответил), `open` — Answer уже виден.
+pub fn first_answer(
+    pending: &mut Vec<FirstAnswer>,
+    sessions: &serde_json::Value,
+    frame: Option<&serde_json::Value>,
+    open: bool,
+) -> Option<String> {
+    let rows = sessions.as_array().map(Vec::as_slice).unwrap_or_default();
+    pending.retain_mut(|p| {
+        if p.id.is_none() {
+            p.id = rows
+                .iter()
+                .find(|s| s["live"] == true && s["title"] == p.name.as_str())
+                .and_then(|s| s["id"].as_str())
+                .map(str::to_string);
+        }
+        !p.seen(rows)
+    });
+    if open {
+        return None;
+    }
+    for entry in frame?["waiting"].as_array()? {
+        let Some(id) = entry["id"].as_str().filter(|id| !id.is_empty()) else { continue };
+        if let Some(i) = pending.iter().position(|p| p.is(id, &entry["name"])) {
+            pending.remove(i);
+            return Some(id.to_string());
+        }
+    }
+    None
+}
+
+/// Кадр Answer отдан странице: сессию увидели, открывать её самим незачем.
+/// `none` — сессия ещё работает, ответа в кадре нет.
+pub fn forget_shown(pending: &mut Vec<FirstAnswer>, frame: &serde_json::Value) {
+    if frame["kind"] == "none" {
+        return;
+    }
+    let Some(id) = frame["id"].as_str() else { return };
+    pending.retain(|p| !p.is(id, &frame["name"]));
+}
+
 /// Что делает левый клик по иконке при `trayClickAction: sessions`.
 #[derive(Debug, PartialEq)]
 pub enum TrayTarget {
@@ -330,6 +424,7 @@ pub fn spawn(app: tauri::AppHandle) {
                 // Каждый такт, а не по смене: страница могла подписаться позже.
                 let closed = frame.as_ref().map(closed_of).unwrap_or_default();
                 let _ = app.emit_to(crate::Win::Picker.label(), "closed-waiting", closed);
+                crate::open_first_answer(&app, frame.as_ref().ok());
                 let ids = frame.map(|f| ids_of(&f)).unwrap_or_default();
                 let count = ids.len();
                 *app.state::<Unread>().0.lock().unwrap() = ids;
@@ -469,6 +564,112 @@ mod tests {
     fn ids_of_skips_an_entry_without_an_id() {
         let frame = serde_json::json!({ "waiting": [{ "name": "x" }, { "id": "" }, { "id": "b" }] });
         assert_eq!(ids_of(&frame), ["b"]);
+    }
+
+    fn pending(names: &[&str]) -> Vec<FirstAnswer> {
+        names.iter().map(|n| FirstAnswer::new(n)).collect()
+    }
+
+    fn waiting(entries: &[(&str, &str)]) -> serde_json::Value {
+        let list: Vec<_> = entries.iter().map(|(id, name)| serde_json::json!({ "id": id, "name": name })).collect();
+        serde_json::json!({ "waiting": list })
+    }
+
+    /// Строка снимка: `agent` и `focusedAt` окна.
+    fn row(id: &str, title: &str, agent: serde_json::Value, focused: u64) -> serde_json::Value {
+        serde_json::json!({ "id": id, "title": title, "live": true, "agent": agent, "window": { "focusedAt": focused } })
+    }
+
+    fn working() -> serde_json::Value {
+        serde_json::json!({ "state": "active", "question": "", "updated": 100 })
+    }
+
+    #[test]
+    fn first_answer_opens_one_session_in_the_managers_order() {
+        let mut p = pending(&["a", "b"]);
+        let none = serde_json::Value::Null;
+        let w = waiting(&[("9", "other"), ("2", "b"), ("1", "a")]);
+        assert_eq!(first_answer(&mut p, &none, Some(&w), false).as_deref(), Some("2"));
+        assert_eq!(first_answer(&mut p, &none, Some(&w), false).as_deref(), Some("1"));
+        // Второй ход тех же сессий Answer не открывает.
+        assert_eq!(first_answer(&mut p, &none, Some(&w), false), None);
+    }
+
+    #[test]
+    fn first_answer_waits_for_answers_to_close_and_for_the_manager() {
+        let mut p = pending(&["a"]);
+        let none = serde_json::Value::Null;
+        let w = waiting(&[("1", "a")]);
+        assert_eq!(first_answer(&mut p, &none, Some(&w), true), None);
+        assert_eq!(first_answer(&mut p, &none, None, false), None);
+        assert_eq!(first_answer(&mut p, &none, Some(&w), false).as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn first_answer_follows_a_renamed_session_by_id() {
+        let mut p = pending(&["a"]);
+        let before = serde_json::json!([row("1", "a", working(), 0)]);
+        assert_eq!(first_answer(&mut p, &before, Some(&waiting(&[])), false), None);
+        let after = serde_json::json!([row("1", "new name", working(), 0)]);
+        // Чужая сессия с прежним именем — не та.
+        let w = waiting(&[("7", "a"), ("1", "new name")]);
+        assert_eq!(first_answer(&mut p, &after, Some(&w), false).as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn first_answer_takes_a_self_closed_session() {
+        let mut p = pending(&["a"]);
+        let w = serde_json::json!({ "waiting": [{ "id": "1", "name": "a", "closed": true }] });
+        assert_eq!(first_answer(&mut p, &serde_json::Value::Null, Some(&w), false).as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn first_answer_forgets_a_session_the_person_has_already_seen() {
+        for agent in [
+            serde_json::json!({ "state": "review", "updated": 100 }),
+            serde_json::json!({ "state": "question", "updated": 100 }),
+            serde_json::json!({ "state": "active", "question": "?", "updated": 100 }),
+            serde_json::json!({ "state": "idle", "event": "attention", "updated": 100 }),
+        ] {
+            let mut p = pending(&["a"]);
+            let seen = serde_json::json!([row("1", "a", agent.clone(), 101)]);
+            assert_eq!(first_answer(&mut p, &seen, None, false), None);
+            assert!(p.is_empty(), "{agent}");
+        }
+    }
+
+    #[test]
+    fn first_answer_counts_a_look_only_after_the_answer() {
+        let review = |focused, updated| {
+            serde_json::json!([row("1", "a", serde_json::json!({ "state": "review", "updated": updated }), focused)])
+        };
+        // Смотрели, пока работала; тихий ход; свежий старт без хода — не в счёт.
+        for agent in [
+            working(),
+            serde_json::json!({ "state": "review", "quiet": true, "updated": 100 }),
+            serde_json::json!({ "state": "idle", "updated": 100 }),
+        ] {
+            let mut p = pending(&["a"]);
+            first_answer(&mut p, &serde_json::json!([row("1", "a", agent.clone(), 150)]), None, false);
+            assert_eq!(p.len(), 1, "{agent}");
+        }
+        let mut p = pending(&["a"]);
+        first_answer(&mut p, &review(99, 100), None, true);
+        assert_eq!(p.len(), 1);
+        // Посмотрели после ответа, а следующий ход уже кончился: считается первый.
+        first_answer(&mut p, &review(120, 200), None, true);
+        assert!(p.is_empty());
+    }
+
+    #[test]
+    fn answers_frame_of_a_session_counts_as_a_look() {
+        let mut p = pending(&["a", "b"]);
+        forget_shown(&mut p, &serde_json::json!({ "id": "1", "name": "a", "kind": "none" }));
+        assert_eq!(p.len(), 2, "работающая сессия ещё не ответила");
+        forget_shown(&mut p, &serde_json::json!({ "id": "1", "name": "a", "kind": "review" }));
+        assert_eq!(p.len(), 1);
+        forget_shown(&mut p, &serde_json::json!({ "id": null, "kind": "none" }));
+        assert_eq!(p.len(), 1);
     }
 
     #[test]
