@@ -720,8 +720,13 @@
     return ids[(i + (dir < 0 ? -1 : 1) + ids.length) % ids.length];
   }
 
-  /** Видимое в кадре: по нему тихий кадр отличает то же сообщение от нового. */
-  const shownOf = f => JSON.stringify([f.kind, f.text, f.questions, f.message, f.dialog, f.reason]);
+  /** Само сообщение кадра: по нему тихий кадр узнаёт новый ответ. */
+  const contentOf = f => JSON.stringify([f.kind, f.text, f.questions, f.message, f.dialog]);
+  /**
+   * Всё видимое — с причиной. Отдельно от сообщения: у пропавшего окна менеджер с минуту отдаёт
+   * тот же вопрос с «окна нет», и это не новый ответ.
+   */
+  const shownOf = f => `${contentOf(f)} ${f.reason}`;
   const shut = f => !!(f.closed || f.resumable);
   /** Показан последний ответ, а не прошлый: `latest` ставит страница кадру, спрошенному без `entry`. */
   const isLatest = f => f.latest === true || !f.history?.next;
@@ -748,7 +753,7 @@
     }
     if (idle) return take();
     const latest = isLatest(was);
-    if (latest && next.kind !== 'none') frame.newer = true;
+    if (latest && next.kind !== 'none' && contentOf(was) !== contentOf(next)) frame.newer = true;
     if (shut(next) || shut(was)) {
       // Прошлому ответу права последнего не раздаются: только метка.
       if (latest) for (const k of ['closed', 'resumable', 'readOnly', 'reason', 'notesOk']) frame[k] = next[k];

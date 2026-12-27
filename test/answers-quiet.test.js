@@ -119,3 +119,9 @@ test('работающая сессия, та же причина, новая в
     assert.strictEqual(merge(was, next, opts, over).took, false);
   }
 });
+
+test('окно пропало: тот же вопрос с причиной «окна нет» — не новый ответ', () => {
+  const out = merge(frameOf(), frameOf({ version: 'v2', readOnly: true, reason: 'окна нет', notesOk: undefined, waiting: W2 }));
+  assert.strictEqual(out.state.frame.newer, undefined);
+  assert.deepStrictEqual([out.state.frame.reason, out.state.frame.version, out.state.frame.waiting], [undefined, 'v1', W2]);
+});
