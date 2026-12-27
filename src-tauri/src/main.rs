@@ -1949,9 +1949,10 @@ fn poll_now(poller: tauri::State<poller::Poller>) -> serde_json::Value {
 
 /// Документ по сигналу `full`: ответ команды идёт через `fetch`, а не скриптом.
 /// Без `nudge` — тот публикует с `force`, и вышел бы круг из `full` и этой команды.
-#[tauri::command]
-fn state_now(poller: tauri::State<poller::Poller>) -> serde_json::Value {
-    poller.snapshot()
+/// `async` и готовая строка — ради показа окна: сериализация не ждёт `show_window`.
+#[tauri::command(async)]
+fn state_now(poller: tauri::State<poller::Poller>) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(poller.snapshot_json())
 }
 
 /// Отдать право занять передний план тому, кто выполнит просьбу.
@@ -5370,7 +5371,8 @@ mod tests {
     fn state_now_does_not_nudge() {
         let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
         let body = src.split_once("fn state_now(").expect("нет команды").1.split_once("\n}").unwrap().0;
-        assert!(body.contains("snapshot()") && !body.contains("nudge"));
+        assert!(body.contains("snapshot_json()") && !body.contains("nudge"));
+        assert!(src.contains("#[tauri::command(async)]\nfn state_now("), "тело не должно занимать главный поток");
         let handlers = src.split_once("generate_handler![").unwrap().1.split_once(']').unwrap().0;
         assert!(handlers.contains("state_now"));
     }

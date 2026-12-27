@@ -452,6 +452,31 @@ fn payload(doc: &Doc) -> serde_json::Value {
     body
 }
 
+/// `payload` строкой и без копии документа: копия стоила ~13 мс на показе окна.
+fn payload_json(doc: &Doc) -> String {
+    let error = Value::from(doc.error.as_str());
+    let state = serde_json::to_string(&Stamped(doc)).unwrap_or_else(|_| "null".into());
+    format!(r#"{{"error":{error},"rev":{},"state":{state}}}"#, doc.rev)
+}
+
+/// Документ по ссылке, с `generated` из `Doc`: в самом документе время старое.
+struct Stamped<'a>(&'a Doc);
+
+impl serde::Serialize for Stamped<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let Some(fields) = self.0.state.as_deref().and_then(Value::as_object) else {
+            return self.0.state.as_deref().serialize(serializer);
+        };
+        let mut map = serializer.serialize_map(None)?;
+        for (key, value) in fields.iter().filter(|(key, _)| *key != "generated") {
+            map.serialize_entry(key, value)?;
+        }
+        map.serialize_entry("generated", &self.0.generated)?;
+        map.end()
+    }
+}
+
 /// Кому уходят события о списке: списку всегда (и скрытая его страница шлёт наборы
 /// трекерам, открывает по проектному хоткею и чистит snooze), окнам Ask и
 /// Answer — только видимым: разбор ответа в скрытых копил бы один мусор.
@@ -870,7 +895,14 @@ impl Poller {
         self.signal(Signal::Config);
     }
 
-    /// Что известно прямо сейчас — для команд `state_now` и `poll_now`.
+    /// То же, что `snapshot`, готовым JSON — для `state_now`. Замок только на
+    /// копию `Doc` (документ в нём общий), не на сериализацию.
+    pub fn snapshot_json(&self) -> String {
+        let doc = self.cache.lock().unwrap().doc.clone();
+        payload_json(&doc)
+    }
+
+    /// Что известно прямо сейчас — для команды `poll_now`.
     pub fn snapshot(&self) -> serde_json::Value {
         payload(&self.cache.lock().unwrap().doc)
     }
@@ -1018,6 +1050,11 @@ mod tests {
         cache.doc.generated = 9.into();
         assert_eq!(tick_body(&cache.doc), serde_json::json!({"generated": 9}));
         assert_eq!(payload(&cache.doc), serde_json::json!({"state": state(9), "error": "", "rev": 2}));
+        // Команда `state_now` отдаёт то же самое строкой, без копии документа.
+        let refused = Doc { error: "ssh \"x\"".into(), ..cache.doc.clone() };
+        for doc in [&cache.doc, &refused, &Doc::default()] {
+            assert_eq!(serde_json::from_str::<Value>(&payload_json(doc)).unwrap(), payload(doc));
+        }
     }
 
     #[test]
