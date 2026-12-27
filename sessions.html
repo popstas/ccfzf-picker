@@ -34,8 +34,11 @@
         #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 0; }
         /* Панель режима ответов (`/a`, picker-answers.js) — на месте списка:
            вопросы показываются целиком, окна сессии за пикером не видно. */
-        #answers { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px; }
-        #answers .ans-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--fg-strong); font-weight: 600; }
+        #answers { --ans-pad: 14px; position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--ans-pad) 8px; }
+        /* Первая строка закреплена при прокрутке. Отступ сверху — у неё, а не у панели:
+           иначе текст просвечивал бы над ней; фон на всю ширину — отрицательными полями.
+           `z-index` выше блоков текста и ниже подсказки щита. */
+        #answers .ans-head { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; gap: 8px; margin: 0 calc(-1 * var(--ans-pad)) 8px; padding: 8px var(--ans-pad) 4px; color: var(--fg-strong); font-weight: 600; background: var(--bg); border-bottom: 1px solid var(--border); }
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
         #answers .ans-row .text { flex: 1 1 auto; }
@@ -128,7 +131,6 @@
         #answers .ans-line.current .ans-send { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn); }
         #answers .ans-keys { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
         #answers .ans-reason { color: var(--fg-muted); margin: 10px 0; }
-        #answers .ans-hint { margin-top: 6px; color: var(--warn); }
         /* Повтор вопросов под длинным текстом: отступ и граница, как у текста хода. */
         #answers .ans-again { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); }
         #answers .ans-q[data-q], #answers .ans-opt[data-option] { cursor: pointer; }
@@ -136,7 +138,6 @@
         #answers .ans-opt.picked:hover { background: var(--row-active); }
         #answers .ans-send { margin-left: 10px; padding: 2px 12px; font: inherit; cursor: pointer; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
         #answers .ans-send:hover { background: var(--row-active); }
-        #answers .ans-sending { margin-left: 8px; color: var(--warn); }
         /* Последний комментарий агента под вопросами: markdown из picker-answers.js. */
         #answers .ans-msg { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 13px; overflow-wrap: anywhere; }
         /* Интервал всего читаемого текста панели — настройка `answersLineHeight`. */
@@ -230,7 +231,7 @@
         body.ask { border-radius: 4px; }
         body.ask > :is(#search, #list, #answers, #message, #statusline) { display: none !important; }
         /* Окно Answer списка не показывает — и кнопки про список в нём мертвы. */
-        body.answers-window :is(#sort-control, #status-checks, #wide-button, #tree-button, #child-rows-button) { display: none !important; }
+        body.answers-window :is(#sort-control, #status-checks, #wide-button, #tree-button, #child-rows-button, #usage-block) { display: none !important; }
         #ask { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; font-size: 14px; line-height: 1.45; }
         #ask[hidden], #ask-err[hidden], #ask-menu[hidden] { display: none; }
         #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
@@ -497,6 +498,10 @@
            `display: flex` у #sort-control по специфичности его перебивает —
            без этого правила выключенный переключатель оставался бы на месте. */
         #statusline [hidden] { display: none; }
+        /* `sending…`, отказы и подсказки Answer: внизу окна их видно при любой
+           прокрутке. Основа 0, а не ширина текста: длинный отказ переносится, а
+           не уводит кнопки на вторую строку. */
+        #ans-status { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: var(--warn); }
         #statusline .icon { font-size: 12px; line-height: 1; }
         /* Подсказка про Ctrl+K, между переключателем сортировки и чекбоксами.
            min-width: 0 + ellipsis — тем же приёмом, что .text у строки списка:
@@ -509,6 +514,7 @@
             flex: 0 1 auto; min-width: 0; overflow: hidden;
             text-overflow: ellipsis; white-space: nowrap;
         }
+        #ans-status:not([hidden]) ~ #menu-hint { display: none; }
         /* Usage лимитов Claude. Не сжимается: обрезанное число хуже
            обрезанной подсказки, и при узком окне первой уступает она. Свежие
            данные — на ступень ярче соседей, устаревшие (или не скачанные) —
@@ -1351,6 +1357,8 @@
 <div id="ask" hidden><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div>
 <div id="message">Loading…</div>
 <div id="statusline">
+  <!-- Только Answer: `notice` или подсказка кадра, пишет renderAnswers. -->
+  <span id="ans-status" role="status" hidden></span>
   <span id="sort-control" title="Click to change sort"><span class="icon">⇅</span><span id="sort-label">cost</span></span>
   <!-- Пусто: текст ставит paintToggles. Полный список клавиш живёт в модалке
        по `?`/F1 — здесь остаётся только вход в меню строки. -->
@@ -2239,6 +2247,7 @@ let commentRow = null;
   const bellButton = document.getElementById('bell-button');
   const menuHint = document.getElementById('menu-hint');
   const usageBlock = document.getElementById('usage-block');
+  const ansStatus = document.getElementById('ans-status');
   const actionsBackdrop = document.getElementById('actions-backdrop');
   const actionsTitle = document.getElementById('actions-title');
   const actionsList = document.getElementById('actions-list');
@@ -3491,6 +3500,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersSeq++;
       answersHtml = '';
       answersBody.innerHTML = '';
+      ansStatus.textContent = '';
+      ansStatus.hidden = true;
       paintNotes();
       syncReplyBox();
     }
@@ -5330,7 +5341,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function revealReply() {
     if (!answersState?.reply) return;
     answersReply.scrollIntoView({ block: 'nearest' });
-    answersBody.querySelector('.ans-hint')?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Поставить размер текста панели; незнакомое и крайнее правит normalizeZoom. */
@@ -5804,10 +5814,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const nodes = () => [...answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-line, .ans-msg > *, .ans-anns')]
       .filter(n => !n.closest('.ans-detail'));
     const top = answersPanel.scrollTop;
+    // Верх читаемого — под закреплённой шапкой.
+    const edge = top + headHeight();
     const boxTop = parseFloat(answersBox.style.top);
-    const inView = answersDraft && boxTop < top + answersPanel.clientHeight && boxTop + answersBox.offsetHeight > top;
+    const inView = answersDraft && boxTop < top + answersPanel.clientHeight && boxTop + answersBox.offsetHeight > edge;
     const list = nodes();
-    const seen = list.findIndex(n => n.offsetTop + n.offsetHeight > top);
+    const seen = list.findIndex(n => n.offsetTop + n.offsetHeight > edge);
     // Поле комментария к цитате держится за узел над ним: у него нет своего вопроса.
     const boxed = answersDraft && answersDraft.q === undefined
       // Скрытая копия `.ans-again` стоит последней и меряется нулями.
@@ -5825,6 +5837,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (inView) answersPanel.scrollTop = top + parseFloat(answersBox.style.top) - boxTop;
   }
 
+  /** Высота закреплённой первой строки: под ней читаемого не видно. */
+  function headHeight() {
+    return answersBody.querySelector('.ans-head')?.offsetHeight || 0;
+  }
+
   /**
    * Повтор вопросов (`.ans-again`) нужен, только если к его началу верх верхних
    * вопросов уже ушёл за край панели; помещается — лишний. Рисуется видимым и
@@ -5832,11 +5849,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * и браузер сдвинул бы прокрутку вверх.
    */
   function syncAgain() {
+    const head = headHeight();
+    // Высота шапки меняется с Ctrl+= и переносом; `scrollIntoView` вверх не прячет под неё выбранное.
+    answersPanel.style.scrollPaddingTop = `${head}px`;
     const again = answersBody.querySelector('.ans-again');
     const first = answersBody.querySelector('.ans-q');
     if (!again || !first) return;
     again.hidden = false;
-    again.hidden = again.offsetTop - answersPanel.clientHeight <= first.offsetTop;
+    again.hidden = again.offsetTop - answersPanel.clientHeight + head <= first.offsetTop;
   }
 
   /**
@@ -5848,7 +5868,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const again = answersBody.querySelector('.ans-again');
     const first = answersBody.querySelector('.ans-q');
     if (!again || again.hidden || !first) return answersBody;
-    const seen = first.offsetTop < answersPanel.scrollTop
+    const seen = first.offsetTop < answersPanel.scrollTop + headHeight()
       && again.offsetTop < answersPanel.scrollTop + answersPanel.clientHeight;
     return seen ? again : answersBody;
   }
@@ -6587,8 +6607,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     syncReplyBox();
     paintAnswersSuggest();
     requestWindowIcons();
-    message.style.display = notice ? 'block' : 'none';
-    message.textContent = notice;
+    message.style.display = 'none';
+    // Мимо сравнения разметки: подсказка меняется и без кадра.
+    const note = notice || answersState.hint || '';
+    // Тот же текст заново не пишется: `role="status"` прочитал бы его повторно.
+    if (ansStatus.textContent !== note) ansStatus.textContent = note;
+    ansStatus.hidden = !note;
   }
 
   /**

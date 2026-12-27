@@ -94,7 +94,8 @@ a Mac). Tabs on the left, the page on the right.
 - **Statusline** — whether to show the sort switch and the session menu hint on
   the left of the statusline (both on by default, applied at once), and the URL
   of a JSON with Claude usage limits (`claudeUsageUrl`). With a URL the
-  statusline shows `5h: 43% -117m 54m left | week: 87% +1.4d` — see
+  statusline of the list (not of the Answer window) shows
+  `5h: 43% -117m 54m left | week: 87% +1.4d` — see
   [configuration.md](configuration.md#statusline). The switches live in
   `config.yaml`, not `ui.json`: they show or hide whole blocks rather than
   columns.

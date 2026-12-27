@@ -286,9 +286,7 @@ test('render диалога и none', () => {
   assert.strictEqual(A.queueText({ id: 's2', waiting: [], newer: true }, true), 'new answer', 'на телефоне клавиш нет');
 });
 
-test('render показывает подсказку и ошибку состояния', () => {
-  const st = { ...A.initialState(choicesFrame()), hint: 'choose an answer' };
-  assert.ok(A.render(st, 0).includes('choose an answer'));
+test('render показывает ошибку состояния', () => {
   const err = A.errorState('the manager does not know answers mode - update windows11-manager');
   assert.strictEqual(err.frame.kind, 'none');
   assert.ok(A.render(err, 0).includes('update windows11-manager'));
@@ -905,7 +903,6 @@ test('render choices с message: один .ans-again последним, пос�
   assert.ok(again.includes('data-q="1"') && again.includes('data-letter="b"'));
   assert.ok(again.includes('class="ans-line"') && again.includes('ans-send'));
   assert.ok(!again.includes('ans-keys'), 'строки клавиш в повторе нет');
-  assert.ok(again.endsWith('<div class="ans-hint">подсказка</div>'), 'hint в повторе последний');
   // Выбранный вариант отмечен в обеих копиях.
   assert.strictEqual(html.split('ans-opt picked').length - 1, 2);
 });
@@ -936,8 +933,6 @@ test('render askLast (телефон): копия вопросов одна, п�
     // Комментарии диалога ждут кадра с ответом и тут не показаны.
     if (frame.kind === 'choices') assert.ok(html.indexOf('ans-anns') < bottom && html.indexOf('ans-anns') > 0);
     assert.ok(html.indexOf('class="ans-qtext"') > bottom);
-    assert.ok(html.indexOf('ans-hint') > html.lastIndexOf('class="ans-opt'), 'подсказка под вариантами');
-    assert.ok(html.endsWith('<div class="ans-hint">подсказка</div></div>'));
   }
   // Без текста вопросы всё равно в нижнем блоке; без вопросов блока нет.
   assert.ok(A.render(A.initialState(choicesFrame()), 0, { askLast: true }).includes('ans-bottom'));
@@ -1300,24 +1295,38 @@ test('sendFocused: не на readOnly и не после удаления сво
   assert.deepStrictEqual(where(press(st, 'ArrowDown').state), [1, false]);
 });
 
-// `sending…` стоит в строке ответа, а не блоком: текст под ней не сдвигается.
-test('render: sending… в .ans-line после Send, блока .ans-hint нет, в .ans-again то же', () => {
-  const html = A.render({ ...A.initialState(choicesFrame({ message: 'Текст' })), hint: A.SENDING }, 0);
-  const inLine = `>Send</button><span class="ans-sending">${A.SENDING}</span></div>`;
-  assert.strictEqual(html.split(inLine).length - 1, 2);
-  assert.ok(againOf(html).includes(inLine));
-  assert.ok(!html.includes('ans-hint'));
+// `sending…`, отказы и прочие подсказки страница пишет в строку статуса (`answers-page.test.js`).
+test('render: подсказки кадра в разметке нет ни у какого кадра', () => {
+  const review = { kind: 'review', id: 's1', version: 'r', text: 'x', waiting: [] };
+  const none = { kind: 'none', reason: 'x', waiting: [] };
+  const frames = [choicesFrame({ message: 'Текст' }), choicesFrame({ readOnly: true }), dialogFrame({ message: 'Текст' }), review, none];
+  for (const frame of frames) {
+    for (const askLast of [false, true]) {
+      const html = A.render({ ...A.initialState(frame), hint: A.SENDING }, 0, { askLast });
+      assert.ok(!html.includes(A.SENDING) && !html.includes('ans-hint'), frame.kind);
+    }
+  }
 });
 
-test('render: без кнопки Send sending… остаётся в .ans-hint, другая подсказка — тоже', () => {
-  const block = hint => `<div class="ans-hint">${hint}</div>`;
-  const review = { kind: 'review', id: 's1', version: 'r', text: 'x', waiting: [] };
-  for (const frame of [dialogFrame(), review, choicesFrame({ readOnly: true })]) {
-    const html = A.render({ ...A.initialState(frame), hint: A.SENDING }, 0);
-    assert.ok(html.includes(block(A.SENDING)) && !html.includes('ans-sending'), frame.kind);
+test('отказ отправки: причина переживает тихий кадр, взявший те же вопросы заново', () => {
+  const sent = choicesFrame();
+  const none = { kind: 'none', id: 's1', version: 'n1', reason: 'поле ввода не пустое', waiting: [] };
+  const refuse = result => A.onResult(A.initialState(sent), { result, reason: 'поле ввода не пустое', frame: none }, 'next', A.sendOf(sent)).state;
+  for (const result of ['refused', 'unclear']) {
+    const state = refuse(result);
+    const quiet = (next, over = {}) => A.mergeQuiet({ ...state, ...over }, next).state.hint;
+    const same = choicesFrame({ version: 'v2' });
+    assert.strictEqual(quiet(same), state.hint, result);
+    assert.strictEqual(A.mergeQuiet(A.mergeQuiet(state, same).state, same).state.hint, state.hint, 'и следующий такт');
+    assert.strictEqual(quiet({ ...none, version: 'n2', reason: 'working' }), state.hint, 'кадр без ответа - не новый ответ');
+    assert.strictEqual(quiet(choicesFrame({ message: 'Новый ответ' })), '', 'новый ответ');
+    // Уход на другую сессию идёт через «Loading…» - новое состояние без причины.
+    assert.strictEqual(A.loadingState(state.frame, 's2').failed, undefined);
+    assert.strictEqual(quiet(same, { hint: '' }), '', 'действие человека уже сняло');
+    assert.strictEqual(quiet(same, { hint: 'choose an answer' }), '', 'другая подсказка гаснет как раньше');
   }
-  const other = A.render({ ...A.initialState(choicesFrame()), hint: 'queued' }, 0);
-  assert.ok(other.includes(block('queued')) && !other.includes('ans-sending'));
+  const queued = A.onResult(A.initialState(sent), { result: 'sent', queued: true, frame: none }, 'stay', A.sendOf(sent)).state;
+  assert.strictEqual(A.mergeQuiet(queued, sent).state.hint, '');
 });
 
 test('ссылки Obsidian: только в сессии вольта', () => {
