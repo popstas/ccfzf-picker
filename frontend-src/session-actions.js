@@ -308,6 +308,12 @@
         ? { id: 'background', label: 'From background', restore: true }
         : { id: 'background', label: 'To background' });
     }
+    // Автопилот: пункт печатает фразу в саму head-сессию путём ответов, поэтому
+    // только Windows, живая строка с окном здесь и поле от агрегатора.
+    if ((opts || {}).os === 'windows' && (opts || {}).windowHere && row && row.live
+      && typeof row.autopilot === 'boolean') {
+      actions.push({ id: 'autopilot', label: row.autopilot ? 'Autopilot off' : 'Autopilot on' });
+    }
     // Тип проекта-владельца — рядом с отметками: тоже просьба к менеджеру
     // своей машины, а не действие над сессией.
     actions.push(...projectTypeActions(row, opts));

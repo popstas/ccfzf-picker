@@ -1631,3 +1631,17 @@ test('строка «ещё N» субагентов ведёт в родите�
   assert.ok(html.includes('class="subagent-row more"'), html);
   assert.ok(html.includes('style="--depth: 1"'), html);
 });
+
+// ── Значок автопилота у имени (поле `autopilot` от ccfzf) ───────────────────
+
+test('значок автопилота — только при autopilot: true', () => {
+  const { autopilotNameHtml } = require('../frontend-src/session-glyph');
+  const html = autopilotNameHtml({ autopilot: true });
+  assert.match(html, /^<span class="apname" title="Autopilot"><svg /, html);
+  assert.ok(html.includes('viewBox="0 0 16 16"'), html);
+  assert.ok(html.includes('currentColor'), html);
+  assert.ok(!/#[0-9a-f]{3,8}\b/i.test(html), html);
+  // Значков на странице несколько: id внутри svg повторился бы.
+  assert.ok(!/\bid=|url\(#/.test(html), html);
+  for (const s of [{ autopilot: false }, {}, { autopilot: 'yes' }, null]) assert.strictEqual(autopilotNameHtml(s), '');
+});

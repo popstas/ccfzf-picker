@@ -259,6 +259,10 @@ and a session opens in the terminal of your choice.
   On a window that is already in the background the same item and key read
   **From background**: the button comes back and the window is raised, while the
   picker stays open.
+- **Autopilot of a head session** — `^K` / right-click → **Autopilot on** or
+  **Autopilot off** (Windows) types `autopilot on` / `autopilot off` into the
+  session. A crossed-out person next to the name, in the list and in the Answer
+  header, shows that it is on; ccfzf must report the state.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll. Two or
   more collapsed panels at the bottom of a column share one `⋯` line.
