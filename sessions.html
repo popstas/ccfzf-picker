@@ -3729,9 +3729,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // состояние, а не поломка: оконного трекера может не быть вовсе.
   let lastState = {};
   // Номер документа в `lastState` (`rev` из poller.rs): заплатка годится только
-  // к своему. `askingFull` — полный документ уже спрошен, второй раз не просим.
+  // к своему. `askingFull` — промис спрошенного полного документа: второй раз не просим.
   let stateRev = 0;
-  let askingFull = false;
+  let askingFull = null;
+  // Сигнал, пришедший, пока ответ был в пути: тот мог его не застать.
+  let askAgain = null;
+  // Отказ Rust из последнего ответа. Не `answerError`: там и претензии страницы.
+  let rustError = '';
 
   /**
    * Достижима ли машина `host` — объявил ли её трекер http-адрес.
@@ -3937,10 +3941,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // перетаскиваемый узел подменился бы под указателем прямо в движении; в
     // широкой раскладке вдобавок пересобрался бы каркас блоков целиком.
     // Придержанный ответ применяется сразу после отпускания (endDrag).
-    // Ответ `poll_now` идёт своим каналом и может отстать от заплатки: старый
+    // Ответ команды идёт своим каналом и может отстать от заплатки: старый
     // документ не берётся — за ним приехали бы одни `tick`. У телефона номера нет.
     if (payload && payload.rev < stateRev) return;
     if (drag) { heldState = payload; return; }
+    rustError = (payload && payload.error) || '';
     const state = payload && payload.state;
     if (!state) {
       // Отказ без единого удачного ответа — показывать нечего, кроме отказа.
@@ -3993,11 +3998,38 @@ const infoBackdrop = document.getElementById('info-backdrop');
     countReopenAnswer();
   }
 
-  /** Заплатки разошлись с документом страницы — берём полный. */
-  function askFull() {
-    if (askingFull) return;
-    askingFull = true;
-    invoke('poll_now').then(applyState).catch(() => {}).finally(() => { askingFull = false; });
+  /**
+   * Взять полный документ командой. `want` — `rev` и `error`, ради которых
+   * спрашиваем; без него (после перетаскивания) пропущенное неизвестно, и ответ,
+   * бывший в пути, не в счёт. Промис кончается, когда ответ применён или отказ.
+   */
+  function askFull(want = { rev: Infinity }) {
+    if (askingFull) {
+      askAgain = want;
+      return askingFull;
+    }
+    let got = null;
+    askingFull = invoke('state_now')
+      .then((payload) => { got = payload; applyState(payload); })
+      .catch(() => {})
+      .then(() => {
+        const next = askAgain;
+        askingFull = askAgain = null;
+        const missed = next && got && (got.rev < next.rev || (got.rev === next.rev && got.error !== next.error));
+        return missed ? askFull(next) : undefined;
+      });
+    return askingFull;
+  }
+
+  /**
+   * Вместо документа приехал его номер (`full_body` в poller.rs): так при показе
+   * окна, смене отказа и там, где заплатки не хватает.
+   */
+  function applyFull(signal) {
+    if (signal.rev < stateRev) return;
+    if (signal.rev === stateRev && signal.error === rustError) { applyTick(signal); return; }
+    if (drag) { missedPatch = true; return; }
+    askFull(signal);
   }
 
   /**
@@ -4009,7 +4041,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Под перетаскиванием не накладывается: следующая посчитана уже от этой, и
     // после отпускания нужен полный (endDrag).
     if (drag) { missedPatch = true; return; }
-    if (patch.base !== stateRev) { askFull(); return; }
+    if (patch.base !== stateRev) { askFull(patch); return; }
     applyState({ state: window.StatePatch.apply(lastState, patch), error: patch.error, rev: patch.rev });
   }
 
@@ -4724,9 +4756,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * — сказать, кадр остаётся. Шлёт страница: GET кадра отметок не меняет.
    */
   async function unreadActive(frame) {
+    const seq = answersSeq;
+    // При показе окна список ещё едет (`full`): по прежней строке не решать.
+    await askingFull;
     const row = answersRow(frame.id);
     if (!window.PickerAnswers.wantsUnread(frame, row)) return;
-    const seq = answersSeq;
     const err = await markUnread(row);
     if (err) showNotice(`Mark unread failed: ${err}`);
     // Пока просьба шла, с кадра могли уйти — чужой перечитывать незачем.
@@ -10142,7 +10176,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
 
     // Ответ агрегатора приезжает событием: опросом распоряжается Rust.
+    // `state` шлёт только `web/shim.js` — своим опросом, Rust документ событием не шлёт.
     await listen(`state-${ROLE}`, (event) => applyState(event.payload));
+    // Вместо документа Rust шлёт его номер, а сам документ страница берёт командой.
+    await listen(`full-${ROLE}`, (event) => applyFull(event.payload));
     // Изменившийся документ — только отличиями от прошлого.
     await listen(`patch-${ROLE}`, (event) => applyPatch(event.payload));
     // Тот же ответ при неизменном документе — только время.

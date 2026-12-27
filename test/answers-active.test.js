@@ -36,7 +36,7 @@ function page({ first = frame({ active: true }), rows = [SEEN], unreadError = nu
     CONFIG: { answersIncludeSeen: true, windowHost: 'win' },
     answersState: PickerAnswers.errorState('Loading…'),
     answersSeq: 0,
-    answersLog: null, answersBusy: false, answersReopening: new Set(),
+    answersLog: null, askingFull: null, answersBusy: false, answersReopening: new Set(),
     answersEnding: false,
     answersDraft: null,
     answersPicks: new Map(),
@@ -120,6 +120,20 @@ test('сессии окна — «непросмотрено», затем ка�
   assert.deepStrictEqual(p.log.calls[2][1], { id: 's1', includeSeen: true, active: false });
   assert.strictEqual(p.ctx.answersState.frame.id, 's1');
   assert.strictEqual(p.ctx.answersState.hint, '');
+});
+
+// При показе окна список ещё едет (`full` → `state_now`): по прежней строке не решать.
+test('unread ждёт полный список и берёт строку из него', async () => {
+  const rows = [];
+  const p = page({ rows });
+  let arrive;
+  p.ctx.askingFull = new Promise((resolve) => { arrive = () => { rows.push(SEEN); resolve(); }; });
+  const done = p.ctx.loadAnswers(null, { active: true });
+  await new Promise(setImmediate);
+  assert.deepStrictEqual(p.commands(), ['answers_frame']);
+  arrive();
+  await done;
+  assert.deepStrictEqual(p.commands(), ['answers_frame', 'unread_session', 'answers_frame']);
 });
 
 // Версия кадра от `active` и отметки не зависит: перечитывание по id приносит

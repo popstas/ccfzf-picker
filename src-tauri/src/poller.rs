@@ -390,7 +390,7 @@ fn outgoing(sent: &mut Option<Doc>, now: Doc, force: bool) -> (&'static str, Val
             return ("patch", patch);
         }
     }
-    ("state", payload(&now))
+    ("full", full_body(&now))
 }
 
 /// Отпечаток для окон: метки строк ставятся после `fingerprint` и меняются со
@@ -407,6 +407,12 @@ fn stamped_print(fp: &str, state: &serde_json::Value) -> String {
 /// Тело `tick`: время ответа — странице по нему решать, стар ли список.
 fn tick_body(doc: &Doc) -> serde_json::Value {
     serde_json::json!({ "generated": doc.generated })
+}
+
+/// Тело `full`: сам документ страница забирает командой `state_now`. Событием его
+/// не слать — Tauri выполняет нагрузку как скрипт, ~2 МБ мусора за раз.
+fn full_body(doc: &Doc) -> serde_json::Value {
+    serde_json::json!({ "rev": doc.rev, "error": doc.error, "generated": doc.generated })
 }
 
 /// Отдать окнам то, что в кэше: изменившееся — `patch`, неизменное — `tick`.
@@ -446,7 +452,32 @@ fn payload(doc: &Doc) -> serde_json::Value {
     body
 }
 
-/// Кому уходит `state`: списку всегда (и скрытая его страница шлёт наборы
+/// `payload` строкой и без копии документа: копия стоила ~13 мс на показе окна.
+fn payload_json(doc: &Doc) -> String {
+    let error = Value::from(doc.error.as_str());
+    let state = serde_json::to_string(&Stamped(doc)).unwrap_or_else(|_| "null".into());
+    format!(r#"{{"error":{error},"rev":{},"state":{state}}}"#, doc.rev)
+}
+
+/// Документ по ссылке, с `generated` из `Doc`: в самом документе время старое.
+struct Stamped<'a>(&'a Doc);
+
+impl serde::Serialize for Stamped<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let Some(fields) = self.0.state.as_deref().and_then(Value::as_object) else {
+            return self.0.state.as_deref().serialize(serializer);
+        };
+        let mut map = serializer.serialize_map(None)?;
+        for (key, value) in fields.iter().filter(|(key, _)| *key != "generated") {
+            map.serialize_entry(key, value)?;
+        }
+        map.serialize_entry("generated", &self.0.generated)?;
+        map.end()
+    }
+}
+
+/// Кому уходят события о списке: списку всегда (и скрытая его страница шлёт наборы
 /// трекерам, открывает по проектному хоткею и чистит snooze), окнам Ask и
 /// Answer — только видимым: разбор ответа в скрытых копил бы один мусор.
 fn state_targets(visible: [bool; 4]) -> impl Iterator<Item = crate::Win> {
@@ -457,14 +488,14 @@ fn state_targets(visible: [bool; 4]) -> impl Iterator<Item = crate::Win> {
         .map(|(win, _)| win)
 }
 
-/// Имя события окна: `state-picker`, `tick-ask`… Своё у каждого: Tauri 2 исполняет
+/// Имя события окна: `full-picker`, `tick-ask`… Своё у каждого: Tauri 2 исполняет
 /// нагрузку в каждом webview со слушателем имени, кому бы `emit_to` ни слал, и
 /// скрытые Ask и Answer разбирали бы весь список на каждом такте.
 fn window_event(kind: &str, win: crate::Win) -> String {
     format!("{kind}-{}", win.label())
 }
 
-/// Дорога `state`, `patch` и `tick` из потока опроса. Звать без замка на кэше (`publish`).
+/// Дорога `full`, `patch` и `tick` из потока опроса. Звать без замка на кэше (`publish`).
 fn emit_windows(app: &tauri::AppHandle, kind: &str, body: &serde_json::Value) {
     for win in state_targets(crate::Win::ALL.map(|w| w.visible(app))) {
         let _ = app.emit_to(win.label(), &window_event(kind, win), body);
@@ -864,17 +895,26 @@ impl Poller {
         self.signal(Signal::Config);
     }
 
+    /// То же, что `snapshot`, готовым JSON — для `state_now`. Замок только на
+    /// копию `Doc` (документ в нём общий), не на сериализацию.
+    pub fn snapshot_json(&self) -> String {
+        let doc = self.cache.lock().unwrap().doc.clone();
+        payload_json(&doc)
+    }
+
     /// Что известно прямо сейчас — для команды `poll_now`.
     pub fn snapshot(&self) -> serde_json::Value {
         payload(&self.cache.lock().unwrap().doc)
     }
 
-    /// Снимок окну, которое сейчас покажут: скрытым Ask и Answer поток `state`
-    /// не слал. Зовётся из `show_window`, а не из потока по `Shown`: тот берётся
+    /// `full` окну, которое сейчас покажут: скрытым Ask и Answer поток событий
+    /// не шёл. Зовётся из `show_window`, а не из потока по `Shown`: тот берётся
     /// за сигнал лишь после идущего опроса по ssh.
     pub fn send_snapshot(&self, app: &tauri::AppHandle, win: crate::Win) {
         if win != crate::Win::Picker {
-            let _ = app.emit_to(win.label(), &window_event("state", win), self.snapshot());
+            // Отдельной строкой: замок на кэше не должен дожить до `emit_to`.
+            let body = full_body(&self.cache.lock().unwrap().doc);
+            let _ = app.emit_to(win.label(), &window_event("full", win), body);
         }
     }
 
@@ -927,13 +967,15 @@ mod tests {
         assert_eq!(targets([true, true, true, true]), [Picker, Ask, Answers]);
     }
 
-    /// Мимо `publish` и `send_snapshot` `state` не уходит.
+    /// Документ целиком событием не уходит: окнам идёт `full`, а сам он — ответом команды.
     #[test]
     fn state_has_no_other_senders() {
         let code = include_str!("poller.rs").split_once("mod tests {").unwrap().0;
-        assert_eq!(code.matches(r#""state", payload("#).count(), 1);
+        assert_eq!(code.matches("payload(&").count(), 1, "документ собирает только snapshot()");
+        assert_eq!(code.matches(r#"("full", full_body(&now))"#).count(), 1);
         assert_eq!(code.matches(r#"("patch", patch)"#).count(), 1);
-        assert_eq!(code.matches(r#"window_event("state", win), self.snapshot()"#).count(), 1);
+        assert_eq!(code.matches(r#"window_event("full", win), body)"#).count(), 1);
+        assert!(!code.contains(r#"window_event("state""#), "документ событием не шлётся");
         for old in [r#", "state", "#, r#"emit("state""#, r#", "tick", "#, r#", "patch", "#] {
             assert!(!code.contains(old), "событие без метки окна слышат все три: {old}");
             assert!(!include_str!("main.rs").contains(old));
@@ -948,8 +990,10 @@ mod tests {
         assert_eq!(window_event("state", Ask), "state-ask");
         assert_eq!(window_event("tick", Answers), "tick-answers");
         assert_eq!(window_event("patch", Picker), "patch-picker");
+        assert_eq!(window_event("full", Picker), "full-picker");
         let page = include_str!("../../sessions.html");
-        for kind in ["state", "patch", "tick"] {
+        // `state` Rust не шлёт, но его шлёт `web/shim.js`.
+        for kind in ["state", "full", "patch", "tick"] {
             assert!(page.contains(&format!("listen(`{kind}-${{ROLE}}`")), "{kind}: подписка не по метке окна");
             assert!(!page.contains(&format!("listen('{kind}")), "{kind}: подписка с именем, общим для окон");
         }
@@ -967,8 +1011,8 @@ mod tests {
             .into_iter()
             .map(|now| outgoing(&mut sent, now, false))
             .collect();
-        assert_eq!(out.iter().map(|o| o.0).collect::<Vec<_>>(), ["state", "tick", "patch", "tick", "patch"]);
-        assert_eq!(out[0].1["rev"], 1);
+        assert_eq!(out.iter().map(|o| o.0).collect::<Vec<_>>(), ["full", "tick", "patch", "tick", "patch"]);
+        assert_eq!(out[0].1, serde_json::json!({"rev": 1, "error": "", "generated": 1}));
         assert_eq!(out[1].1, serde_json::json!({"generated": 2}));
         let patch = serde_json::json!({
             "base": 1, "rev": 2, "generated": 3, "error": "",
@@ -983,12 +1027,13 @@ mod tests {
         let mut sent = None;
         outgoing(&mut sent, doc(1, 1, "x"), false);
         let refused = Doc { error: "ssh".into(), ..doc(1, 1, "x") };
-        assert_eq!(outgoing(&mut sent, refused, false).0, "state");
-        assert_eq!(outgoing(&mut sent, doc(1, 1, "x"), false).0, "state", "отказ кончился");
-        assert_eq!(outgoing(&mut sent, doc(1, 1, "x"), true).0, "state", "показ и poll_now — всегда документ");
+        let body = serde_json::json!({"rev": 1, "error": "ssh", "generated": 1});
+        assert_eq!(outgoing(&mut sent, refused, false), ("full", body));
+        assert_eq!(outgoing(&mut sent, doc(1, 1, "x"), false).0, "full", "отказ кончился");
+        assert_eq!(outgoing(&mut sent, doc(1, 1, "x"), true).0, "full", "показ и poll_now — всегда full");
         let broken = Doc { state: Some(Arc::new(serde_json::json!({"sessions": [{}]}))), ..doc(2, 1, "x") };
         let (kind, body) = outgoing(&mut sent, broken, false);
-        assert_eq!((kind, &body["rev"]), ("state", &serde_json::json!(2)));
+        assert_eq!((kind, &body["rev"]), ("full", &serde_json::json!(2)));
     }
 
     /// Номер — только на смену отпечатка, а время ответа свежее и без смены.
@@ -1005,6 +1050,11 @@ mod tests {
         cache.doc.generated = 9.into();
         assert_eq!(tick_body(&cache.doc), serde_json::json!({"generated": 9}));
         assert_eq!(payload(&cache.doc), serde_json::json!({"state": state(9), "error": "", "rev": 2}));
+        // Команда `state_now` отдаёт то же самое строкой, без копии документа.
+        let refused = Doc { error: "ssh \"x\"".into(), ..cache.doc.clone() };
+        for doc in [&cache.doc, &refused, &Doc::default()] {
+            assert_eq!(serde_json::from_str::<Value>(&payload_json(doc)).unwrap(), payload(doc));
+        }
     }
 
     #[test]
