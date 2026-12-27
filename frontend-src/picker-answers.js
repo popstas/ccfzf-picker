@@ -735,10 +735,13 @@
     const frame = { ...kept, waiting: next.waiting };
     const out = () => ({ state: { ...state, frame }, took: false });
     if ((was.id || null) !== (next.id || null)) return out();
+    const idle = was.kind === 'none' && !state.reply && !typed;
     if (shownOf(was) === shownOf(next)) {
-      return { state: { ...state, frame: { ...next, ...(was.last !== undefined && { last: was.last }) } }, took: false };
+      // У работающей новая версия при той же причине — вышло новое сообщение: тело берётся (лог
+      // перечитает страница), а прежнее сообщение стоит, пока читается.
+      return { state: { ...state, frame: { ...next, ...(was.last !== undefined && { last: was.last }) } }, took: idle && was.version !== next.version };
     }
-    if (was.kind === 'none' && !state.reply && !typed) return take();
+    if (idle) return take();
     const latest = isLatest(was);
     if (latest && next.kind !== 'none') frame.newer = true;
     if (shut(next) || shut(was)) {

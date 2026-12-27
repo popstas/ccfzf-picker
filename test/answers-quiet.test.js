@@ -109,3 +109,13 @@ test('forgetDone забывает ушедшие из очереди', () => {
   A.forgetDone(done, [{ id: 'a' }]);
   assert.deepStrictEqual([...done], ['a']);
 });
+
+test('работающая сессия, та же причина, новая версия — новое сообщение: тело берётся, прежнее сообщение пока на месте', () => {
+  const was = noneOf({ last: { text: 'old' } });
+  const out = merge(was, noneOf({ version: 'v2' }), {}, { hint: 'queued' });
+  assert.strictEqual(out.took, true);
+  assert.deepStrictEqual([out.state.frame.version, out.state.frame.last, out.state.hint], ['v2', { text: 'old' }, 'queued']);
+  for (const [next, opts, over] of [[noneOf(), {}, {}], [noneOf({ version: 'v2' }), { typed: true }, {}], [noneOf({ version: 'v2' }), {}, { reply: { text: '' } }]]) {
+    assert.strictEqual(merge(was, next, opts, over).took, false);
+  }
+});

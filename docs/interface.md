@@ -417,8 +417,9 @@ Under `the agent is working` the panel shows the session's last message with its
 time (`last message 05:47`): the newest text of the running turn, or the answer of
 the turn before when this one has written none yet. It is read from the session
 log a moment after the panel opens, and again on `Ctrl+R` (**Refresh** on the
-phone) and after a reply is sent; it does not update by itself. `Ctrl+↑` then
-goes to the answers before it. Claude Code does not always write a mid-turn
+phone) and after a reply is sent. By itself it is read again only when the
+session has finished a turn and started the next one while nothing is typed;
+within one turn it does not update. `Ctrl+↑` then goes to the answers before it. Claude Code does not always write a mid-turn
 remark to the log, so the window may already show something newer. If the log
 cannot be read, the panel stays as it is. Codex and agy show none.
 

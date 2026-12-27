@@ -199,3 +199,12 @@ test('^R без newer перечитывает показанный пункт',
   p.ctx.refreshAnswers();
   assert.strictEqual(p.calls[0].args.entry, 'i1');
 });
+
+test('новое сообщение работающей сессии — лог читается заново, прежнее не мигает', async () => {
+  const p = page({ ...WORKING, last: { text: 'old' } });
+  p.ctx.answersLog = { id: 's1', items: [] };
+  await tick(p, { ...WORKING, version: 'v2' });
+  assert.deepStrictEqual(p.ctx.answersState.frame.last, { text: 'old' });
+  assert.strictEqual(p.ctx.answersLog, null);
+  assert.strictEqual(p.ctx.lastShown, 1);
+});
