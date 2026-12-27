@@ -901,7 +901,7 @@
            иконки окна: строка имени — flex по `baseline`, а у SVG базовой
            линии нет, и контур вставал бы на неё нижним краем, выше букв со
            спуском. Не сжимается: ужимать надо имя, у него есть многоточие. */
-        .name .wtname {
+        .name .wtname, .name .apname {
             flex: 0 0 auto; align-self: center; display: inline-flex;
             margin-left: 5px; color: var(--fg-dim); font-weight: normal;
         }
@@ -941,6 +941,7 @@
         .row.task-title .name .deploy { align-self: flex-start; margin-top: 2.5px; }
         .row.task-title .name .vicon { align-self: flex-start; margin-top: 3px; }
         .row.task-title .name .wtname { align-self: flex-start; margin-top: 4px; }
+        .row.task-title .name .apname { align-self: flex-start; margin-top: 3px; }
         /* Вторая строка: имя сессии, его подписи и проект. */
         .sub { font-size: 11px; color: var(--fg-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sub .who { color: var(--fg-hover); }
@@ -2237,7 +2238,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml, snapshotNameHtml,
-    worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
+    autopilotNameHtml, worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
     taskStatusHtml, taskStatusBarHtml,
     visibleSubagents, subagentRowHtml, subagentMoreHtml,
   } = window.SessionGlyph;
@@ -2759,6 +2760,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Codex- и agy-сессия — знак вендора (или слово) у имени: Enter у неё
       // другой (без перехвата, продолжение через ccfzf). См. vendorNameHtml.
       vendorNameHtml(session, CONFIG.vendorMark, resolvedTheme()) +
+      // Автопилот head-сессии включён — см. autopilotNameHtml.
+      autopilotNameHtml(session) +
       // Сессия из git worktree — значок вплотную к имени, ветка и путь в
       // подсказке: см. worktreeNameHtml.
       worktreeNameHtml(session) +
@@ -5031,6 +5034,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // 4xx менеджер отвечает до печати; 5xx бывает и после неё (кадр после нажатия).
       return /status 4\d\d/.test(String(e)) ? { state: 'fail', why: String(e) } : { state: 'unclear' };
     }
+  }
+
+  const autopilotSending = new Set();
+
+  /**
+   * Пункт `Autopilot on / off`: фраза уходит тем же путём, что щит. Значок не
+   * трогается — его меняет только `--state`. Сам повтора не делает.
+   */
+  async function sendAutopilot(row) {
+    if (autopilotSending.has(row.id)) return;
+    autopilotSending.add(row.id);
+    const command = row.autopilot ? 'autopilot off' : 'autopilot on';
+    const { state, why } = await typeAllowed({ target: row.id, command });
+    autopilotSending.delete(row.id);
+    showNotice(state === 'done' ? `${command} sent`
+      : state === 'fail' ? why : 'check its window - the command may have been sent');
   }
 
   /**
@@ -8040,6 +8059,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Менеджер машины окна сворачивает его и прячет кнопку, пока сессии нечего
       // спросить; обратный пункт отметку снимает и поднимает окно.
       toggleBackground(row, action.restore === true);
+      return;
+    }
+    if (id === 'autopilot') {
+      sendAutopilot(row);
       return;
     }
     if (id === 'open-remote') {

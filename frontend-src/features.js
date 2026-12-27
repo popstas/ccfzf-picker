@@ -65,7 +65,7 @@
     ...hotkeyApi.BUILTIN_SHORTCUTS.filter(s => s.action).map(s => f(s.action, s.label)),
     ...vendorsApi.launchers().map(v => f(`${v.id}-new`, `Open in ${v.name}`)),
     ...vendorsApi.launchers().filter(v => v.continueItem).map(v => f(`${v.id}-continue`, `Continue in ${v.name}`)),
-    f('answer', 'Answer (menu)'), f('pr', 'Open PR'), f('plan', 'Open plan'), f('spec', 'Open spec'),
+    f('answer', 'Answer (menu)'), f('autopilot', 'Autopilot on/off', true), f('pr', 'Open PR'), f('plan', 'Open plan'), f('spec', 'Open spec'),
     f('unsnooze', 'Unsnooze'), f('reopen', 'Reopen session', true), f('attach', 'Copy reptyr command', true),
     f('resume', 'Resume in terminal'), f('auto-compact', 'Auto-compact switch'), f('close', 'Close session'),
     f('type', 'Project type'), f('tile', 'Tile windows'), f('cascade', 'Cascade windows'),

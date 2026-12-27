@@ -2196,6 +2196,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     headNameHtml: Glyph.headNameHtml,
     taskNameHtml: Glyph.taskNameHtml,
     taskTitleHtml: Glyph.taskTitleHtml,
+    autopilotNameHtml: Glyph.autopilotNameHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
     asksNameHtml: Glyph.asksNameHtml,
     answerNameHtml: Glyph.answerNameHtml,

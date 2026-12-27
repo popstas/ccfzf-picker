@@ -1050,6 +1050,17 @@
     return `<span class="wtname" title="${escapeHtml(title)}">${WORKTREE_SVG}</span>`;
   }
 
+  // Значок автопилота — перечёркнутый человек (вариант A, выбор Стаса 27.12).
+  // Без mask и id: значков на странице несколько.
+  const AUTOPILOT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<path fill="currentColor" stroke="none" d="M5.61 2.78A3 3 0 1 1 9.82 6.99ZM2.2 14.6C2.2 11.79 3.91 9.8 6.37 9.19L11.77 14.6Z"/>'
+    + '<path d="M2 2l12 12"/></svg>';
+
+  /** Значок у имени head-сессии с включённым автопилотом — или ничего. */
+  function autopilotNameHtml(session) {
+    return session?.autopilot === true ? `<span class="apname" title="Autopilot">${AUTOPILOT_SVG}</span>` : '';
+  }
+
   /**
    * Метка «?» у имени: в последнем ответе есть вопросы, и они ждут человека.
    *
@@ -1445,7 +1456,7 @@
     TERMINAL_GLYPHS, terminalOf,
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml,
-    worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, snapshotNameHtml,
+    autopilotNameHtml, worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, snapshotNameHtml,
     DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
     taskStatusHtml, taskStatusBarHtml, taskStatusParts,

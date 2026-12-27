@@ -1132,3 +1132,16 @@ test('заголовкам секции и подсписка не предла�
     assert.deepStrictEqual(availableActions({ kind, sectionKey: 'x' }, CONFIGURED, { os: 'linux' }), [], kind);
   }
 });
+
+// ── Autopilot head-сессии ───────────────────────────────────────────────────
+
+test('Autopilot on / off — только по полю autopilot, на Windows, у живой строки с окном здесь', () => {
+  const row = { id: 's1', live: true, autopilot: false };
+  const item = (r, opts = { os: 'windows', windowHere: true }) => availableActions(r, {}, opts).find(a => a.id === 'autopilot');
+  assert.deepStrictEqual(item(row), { id: 'autopilot', label: 'Autopilot on' });
+  assert.deepStrictEqual(item({ ...row, autopilot: true }), { id: 'autopilot', label: 'Autopilot off' });
+  assert.strictEqual(item({ id: 's1', live: true }), undefined, 'старый ccfzf');
+  assert.strictEqual(item({ ...row, live: false }), undefined, 'печатать некуда');
+  assert.strictEqual(item(row, { os: 'windows' }), undefined, 'окна здесь нет');
+  assert.strictEqual(item(row, { os: 'macos', windowHere: true }), undefined, 'менеджер ответов только на Windows');
+});

@@ -554,6 +554,9 @@
           taskStatus: taskStatusOf(s.taskStatus),
           // Сессия из git worktree — см. worktreeOf.
           worktree: worktreeOf(s.worktree),
+          // Автопилот head-сессии; `null` — поля нет (старый ccfzf, не head),
+          // и тогда нет ни значка, ни пункта меню.
+          autopilot: typeof s.autopilot === 'boolean' ? s.autopilot : null,
           // Цели выкатки, которые сессия держит захватом, — см. deployOf.
           // Поле самой сессии, а не записи агента: захват ставит человек или
           // скрипт выкатки, а не хук.
