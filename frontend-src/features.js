@@ -108,6 +108,7 @@
     f('answers.open', 'Answer: go to the window (e)'), f('answers.dismiss', 'Answer: close (Esc)'),
     f('answers.zoom', 'Answer: text size'), f('answers.refresh', 'Answer: refresh'),
     f('answers.allow', 'Answer: allow a command'), f('answers.copy', 'Answer: copy code'),
+    f('answers.compact', 'Answer: compact and send a prompt'),
     f('answers.link', 'Answer: open a link'), f('answers.command', 'Answer: / skill suggestion'),
     f('answers.mention', 'Answer: @ session mention'),
     f('answers.deck', 'Answer: action from the deck'),

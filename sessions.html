@@ -161,6 +161,15 @@
         #answers .ans-copy.done { color: var(--ok); }
         #answers .ans-copy svg { display: block; width: 14px; height: 14px; }
         #answers .ans-copy:not(.done) svg + svg, #answers .ans-copy.done svg:first-child { display: none; }
+        /* «Compact, then continue»: видна всегда, текст блока обтекает; копирование — левее. */
+        #answers .ans-compact { float: right; margin: -2px -4px 0 6px; padding: 3px; font-size: 14px; color: var(--fg-dim); background: var(--row-active); border: 0; border-radius: 4px; cursor: pointer; }
+        #answers .ans-compact:hover { color: var(--fg-strong); }
+        #answers .ans-compact.busy { opacity: .45; }
+        #answers .ans-compact.done { color: var(--ok); }
+        #answers .ans-compact.fail { color: var(--danger); }
+        #answers .ans-compact svg { display: block; height: 14px; }
+        #answers .ans-compact:not(.done) svg + svg, #answers .ans-compact.done svg:first-child { display: none; }
+        #answers .ans-compact + .ans-copy { right: 36px; }
         #answers .ans-msg blockquote { margin: var(--ans-par-space) 0; padding: 1px 0 1px 12px; border-left: 3px solid var(--fg-dimmer); }
         #answers .ans-msg blockquote > :first-child { margin-top: 0; }
         #answers .ans-msg blockquote > :last-child { margin-bottom: 0; }
@@ -1695,6 +1704,8 @@
   const answersAsks = new Map();
   // Щиты «разрешить»: ключ `allowStateKey` → `busy`, `done`, `fail`, `unclear`.
   const answersAllowed = new Map();
+  // Кнопки compact: ключ «id сессии + текст блока» → `busy`, `done`, `fail`.
+  const answersCompacted = new Map();
   // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
   // ключи, чьи изменения туда ещё не переложены.
   let answersDrafts = [];
@@ -5010,7 +5021,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   }
 
-  async function sendAnswers(body, { generated = false, stay = false } = {}) {
+  async function sendAnswers(body, { generated = false, stay = false, settled } = {}) {
     if (answersBusy || answersReopening.has(body.id)) return;
     // Кадр закрытой сессии: отправка её поднимает и идёт долго.
     const reopen = !!answersState.frame?.resumable;
@@ -5052,6 +5063,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       });
       // Дальше синхронно: принятый кадр вправе забрать набранное.
       release();
+      settled?.(reply);
       // До проверок ниже: напечатанное убирается и тогда, когда с кадра ушли.
       if (reply && reply.result === 'sent') {
         // Без списка такт опроса — 10 с, а точка состояния в шапке ждала бы его.
@@ -5117,6 +5129,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
     } catch (e) {
       release();
+      settled?.(null, e);
       carry();
       keepDraft(key);
       adopt();
@@ -5224,6 +5237,44 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (!here || trouble || answersDraft) return;
     }
     applyAnswers(window.PickerAnswers.allowAnswered(answersState, n, notesNow()));
+  }
+
+  /**
+   * Кнопка compact блока кода (Стас 27.12): менеджер печатает `/compact`, затем
+   * текст блока. Черновики не трогаются; при открытом поле клик ничего не шлёт.
+   */
+  async function compactFromAnswers(button) {
+    if (answersBusy || answersEnding || sendingThis() || answersDraft || answersState.reply) return;
+    const A = window.PickerAnswers;
+    const frame = answersState.frame || {};
+    // Порядок в `<pre>`: эта кнопка, копирование, код.
+    const text = A.blockText(button.nextElementSibling.nextElementSibling.textContent);
+    const key = JSON.stringify([frame.id, text]);
+    if (answersCompacted.has(key)) return;
+    globalThis.used?.('answers.compact');
+    answersCompacted.set(key, 'busy');
+    // Причина неясного исхода; `null` — исход ясен.
+    let unclear = null;
+    await sendAnswers({ ...A.sendOf(frame), picks: [], notes: text, compactFirst: true }, {
+      generated: true,
+      settled: (reply, error) => {
+        // 400 — менеджер отказал до печати.
+        if (error && !/status 400\b/.test(String(error))) unclear = String(error);
+        else if (reply?.result === 'unclear') unclear = reply.reason || '';
+        if (unclear !== null) answersCompacted.set(key, 'fail');
+        else if (reply?.result === 'sent') answersCompacted.set(key, 'done');
+        else answersCompacted.delete(key);
+      },
+    });
+    if (unclear === null) return;
+    // `try`, а не `then`: в веб-версии по http `navigator.clipboard` нет.
+    let copied = true;
+    try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+    const note = A.compactNote(unclear, copied);
+    showNotice(note);
+    if (answersState?.frame?.id !== frame.id) return;
+    answersState = { ...answersState, hint: note };
+    render();
   }
 
   /**
@@ -6215,7 +6266,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Shift по пути и заметке — это «открыть», а не продление выделения.
    */
   function answersMouseDown(e) {
-    if (e.target.closest('.ans-copy')
+    if (e.target.closest('.ans-copy') || e.target.closest('.ans-compact')
       || (e.detail > 1 && e.target.closest('.ans-opt'))
       || (e.shiftKey && e.target.closest('.md-link[data-path], .md-link[data-note]'))) e.preventDefault();
   }
@@ -6247,6 +6298,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (copy) {
       globalThis.used?.('answers.copy');
       copyCode(copy);
+      return;
+    }
+    const compact = e.target.closest('.ans-compact');
+    if (compact) {
+      compactFromAnswers(compact);
       return;
     }
     const el = e.target.closest('.ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
@@ -6433,6 +6489,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       vault: window.PathMap.vaultOf(row, obsidianVaults),
       asks: answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)),
       allowed: allow => answersAllowed.get(allowStateKey(answersState.frame, allow)) || '',
+      compacted: text => answersCompacted.get(JSON.stringify([answersState.frame?.id, text])) || '',
       canClarify: !clarifyRefusal(answersState.frame),
       dimAnswered: CONFIG.answersDimAnswered,
       logKeys: hasLog(answersState.frame),
