@@ -333,7 +333,8 @@ function endDragWith(ctx) {
   const full = {
     dropLine: { classList: { remove: () => {} } }, clearDropZones: () => {},
     applyState: () => calls.push('applyState'), regroup: () => calls.push('regroup'),
-    render: () => calls.push('render'), heldState: null, ...ctx,
+    render: () => calls.push('render'), askFull: () => calls.push('askFull'),
+    heldState: null, missedPatch: false, ...ctx,
   };
   vm.createContext(full);
   vm.runInContext(`${sourceOf('endDrag')}\nendDrag();`, full, { filename: 'sessions.html' });
@@ -354,4 +355,11 @@ test('перегруппировка после переноса типа — и
   // Обычный перенос без типов — прежнее поведение.
   assert.deepStrictEqual(endDragWith({ drag: { moved: true }, heldState: { state: null } }), ['applyState']);
   assert.deepStrictEqual(endDragWith({ drag: { moved: true } }), ['render']);
+});
+
+test('заплатки, пропущенные под перетаскиванием, догоняются полным после отпускания', () => {
+  // Даже если больше ничего не меняется и заплаток не придёт.
+  assert.deepStrictEqual(endDragWith({ drag: { moved: true }, missedPatch: true }), ['render', 'askFull']);
+  assert.deepStrictEqual(endDragWith({ drag: { moved: true }, missedPatch: true, heldState: { state: null } }),
+    ['applyState', 'askFull']);
 });

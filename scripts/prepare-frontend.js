@@ -16,6 +16,7 @@ const FILES = [
   // Перед state-shape: тот берёт Vendors из globalThis на загрузке.
   'frontend-src/vendors.js',
   'frontend-src/state-shape.js',
+  'frontend-src/state-patch.js',
   'frontend-src/session-agent.js',
   'frontend-src/session-list.js',
   // Перед session-windows: тот берёт StaleItems из globalThis на загрузке.

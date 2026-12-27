@@ -238,11 +238,11 @@ fn accept(
     visible: bool,
     cache: &Mutex<Cache>,
     prev_fingerprint: &mut Option<String>,
-    sent: &mut Option<Stamp>,
+    sent: &mut Option<Doc>,
 ) -> bool {
     let (state, error) = combine(parts);
     let Some(mut state) = state else {
-        cache.lock().unwrap().error = error;
+        cache.lock().unwrap().doc.error = error;
         // Показанному окну об отказе говорим сразу; скрытому — некому, и оно
         // узнает при показе.
         if visible {
@@ -265,12 +265,7 @@ fn accept(
         crate::place_order::mark_working_below(&mut state, &config, &snooze, now);
     }
     let print = stamped_print(&fp, &state);
-    {
-        let mut cache = cache.lock().unwrap();
-        cache.state = Some(state);
-        cache.error = error;
-        cache.print = print;
-    }
+    cache.lock().unwrap().put(state, print, error);
     publish(app, cache, sent, false);
     changed
 }
@@ -348,22 +343,54 @@ enum Signal {
 /// список — значит гасить работающий пикер из-за чужой сети.
 #[derive(Default)]
 struct Cache {
-    state: Option<serde_json::Value>,
-    error: String,
-    /// Отпечаток `state` без «сейчас», но с метками строк: по нему решается,
-    /// слать ли окнам документ заново (`needs_state`).
+    doc: Doc,
+    /// Отпечаток `doc.state` без «сейчас», но с метками строк.
     print: String,
 }
 
-/// Чем один отправленный `state` отличается от другого.
-type Stamp = (String, String);
+/// Что окнам отдать на этот миг. Клонируется дёшево: документ общий.
+#[derive(Clone, Default)]
+struct Doc {
+    state: Option<Arc<Value>>,
+    /// Время ответа — рядом: освежается без копии документа, а в `state` старое.
+    generated: Value,
+    error: String,
+    /// Номер документа: растёт, когда сменился отпечаток. По нему страница
+    /// узнаёт, от того ли документа посчитана заплатка.
+    rev: u64,
+}
 
-/// Слать ли окнам полный `state`. `false` — с прошлой отправки изменилось только
-/// «сейчас», и хватит `tick`. `force` — показ окна, `poll_now`, смена настроек.
-fn needs_state(sent: &mut Option<Stamp>, now: Stamp, force: bool) -> bool {
-    let full = force || sent.as_ref() != Some(&now);
-    *sent = Some(now);
-    full
+impl Cache {
+    /// Под одним замком: снимок из другого потока обязан нести номер своего
+    /// документа.
+    fn put(&mut self, state: Value, print: String, error: String) {
+        if self.print != print {
+            self.print = print;
+            self.doc.rev += 1;
+        }
+        self.doc.generated = state.get("generated").cloned().unwrap_or_default();
+        self.doc.state = Some(Arc::new(state));
+        self.doc.error = error;
+    }
+}
+
+/// Что слать: имя события и тело. `sent` — прошлая отправка, от неё считается
+/// заплатка. `force` — показ окна, `poll_now`, смена настроек.
+fn outgoing(sent: &mut Option<Doc>, now: Doc, force: bool) -> (&'static str, Value) {
+    if let Some(last) = sent.replace(now.clone()).filter(|last| !force && last.error == now.error) {
+        if last.rev == now.rev {
+            return ("tick", tick_body(&now));
+        }
+        let both = last.state.as_deref().zip(now.state.as_deref());
+        if let Some(mut patch) = both.and_then(|(old, new)| crate::state_patch::diff(old, new)) {
+            patch["base"] = last.rev.into();
+            patch["rev"] = now.rev.into();
+            patch["generated"] = now.generated;
+            patch["error"] = now.error.into();
+            return ("patch", patch);
+        }
+    }
+    ("state", payload(&now))
 }
 
 /// Отпечаток для окон: метки строк ставятся после `fingerprint` и меняются со
@@ -378,22 +405,16 @@ fn stamped_print(fp: &str, state: &serde_json::Value) -> String {
 }
 
 /// Тело `tick`: время ответа — странице по нему решать, стар ли список.
-fn tick_body(cache: &Cache) -> serde_json::Value {
-    serde_json::json!({ "generated": cache.state.as_ref().and_then(|s| s.get("generated")).cloned() })
+fn tick_body(doc: &Doc) -> serde_json::Value {
+    serde_json::json!({ "generated": doc.generated })
 }
 
-/// Отдать окнам то, что в кэше: документ, а неизменный — одним `tick`. Замок на
-/// кэше отпускается до отправки: `is_visible` ждёт главного потока, а тот берёт
-/// тот же замок в `snapshot`.
-fn publish(app: &tauri::AppHandle, cache: &Mutex<Cache>, sent: &mut Option<Stamp>, force: bool) {
-    let (event, body) = {
-        let cache = cache.lock().unwrap();
-        if needs_state(sent, (cache.print.clone(), cache.error.clone()), force) {
-            ("state", payload(&cache))
-        } else {
-            ("tick", tick_body(&cache))
-        }
-    };
+/// Отдать окнам то, что в кэше: изменившееся — `patch`, неизменное — `tick`.
+/// Замок на кэше отпускается до разницы и отправки: `is_visible` ждёт главного
+/// потока, а тот берёт тот же замок в `snapshot`.
+fn publish(app: &tauri::AppHandle, cache: &Mutex<Cache>, sent: &mut Option<Doc>, force: bool) {
+    let doc = cache.lock().unwrap().doc.clone();
+    let (event, body) = outgoing(sent, doc, force);
     emit_windows(app, event, &body);
 }
 
@@ -414,11 +435,15 @@ pub struct Poller {
     next_snooze_due: Arc<AtomicU64>,
 }
 
-fn payload(cache: &Cache) -> serde_json::Value {
-    serde_json::json!({
-        "state": cache.state.clone(),
-        "error": cache.error.clone(),
-    })
+fn payload(doc: &Doc) -> serde_json::Value {
+    let mut state = doc.state.as_deref().cloned().unwrap_or_default();
+    if state.is_object() {
+        state["generated"] = doc.generated.clone();
+    }
+    let mut body = serde_json::json!({ "error": doc.error, "rev": doc.rev });
+    // Присваиванием, а не внутри `json!`: тот скопировал бы документ ещё раз.
+    body["state"] = state;
+    body
 }
 
 /// Кому уходит `state`: списку всегда (и скрытая его страница шлёт наборы
@@ -439,7 +464,7 @@ fn window_event(kind: &str, win: crate::Win) -> String {
     format!("{kind}-{}", win.label())
 }
 
-/// Дорога `state` и `tick` из потока опроса. Звать без замка на кэше (`publish`).
+/// Дорога `state`, `patch` и `tick` из потока опроса. Звать без замка на кэше (`publish`).
 fn emit_windows(app: &tauri::AppHandle, kind: &str, body: &serde_json::Value) {
     for win in state_targets(crate::Win::ALL.map(|w| w.visible(app))) {
         let _ = app.emit_to(win.label(), &window_event(kind, win), body);
@@ -563,7 +588,7 @@ impl Poller {
             let mut visible = false;
             let mut delay = BACKGROUND_MIN;
             let mut prev_fingerprint: Option<String> = None;
-            let mut sent: Option<Stamp> = None;
+            let mut sent: Option<Doc> = None;
             // Номер шага и момент действия. Якорь, а не флаг: опрос
             // отмеряется от `Opened`, и чем бы поток ни разбудили посреди
             // расписания, точки опроса не сдвигаются.
@@ -597,7 +622,7 @@ impl Poller {
                     // (здесь, sessions.html и settings-form.js), — намеренно
                     // дословно один и тот же: разная формулировка одной и той
                     // же беды читалась бы как две разных.
-                    cache.error =
+                    cache.doc.error =
                         "no source: set the host with sessions, or turn on sessions from this machine"
                             .to_string();
                     drop(cache);
@@ -641,7 +666,7 @@ impl Poller {
                         // показе, той же дорогой, что и отказ опроса. Удача
                         // строку чистит: ssh, который только что ответил, —
                         // это ответ и на прошлую жалобу.
-                        thread_cache.lock().unwrap().error = error;
+                        thread_cache.lock().unwrap().doc.error = error;
                         last_dump = Some(std::time::Instant::now());
                     }
                 } else if !idle && due {
@@ -735,8 +760,8 @@ impl Poller {
                                 // от потока на свои секунды.
                                 let parts = parts_of(&sources, &polled, &streams, &[]);
                                 let generated = crate::merge_state::oldest_generated(parts.iter().filter_map(|p| p.1.as_ref().ok().copied()));
-                                if let (Some(state), Some(g)) = (thread_cache.lock().unwrap().state.as_mut(), generated) {
-                                    state["generated"] = g.clone();
+                                if let Some(g) = generated {
+                                    thread_cache.lock().unwrap().doc.generated = g.clone();
                                 }
                                 publish(&app, &thread_cache, &mut sent, false);
                             }
@@ -841,7 +866,7 @@ impl Poller {
 
     /// Что известно прямо сейчас — для команды `poll_now`.
     pub fn snapshot(&self) -> serde_json::Value {
-        payload(&self.cache.lock().unwrap())
+        payload(&self.cache.lock().unwrap().doc)
     }
 
     /// Снимок окну, которое сейчас покажут: скрытым Ask и Answer поток `state`
@@ -907,8 +932,9 @@ mod tests {
     fn state_has_no_other_senders() {
         let code = include_str!("poller.rs").split_once("mod tests {").unwrap().0;
         assert_eq!(code.matches(r#""state", payload("#).count(), 1);
+        assert_eq!(code.matches(r#"("patch", patch)"#).count(), 1);
         assert_eq!(code.matches(r#"window_event("state", win), self.snapshot()"#).count(), 1);
-        for old in [r#", "state", "#, r#"emit("state""#, r#", "tick", "#] {
+        for old in [r#", "state", "#, r#"emit("state""#, r#", "tick", "#, r#", "patch", "#] {
             assert!(!code.contains(old), "событие без метки окна слышат все три: {old}");
             assert!(!include_str!("main.rs").contains(old));
         }
@@ -921,24 +947,64 @@ mod tests {
         assert_eq!(window_event("state", Picker), "state-picker");
         assert_eq!(window_event("state", Ask), "state-ask");
         assert_eq!(window_event("tick", Answers), "tick-answers");
+        assert_eq!(window_event("patch", Picker), "patch-picker");
         let page = include_str!("../../sessions.html");
-        for kind in ["state", "tick"] {
+        for kind in ["state", "patch", "tick"] {
             assert!(page.contains(&format!("listen(`{kind}-${{ROLE}}`")), "{kind}: подписка не по метке окна");
             assert!(!page.contains(&format!("listen('{kind}")), "{kind}: подписка с именем, общим для окон");
         }
     }
 
+    fn doc(rev: u64, generated: u64, title: &str) -> Doc {
+        let state = serde_json::json!({"generated": 1, "sessions": [{"id": "a", "title": title}]});
+        Doc { state: Some(Arc::new(state)), generated: generated.into(), error: String::new(), rev }
+    }
+
     #[test]
-    fn an_unchanged_document_is_sent_once_and_then_ticks() {
+    fn an_unchanged_document_ticks_and_a_changed_one_goes_as_a_patch() {
         let mut sent = None;
-        let stamp = |print: &str, error: &str| (print.to_string(), error.to_string());
-        let same: Vec<bool> = (0..10).map(|_| needs_state(&mut sent, stamp("a", ""), false)).collect();
-        assert_eq!(same, [true, false, false, false, false, false, false, false, false, false]);
-        // Изменилась сессия, отказ, его конец, метка продления — документ заново.
-        for now in [stamp("b", ""), stamp("b", "ssh"), stamp("b", ""), stamp("b\nid", "")] {
-            assert!(needs_state(&mut sent, now, false));
-        }
-        assert!(needs_state(&mut sent, stamp("b\nid", ""), true), "показ и poll_now — всегда документ");
+        let out: Vec<_> = [doc(1, 1, "x"), doc(1, 2, "x"), doc(2, 3, "y"), doc(2, 4, "y"), doc(3, 5, "z")]
+            .into_iter()
+            .map(|now| outgoing(&mut sent, now, false))
+            .collect();
+        assert_eq!(out.iter().map(|o| o.0).collect::<Vec<_>>(), ["state", "tick", "patch", "tick", "patch"]);
+        assert_eq!(out[0].1["rev"], 1);
+        assert_eq!(out[1].1, serde_json::json!({"generated": 2}));
+        let patch = serde_json::json!({
+            "base": 1, "rev": 2, "generated": 3, "error": "",
+            "rows": [[0, {"id": "a", "title": "y"}]], "removed": [], "fields": {}, "dropped": [],
+        });
+        assert_eq!(out[2].1, patch);
+        assert_eq!(out[4].1["base"], out[2].1["rev"]);
+    }
+
+    #[test]
+    fn a_refusal_a_show_and_an_inexpressible_change_go_whole() {
+        let mut sent = None;
+        outgoing(&mut sent, doc(1, 1, "x"), false);
+        let refused = Doc { error: "ssh".into(), ..doc(1, 1, "x") };
+        assert_eq!(outgoing(&mut sent, refused, false).0, "state");
+        assert_eq!(outgoing(&mut sent, doc(1, 1, "x"), false).0, "state", "отказ кончился");
+        assert_eq!(outgoing(&mut sent, doc(1, 1, "x"), true).0, "state", "показ и poll_now — всегда документ");
+        let broken = Doc { state: Some(Arc::new(serde_json::json!({"sessions": [{}]}))), ..doc(2, 1, "x") };
+        let (kind, body) = outgoing(&mut sent, broken, false);
+        assert_eq!((kind, &body["rev"]), ("state", &serde_json::json!(2)));
+    }
+
+    /// Номер — только на смену отпечатка, а время ответа свежее и без смены.
+    #[test]
+    fn the_number_grows_with_the_print_and_the_time_with_every_answer() {
+        let mut cache = Cache::default();
+        let state = |generated: u64| serde_json::json!({"generated": generated, "sessions": []});
+        cache.put(state(1), "a".into(), String::new());
+        cache.put(state(2), "a".into(), String::new());
+        assert_eq!((cache.doc.rev, cache.doc.generated.as_u64()), (1, Some(2)));
+        cache.put(state(3), "b".into(), String::new());
+        assert_eq!(cache.doc.rev, 2);
+        // `Took::Same` освежает только `generated`, документ не трогая.
+        cache.doc.generated = 9.into();
+        assert_eq!(tick_body(&cache.doc), serde_json::json!({"generated": 9}));
+        assert_eq!(payload(&cache.doc), serde_json::json!({"state": state(9), "error": "", "rev": 2}));
     }
 
     #[test]
@@ -991,12 +1057,6 @@ mod tests {
         assert_ne!(prints[0], prints[1]);
         assert_ne!(prints[0], prints[2]);
         assert_ne!(prints[1], prints[2]);
-    }
-
-    #[test]
-    fn a_tick_carries_the_time_of_the_answer_only() {
-        let cache = Cache { state: Some(serde_json::json!({"generated": 7, "sessions": []})), ..Cache::default() };
-        assert_eq!(tick_body(&cache), serde_json::json!({"generated": 7}));
     }
 
     /// Показ: снимок — до `show()` и до события, по которому страница открывает
