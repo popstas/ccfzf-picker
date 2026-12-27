@@ -1,7 +1,7 @@
 //! Окно View: картинки и markdown вместо PowerToys Peek.
 //!
 //! Окно создаётся по требованию (первое открытие или наведение на ссылку), после
-//! гашения живёт скрытым `KEEP_HIDDEN` и уничтожается — ради памяти. Гашение,
+//! гашения живёт скрытым `view.keepMinutes` и уничтожается — ради памяти. Гашение,
 //! фокус, pin и подложка достаются ему как четвёртому члену `Win`.
 
 use std::io::Read;
@@ -15,7 +15,7 @@ use tauri::{Emitter, Manager};
 
 use crate::{local_path, Win};
 
-/// Сколько скрытое окно ждёт следующего открытия.
+/// Сколько скрытое окно ждёт следующего открытия без `view.keepMinutes`.
 const KEEP_HIDDEN: Duration = Duration::from_secs(600);
 /// Больше этого страница файл не получает.
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
@@ -112,8 +112,8 @@ pub(crate) fn hidden(app: &tauri::AppHandle) {
     expire_later(app);
 }
 
-/// Уничтожить окно через `KEEP_HIDDEN`, если до тех пор его не тронули. Поток
-/// один: наведений за десять минут бывают десятки.
+/// Уничтожить окно по истечении `keep_hidden`, если до тех пор его не тронули.
+/// Поток один: наведений за это время бывают десятки.
 fn expire_later(app: &tauri::AppHandle) {
     let state = app.state::<View>();
     let gen = state.gen.fetch_add(1, Ordering::SeqCst) + 1;
@@ -121,7 +121,9 @@ fn expire_later(app: &tauri::AppHandle) {
         let (tx, rx) = mpsc::channel();
         let app = app.clone();
         std::thread::spawn(move || {
-            while let Some(gen) = settled(&rx, KEEP_HIDDEN) {
+            // Конфиг читается на каждый отсчёт: новый срок берётся без перезапуска.
+            let keep = || keep_hidden(&crate::load_config().unwrap_or_default());
+            while let Some(gen) = settled(&rx, keep) {
                 destroy_if_expired(&app, gen);
             }
         });
@@ -130,12 +132,23 @@ fn expire_later(app: &tauri::AppHandle) {
     let _ = timer.send(gen);
 }
 
+/// Срок жизни скрытого окна: `view.keepMinutes`, числом или строкой. Вне 0.1..неделя
+/// и мусор — `KEEP_HIDDEN`; те же границы в `config-shape.js`.
+fn keep_hidden(config: &Value) -> Duration {
+    let value = &config["view"]["keepMinutes"];
+    value
+        .as_f64()
+        .or_else(|| value.as_str()?.trim().replace(',', ".").parse().ok())
+        .filter(|minutes| (0.1..=10080.0).contains(minutes))
+        .map_or(KEEP_HIDDEN, |minutes| Duration::from_secs_f64(minutes * 60.0))
+}
+
 /// Дождаться, пока просьбы об отсчёте не прекратятся на `keep`, и вернуть
 /// последнюю; `None` — просить больше некому.
-fn settled(rx: &mpsc::Receiver<u64>, keep: Duration) -> Option<u64> {
+fn settled(rx: &mpsc::Receiver<u64>, keep: impl Fn() -> Duration) -> Option<u64> {
     let mut gen = rx.recv().ok()?;
     loop {
-        match rx.recv_timeout(keep) {
+        match rx.recv_timeout(keep()) {
             Ok(next) => gen = next,
             Err(mpsc::RecvTimeoutError::Timeout) => return Some(gen),
             Err(mpsc::RecvTimeoutError::Disconnected) => return None,
@@ -247,7 +260,7 @@ mod tests {
         for gen in [1, 2, 3] {
             tx.send(gen).unwrap();
         }
-        assert_eq!(settled(&rx, Duration::from_millis(20)), Some(3));
+        assert_eq!(settled(&rx, || Duration::from_millis(20)), Some(3));
         let late = std::thread::spawn({
             let tx = tx.clone();
             move || {
@@ -257,10 +270,24 @@ mod tests {
                 }
             }
         });
-        assert_eq!(settled(&rx, Duration::from_millis(500)), Some(5));
+        assert_eq!(settled(&rx, || Duration::from_millis(500)), Some(5));
         late.join().unwrap();
         drop(tx);
-        assert_eq!(settled(&rx, Duration::from_millis(20)), None);
+        assert_eq!(settled(&rx, || Duration::from_millis(20)), None);
+    }
+
+    #[test]
+    fn срок_жизни_скрытого_окна_берётся_из_конфига() {
+        let keep = |view: Value| keep_hidden(&json!({ "view": view })).as_secs();
+        assert_eq!(keep_hidden(&json!({})).as_secs(), 600);
+        assert_eq!(keep(json!({ "keepMinutes": 1 })), 60);
+        assert_eq!(keep(json!({ "keepMinutes": 0.5 })), 30);
+        // Окно настроек пишет число, рука может написать строку.
+        assert_eq!(keep(json!({ "keepMinutes": "2" })), 120);
+        assert_eq!(keep(json!({ "keepMinutes": "1,5" })), 90);
+        for bad in [json!(0), json!(-1), json!("abc"), json!(1e300), json!(null)] {
+            assert_eq!(keep(json!({ "keepMinutes": bad })), 600, "{bad}");
+        }
     }
 
     #[test]

@@ -177,7 +177,7 @@
     },
     // Чем открывать картинки и markdown: своим окном (`view`) или PowerToys
     // Peek. Решает Rust (`wants_view`): всё, кроме `peek`, — своё окно.
-    view: { images: 'view', markdown: 'view' },
+    view: { images: 'view', markdown: 'view', keepMinutes: 10 },
     // Модификаторы окна быстрого ввода задачи; разбор и встроенный список —
     // picker-ask.js. `modifiers: null` значит «ключа нет».
     ask: { modifiers: null },
@@ -613,6 +613,8 @@
       view: {
         images: src.view?.images === 'peek' ? 'peek' : 'view',
         markdown: src.view?.markdown === 'peek' ? 'peek' : 'view',
+        // Границы те же, что у `keep_hidden` в `view.rs`: от 6 секунд до недели.
+        keepMinutes: decimalIn(src.view?.keepMinutes, 0.1, 10080, DEFAULTS.view.keepMinutes),
       },
       ask: normalizeAsk(src.ask),
       // Модель Ctrl+Enter окна ввода и запасная на случай, когда она совпала с основной.

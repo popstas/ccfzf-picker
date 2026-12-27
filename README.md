@@ -165,7 +165,8 @@ and a session opens in the terminal of your choice.
 - **View pictures and markdown** (Windows) — `png jpg jpeg gif webp svg bmp`
   and `md markdown` open in a window of the picker instead of PowerToys Peek:
   the window is kept ready after the first use (and prepared when the mouse is
-  over a link), so it appears at once, and is destroyed after 10 minutes hidden.
+  over a link), so it appears at once, and is destroyed after 10 minutes hidden
+  (`view.keepMinutes`).
   `Ctrl`+wheel or `Ctrl =` / `-` / `0` zoom (the markdown text size is
   remembered, the picture scale is not), `Alt`+arrows resize it, `Esc` closes it
   and leaves Answer as it was. From a terminal or a script,

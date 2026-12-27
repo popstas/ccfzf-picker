@@ -104,8 +104,8 @@ and `Shift`+click (Obsidian) work as before.
 
 - The window is not created at picker start. It appears on the first open, or is
   prepared, hidden, when the mouse is over a suitable link in Answer. Closed, it
-  stays for 10 minutes and is then destroyed; a new open or hover restarts the
-  count.
+  stays for 10 minutes (`view.keepMinutes`) and is then destroyed; a new open or
+  hover restarts the count.
 - `Esc` and `Alt+F4` close only the View window; Answer under it keeps its draft
   and gets the focus back. Losing focus to another application and pin work as
   for the other windows.

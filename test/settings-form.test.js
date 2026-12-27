@@ -1231,7 +1231,7 @@ test('вкладка View: чем открывать и рама окна', () =
   const page = PAGES.find(p => p.id === 'view');
   assert.strictEqual(page.title, 'View');
   assert.deepStrictEqual(page.fields.map(f => [f.id, f.type]), [
-    ['view.images', 'choice'], ['view.markdown', 'choice'],
+    ['view.images', 'choice'], ['view.markdown', 'choice'], ['view.keepMinutes', 'number'],
     ['pickerSize.view.width', 'size'], ['pickerSize.view.height', 'size'],
   ]);
   for (const field of page.fields.slice(0, 2)) {
@@ -1243,6 +1243,10 @@ test('вкладка View: чем открывать и рама окна', () =
   assert.strictEqual(configToFields(NO_PICKER_SIZE)['view.images'], 'view');
   assert.strictEqual(normalizeConfig({ view: { images: 'xx', markdown: 'peek' } }).view.images, 'view');
   assert.strictEqual(normalizeConfig({ view: { markdown: 'peek' } }).view.markdown, 'peek');
+  // Сколько скрытое окно View живёт до уничтожения: минуты, не число или ноль — 10.
+  assert.strictEqual(configToFields(NO_PICKER_SIZE)['view.keepMinutes'], 10);
+  assert.strictEqual(normalizeConfig({ view: { keepMinutes: '2' } }).view.keepMinutes, 2);
+  assert.strictEqual(normalizeConfig({ view: { keepMinutes: 0 } }).view.keepMinutes, 10);
   assert.strictEqual(configToFields(NO_PICKER_SIZE)['pickerSize.view.width'], 0);
 });
 

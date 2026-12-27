@@ -490,6 +490,8 @@
       fields: [
         { id: 'view.images', label: 'Open images in', type: 'choice', default: 'view', options: VIEW_WITH },
         { id: 'view.markdown', label: 'Open markdown in', type: 'choice', default: 'view', options: VIEW_WITH },
+        { id: 'view.keepMinutes', label: 'Destroy the hidden View window after, minutes', type: 'number', default: 10,
+          hint: 'Frees its memory; the next file then opens a little slower.' },
         { id: 'pickerSize.view.width', label: 'View width', type: 'size', options: SIZE_CHOICES,
           hint: 'Default is 70% of the screen. Alt+Left/Right in the View window change it.' },
         { id: 'pickerSize.view.height', label: 'View height', type: 'size', options: SIZE_CHOICES,
