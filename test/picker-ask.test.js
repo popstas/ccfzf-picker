@@ -32,6 +32,32 @@ test('промпт: текст первым, команды строками, о
   assert.strictEqual(A.buildPrompt('/x "y"', DEFAULTS, on()), '/x "y"');
 });
 
+test('autoclose и background без autopilot head-session не зовут', () => {
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('autoclose', 'background', 'answer')), 'x\n\n/session-close autoclose');
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('autoclose')), 'x\n\n/session-close autoclose');
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('background')), 'x');
+  for (const own of ['/head-session coord\nx', 'x\n/head-session']) {
+    assert.strictEqual(A.buildPrompt(own, DEFAULTS, on('autoclose', 'background')),
+      `${own}\n\n/head-session autoclose background`);
+  }
+  for (const other of ['/head-session-x', 'дело про /head-session']) {
+    assert.strictEqual(A.buildPrompt(other, DEFAULTS, on('autoclose', 'background')),
+      `${other}\n\n/session-close autoclose`);
+  }
+});
+
+test('alone своего модификатора: строка и пустая принимаются, другой тип — запись вон', () => {
+  const { modifiers, problems } = A.normalizeModifiers([
+    { name: 'a', text: '/x one', alone: ' /y ' },
+    { name: 'b', text: '/x two', alone: '' },
+    { name: 'c', text: '/c', alone: null },
+    { name: 'd', text: '/d', alone: false },
+  ]);
+  assert.deepStrictEqual(modifiers.map(m => m.alone), ['/y', '', undefined]);
+  assert.deepStrictEqual(problems, ['ask.modifiers d: alone must be a string']);
+  assert.strictEqual(A.buildPrompt('t', modifiers, { a: true, b: true }), 't\n\n/y');
+});
+
 test('свой модификатор без команды не склеивается, повтор команды не двоится', () => {
   const { modifiers } = A.normalizeModifiers([
     { name: 'a', text: 'Отвечай по-русски' },
@@ -82,13 +108,15 @@ test('пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B', () => {
   assert.deepStrictEqual(A.preset(all, 'KeyF'),
     on('create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'), 'answer пресет «всё» выключает');
   assert.deepStrictEqual(A.preset(all, 'KeyD'), A.defaultsOn(all));
-  assert.deepStrictEqual(A.preset(all, 'KeyO'), on());
+  assert.deepStrictEqual(A.preset(all, 'KeyO'), on('autoclose', 'background', 'answer'));
   assert.deepStrictEqual(A.preset(all, 'KeyB'), on('background', 'answer'));
   const repo = A.visibleModifiers(DEFAULTS, '/p/js/ccfzf-picker');
   assert.deepStrictEqual(A.preset(repo, 'KeyN'),
     { brainstorming: false, autopilot: false, autoclose: false, background: false, answer: false }, 'create-task не виден');
   assert.deepStrictEqual(A.preset(repo, 'KeyB'),
     { brainstorming: false, autopilot: false, autoclose: false, background: true, answer: true });
+  assert.deepStrictEqual(A.preset(repo, 'KeyO'),
+    { brainstorming: false, autopilot: false, autoclose: true, background: true, answer: true });
   assert.strictEqual(A.preset(all, 'KeyA'), null);
 });
 

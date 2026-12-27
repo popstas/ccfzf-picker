@@ -215,7 +215,8 @@ keys shape it, and saving from this window keeps them.
 - `ask.modifiers` — the toggles under the field. Without the key the built-in
   list is used; with it the list is replaced whole. The
   [`Ctrl+N` preset](interface.md#task-window) looks for the name `create-task`,
-  `Ctrl+B` for `background` and for entries with `answer: true`: without such an
+  `Ctrl+B` for `background` and for entries with `answer: true`, `Ctrl+O` for
+  `autoclose`, `background` and entries with `answer: true`: without such an
   entry the preset turns every toggle off. `Ctrl+F` skips entries with
   `answer: true`. A list of your own has no `answer` toggle until you add it.
 
@@ -231,8 +232,14 @@ keys shape it, and saving from this window keeps them.
       - name: brainstorming
         text: /brainstorming
         key: Alt+2
+      - name: autoclose
+        text: /head-session autoclose
+        alone: /session-close autoclose   # sent instead of text, see below
+        key: Alt+4
+        on: true
       - name: background
         text: /head-session background
+        alone: ''                # empty: add nothing
         key: Alt+5
         on: true
         background: true         # do not bring the new window to the front
@@ -245,6 +252,13 @@ keys shape it, and saving from this window keeps them.
   `turnsOff: [name, …]` on a modifier switches the named ones off when it is
   turned on; they can be turned back on by hand, and presets ignore it. No
   built-in modifier sets it.
+
+  `alone` is what goes into the prompt instead of `text` when nothing else calls
+  its command (the first word of `text`): no other toggle that is on uses the
+  command without an `alone` of its own, and no line of your task starts with it.
+  An empty string adds nothing; without the key `text` is always used. The
+  built-in `autoclose` and `background` set it, so only `autopilot` starts
+  `/head-session`. A list of your own needs `alone` written out for that.
 
   Modifiers with the same command are glued into one line
   (`/head-session autopilot autoclose background`). A broken entry is dropped
