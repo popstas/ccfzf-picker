@@ -1177,6 +1177,20 @@
     return COMPACT_RE.test(before) && PROMPT_RE.test(before) ? blockText(unesc(text)) : '';
   }
 
+  // Строки блока вопроса: номер и вариант.
+  const QUESTION_LINE = /^(?:\*\*\d+\.\*\*|- [a-z]\) )/;
+
+  /**
+   * Ключ состояния кнопки: сессия, сообщение, блок — тот же промпт в новом
+   * сообщении отправляется снова. Один ход `review` несёт целиком (`text`), а
+   * `choices` — без строк вопросов (`message`): их и пустые строки выкидываем.
+   */
+  function compactKey(frame, block) {
+    const body = String((frame?.kind === 'review' ? frame.text : frame?.message) || '')
+      .split('\n').map(line => line.trim()).filter(line => line && !QUESTION_LINE.test(line));
+    return JSON.stringify([frame?.id, body.join('\n'), block]);
+  }
+
   /** Обе иконки сразу, как у копирования: какая видна — решает класс. Без текстовых узлов. */
   const compactButton = state => `<button type="button" class="ans-compact${state ? ` ${state}` : ''}" aria-label="Compact, then send this prompt">`
     + `${icon(0, 24, 'M2 2.5 5 5.5l3-3M2 13.5l3-3 3 3M1.5 8h7M12.5 8h9M18 4.5 21.5 8 18 11.5')}${icon(0, 16, 'M3 8.5l3.2 3.2L13 5')}</button>`;
@@ -1491,7 +1505,7 @@
     return out.join('');
   }
 
-  return { answersArmed, allAnswered, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactNote, COPY_BUTTON, reasonText,
+  return { answersArmed, allAnswered, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter };
 });

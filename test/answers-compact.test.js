@@ -238,3 +238,34 @@ test('mousedown на кнопке гасится: фокус и выделени
   p.ctx.answersMouseDown({ target: p.target, detail: 1, preventDefault: () => { stopped = true; } });
   assert.ok(stopped);
 });
+
+// ── тот же промпт в другом сообщении ────────────────────────────────────────
+
+test('новое сообщение с тем же промптом - кнопка обычная и отправляет', async () => {
+  const p = page();
+  await p.click();
+  p.show({ version: 'v2', text: `Этап 2 готов.\n\n${TEXT}` });
+  assert.strictEqual(p.state(), '');
+  await p.click();
+  assert.strictEqual(p.sent.length, 2);
+});
+
+// `review` несёт ход целиком, `choices` - без строк блоков вопросов (`without_questions` хука).
+const QUESTIONS = '**1.** Мержить? (ок)\n- a) Да (рекомендую)\n- b) Нет';
+const asReview = { version: 'v2', kind: 'review', text: `Итог.\n\n${QUESTIONS}\n\n${TEXT}` };
+const asChoices = {
+  version: 'v3', kind: 'choices', message: `Итог.\n\n\n\n${TEXT}\n`,
+  questions: [{ n: 1, text: 'Мержить? (ок)', options: [{ letter: 'a', text: 'Да' }, { letter: 'b', text: 'Нет' }] }],
+};
+
+test('то же сообщение после обновления кадра - галочка остаётся, второй отправки нет', async () => {
+  for (const [from, to] of [[asReview, asChoices], [asChoices, asReview]]) {
+    const p = page();
+    p.show(from);
+    await p.click();
+    p.show(to);
+    assert.strictEqual(p.state(), 'done', `${from.kind} -> ${to.kind}`);
+    await p.click();
+    assert.strictEqual(p.sent.length, 1);
+  }
+});

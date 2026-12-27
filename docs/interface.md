@@ -667,8 +667,9 @@ sends `/compact` to the session and then the text of the block as the next
 message. It is there only in the last answer of a live Claude Code session that
 is not working (not in older answers, closed sessions, Codex or Antigravity),
 and only when windows11-manager supports it. The button is dimmed while sending
-and turns into a green check after it; the same block of that session is not
-sent again until the picker restarts. If it is not clear what reached the
+and turns into a green check after it; the same block of the same message is
+not sent again until the picker restarts, while the same text in a newer message
+can be sent. If it is not clear what reached the
 session, the button turns red, the block is copied to the clipboard and a
 message says what happened. Your drafts and comments are kept; while the reply
 or comment field is open the click does nothing. There is no hotkey for it.

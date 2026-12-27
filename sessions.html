@@ -1704,7 +1704,7 @@
   const answersAsks = new Map();
   // Щиты «разрешить»: ключ `allowStateKey` → `busy`, `done`, `fail`, `unclear`.
   const answersAllowed = new Map();
-  // Кнопки compact: ключ «id сессии + текст блока» → `busy`, `done`, `fail`.
+  // Кнопки compact: `PickerAnswers.compactKey` → `busy`, `done`, `fail`.
   const answersCompacted = new Map();
   // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
   // ключи, чьи изменения туда ещё не переложены.
@@ -5249,7 +5249,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const frame = answersState.frame || {};
     // Порядок в `<pre>`: эта кнопка, копирование, код.
     const text = A.blockText(button.nextElementSibling.nextElementSibling.textContent);
-    const key = JSON.stringify([frame.id, text]);
+    const key = A.compactKey(frame, text);
     if (answersCompacted.has(key)) return;
     globalThis.used?.('answers.compact');
     answersCompacted.set(key, 'busy');
@@ -6489,7 +6489,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       vault: window.PathMap.vaultOf(row, obsidianVaults),
       asks: answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)),
       allowed: allow => answersAllowed.get(allowStateKey(answersState.frame, allow)) || '',
-      compacted: text => answersCompacted.get(JSON.stringify([answersState.frame?.id, text])) || '',
+      compacted: text => answersCompacted.get(window.PickerAnswers.compactKey(answersState.frame, text)) || '',
       canClarify: !clarifyRefusal(answersState.frame),
       dimAnswered: CONFIG.answersDimAnswered,
       logKeys: hasLog(answersState.frame),
