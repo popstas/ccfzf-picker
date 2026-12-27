@@ -493,7 +493,7 @@ pub(crate) fn show_ask(app: &tauri::AppHandle, cwd: &str) {
     if visible {
         let _ = window.set_focus();
     } else {
-        show_window(app, Win::Ask, None);
+        show_window(app, Win::Ask, None, true);
     }
     let _ = app.emit_to(Win::Ask.label(), "picker-ask", serde_json::json!({ "cwd": cwd, "wasVisible": was_visible }));
 }
@@ -511,11 +511,38 @@ fn toggle_answers(app: &tauri::AppHandle) {
 /// окна после неудавшегося открытия сессии: список там ни при чём.
 #[tauri::command]
 fn open_answers(app: tauri::AppHandle, id: Option<String>, keep_list: Option<bool>) {
-    show_window(&app, Win::Answers, None);
+    show_window(&app, Win::Answers, None, true);
     emit_answers_open(&app, id, false);
     if keep_list != Some(true) {
         hide_window(&app, Win::Picker);
     }
+}
+
+/// Answer открыт сам и фокуса ещё не получал (`open_first_answer`).
+struct QuietAnswers(AtomicBool);
+
+fn is_quiet(app: &tauri::AppHandle, win: Win) -> bool {
+    win == Win::Answers && app.try_state::<QuietAnswers>().is_some_and(|s| s.0.load(Ordering::Relaxed))
+}
+
+/// Такт опроса менеджера: первый ответ скрытой сессии открывает Answer — поверх
+/// окон, без фокуса и подложки: человек в это время печатает в другом окне.
+pub(crate) fn open_first_answer(app: &tauri::AppHandle, waiting: Option<&serde_json::Value>) {
+    let open = Win::Answers.visible(app);
+    let state = app.state::<tray_unread::FirstAnswers>();
+    let mut pending = state.0.lock().unwrap();
+    if pending.is_empty() {
+        return;
+    }
+    let snapshot = app.state::<poller::Poller>().snapshot();
+    let Some(id) = tray_unread::first_answer(&mut pending, &snapshot["state"]["sessions"], waiting, open) else {
+        return;
+    };
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        show_window(&handle, Win::Answers, None, false);
+        emit_answers_open(&handle, Some(id), false);
+    });
 }
 
 fn emit_answers_open(app: &tauri::AppHandle, id: Option<String>, by_hotkey: bool) {
@@ -564,7 +591,7 @@ fn foreground_hwnd() -> Option<isize> {
 /// `History`, ждут историю, а не гашения окна, которое ради этого выбора и
 /// открыли.
 fn show_in_mode(app: &tauri::AppHandle, mode: &str) {
-    show_window(app, Win::Picker, Some(mode));
+    show_window(app, Win::Picker, Some(mode), true);
 }
 
 /// Сказать странице списка, с каким режимом открыться.
@@ -606,15 +633,17 @@ fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
         }
     }
     match action {
-        Toggle::Show => show_window(app, win, mode),
+        Toggle::Show => show_window(app, win, mode, true),
         Toggle::Hide => dismiss_window(app, win),
         // Без режима — только фокус: строка поиска и выбор остаются, ради
         // этого окно и держат открытым. С режимом (проекты, история, ответы) —
         // показ в режиме, как у пунктов-режимов трея на видимом окне
         // (`show_in_mode`).
+        // Открытому самим ответу нужен только фокус: показ в режиме спросил бы
+        // кадр заново, и первый ответ сменился бы чужим.
         Toggle::Raise => match mode {
-            Some(_) => show_window(app, win, mode),
-            None => {
+            Some(_) if !is_quiet(app, win) => show_window(app, win, mode, true),
+            _ => {
                 let _ = window.set_focus();
             }
         },
@@ -630,7 +659,11 @@ fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
 /// У каждого окна своя рама (`Win`): у `answers` — `pickerSize.answers`, у `ask`
 /// — поле ввода. Режим `answers` значит «по хоткею»: кадр просится с сессией
 /// переднего окна.
-fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
+///
+/// `focus: false` — только у открытого самим Answer (`open_first_answer`). Окно
+/// `answers` создано с `focus: false` (tauri.conf.json), поэтому `show()` его не
+/// активирует, и фокус обычному показу даёт `set_focus`.
+fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool) {
     let Some(window) = win.window(app) else { return };
     // Раскладка на момент показа — та, что запомнена с прошлого раза
     // (`SizeRequest.fullscreen`); просьба о размере со страницы может её
@@ -657,11 +690,19 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
         poller.send_snapshot(app, win);
     }
     let _ = window.show();
+    // До подложки: тихому Answer она не положена.
+    if win == Win::Answers {
+        if let Some(state) = app.try_state::<QuietAnswers>() {
+            state.0.store(!focus, Ordering::Relaxed);
+        }
+    }
     // Подложка — после показа: монитор она берёт у самого окна пикера
     // (`scrim::monitor_rect`), а у скрытого его нет — та же слепота, из-за
     // которой геометрия считается выше по монитору приложения.
     apply_scrim(app, fullscreen);
-    let _ = window.set_focus();
+    if focus {
+        let _ = window.set_focus();
+    }
     // Список обновляется на показе: между открытиями он устаревает, а
     // опрашивать закрытый пикер незачем.
     let _ = app.emit_to(win.label(), "picker-shown", ());
@@ -1570,8 +1611,9 @@ fn apply_scrim(app: &tauri::AppHandle, fullscreen: bool) {
     // Pin спрашивается здесь, а не у вызывающих: подложку ставят показ,
     // `set_picker_size` и `set_pin`, и забудь один из них про pin — подложка
     // вернулась бы ровно на этой дороге.
+    // Тихо открытый Answer не в счёт: подложка накрыла бы чужое окно под ним.
     let show = scrim_shown(scrim::scrim_wanted(fullscreen, narrow, wide), pin_now(app) != PinMode::Off)
-        && any_visible(app);
+        && Win::ALL.into_iter().any(|w| !is_quiet(app, w) && w.visible(app));
     if let Err(e) = scrim::set_visible(app, show) {
         ccfzf_log!("{e}");
     }
@@ -2230,7 +2272,9 @@ async fn new_session(
     http: Option<String>,
     no_autoplace: Option<bool>,
     background: Option<bool>,
+    open_answer: Option<bool>,
     poller: tauri::State<'_, poller::Poller>,
+    first: tauri::State<'_, tray_unread::FirstAnswers>,
 ) -> Result<(), String> {
     let model = session_model(model)?;
     allow_any_foreground();
@@ -2242,6 +2286,8 @@ async fn new_session(
     let prompt = prompt.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
     // Только вместе с промптом: скрытой открывают задачу из окна ввода.
     let background = background.unwrap_or(false);
+    // Имя уходит в замыкание, а ждать ответа сессии нужно только после удачи.
+    let awaited = open_answer.unwrap_or(false).then(|| tray_unread::FirstAnswer::new(&name));
     let result = blocking("new_session", move || match prompt {
         Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, place, background),
         None => manager_http::open_new(&endpoint, &cwd, &name, &model, place),
@@ -2250,6 +2296,7 @@ async fn new_session(
         // Расписание опроса, а не опрос: терминал поднимется через секунды, и
         // список обязан узнать о нём раньше, чем через минуту бэкоффа.
         poller.opened();
+        first.0.lock().unwrap().extend(awaited);
     }
     result
 }
@@ -4386,6 +4433,8 @@ fn main() {
             // приезжает со страницы на её загрузке (`set_pin`).
             app.manage(Pin(AtomicU8::new(PinMode::Off as u8)));
             app.manage(PickerFocus::default());
+            app.manage(QuietAnswers(AtomicBool::new(false)));
+            app.manage(tray_unread::FirstAnswers::default());
             // Доли экрана — тем же приёмом и по той же причине: их
             // переставляет `apply_config`, а читает `apply_picker_size`.
             app.manage(WindowScale(Mutex::new(picker_scale(&config))));
@@ -4438,6 +4487,10 @@ fn main() {
                         }
                         if !*focused {
                             blur_later(&handle, win);
+                        } else if win == Win::Answers {
+                            if let Some(state) = handle.try_state::<QuietAnswers>() {
+                                state.0.store(false, Ordering::Relaxed);
+                            }
                         }
                     }
                     // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
@@ -4672,7 +4725,7 @@ fn main() {
                     // усыпляет страницу, а перехват собирает она. Порядок тот
                     // же, что у режимов (`show_in_mode`).
                     "reopen-disconnected" => {
-                        show_window(app, Win::Picker, None);
+                        show_window(app, Win::Picker, None, true);
                         let _ = app.emit_to(Win::Picker.label(), "reopen-disconnected", ());
                     }
                     "quit" => app.exit(0),
@@ -5182,6 +5235,16 @@ mod tests {
             let at = setup.find(&format!("app.manage({state}")).unwrap_or_else(|| panic!("{state} не найден"));
             assert!(at < built, "{state} появляется после окон");
         }
+    }
+
+    /// Тихий показ Answer держится на `focus: false` окна: с ним `show()` у tao не
+    /// активирует, и без флага Answer забрал бы набор из чужого окна.
+    #[test]
+    fn answers_window_is_created_without_focus() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let windows = conf["app"]["windows"].as_array().unwrap();
+        let answers = windows.iter().find(|w| w["label"] == "answers").unwrap();
+        assert_eq!(answers["focus"], false);
     }
 
     /// Скрытое окно отдаёт память (`webview_memory`), видимое на Low не остаётся:

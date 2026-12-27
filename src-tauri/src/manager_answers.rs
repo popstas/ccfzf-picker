@@ -194,6 +194,7 @@ pub(crate) fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, Str
 pub async fn answers_frame(
     poller: tauri::State<'_, crate::poller::Poller>,
     foreground: tauri::State<'_, crate::AnswersForeground>,
+    first: tauri::State<'_, crate::tray_unread::FirstAnswers>,
     id: Option<String>,
     include_seen: bool,
     active: bool,
@@ -201,9 +202,13 @@ pub async fn answers_frame(
 ) -> Result<serde_json::Value, String> {
     let http = endpoint_now(&poller)?;
     let hwnd = if active { foreground.0.lock().unwrap().take() } else { None };
-    tauri::async_runtime::spawn_blocking(move || frame(&http, id.as_deref(), include_seen, hwnd, entry.as_deref()))
+    let shown = tauri::async_runtime::spawn_blocking(move || frame(&http, id.as_deref(), include_seen, hwnd, entry.as_deref()))
         .await
-        .map_err(|e| format!("answers_frame task failed: {e}"))?
+        .map_err(|e| format!("answers_frame task failed: {e}"))?;
+    if let Ok(frame) = &shown {
+        crate::tray_unread::forget_shown(&mut first.0.lock().unwrap(), frame);
+    }
+    shown
 }
 
 /// Отправка выбора со страницы. Повтора нет: неясная отправка не

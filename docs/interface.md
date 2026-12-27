@@ -683,12 +683,13 @@ reaches such a project.
 - The buttons under the field are **modifiers**: each adds its command after the
   text (`/create-task`, `/brainstorming`, `/head-session …`), one toggle per
   `Alt+digit`. `background` also asks the manager not to bring the new window to
-  the front. They return to their defaults after a start. The list is set by
+  the front. `answer` adds nothing to the text: it starts the session in the
+  background and [opens Answer on its first reply](#answer-opens-by-itself). They return to their defaults after a start. The list is set by
   [`ask.modifiers`](settings.md#task-window) in `config.yaml`.
 - **Presets** for the toggles: **`Ctrl+N`** leaves only `create-task` on (all off
-  in a project that does not show it), **`Ctrl+B`** leaves only `background` on,
-  **`Ctrl+F`** turns on every toggle of the project, `brainstorming` and
-  `background` together, **`Ctrl+D`** brings the defaults back, **`Ctrl+O`** turns every toggle off (it does not switch them
+  in a project that does not show it), **`Ctrl+B`** leaves only `background` and
+  `answer` on, **`Ctrl+F`** turns on every toggle of the project but `answer`,
+  `brainstorming` and `background` together, **`Ctrl+D`** brings the defaults back, **`Ctrl+O`** turns every toggle off (it does not switch them
   back).
 - The keys are not written on the window: hover the **`?`** in its bottom right
   corner to see them all.
@@ -698,6 +699,20 @@ reaches such a project.
   the list within a minute, the next opening brings the text back with a note.
 - The height follows the text, up to 70% of the screen; `Alt+←/→` changes the
   width, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` the text size. A task is at most 8 KB.
+
+### Answer opens by itself
+
+With the `answer` toggle on, the first time the new session asks a question, asks
+for a permission or finishes its turn, the [Answer window](#windows) opens on it
+— on top of the other windows, **without taking the focus** and without the
+backdrop, so typing in another window goes on. A click or `Alt+Win+F10` gives it
+the keyboard and keeps the same session, `Esc` closes it. It happens once per
+start. While an Answer window is open the new one waits for it to close; a
+session you have already looked at does not open. The picker checks every 5
+seconds, only while you are at the machine, and forgets the waiting sessions when
+it is restarted — the taskbar button is still there. Windows only: neither macOS
+nor the phone has the toggle. With the window pinned it is not on top, and can
+open behind another window.
 
 It needs windows11-manager with an http address for this machine: without one
 the window says so and keeps the text.

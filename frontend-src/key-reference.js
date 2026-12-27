@@ -62,6 +62,8 @@
 
   /** Клавиши самого окна ввода: раздел справочника и подсказка знака «?» в нём. */
   function askKeys(model, modifiers, strongModel) {
+    // Без кнопки (мак, телефон, свой `ask.modifiers`) пресеты про неё молчат.
+    const answer = (modifiers || []).some(m => m.answer);
     return [
       row('Enter', 'Start a session with the task'),
       ...(model ? [row('Ctrl+Enter', `Start it on ${model}`)] : []),
@@ -73,8 +75,8 @@
       row('Alt+P', 'Change the project'),
       ...(modifiers || []).filter(m => m.key).map(m => row(m.key, m.name)),
       row('Ctrl+N', 'Only create-task'),
-      row('Ctrl+B', 'Only background'),
-      row('Ctrl+F', 'All toggles'),
+      row('Ctrl+B', answer ? 'Only background and answer' : 'Only background'),
+      row('Ctrl+F', answer ? 'All toggles except answer' : 'All toggles'),
       row('Ctrl+D', 'Default toggles'),
       row('Ctrl+O', 'All toggles off'),
     ];

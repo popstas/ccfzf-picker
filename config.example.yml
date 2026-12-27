@@ -233,7 +233,8 @@ pickerSize:
 #   projects  — где показывать: cwd целиком или имя каталога; нет ключа — везде
 #   turnsOff  — кого выключить при включении
 #   background — запускать сессию скрытой
-#   icon      — create-task, brainstorming, autopilot, autoclose, background
+#   answer    — на первом ответе открыть окно Answer без фокуса (Windows); с ним text необязателен
+#   icon      — create-task, brainstorming, autopilot, autoclose, background, answer
 #
 # ask:
 #   strongModel: fable   # модель Ctrl+Shift+Enter этого окна; нет ключа — клавиша ничего не делает
@@ -243,6 +244,7 @@ pickerSize:
 #     - { name: autopilot, text: /head-session autopilot, key: Alt+3, on: true, icon: autopilot }
 #     - { name: autoclose, text: /head-session autoclose, key: Alt+4, on: true, icon: autoclose }
 #     - { name: background, text: /head-session background, key: Alt+5, on: true, background: true, icon: background }
+#     - { name: answer, key: Alt+6, background: true, answer: true, icon: answer }
 
 # Тема обоих окон — списка и настроек: `dark`, `light` или `system` (идти за
 # темой рабочего стола). Умолчание — `system`.
