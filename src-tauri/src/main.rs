@@ -4486,6 +4486,7 @@ fn main() {
         .manage(TrayOpened::default())
         .manage(PickerSelection(Mutex::new(None)))
         .manage(AnswersForeground(Mutex::new(None)))
+        .manage(manager_answers::AnswerWindow::default())
         .manage(AskHeight::default())
         .plugin(tauri_plugin_shell::init())
         // Без общего with_handler: он зовётся на каждый зарегистрированный
@@ -4502,7 +4503,7 @@ fn main() {
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
             set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, session_false_call, task_status, task_statuses, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
-            manager_answers::answers_frame, manager_answers::answers_press,
+            manager_answers::answers_frame, manager_answers::answers_press, manager_answers::answer_window,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh
         ])
         .setup(move |app| {

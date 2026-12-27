@@ -122,18 +122,30 @@ test('вопрос о терминале приёмник слушает', async
 
 const MANAGER_ANSWERS_RS = path.join(__dirname, '..', 'src-tauri', 'src', 'manager_answers.rs');
 
-/** Пути режима ответов — константы `FRAME_ROUTE`, `PRESS_ROUTE` и `WAITING_ROUTE`. */
+/** Пути режима ответов — константы `*_ROUTE` в manager_answers.rs. */
 function ourAnswersRoutes() {
   const src = fs.readFileSync(MANAGER_ANSWERS_RS, 'utf8');
   const routes = {};
-  for (const m of src.matchAll(/pub const (FRAME|PRESS|WAITING)_ROUTE: &str = "([^"]+)";/g)) {
+  for (const m of src.matchAll(/pub const (FRAME|PRESS|WAITING|WINDOW)_ROUTE: &str = "([^"]+)";/g)) {
     routes[m[1]] = m[2];
   }
   assert.ok(routes.FRAME, 'FRAME_ROUTE не найден в manager_answers.rs');
   assert.ok(routes.PRESS, 'PRESS_ROUTE не найден в manager_answers.rs');
   assert.ok(routes.WAITING, 'WAITING_ROUTE не найден в manager_answers.rs');
-  return { frame: routes.FRAME, press: routes.PRESS, waiting: routes.WAITING };
+  assert.ok(routes.WINDOW, 'WINDOW_ROUTE не найден в manager_answers.rs');
+  return { frame: routes.FRAME, press: routes.PRESS, waiting: routes.WAITING, window: routes.WINDOW };
 }
+
+test('путь вида Answer приёмник слушает', (t) => {
+  const { window } = ourAnswersRoutes();
+  const src = fs.existsSync(RECEIVER) ? fs.readFileSync(RECEIVER, 'utf8') : '';
+  // Менеджер без доски в Answer — не поломка: вид ему не нужен, 404 молчит.
+  if (!src.includes('answer-window')) {
+    t.skip('windows11-manager рядом нет или он без answer-window — сверять не с чем');
+    return;
+  }
+  assert.ok(src.includes(`'${window}'`), `путь ${window} приёмник не слушает`);
+});
 
 test('пути режима ответов приёмник слушает', (t) => {
   // Разойдись путь — менеджер ответил бы 404, и пикер написал бы «менеджер

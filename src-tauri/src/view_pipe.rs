@@ -5,6 +5,82 @@
 //! Канал свой у сеанса Windows, чужие машины отсечены (`REJECT_REMOTE_CLIENTS`),
 //! писать в него по умолчанию может только тот же пользователь и администратор.
 //! Проверки пути — те же, что у клика (`local_path::open`).
+//!
+//! Тем же каналом windows11-manager шлёт просьбы доски OpenDeck — одно
+//! сообщение JSON (`Msg`), ответ тот же `1`/`0`. Всё, что не с `{`, — путь.
+
+use tauri::{Emitter, Manager};
+
+/// Нажатие доски по виду Answer, названному `boot` и `seq`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+pub(crate) struct DeckPress {
+    boot: String,
+    seq: u64,
+    #[serde(rename = "do")]
+    what: String,
+    arg: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Msg {
+    View(String),
+    Deck(DeckPress),
+    /// Без id — как хоткей Answer.
+    Answers(Option<String>),
+    /// Как хоткей пикера, повтор закрывает.
+    List,
+}
+
+/// `None` — JSON, которого пикер не понимает.
+fn parse(message: String) -> Option<Msg> {
+    if !message.starts_with('{') {
+        return Some(Msg::View(message));
+    }
+    let v: serde_json::Value = serde_json::from_str(&message).ok()?;
+    if let Some(deck) = v.get("deck") {
+        return serde_json::from_value(deck.clone()).ok().map(Msg::Deck);
+    }
+    match v.get("open")?.as_str()? {
+        "list" => Some(Msg::List),
+        "answers" => {
+            let id = v.get("id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+            Some(Msg::Answers(id.map(String::from)))
+        }
+        _ => None,
+    }
+}
+
+/// Одна просьба из канала; `true` — взята. Окна трогаются на главном потоке, как по хоткею.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn request(app: &tauri::AppHandle, message: String) -> bool {
+    let handle = app.clone();
+    match parse(message) {
+        Some(Msg::View(path)) => match crate::view::open_path(app, &path, "preview") {
+            Ok(()) => true,
+            Err(e) => {
+                ccfzf_log!("--view: {e}");
+                false
+            }
+        },
+        // Страница сверяет `seq` ещё раз: кадр мог смениться, пока событие шло.
+        Some(Msg::Deck(press)) => {
+            app.state::<crate::manager_answers::AnswerWindow>().accepts(&press.boot, press.seq)
+                && app
+                    .emit_to(
+                        crate::Win::Answers.label(),
+                        "deck-do",
+                        serde_json::json!({ "do": press.what, "arg": press.arg, "seq": press.seq }),
+                    )
+                    .is_ok()
+        }
+        Some(Msg::Answers(Some(id))) => app
+            .run_on_main_thread(move || crate::open_answers(handle, Some(id), Some(true)))
+            .is_ok(),
+        Some(Msg::Answers(None)) => app.run_on_main_thread(move || crate::toggle_answers(&handle)).is_ok(),
+        Some(Msg::List) => app.run_on_main_thread(move || crate::toggle_picker(&handle)).is_ok(),
+        None => false,
+    }
+}
 
 /// Путь за ключом `--view`.
 pub(crate) fn arg(args: &[String]) -> Option<&str> {
@@ -74,7 +150,7 @@ mod pipe {
         HANDLE(pipe.as_raw_handle() as _)
     }
 
-    /// Одна просьба: путь одним сообщением, в ответ `1` или `0`.
+    /// Одна просьба одним сообщением, в ответ `1` или `0`.
     fn answer(mut pipe: File, open: &dyn Fn(String) -> bool) {
         let mut buf = vec![0; MAX_MESSAGE];
         let path = match pipe.read(&mut buf) {
@@ -160,17 +236,11 @@ pub(crate) fn send(path: &str) -> bool {
     }
 }
 
-/// Слушать пути от `--view`.
+/// Слушать пути от `--view` и просьбы доски.
 pub(crate) fn serve(app: tauri::AppHandle) {
     #[cfg(windows)]
     {
-        let done = pipe::listen(pipe::name(), move |path| match crate::view::open_path(&app, &path, "preview") {
-            Ok(()) => true,
-            Err(e) => {
-                ccfzf_log!("--view: {e}");
-                false
-            }
-        });
+        let done = pipe::listen(pipe::name(), move |message| request(&app, message));
         if let Err(e) = done {
             ccfzf_log!("{e}");
         }
@@ -203,6 +273,20 @@ mod tests {
         let view = main.find("view_pipe::arg(").expect("--view не разбирается");
         assert!(view < main.find("single_instance::already_running()").unwrap());
         assert!(main.contains("view_pipe::serve("), "канал никто не слушает");
+    }
+
+    #[test]
+    fn сообщение_канала_путь_или_просьба_доски() {
+        let parsed = |m: &str| parse(m.to_string());
+        assert_eq!(parsed(r"x:\a b.md"), Some(Msg::View(r"x:\a b.md".into())));
+        let press = DeckPress { boot: "b".into(), seq: 7, what: "pick".into(), arg: Some("a".into()) };
+        assert_eq!(parsed(r#"{"deck":{"boot":"b","seq":7,"do":"pick","arg":"a"}}"#), Some(Msg::Deck(press)));
+        assert_eq!(parsed(r#"{"open":"answers","id":"s1"}"#), Some(Msg::Answers(Some("s1".into()))));
+        assert_eq!(parsed(r#"{"open":"answers"}"#), Some(Msg::Answers(None)));
+        assert_eq!(parsed(r#"{"open":"list"}"#), Some(Msg::List));
+        for junk in ["{", "{}", r#"{"open":"x"}"#, r#"{"deck":{"seq":1,"do":"esc"}}"#] {
+            assert_eq!(parsed(junk), None, "{junk}");
+        }
     }
 
     #[cfg(windows)]

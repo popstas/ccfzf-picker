@@ -585,6 +585,21 @@ A reply that starts with `/` or `!`, with no option picked, is refused, because
 Claude Code would run it. **Allow replies starting with /** on the Answers
 settings tab (`answersAllowCommands`) lets the `/` ones through as commands;
 quoted text you selected stays in quotes and is never run.
+### Deck keys
+
+With an OpenDeck or Stream Deck board driven by windows11-manager and the
+streamdock-http-button plugin, the keys follow Answer while it is the active
+window: the options of the current question, **Enter** once everything is
+answered, and actions on the session — mark seen, close, next and previous,
+show its window, snooze, task status. A press does what the key or the click
+does; holding an option picks it and opens your own answer to that question,
+sending nothing. While a field is open only Enter, Esc, next and previous get
+through; while a screen such as Snooze is open, only Enter and Esc. The picker
+tells the manager of its own machine what is on screen — the session, the
+option letters, whether a field is open — never the text of questions, answers
+or comments. The deck can also open Answer and the list. With an older manager
+the board stays as it was.
+
 ### Task status
 
 The task of the session stands under the header of an answer in larger type, up to

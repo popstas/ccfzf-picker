@@ -151,6 +151,9 @@ and a session opens in the terminal of your choice.
   fields suggest `/` commands of the session's project (Claude Code only) and
   `@` sessions, as the task window does. A reply starting with `/` is run by Claude Code as a
   command only if you allow it on the Answers tab; `!` is always refused.
+  With a deck board (windows11-manager and the streamdock-http-button plugin)
+  the options and actions of Answer are on its keys while it is the active
+  window; holding an option opens your own answer to that question.
   A code block in the agent's text shows a copy button in its top right corner
   on mouse over.
   `http://` and `https://` links in the agent's text (not in questions or

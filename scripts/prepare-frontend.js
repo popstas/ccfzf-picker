@@ -46,6 +46,8 @@ const FILES = [
   'frontend-src/picker-snapshots.js',
   'frontend-src/picker-mode.js',
   'frontend-src/picker-answers.js',
+  // После picker-answers: берёт PickerAnswers из globalThis на загрузке.
+  'frontend-src/deck.js',
   'frontend-src/answers-log.js',
   'frontend-src/task-status.js',
   'frontend-src/project-list.js',

@@ -110,6 +110,7 @@
     f('answers.allow', 'Answer: allow a command'), f('answers.copy', 'Answer: copy code'),
     f('answers.link', 'Answer: open a link'), f('answers.command', 'Answer: / skill suggestion'),
     f('answers.mention', 'Answer: @ session mention'),
+    f('answers.deck', 'Answer: action from the deck'),
     f('answers.child-dot', 'Answer: child dot click'), f('answers.name', 'Answer: show in the list'),
 
     f('view.open', 'View: open a file'), f('view.zoom', 'View: zoom'),

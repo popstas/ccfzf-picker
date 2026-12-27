@@ -1492,6 +1492,7 @@
 <script src="picker-snapshots.js"></script>
 <script src="picker-mode.js"></script>
 <script src="picker-answers.js"></script>
+<script src="deck.js"></script>
 <script src="answers-log.js"></script>
 <script src="task-status.js"></script>
 <script src="project-list.js"></script>
@@ -4788,6 +4789,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function quietBeat() {
     const full = ++answersBeat >= 5;
     if (full && !answersQuiet) answersBeat = 0;
+    // Доске вид повторяется тем же пятым тактом.
+    deckReport(full);
     quietAnswers({ fast: !full });
   }
 
@@ -5969,6 +5972,65 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Кнопка панели телефона: та же дорога, что у keydown с этой клавишей. */
   function pressAnswersKey(key) {
     answersKeydown({ key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, preventDefault() {} });
+  }
+
+  // Доска OpenDeck (`frontend-src/deck.js`): страница сообщает менеджеру, что
+  // открыто в Answer, а нажатия приходят событием `deck-do`. `boot` и `seq`
+  // называют вид: нажатие по прежнему кадру отбрасывают Rust и `onDeck`.
+  const deckBoot = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  let deckSeq = 0;
+  let deckKey = '';
+
+  /** Что открыто поверх кадра: `text` — поле ввода, `menu` — экран со своими клавишами. */
+  function deckField() {
+    const f = answersState?.frame;
+    if (menuOpen || infoOpen || keysOpen || commentOpen || (f && taskStatusMenu === taskStatusKey(f))) return 'menu';
+    return answersDraft || answersState?.reply ? 'text' : '';
+  }
+
+  /** Вид Answer менеджеру: при смене, а `again` — и прежний (менеджер мог перезапуститься). */
+  function deckReport(again = false) {
+    if (ROLE !== 'answers' || !answersHere() || onPhone()) return;
+    const view = window.Deck.viewOf(answersState, { field: deckField(), notes: notesNow() });
+    // Версия и пункт — в ключе, но не в теле: новые вопросы с теми же буквами — уже другой кадр.
+    const key = JSON.stringify([view, answersState?.frame?.version, answersState?.frame?.entry]);
+    if (key !== deckKey) {
+      deckKey = key;
+      deckSeq++;
+    } else if (!again || !view.id) return;
+    // Менеджер прежней версии и его отсутствие молчат.
+    invoke('answer_window', { view: { boot: deckBoot, seq: deckSeq, ...view } }).catch(() => {});
+  }
+
+  /** `deck-do`: нажатие с доски — той же дорогой, что клавиша или клик. */
+  function onDeck({ do: what, arg, seq } = {}) {
+    // Кадр мог смениться, пока нажатие шло: чужую сессию и новый вопрос не трогаем.
+    deckReport();
+    if (seq !== deckSeq || !answersState) return;
+    const field = deckField();
+    if (field) {
+      const nav = what === 'next' || what === 'prev';
+      if (what === 'esc' && !menuOpen && taskStatusMenu) {
+        // У списка статусов своей клавиши нет: Esc закрыл бы весь Answer.
+        taskStatusMenu = '';
+        renderKeeping();
+        return;
+      }
+      if (what === 'enter' || what === 'esc') {
+        const key = what === 'enter' ? 'Enter' : 'Escape';
+        (document.activeElement || document.body)
+          .dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }));
+        return;
+      }
+      if (!nav || field === 'menu') return;
+      // Уход с кадра набранное в поле комментария сохраняет.
+      closeDraft(true);
+    }
+    const out = window.Deck.step(answersState, { do: what, arg }, notesNow());
+    if (!out.handled) return;
+    globalThis.used?.('answers.deck');
+    applyAnswers(out);
+    if (out.own !== undefined) openOwn(out.own);
   }
 
   /**
@@ -9988,7 +10050,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       error = String(e);
     }
     setInterval(paintUsage, 60 * 1000);
-    if (ROLE === 'answers') setInterval(quietBeat, 1000);
+    if (ROLE === 'answers') {
+      setInterval(quietBeat, 1000);
+      await listen('deck-do', (event) => onDeck(event.payload));
+      // Вид меняют отрисовка, поля и экраны поверх кадра: всё это видно в DOM,
+      // и один наблюдатель не забудет ни одного из этих мест.
+      new MutationObserver(() => deckReport())
+        .observe(document.body, { subtree: true, childList: true, attributes: true });
+    }
 
     await listen('marks-changed', (event) => applyMarks(event.payload));
     await listen('name-issued', (event) => applyIssuedName(event.payload));
