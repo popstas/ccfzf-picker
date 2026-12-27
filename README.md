@@ -280,7 +280,13 @@ and a session opens in the terminal of your choice.
 - **Autopilot of a head session** — `^K` / right-click → **Autopilot on** or
   **Autopilot off** (Windows) types `autopilot on` / `autopilot off` into the
   session. A crossed-out person next to the name, in the list and in the Answer
-  header, shows that it is on; ccfzf must report the state.
+  header, shows that it is on; ccfzf must report the state. In the list it can
+  also show only on hover — after the name or after the time — or never
+  (**Autopilot mark in the list** in Settings).
+- **Show or Answer, your pick** — the `^K` / right-click menu of a session
+  starts with **Show** (the same as `Enter`) and **Answer**. **Click on a
+  session** and **Ctrl+click on a session** in Settings choose which of the two
+  a click does (both show the session by default; Answer is Windows only).
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll. Two or
   more collapsed panels at the bottom of a column share one `⋯` line.

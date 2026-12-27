@@ -1050,11 +1050,12 @@
     return `<span class="wtname" title="${escapeHtml(title)}">${WORKTREE_SVG}</span>`;
   }
 
-  // Значок автопилота — перечёркнутый человек (вариант A, выбор Стаса 27.12).
-  // Без mask и id: значков на странице несколько.
+  // Рисунок — общий с меню и ask (picker-ask.js).
+  const { AUTOPILOT_SHAPE } = typeof module === 'object' && module.exports
+    ? require('./picker-ask')
+    : globalThis.PickerAsk;
   const AUTOPILOT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    + '<path fill="currentColor" stroke="none" d="M5.61 2.78A3 3 0 1 1 9.82 6.99ZM2.2 14.6C2.2 11.79 3.91 9.8 6.37 9.19L11.77 14.6Z"/>'
-    + '<path d="M2 2l12 12"/></svg>';
+    + AUTOPILOT_SHAPE + '</svg>';
 
   /** Значок у имени head-сессии с включённым автопилотом — или ничего. */
   function autopilotNameHtml(session) {

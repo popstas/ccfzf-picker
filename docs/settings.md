@@ -17,8 +17,14 @@ a Mac). Tabs on the left, the page on the right.
   Mac the menu bar paints the icon itself. Then, how the list marks Codex
   and Antigravity sessions after their name (`vendorMark`): `Vendor icon` (the
   default — the OpenAI and Antigravity logos, the same as in the `^K` menu) or
-  `Word (codex, agy)`; the tooltip is the same either way. Then width and height per layout, narrow and
-  wide: a `Default`
+  `Word (codex, agy)`; the tooltip is the same either way. Then **Autopilot mark
+  in the list** (`autopilotMark`: `always` — **Always, after the name**, the
+  default; `hoverName` — **On hover, after the name**; `hoverTime` — **On hover,
+  after the time**; `never` — **Never**; the Answer header always shows the
+  mark), **Click on a session** (`sessionClick`) and **Ctrl+click on a session**
+  (`sessionCtrlClick`), each `terminal` — **Show the session**, the default — or
+  `answer` — **Open Answer**, which works only on rows with an `Answer` item
+  (Windows). Then width and height per layout, narrow and wide: a `Default`
   radio button (the built-in size, identical on any screen), a share of the
   screen, or your own pixel count in the field next to it. On a large monitor,
   `80% of screen` for the narrow list's height fits noticeably more sessions.

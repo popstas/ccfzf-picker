@@ -124,7 +124,8 @@
         title: 'Modes',
         rows: shown.filter(s => !s.action).map(s => row(builtinGlyph(s.code), s.label)),
       },
-      { title: 'Navigation', rows: NAVIGATION.map(n => row(n.key, n.label)) },
+      // С `sessionCtrlClick: answer` Ctrl+клик ведёт в Answer — строка остаётся про Ctrl+Enter.
+      { title: 'Navigation', rows: NAVIGATION.map(n => row(o.ctrlClickAnswer && n.key === '^Enter or ^click' ? '^Enter' : n.key, n.label)) },
       {
         // Только там, где режим есть (Windows).
         title: 'Answers mode',

@@ -9,11 +9,17 @@
    * черновики. Всё чистое — панель и клавиши живут в sessions.html.
    */
 
+  // Автопилот — перечёркнутый человек (вариант A, выбор Стаса 27.12). Один рисунок
+  // на строку списка, меню `^K` и окно ask; сетка 16×16, без mask и id.
+  const AUTOPILOT_SHAPE = '<path fill="currentColor" stroke="none" d="M5.61 2.78A3 3 0 1 1 9.82 6.99ZM2.2 14.6C2.2 11.79 3.91 9.8 6.37 9.19L11.77 14.6Z"/>'
+    + '<path d="M2 2l12 12"/>';
+
   /** Встроенные иконки модификаторов: содержимое svg 24×24, штрихом. */
   const ICONS = {
     'create-task': '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
     brainstorming: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
-    autopilot: '<path d="M21 3L3 10.5l7 3 3 7z"/>',
+    // 16 → 24: штрих 1.2 после масштаба даёт 1.8, как у соседей.
+    autopilot: `<g transform="scale(1.5)" stroke-width="1.2">${AUTOPILOT_SHAPE}</g>`,
     autoclose: '<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/>',
     background: '<path d="M3 3l18 18M10.6 6.2A9.7 9.7 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-3 3.7M6.5 7.7A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.5 0 2.8-.3 4-.9"/>',
     answer: '<path d="M21 5H3v11h4v4l5-4h9z"/>',
@@ -282,7 +288,7 @@
 
   return {
     commandAt, mentionAt, matchCommands, matchMentions, insertCommand,
-    ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, preset, buildPrompt,
+    AUTOPILOT_SHAPE, ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, preset, buildPrompt,
     isBackground, opensAnswer, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
     takePending,
   };
