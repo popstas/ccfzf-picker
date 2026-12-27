@@ -356,7 +356,7 @@
           hint: 'Answer is Windows only; a row without it opens as before.' },
         { id: 'sessionCtrlClick', label: 'Ctrl+click on a session', type: 'choice',
           default: 'terminal', options: SESSION_CLICKS,
-          hint: 'Show the session with Ctrl opens it on the display under the mouse.' },
+          hint: '“Show the session” here opens it on the display under the mouse.' },
         { id: 'pickerSize.narrow.width', label: 'List width', type: 'size',
           options: SIZE_CHOICES },
         { id: 'pickerSize.narrow.height', label: 'List height', type: 'size',
