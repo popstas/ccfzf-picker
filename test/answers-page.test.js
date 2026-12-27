@@ -581,6 +581,28 @@ test('поле уточнения: вариант выбирается, но к�
   assert.strictEqual(ctx.answersDraft.clarify, true);
 });
 
+test('поле комментария к выделенному в вопросе встаёт под блоком вопроса, а не на вариантах', () => {
+  const ctx = {
+    answersPanel: { scrollTop: 10, getBoundingClientRect: () => ({ top: 0 }) },
+    answersBox: { style: {} },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('placeBox'), ctx, { filename: 'sessions.html' });
+  const at = bottom => ({ getBoundingClientRect: () => ({ bottom }) });
+  const block = at(200);
+  const inQuestion = { parentElement: { closest: sel => (sel === '.ans-q' ? block : null) } };
+  const inMessage = { parentElement: { closest: () => null } };
+  const top = anchor => { ctx.placeBox(anchor); return ctx.answersBox.style.top; };
+  const range = (startContainer, endContainer, endOffset) => ({ ...at(50), startContainer, endContainer, endOffset });
+  assert.strictEqual(top(range(inQuestion, inQuestion, 3)), '214px');
+  assert.strictEqual(top(range(inMessage, inMessage, 3)), '64px');
+  // Тройной клик кончается в начале следующего блока (элемент, offset 0).
+  const next = { closest: () => at(400) };
+  assert.strictEqual(top(range(inQuestion, next, 0)), '214px');
+  // Узел (свой ответ, ✎) — как был.
+  assert.strictEqual(top(at(70)), '84px');
+});
+
 test('Esc отменяет черновик, уход с кадра — сохраняет набранное', () => {
   const { ctx } = notePage({});
   ctx.answersDraft = { key: 's1', quote: 'x', at: 0 };

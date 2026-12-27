@@ -5367,7 +5367,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Поставить поле комментария под `anchor` (узел или диапазон). */
   function placeBox(anchor) {
-    const under = anchor.getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
+    // Выделенное в вопросе: поле — под всем его блоком, а не на вариантах. Тройной клик
+    // кончается в начале следующего блока — тогда вопрос берётся по началу.
+    const end = anchor.endOffset === 0 ? anchor.startContainer : anchor.endContainer;
+    const block = (end?.closest ? end : end?.parentElement)?.closest('.ans-q');
+    const under = (block || anchor).getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
     answersBox.style.top = `${under + answersPanel.scrollTop + 4}px`;
   }
 
@@ -5383,7 +5387,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     placeBox(anchor);
     answersBox.hidden = false;
     openAnswersSuggest(noteField);
-    answersBox.focus();
+    // Фокус сам центрировал бы поле и в низком окне увёл бы вопрос над ним из виду.
+    answersBox.focus({ preventScroll: true });
     answersBox.scrollIntoView({ block: 'nearest' });
     paintNotes();
   }

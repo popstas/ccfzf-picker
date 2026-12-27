@@ -410,6 +410,8 @@ click, `Ctrl`+click on the last unanswered question, the picked option again)
 saves what you have typed and sends it in the same answer. With the `?` field
 open such a click does not send, so the question you are typing is not lost.
 **Send**, `✎`, links and question headers only return the focus to the field.
+A comment or `?` on text selected in a question opens its field under that whole
+question, so the options of the question stay uncovered.
 
 **`Ctrl+Enter`** sends like `Enter` and stays: the window keeps this session,
 whatever `answersAfterSend` says, and its next answer or question appears by
