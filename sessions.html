@@ -47,6 +47,8 @@
         #answers .ans-kids[hidden] { display: none; }
         #answers .ans-kids .child-dot { cursor: pointer; }
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
+        /* Пустая очередь не занимает зазор в шапке. */
+        #answers .ans-queue:empty { display: none; }
         /* Задача крупно, до двух строк, между строкой сессии и статусом (Стас 27.12, макет A).
            В строке статуса её тогда не видно, но место остаётся: оно держит кнопки справа. */
         #answers .ans-task { display: flex; align-items: baseline; margin-bottom: 8px; }
@@ -6217,6 +6219,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersHtml = html;
       // До `syncAgain` и `paintNotes`: блоки меняют высоту и места.
       placeQuoted();
+    }
+    // Очередь меняется сама (тихий кадр) — тоже мимо неё, и до замера кружков.
+    const queue = answersBody.querySelector('.ans-head .ans-queue');
+    if (queue) {
+      const text = window.PickerAnswers.queueText(answersState.frame, globalThis.document?.body?.classList?.contains('phone'));
+      if (queue.shown !== text) {
+        queue.textContent = text;
+        queue.shown = text;
+      }
     }
     // Величины шапки — мимо сравниваемой разметки: кеш и возраст меняются сами,
     // и переписывать из-за них всю панель нельзя. `shown` живёт на узле, поэтому

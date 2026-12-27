@@ -1213,6 +1213,16 @@
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
+  /**
+   * Правый угол шапки: очередь и весть о новом ответе. Узел в разметке пуст и
+   * наполняется страницей: смена счётчика не должна переписывать панель. На
+   * телефоне клавиш нет — новый ответ берёт кнопка Refresh.
+   */
+  function queueText(frame, phone = false) {
+    const w = waitingText(frame);
+    return [frame?.newer && (phone ? 'new answer' : 'new answer · ^R'), w && `[${w}]`].filter(Boolean).join(' ');
+  }
+
   /** Секунды → местное HH:MM. */
   function clock(at) {
     const d = new Date(at * 1000);
@@ -1300,8 +1310,7 @@
     }
     // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
-    const w = waitingText(f);
-    if (w) head.push(`<span class="ans-waiting">[${esc(w)}]</span>`);
+    head.push('<span class="ans-waiting ans-queue"></span>');
     const out = [`<div class="ans-head">${head.join('')}</div>`, taskHtml && `<div class="ans-task">${taskHtml}</div>`, statusHtml];
     const act = closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
     const falseKey = !state.reply && falseCallOf(f) ? ' · Shift+Q false call' : '';
@@ -1415,5 +1424,5 @@
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
-    allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone };
+    allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText };
 });
