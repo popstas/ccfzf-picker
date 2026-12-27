@@ -404,6 +404,13 @@ question would then be pushed off screen). In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
 
+Options stay clickable while a comment or own-answer field is open: the click
+picks, and the field keeps its text and focus. A click that sends (a double
+click, `Ctrl`+click on the last unanswered question, the picked option again)
+saves what you have typed and sends it in the same answer. With the `?` field
+open such a click does not send, so the question you are typing is not lost.
+**Send**, `✎`, links and question headers only return the focus to the field.
+
 **`Ctrl+Enter`** sends like `Enter` and stays: the window keeps this session,
 whatever `answersAfterSend` says, and its next answer or question appears by
 itself, usually within a second or two. Where `Enter` opens the reply field, so
