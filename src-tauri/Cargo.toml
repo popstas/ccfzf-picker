@@ -70,6 +70,9 @@ windows = { version = "0.61", features = [
     # отметки считают разность, — под `Win32_System_SystemInformation`.
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_System_SystemInformation",
+    # Канал `--view` (`view_pipe.rs`): сам канал и номер сеанса Windows в имени.
+    "Win32_System_Pipes",
+    "Win32_System_RemoteDesktop",
 ] }
 # `MemoryUsageTargetLevel` скрытых окон (`webview_memory.rs`). Версия та же, что
 # у wry: тип `ICoreWebView2Controller` приезжает из `with_webview`.

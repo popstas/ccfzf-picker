@@ -43,6 +43,7 @@ mod tray_unread;
 mod usage;
 mod user_idle;
 mod view;
+mod view_pipe;
 mod webview_memory;
 mod wezterm_bell;
 // После `mod log`: макрос `ccfzf_log!` виден модулю только ниже своего объявления.
@@ -4468,6 +4469,11 @@ fn build_window(app: &tauri::AppHandle, win: Win) -> tauri::Result<Option<tauri:
 }
 
 fn main() {
+    // `--view <путь>` — не запуск пикера, а просьба работающему (`view_pipe.rs`).
+    let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    if let Some(path) = view_pipe::arg(&args) {
+        std::process::exit(if view_pipe::send(path) { 0 } else { 1 });
+    }
     // До всего: значок в трее и хоткеи второго экземпляра появиться не должны.
     if single_instance::already_running() {
         ccfzf_log!("already running, exiting");
@@ -4574,6 +4580,7 @@ fn main() {
             for win in Win::ALL.into_iter().filter(|w| *w != Win::View) {
                 build_window(app.handle(), win)?;
             }
+            view_pipe::serve(app.handle().clone());
 
             // Хоткей пикера ставится общей с `apply_config` функцией: раньше
             // здесь была вторая копия того же кода со своей обработкой

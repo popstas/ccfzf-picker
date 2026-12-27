@@ -170,7 +170,7 @@ and a session opens in the terminal of your choice.
   remembered, the picture scale is not), `Alt`+arrows resize it, `Esc` closes it
   and leaves Answer as it was. From a terminal or a script,
   `ccfzf-picker.exe --view <absolute path>` hands a picture or markdown to the
-  running picker; it exits with 1 when nothing took it, so a script can fall
+  running picker; it exits with 1 when nothing opened it, so a script can fall
   back to Peek. Settings → **View** switches pictures or markdown back to Peek.
 - **From a phone** — a small web service on the machine with the sessions serves
   three installable apps: **Answer** to reply to a waiting session, **Ask** to

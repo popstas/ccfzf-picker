@@ -123,10 +123,12 @@ and `Shift`+click (Obsidian) work as before.
   the same window). A relative link is clickable only when it points to a picture
   or markdown; `[[Note]]` stays text.
 - A missing or empty file, or one over 64 MB, is named in the window.
-- `--view` hands the path to the running picker and exits with 0; it exits with 1
-  when the picker is not running or did not answer, when the file is not a picture
-  or markdown, or when that kind is set to **PowerToys Peek** — the caller then
-  opens Peek itself.
+- `--view <absolute path>` hands the path to the running picker, which opens it
+  as a click in Answer would (so a kind set to **PowerToys Peek** opens there),
+  and exits with 0. It exits with 1 when the picker is not running, did not answer
+  within 10 s or could not open the file (not found, not an absolute path) — the
+  caller then opens Peek itself. The exe has no console: a script waits for the
+  code with `start /wait` or AutoHotkey's `RunWait`.
 
 ## Search
 
