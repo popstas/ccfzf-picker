@@ -112,3 +112,22 @@ test('под перетаскиванием заплатка не наклады
 test('страница слушает patch своего окна', () => {
   assert.match(SESSIONS_HTML, /listen\(`patch-\$\{ROLE\}`, \(event\) => applyPatch\(event\.payload\)\)/);
 });
+
+test('запоздавший ответ poll_now не откатывает наложенную заплатку', () => {
+  // Ответ команды и события идут разными каналами, а после отката приехали бы одни tick.
+  const { ctx } = page();
+  ctx.applyState(full(1, 'a'));
+  ctx.applyPatch(patch(1, 2, 'b'));
+  ctx.applyState(full(1, 'a'));
+  assert.deepStrictEqual([ids(ctx), ctx.stateRev], ['b a', 2]);
+  // Тот же номер берётся: так приезжает смена отказа.
+  ctx.applyState({ ...full(2, 'b', 'a'), error: 'ssh: timeout' });
+  assert.strictEqual(ctx.error, 'ssh: timeout');
+});
+
+test('ответ без номера (телефон) берётся всегда', () => {
+  const { ctx } = page();
+  ctx.applyState({ state: full(1, 'a').state, error: '' });
+  ctx.applyState({ state: full(1, 'b').state, error: '' });
+  assert.strictEqual(ids(ctx), 'b');
+});

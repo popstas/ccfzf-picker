@@ -3926,6 +3926,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // перетаскиваемый узел подменился бы под указателем прямо в движении; в
     // широкой раскладке вдобавок пересобрался бы каркас блоков целиком.
     // Придержанный ответ применяется сразу после отпускания (endDrag).
+    // Ответ `poll_now` идёт своим каналом и может отстать от заплатки: старый
+    // документ не берётся — за ним приехали бы одни `tick`. У телефона номера нет.
+    if (payload && payload.rev < stateRev) return;
     if (drag) { heldState = payload; return; }
     const state = payload && payload.state;
     if (!state) {
