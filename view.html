@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>claude view</title>
+<link rel="stylesheet" href="theme.css">
+<!-- Окно, созданное по клику, видно с первой отрисовки: тема приезжает
+     `initialization_script`-ом из Rust, как у окна настроек. -->
+<script>
+  (function () {
+    var t = window.__THEME__;
+    if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; overflow: hidden; font-family: "Segoe UI", Arial, sans-serif; font-size: 13px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); }
+  #name { flex: none; min-height: 29px; padding: 6px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fg-dim); border-bottom: 1px solid var(--border); user-select: none; cursor: default; }
+  #view { flex: 1; min-height: 0; overflow: auto; outline: none; }
+  .msg { padding: 24px; color: var(--fg-dim); }
+
+  /* Картинка вписана в окно и не растягивается; масштаб — ширина в пикселях. */
+  #view.image { display: flex; }
+  #view.image img { margin: auto; flex: none; display: block; }
+  #view.image img.fit { max-width: 100%; max-height: 100%; }
+
+  .md { max-width: 1000px; margin: 0 auto; padding: 8px 24px 40px; font-size: calc(var(--zoom, 1) * 14px); line-height: 1.5; overflow-wrap: break-word; }
+  .md p { margin: 8px 0; }
+  .md .md-h { margin: 18px 0 6px; color: var(--fg-strong); font-weight: 600; }
+  .md .md-h1 { font-size: 1.6em; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+  .md .md-h2 { font-size: 1.35em; }
+  .md .md-h3 { font-size: 1.15em; }
+  .md strong { color: var(--fg-strong); }
+  .md .md-li { display: flex; gap: 6px; margin: 3px 0; }
+  .md .md-d1 { margin-left: 18px; }
+  .md .md-d2 { margin-left: 36px; }
+  .md .md-d3 { margin-left: 54px; }
+  .md code { font-family: ui-monospace, Consolas, monospace; color: var(--fg-strong); background: var(--surface); }
+  .md pre { margin: 8px 0; padding: 8px 10px; white-space: pre-wrap; background: var(--surface); border-radius: 6px; position: relative; }
+  .ans-copy { position: absolute; top: 4px; right: 4px; padding: 3px; color: var(--fg-dim); background: var(--row-active); border: 0; border-radius: 4px; cursor: pointer; opacity: 0; }
+  .md pre:hover .ans-copy, .ans-copy.done { opacity: 1; }
+  .ans-copy:hover { color: var(--fg-strong); }
+  .ans-copy.done { color: var(--ok); }
+  .ans-copy svg { display: block; width: 14px; height: 14px; }
+  .ans-copy:not(.done) svg + svg, .ans-copy.done svg:first-child { display: none; }
+  .md blockquote { margin: 8px 0; padding: 1px 0 1px 12px; border-left: 3px solid var(--fg-dimmer); }
+  .md .md-link { text-decoration: underline; }
+  .md .md-link[data-path], .md .md-link[data-url] { color: var(--link); cursor: pointer; }
+  .md .md-table { margin: 8px 0; overflow-x: auto; }
+  .md table { border-collapse: collapse; }
+  .md th, .md td { padding: 3px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: normal; }
+  .md th { color: var(--fg-strong); background: var(--surface); }
+  .md-img { max-width: 100%; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div id="name" data-tauri-drag-region></div>
+<main id="view" tabindex="-1"></main>
+<script src="action-hotkey.js"></script>
+<script src="session-groups.js"></script>
+<script src="picker-ask.js"></script>
+<script src="ui-state.js"></script>
+<script src="path-map.js"></script>
+<script src="picker-answers.js"></script>
+<script src="view-page.js"></script>
+<script>
+(function () {
+  const { invoke } = window.__TAURI__.core;
+  // Подписка на своё окно: общий listen получал бы и emit_to соседям.
+  const current = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
+  const nameBar = document.getElementById('name');
+  const view = document.getElementById('view');
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const used = (id, via) => invoke('feature_used', { id, via }).catch(() => {});
+
+  let zoom = 100;       // шрифт markdown, живёт в ui.json
+  let scale = 100;      // картинка от вписанной, не запоминается
+  let image = null;     // показанная картинка
+  let fitted = 0;       // её вписанная ширина в пикселях
+  let urls = [];        // blob-адреса показанного, отзываются при смене
+
+  const fileUrl = (bytes, path) => {
+    const url = URL.createObjectURL(new Blob([bytes], { type: window.ViewPage.imageType(path) }));
+    urls.push(url);
+    return url;
+  };
+
+  function clear() {
+    for (const url of urls) URL.revokeObjectURL(url);
+    urls = [];
+    image = null;
+    scale = 100;
+    view.className = '';
+    view.replaceChildren();
+    nameBar.textContent = '';
+    nameBar.title = '';
+    view.scrollTo(0, 0);
+  }
+
+  const message = (text) => {
+    view.innerHTML = `<div class="msg">${esc(text)}</div>`;
+  };
+
+  function applyZoom(next) {
+    zoom = window.UiState.normalizeZoom(next);
+    view.style.setProperty('--zoom', String(zoom / 100));
+  }
+
+  async function showImage(path, bytes, fresh) {
+    const img = new Image();
+    img.className = 'fit';
+    img.alt = path;
+    img.src = fileUrl(bytes, path);
+    try {
+      await img.decode();
+    } catch {
+      // Обогнавший показ отозвал адрес — это не отказ.
+      if (fresh()) message(`Cannot show image: ${path}`);
+      return;
+    }
+    if (!fresh()) return;
+    view.className = 'image';
+    view.replaceChildren(img);
+    image = img;
+  }
+
+  async function showMarkdown(path, bytes, pathMap, fresh) {
+    // Не UTF-8 читается с заменой символов.
+    const { front, body } = window.ViewPage.splitFrontmatter(new TextDecoder('utf-8').decode(bytes));
+    const links = window.ViewPage.docLinks(path, p => window.PathMap.mapTextPath(p, null, pathMap));
+    const doc = document.createElement('div');
+    doc.className = 'md';
+    doc.innerHTML = (front ? `<pre>${window.PickerAnswers.COPY_BUTTON}<code>${esc(front)}</code></pre>` : '')
+      + window.PickerAnswers.markdown(body, links.link, null, null, links.image);
+    view.replaceChildren(doc);
+    await Promise.all([...doc.querySelectorAll('img[data-image]')].map(async (img) => {
+      try {
+        const data = await invoke('view_file', { path: img.dataset.image });
+        if (fresh()) img.src = fileUrl(data, img.dataset.image);
+      } catch (err) {
+        img.replaceWith(`[${String(err)}]`);
+      }
+    }));
+  }
+
+  const loader = window.ViewPage.latest(
+    async (path) => {
+      const [bytes, config] = await Promise.all([invoke('view_file', { path }), invoke('load_config').catch(() => ({}))]);
+      return { bytes, config: config || {} };
+    },
+    async (path, { data, error }, fresh) => {
+      clear();
+      nameBar.textContent = path.split(/[\\/]/).pop();
+      nameBar.title = path;
+      if (error) return message(error);
+      const theme = data.config.theme;
+      if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
+      else delete document.documentElement.dataset.theme;
+      if (!data.bytes.byteLength) return message(`Empty file: ${path}`);
+      // Фокус — до ожиданий: стрелки, PgUp/PgDn и пробел листают.
+      view.focus({ preventScroll: true });
+      if (window.ViewPage.kindOf(path) === 'image') await showImage(path, data.bytes, fresh);
+      else await showMarkdown(path, data.bytes, data.config.pathMap, fresh);
+    },
+  );
+
+  let opened = false;   // пришло ли хоть одно `view-open`
+  function open(path) {
+    opened = true;
+    used('view.open', 'mouse');
+    return loader.open(path);
+  }
+
+  function zoomBy(dir, via) {
+    used('view.zoom', via);
+    if (!image) {
+      applyZoom(dir ? zoom + dir * 10 : 100);
+      invoke('save_ui', { ui: window.UiState.ownedUi('view', { view: { zoom } }) }).catch(() => {});
+      return;
+    }
+    if (image.classList.contains('fit')) fitted = image.getBoundingClientRect().width;
+    scale = window.ViewPage.zoomStep(scale, dir);
+    image.classList.toggle('fit', scale === 100);
+    image.style.width = scale === 100 ? '' : `${fitted * scale / 100}px`;
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      invoke('hide_picker');
+      return;
+    }
+    const resize = window.ActionHotkey.resizeOfEvent(e);
+    if (resize) {
+      e.preventDefault();
+      invoke('resize_picker', { dx: resize[0], dy: resize[1] }).catch(message);
+      return;
+    }
+    const dir = window.PickerAnswers.zoomOfEvent(e);
+    if (dir !== null) {
+      e.preventDefault();
+      zoomBy(dir, 'key');
+    }
+  });
+
+  window.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    if (e.deltaY) zoomBy(e.deltaY < 0 ? 1 : -1, 'mouse');
+  }, { passive: false });
+
+  view.addEventListener('click', async (e) => {
+    const copy = e.target.closest('.ans-copy');
+    if (copy) {
+      await navigator.clipboard.writeText(copy.nextElementSibling.textContent);
+      copy.classList.add('done');
+      setTimeout(() => copy.classList.remove('done'), 1500);
+      return;
+    }
+    const link = e.target.closest('.md-link');
+    if (!link) return;
+    const { path, url } = link.dataset;
+    const fail = err => { nameBar.textContent = String(err); };
+    if (path) invoke('open_local_path', { path, app: e.shiftKey ? 'obsidian' : 'preview' }).catch(fail);
+    else if (url) invoke('open_url', { url }).catch(fail);
+  });
+  // Shift+клик по ссылке не должен протягивать выделение.
+  view.addEventListener('mousedown', (e) => {
+    if (e.shiftKey && e.target.closest('.md-link[data-path]')) e.preventDefault();
+  });
+
+  (async function start() {
+    try {
+      applyZoom(window.UiState.normalizeUiState(await invoke('load_ui'), { toggles: {} }).view.zoom);
+    } catch { applyZoom(100); }
+    await current.listen('view-open', e => open(e.payload));
+    await current.listen('picker-hidden', () => { loader.cancel(); clear(); });
+    // Свежее окно своё `view-open` пропустило.
+    const path = await invoke('view_current');
+    if (path && !opened) open(path);
+  })();
+})();
+</script>
+</body>
+</html>

@@ -2488,9 +2488,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
+    // `view` — поле окна View: `ownedUi` его отсюда не шлёт.
     invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave({
       sort: sortMode, toggles: uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit,
       answersZoom, pin, ask: askUi, childRows, answersDrafts,
+      view: null,
     })) })
       .catch((e) => {
         error = String(e);
@@ -9397,6 +9399,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
   });
   answersPanel.addEventListener('mousedown', answersMouseDown);
   answersPanel.addEventListener('click', answersClick);
+  // Наведение на путь готовит скрытое окно View, и клик только показывает файл.
+  // Подходит ли файл, решает Rust; движение внутри той же ссылки не в счёт.
+  answersPanel.addEventListener('pointerover', (e) => {
+    const link = e.target.closest('.md-link[data-path]');
+    if (link && !link.contains(e.relatedTarget)) invoke('view_preload', { path: link.dataset.path }).catch(() => {});
+  });
   answersReply.addEventListener('input', typeReply);
   answersBox.addEventListener('input', typeNote);
   // Подсказка — вторым слушателем: набранное к этому времени в состоянии и черновике.

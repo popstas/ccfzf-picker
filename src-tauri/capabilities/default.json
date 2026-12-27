@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "picker, ask, answers, view and settings windows",
   "windows": ["picker", "ask", "answers", "view", "settings"],
-  "permissions": ["core:default", "shell:allow-execute"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "shell:allow-execute"]
 }
