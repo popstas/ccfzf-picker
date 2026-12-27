@@ -265,6 +265,40 @@ route remains as the `Resume in terminal` item in the `^K` menu. This works for
 sessions of this machine: the app resumes a session by its transcript, and the
 transcript lies where the session was opened.
 
+## Card view
+
+**`Ctrl+J`**, or the button before the settings gear, switches the list between
+rows and cards; the choice is kept in `ui.json` (`cards`). Only live Claude Code,
+Codex and agy sessions become cards — history, projects, snapshots, zellij and
+search hits stay rows, and the phone keeps the list.
+
+A card shows the task (the session name when there is no task or the `task`
+column is off) with its badges and the columns on the right; a status label —
+`Working`, the task status, `Question`, `Unseen` or `Idle` — and next to it the
+question, or what the session waits for, or the agent's reply; then the request,
+the reply (when the line above holds something else), the background command and
+your note; and the name, project, window host, cost, model and id. The column
+checkboxes are the same as in the list. A card that needs you is tinted yellow,
+an unseen result orange.
+
+Cards stand in the order the sessions were created, the oldest on top, so the
+sort switch is hidden. Child sessions follow the [child sessions](#the-session-row)
+button: `full` — cards of their own, indented; `compact` — the same without the
+text; `minimal` — circles glued to the parent's card. Subagents are glued to the
+card too.
+
+## Groups by status
+
+With `Group active sessions` set to `By status` (Settings → General), live
+sessions stand in groups: **Needs you** (a question, an unseen result or your
+turn), **Waiting for someone**, **Later**, **Done**, **Working** and **Idle**;
+apart from a question, an unseen result and running work, the group comes from
+the task status. A head and its children stay together: a question anywhere in
+the tree puts it in **Needs you**, running work in **Working**, otherwise the
+head decides. Drag a group header to reorder the groups; the order is kept in `ui.json`. It
+works both with rows and with cards. `By project type` groups them by the
+project type instead, `By machine` — the default — by the machine.
+
 ## Snooze
 
 **`Ctrl+S`** on the highlighted row (the one under the mouse), or **`Snooze…`**
@@ -292,8 +326,8 @@ time shows on the right, and `Enter` snoozes. Input that does not parse is highl
 returns to the list of periods.
 
 A snoozed session and its whole tree of child sessions leave your live sessions
-for the `Snoozed - N` sublist at the end of them (with grouping by project type,
-a section of its own). It is collapsed by default, and a non-empty search opens
+for the `Snoozed - N` sublist at the end of them (with grouping by project type
+or status, a section of its own). It is collapsed by default, and a non-empty search opens
 it. Snoozed rows are dimmed, so `hide dimmed windows` and tiling skip them,
 while a question or an unseen result still calls for you; `hide dimmed` keeps
 the sublist. Opening a snoozed session does not wake it. The picker does not
@@ -341,8 +375,9 @@ says `autopilot on sent`, the reason nothing was sent (`a dialog is open`), or
 on its own.
 
 While autopilot is on, a crossed-out person stands next to the session name, in
-the list and in the Answer header. `Autopilot mark in the list` (`autopilotMark`)
-moves it in the list only: `Always, after the name` (the default), `On hover,
+the list and in the Answer header (the `answer` checkbox of the `autopilot` row
+in Settings → Columns hides it there). The choice in the `list` column of that
+row (`autopilotMark`) moves it in the list only: `Always, after the name` (the default), `On hover,
 after the name` (the place is kept, so nothing shifts), `On hover, after the
 time` (past the age of the row) or `Never`. The mark follows what `ccfzf --state`
 reports, not the menu item: it changes once the session itself has recorded the
@@ -383,6 +418,8 @@ next to it as blocks, each with its own scroll. `↑/↓` move inside a block,
 `←/→` between blocks. Everything else — search, prefixes, actions, Enter —
 works exactly as in the narrow list; the mode is remembered in `ui.json` and
 survives a restart.
+
+**`Ctrl+J`** switches between rows and [cards](#card-view).
 
 **`/s`** opens snapshot mode, when the window manager is reachable — see
 [Configuration](configuration.md#layout-snapshots).
@@ -767,8 +804,8 @@ panel says why), and a reply over 8 KB is refused. Needs a windows11-manager
 recent enough to reopen sessions.
 
 In the list the same sessions stand in a `Closed - N` group at the end of your
-live sessions, right before `Snoozed` (with grouping by project type, a section
-of its own), and not in History. It is there only while something is unread, is
+live sessions, right before `Snoozed` (with grouping by project type or status,
+a section of its own), and not in History. It is there only while something is unread, is
 expanded by default and folds like `Snoozed`; `only live`, `only windowed` and
 `hide dimmed` keep it, and a search looks in it too. `Enter` and the row menu
 work as on a History row. After `q` the row leaves the group for History within
@@ -879,4 +916,5 @@ Sorting, the `^K` menu hint, filter checkboxes (`project`, `only windowed`,
 `show all`, `dim stale`), the key reference, the wide-mode switch, pin, the
 hierarchy and [child sessions](#the-session-row) buttons and the settings gear.
 The Answer window keeps the key reference, the bell, pin, usage and the gear:
-the rest is about the list.
+the rest is about the list. The [card view](#card-view) button stands right
+before the gear.

@@ -17,11 +17,7 @@ a Mac). Tabs on the left, the page on the right.
   Mac the menu bar paints the icon itself. Then, how the list marks Codex
   and Antigravity sessions after their name (`vendorMark`): `Vendor icon` (the
   default — the OpenAI and Antigravity logos, the same as in the `^K` menu) or
-  `Word (codex, agy)`; the tooltip is the same either way. Then **Autopilot mark
-  in the list** (`autopilotMark`: `always` — **Always, after the name**, the
-  default; `hoverName` — **On hover, after the name**; `hoverTime` — **On hover,
-  after the time**; `never` — **Never**; the Answer header always shows the
-  mark), **Click on a session** (`sessionClick`) and **Ctrl+click on a session**
+  `Word (codex, agy)`; the tooltip is the same either way. Then **Click on a session** (`sessionClick`) and **Ctrl+click on a session**
   (`sessionCtrlClick`), each `terminal` — **Show the session**, the default — or
   `answer` — **Open Answer**, which works only on rows with an `Answer` item
   (Windows). Then width and height per layout, narrow and wide: a `Default`
@@ -33,9 +29,19 @@ a Mac). Tabs on the left, the page on the right.
   shows the new value. The share is counted without the taskbar (on a Mac, the
   menu bar and the Dock), so the window never goes under it. Also here: dimming the desktop behind the picker, with a separate checkbox per
   layout.
-- **Columns** — two checkboxes per column: `list` — whether to draw the column
-  in the row, `statusline` — whether to put its checkbox in the line at the
-  bottom. Space in the status line is limited, and what goes there is your call.
+- **Columns** — up to three checkboxes per column: `list` — whether to draw the
+  column in the row and on the card, `statusline` — whether to put its checkbox
+  in the line at the bottom, `answer` — whether to show it in the header of the
+  Answer window. Space in the status line is limited, and what goes there is
+  your call.
+  `answer` exists for `id` (off by default), `context`, `cache`, `prompts` (as
+  their `list` until you change it), `last turn age` and `autopilot` (on); it
+  lives in `ui.json` next to `list`.
+  `last turn age` is the time since the last turn at the end of the row.
+  The `autopilot` row has a choice instead of the `list` checkbox
+  (`autopilotMark` in `config.yaml`: `always` — **Always, after the name**, the
+  default; `hoverName` — **On hover, after the name**; `hoverTime` — **On hover,
+  after the time**; `never` — **Never**).
   `task title` (`showTaskTitle` in `ui.json`, off by default) makes the vault
   task the row title, larger than the session name, which moves to the line
   below (compact child rows in the wide view put it at the end of the columns

@@ -280,8 +280,8 @@ vendorMark: icon   # icon | text
 
 # Где строка списка показывает значок автопилота head-сессии: always — всегда
 # после имени; hoverName — после имени, пока мышь на строке; hoverTime — после
-# возраста, пока мышь на строке; never — нигде. Шапка Answer значок показывает
-# всегда.
+# возраста, пока мышь на строке; never — нигде. Шапка Answer этот ключ не
+# читает: там значок прячет галка answer строки autopilot (Settings → Columns).
 autopilotMark: always   # always | hoverName | hoverTime | never
 
 # Что делает клик и Ctrl+клик по строке сессии: terminal — открыть сессию (как

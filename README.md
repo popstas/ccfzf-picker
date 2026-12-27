@@ -296,11 +296,15 @@ and a session opens in the terminal of your choice.
   session. A crossed-out person next to the name, in the list and in the Answer
   header, shows that it is on; ccfzf must report the state. In the list it can
   also show only on hover — after the name or after the time — or never
-  (**Autopilot mark in the list** in Settings).
+  (the `autopilot` row in **Settings → Columns**).
 - **Show or Answer, your pick** — the `^K` / right-click menu of a session
   starts with **Show** (the same as `Enter`) and **Answer**. **Click on a
   session** and **Ctrl+click on a session** in Settings choose which of the two
   a click does (both show the session by default; Answer is Windows only).
+- **Card view** — `Ctrl+J` or the button next to the settings gear shows live
+  sessions as cards: task, status, the question or what the session waits for,
+  project and cost, oldest first. **Group active sessions** in Settings can
+  group them by status — Needs you, Waiting for someone, Working and so on.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll. Two or
   more collapsed panels at the bottom of a column share one `⋯` line.
