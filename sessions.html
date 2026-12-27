@@ -39,6 +39,13 @@
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
+        /* Задача крупно, до двух строк, между строкой сессии и статусом (Стас 27.12, макет A).
+           В строке статуса её тогда не видно, но место остаётся: оно держит кнопки справа. */
+        #answers .ans-task { display: flex; align-items: baseline; margin-bottom: 8px; }
+        #answers .ans-task .ttl { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; font-size: 19px; font-weight: 600; }
+        #answers .ans-task .ttl.done { color: var(--ok); }
+        #answers .ans-task .more { flex: 0 0 auto; margin-left: 6px; font-size: 13px; color: var(--fg-dim); }
+        #answers .ans-task + .ans-status .ts-title { visibility: hidden; }
         /* Строка статуса задачи: высота занята и пустой, текст под ней не прыгает. Цвет — чей ход. */
         #answers .ans-status { display: flex; align-items: center; gap: 10px; height: 30px; margin-bottom: 8px; padding: 0 8px; white-space: nowrap; background: var(--surface); border-left: 3px solid var(--turn, var(--idle)); border-radius: 0 6px 6px 0; }
         /* Статус задачи в списке (`taskStatusList`), цвет — классы turn-c-* из theme.css.
@@ -966,6 +973,8 @@
         }
         /* В шапке Answer id не нужен (Стас 27.12), галка `id` — про список. */
         .ans-row .sid { display: none; }
+        /* Задача в Answer - своей строкой (`.ans-task`), второй раз в шапке не нужна. */
+        .ans-row .name .task { display: none; }
         /* Буква модели исполнителя (modelNameHtml) — в правом углу под id.
            Размер и тусклость те же, что у id: это подсказка рядом, а не
            колонка; полужирная — одна буква в 11px иначе теряется. Плавает
@@ -6135,6 +6144,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Без модуля — стенды тестов, которым строка статуса не нужна.
     const status = window.TaskStatus ? taskStatusView() : { html: '', key: false };
     const html = window.PickerAnswers.render(answersState, Date.now(), {
+      taskHtml: taskTitleHtml(row),
       statusHtml: status.html,
       statusKey: status.key,
       notes: notesShown(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),

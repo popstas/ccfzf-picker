@@ -144,6 +144,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     placeQuoted: () => {}, paintNotes: () => {},
     paintAsk: () => {},
     answersHeadHtml: () => '',
+    taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml,
     answersSessionOf: () => null,
     clarifyRefusal: () => '',
     leaveAnswers: () => {},

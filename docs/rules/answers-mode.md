@@ -799,6 +799,10 @@ windows11-manager, раздел «Контракт».
   `test/answers-history.test.js`.
 
 
+- **Задача своей строкой `.ans-task`** (Стас 27.12, макет A) — 19px, до двух строк,
+  между шапкой и строкой статуса. Берётся из `task` строки списка (`taskTitleHtml`),
+  галку `task` не спрашивает. Задачи в строке нет — её называет `.ts-title` статуса;
+  есть — `.ts-title` скрыт через `visibility`, потому что он держит кнопки справа.
 - **Строка статуса задачи под шапкой** (`claude-wt task status`, ccfzf
   `docs/claude-wt.md`). Разметка и выбор действия — `frontend-src/task-status.js`,
   вызовы и память — `sessions.html` (`taskStatus*`). Ответ команды помнится по
