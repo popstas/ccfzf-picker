@@ -1455,6 +1455,7 @@
 <script src="zellij-list.js"></script>
 <script src="open-transport.js"></script>
 <script src="session-groups.js"></script>
+<script src="status-groups.js"></script>
 <script src="picker-ask.js"></script>
 <!-- ui-state после session-groups: он берёт оттуда normalizeSort в момент
      загрузки, и в обратном порядке ему достался бы undefined. -->
@@ -1983,7 +1984,7 @@
   // загрузки ui.json это единственный порядок, который есть у страницы, и
   // короткий список оставил бы `commitDrag` дыру в массиве при переносе в
   // колонку, которой в нём нет.
-  let order = { narrow: [], wide: Array.from({ length: WIDE_COLUMNS }, () => []), types: [] };
+  let order = { narrow: [], wide: Array.from({ length: WIDE_COLUMNS }, () => []), types: [], statuses: [] };
   // Спрятанные панели. Шестое поле ui.json; ставится только из окна настроек —
   // клавиши для этого нет намеренно: случайно нажатая убрала бы панель без
   // следа, а вернуть её можно было бы только там же, в настройках.
@@ -2405,7 +2406,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const changed = next !== bellMode;
     bellMode = next;
     paintToggles();
-    if (changed) render();
+    // Группы по статусу режим перекладывает, а не только перекрашивает.
+    if (changed) (CONFIG.groupSessions === 'status' ? regroup : render)();
   }
 
   function refreshBell() {
@@ -3692,11 +3694,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // трекера этой машины, тем же trackerIcons, что у списка проектов.
       { ...filters, isDimmed, isSnoozed, isClosed, configHost: CONFIG.windowHost,
         icons: window.SessionWindows.trackerIcons(lastState, CONFIG.windowHost),
-        // Живые — секциями по типу проекта вместо машин. Раскладка, а не
-        // отсев: запрос и префикс её не отменяют.
-        groupByProjectType: CONFIG.groupByProjectType === true,
-        // Порядок типовых секций, выставленный перетаскиванием (ui.json).
-        typeOrder: order.types || [] },
+        // Живые — секциями по типу проекта или по статусу вместо машин.
+        // Раскладка, а не отсев: запрос и префикс её не отменяют.
+        groupBy: CONFIG.groupSessions, bellMode,
+        // Порядок этих секций, выставленный перетаскиванием (ui.json).
+        typeOrder: order.types || [], statusOrder: order.statuses || [] },
     );
     groups = payload.groups;
     sortMode = payload.sort;
@@ -7542,8 +7544,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Записать новый порядок и вернуть список к обычной жизни. */
   function commitDrag(x, y) {
-    // Типовую секцию бросили внутри её блока — меняется порядок типов, а не
-    // место блока (typeDrop). Порядок общий для обеих раскладок и сливается
+    // Типовую секцию или группу статуса бросили внутри её блока — меняется
+    // порядок внутри блока, а не место блока (typeDrop). Порядок общий для обеих раскладок и сливается
     // со старым так же, как ключи секций: тип, которого сейчас нет, остаётся
     // за своим соседом. Решает его groupSessions, поэтому после отпускания
     // список перегруппировывается (`drag.regroup`, endDrag).
@@ -7558,17 +7560,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const headers = narrowHeaders();
       target = { keys: headers.map(sectionKeyOf).filter(Boolean), at: dropIndexOf(headers, y) };
     }
-    const types = window.PickerSections.typeDrop(target.keys, drag.key, target.at);
-    if (types) {
-      const movingType = String(drag.key).slice('type:'.length);
-      order = { ...order, types: window.PickerSections.mergeOrder(order.types || [], types, movingType) };
+    const names = window.PickerSections.typeDrop(target.keys, drag.key, target.at);
+    if (names) {
+      const [kind, moving] = String(drag.key).split(/:(.*)/);
+      // Статусы пишутся всеми шестью: пустой сейчас группы на экране нет.
+      const field = kind === 'status' ? 'statuses' : 'types';
+      const saved = kind === 'status' ? window.StatusGroups.statusOrder(order.statuses) : order.types || [];
+      order = { ...order, [field]: window.PickerSections.mergeOrder(saved, names, moving) };
       drag.regroup = true;
       saveUi();
       return;
     }
-    // Типовая секция (`type:*`) в порядке — это `live`: блок типов
-    // переносится целиком (orderKeyOf). moveBlockKey, а не прежний moveKey —
-    // по той же причине: в порядок уходит ключ `live`, а не `type:*`.
+    // Типовая секция и группа статуса (`type:*`, `status:*`) в порядке — это
+    // `live`: блок переносится целиком (orderKeyOf). moveBlockKey, а не прежний
+    // moveKey — по той же причине: в порядок уходит ключ `live`.
     const moving = window.PickerSections.orderKeyOf(drag.key);
     const visible = window.PickerSections.moveBlockKey(target.keys, drag.key, target.at);
     if (fullscreen) {

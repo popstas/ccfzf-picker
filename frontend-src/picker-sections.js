@@ -474,15 +474,19 @@
     return columns.map(keys => withFollowers(keys).filter(k => keys.includes(k) || !named.has(k)));
   }
 
+  // Секции блока: по типу проекта и по статусу. Вид разом один.
+  const BLOCK_KEY = /^(type|status):/;
+
   /**
-   * Ключ секции в порядке `order` из ui.json. Типовые секции (`type:<имя>`)
+   * Ключ секции в порядке `order` из ui.json. Типовые секции (`type:<имя>`) и
+   * группы статуса (`status:<id>`)
    * стоят одним блоком на месте `live`: ключ `type:*` в сохранённом порядке не
    * живёт — набор типов меняется вместе с данными, а неназванный ключ
    * уехал бы в конец (см. `typeGroups` в session-groups.js). Принимает секцию
    * или строку ключа: перетаскивание знает только ключ заголовка.
    */
   function orderKeyOf(section) {
-    if (typeof section === 'string') return section.startsWith('type:') || SUBLIST_KEYS.has(section) ? LIVE_KEY : section;
+    if (typeof section === 'string') return BLOCK_KEY.test(section) || SUBLIST_KEYS.has(section) ? LIVE_KEY : section;
     const s = section || {};
     return s.typeBlock === true || SUBLIST_KEYS.has(s.key) ? LIVE_KEY : s.key;
   }
@@ -510,8 +514,9 @@
   }
 
   /**
-   * Перенос типовой секции внутри блока типов: новый видимый порядок имён
-   * типов либо `null`, если это перенос блока целиком.
+   * Перенос типовой секции или группы статуса внутри своего блока: новый
+   * видимый порядок имён (без префикса) либо `null`, если это перенос блока
+   * целиком.
    *
    * `keys` и `to` — те же, что у `moveBlockKey`: видимые заголовки и позиция
    * вставки. Внутри блока — позиция от первой типовой до места сразу под
@@ -521,18 +526,19 @@
    * первым или последним, а блок при этом и так остался бы на месте.
    */
   function typeDrop(keys, key, to) {
-    if (!String(key).startsWith('type:')) return null;
-    const first = keys.findIndex(k => String(k).startsWith('type:'));
+    const prefix = BLOCK_KEY.exec(String(key))?.[0];
+    if (!prefix) return null;
+    const first = keys.findIndex(k => String(k).startsWith(prefix));
     if (first < 0) return null;
     let last = first;
-    while (last + 1 < keys.length && String(keys[last + 1]).startsWith('type:')) last++;
+    while (last + 1 < keys.length && String(keys[last + 1]).startsWith(prefix)) last++;
     if (to < first || to > last + 1) return null;
     const block = keys.slice(first, last + 1);
     const at = to - first;
     const rest = block.filter(k => k !== key);
     const before = block.slice(0, at).filter(k => k !== key).length;
     rest.splice(before, 0, key);
-    return rest.map(k => String(k).slice('type:'.length));
+    return rest.map(k => String(k).slice(prefix.length));
   }
 
   /**

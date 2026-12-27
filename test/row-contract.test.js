@@ -1165,7 +1165,7 @@ test('saveUi пишет двухосный uiToggles, ось statusline не т�
     // Свёрнутых секций человек не трогал — обе половинки пусты.
     collapsed: { narrow: {}, wide: {} },
     // Порядка не назначал — тоже пусто, то есть «как по умолчанию».
-    order: { narrow: [], wide: [[], [], [], [], []], types: [] },
+    order: { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
     hidden: { narrow: {}, wide: {} },
     // Иерархию не включали — режим выключен.
     tree: false,
@@ -1571,7 +1571,8 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
     localUnread: {},
     sortMode: 'recent',
     groups: [],
-    order: { narrow: [], wide: [], types: config.typeOrder || [] },
+    order: { narrow: [], wide: [], types: config.typeOrder || [], statuses: config.statusOrder || [] },
+    bellMode: 'noChildren',
     paintSort: () => {},
     paintToggles: () => {},
     render: () => {},
@@ -2172,7 +2173,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     hidden: { narrow: {}, wide: {} },
     // Своя машина — только когда тест её назвал: остальные тесты стоят на
     // прежнем «машина не названа», и отказ от неё их не касается.
-    // `payload` — прочие доводы сборки групп (groupByProjectType): тест,
+    // `payload` — прочие доводы сборки групп (groupBy): тест,
     // не назвавший их, получает прежнее умолчание.
     groups: buildSessionsPayload(state, 'recent',
       extra.configHost || extra.payload
@@ -3301,16 +3302,18 @@ test('shell: ответ старого ccfzf без поля — строка б
 });
 
 test('regroup подаёт порядок типов из ui.json (order.types) в buildSessionsPayload', () => {
-  const opts = regroupWith(true, {}, undefined, {}, { groupByProjectType: true, typeOrder: ['home', 'work'] });
+  const opts = regroupWith(true, {}, undefined, {}, { groupSessions: 'projectType', typeOrder: ['home', 'work'] });
   assert.deepStrictEqual([...opts.typeOrder], ['home', 'work']);
 });
 
-test('regroup подаёт CONFIG.groupByProjectType в buildSessionsPayload', () => {
-  assert.strictEqual(regroupWith(true, {}, undefined, {}, { groupByProjectType: true }).groupByProjectType, true);
-  assert.strictEqual(regroupWith(true, {}, undefined, {}, {}).groupByProjectType, false);
+test('regroup подаёт группировку, порядок групп по статусу и режим звонка', () => {
+  const config = { groupSessions: 'status', statusOrder: ['idle'] };
+  const opts = regroupWith(true, {}, undefined, {}, config);
+  assert.strictEqual(opts.groupBy, 'status');
+  assert.deepStrictEqual([...opts.statusOrder], ['idle']);
+  assert.strictEqual(opts.bellMode, 'noChildren');
   // Раскладка, а не отсев: запрос её не отменяет.
-  assert.strictEqual(regroupWith(true, {}, { mode: 'sessions', query: 'x' }, {}, { groupByProjectType: true })
-    .groupByProjectType, true);
+  assert.strictEqual(regroupWith(true, {}, { mode: 'sessions', query: 'x' }, {}, config).groupBy, 'status');
 });
 
 test('галки hide dimmed windows и dim stale пересылают набор панели задач сразу, hide dimmed — нет', () => {
@@ -3442,7 +3445,7 @@ test('строка сессии из worktree несёт значок, а под
 
 test('ребёнок head в worktree встаёт под head в секции его типа', () => {
   const { items } = renderSessionRows(worktreeFamily(), '', null, null, true,
-    { payload: { groupByProjectType: true } });
+    { payload: { groupBy: 'projectType' } });
   // Секция home держит head и ребёнка подряд, ребёнок — с отступом; work —
   // своя секция, и ребёнок туда не уехал.
   const keys = items.map(i => i.key);

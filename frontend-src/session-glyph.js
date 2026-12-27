@@ -1423,7 +1423,7 @@
   }
 
   return {
-    needsAttention, quietUnseen, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
+    needsAttention, quietUnseen, dotState, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
     sessionIdHtml, sessionName, hotkeyHtml, CONTEXT_LEVELS, CONTEXT_TOKEN_LEVELS, contextLevel, formatTokens: listApi.formatTokens, usageHtml, costHtml,
     cacheRemainingSec, cacheLevel, cacheText, windowHtml, windowHostHtml,
     todoHtml, todoText, projectCountHtml, projectCountText, projectColumnWidths, ageText,

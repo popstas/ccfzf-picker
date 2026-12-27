@@ -50,6 +50,7 @@ async function run(fn, { bellMode = null, answer } = {}) {
     treeButton: fakeButton(),
     childRowsButton: fakeButton(),
     childRows: 'full',
+    CONFIG: {},
     window: { UiState: require('../frontend-src/ui-state') },
     pinButton: fakeButton(),
     menuHint: { textContent: '' },
@@ -150,7 +151,7 @@ test('чтение спрашивает Rust и красит кнопку', asyn
 
 test('отказ Rust уходит в строку ошибки', async () => {
   const ctx = {
-    bellMode: 'all', error: '',
+    bellMode: 'all', error: '', CONFIG: {},
     invoke: () => Promise.reject(new Error('cannot write')),
     render: () => {},
     paintToggles: () => {},
@@ -214,5 +215,35 @@ test('тихие режимы глифа — слова, которые стра
     const { ctx } = await run('refreshBell', { bellMode: null, answer: mode });
     assert.strictEqual(ctx.bellMode, mode, `страница не приняла ${mode}`);
     assert.strictEqual(quietUnseen(child, ctx.bellMode), mode !== 'all', `глиф не понял ${mode}`);
+  }
+});
+
+// Группы по статусу зависят от режима (непросмотрен ли ребёнок): одного render
+// мало — строку надо переложить.
+test('при группировке по статусу смена режима пересобирает группы', () => {
+  for (const [groupSessions, expected] of [['status', 'regroup'], ['machine', 'render']]) {
+    const calls = [];
+    const ctx = {
+      bellMode: 'all', CONFIG: { groupSessions }, paintToggles: () => {},
+      regroup: () => calls.push('regroup'), render: () => calls.push('render'),
+    };
+    vm.createContext(ctx);
+    vm.runInContext(`${['bellModeOf', 'applyBellMode'].map(sourceOf).join('\n')}\napplyBellMode('off')`, ctx);
+    assert.deepStrictEqual(calls, [expected], groupSessions);
+  }
+});
+
+test('Mark seen и Mark unread пересобирают список сразу, без ожидания опроса', async () => {
+  for (const fn of ['markSeenNow', 'markUnread']) {
+    let regrouped = 0;
+    const ctx = {
+      localUnread: {}, markSeen: () => Promise.resolve(), regroup: () => { regrouped += 1; },
+      sendMark: () => Promise.resolve(''),
+    };
+    vm.createContext(ctx);
+    vm.runInContext(`${sourceOf(fn)}\n${fn}({ id: 'a', lastActivity: 5 })`, ctx);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.strictEqual(regrouped, 1, fn);
   }
 });

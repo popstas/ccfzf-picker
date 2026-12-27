@@ -279,3 +279,10 @@ test('withColumn не теряет порядок типов (order.types) пр�
 test('строка ждущих — панель настроек, и стоит первой', () => {
   assert.deepStrictEqual(KNOWN_PANELS[0], { key: 'waiting', label: 'Waiting sessions' });
 });
+
+test('ключи групп по статусу из ui.json в список панелей не попадают', () => {
+  const state = ui({ collapsed: { narrow: { 'status:you': true }, wide: { 'status:idle': true } } });
+  for (const layout of ['narrow', 'wide']) {
+    assert.ok(!panelRows(state, layout).some(r => r.key.startsWith('status:')), layout);
+  }
+});

@@ -101,9 +101,9 @@
     // можно и оставить. Умолчание — сегодняшнее поведение: кто ключа не трогал,
     // разницы не заметит.
     searchDesktop: true,
-    // Живые сессии секциями по типу проекта (`work`, `home`, …, `untyped`)
-    // вместо деления по машинам. Выключено: без галки список ровно прежний.
-    groupByProjectType: false,
+    // Как делить живые сессии: по машинам, секциями по типу проекта (`work`,
+    // `home`, …, `untyped`) или по статусу («чей ход», status-groups.js).
+    groupSessions: 'machine',
     // Клик мимо окна закрывает пикер. Читает это поле Rust — окно прячет он;
     // здесь оно описано затем же, зачем и остальные: чтобы форма конфига была
     // в одном месте и проверялась одним тестом.
@@ -308,6 +308,7 @@
   // атрибут страницы он ставит сам, до загрузки страницы.
   const THEMES = ['system', 'dark', 'light'];
   const CONTEXT_UNITS = ['tokens', 'percent'];
+  const GROUP_SESSIONS = ['machine', 'projectType', 'status'];
   const VENDOR_MARKS = ['icon', 'text'];
   const AUTOPILOT_MARKS = ['always', 'hoverName', 'hoverTime', 'never'];
   const SESSION_CLICKS = ['terminal', 'answer'];
@@ -605,7 +606,9 @@
       // договорились», а не «показывай две сотни транскриптов».
       onlyLive: typeof src.onlyLive === 'boolean' ? src.onlyLive : DEFAULTS.onlyLive,
       searchDesktop: typeof src.searchDesktop === 'boolean' ? src.searchDesktop : DEFAULTS.searchDesktop,
-      groupByProjectType: src.groupByProjectType === true,
+      // `groupByProjectType: true` — прежняя галка; новый ключ главнее.
+      groupSessions: choice(src.groupSessions, GROUP_SESSIONS,
+        src.groupByProjectType === true ? 'projectType' : DEFAULTS.groupSessions),
       hideOnBlur: typeof src.hideOnBlur === 'boolean' ? src.hideOnBlur : DEFAULTS.hideOnBlur,
       backgroundRefresh: typeof src.backgroundRefresh === 'boolean'
         ? src.backgroundRefresh

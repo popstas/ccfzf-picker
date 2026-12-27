@@ -26,6 +26,7 @@ const FILES = [
   'frontend-src/cache-warn.js',
   'frontend-src/open-transport.js',
   'frontend-src/session-groups.js',
+  'frontend-src/status-groups.js',
   // Перед ui-state и config-shape: оба берут PickerAsk из globalThis на загрузке.
   'frontend-src/picker-ask.js',
   'frontend-src/ui-state.js',

@@ -212,7 +212,11 @@
     // `types` — порядок типовых секций внутри блока типов проекта, общий для
     // обеих раскладок: блок в них один и тот же. Имена типов, а не ключи
     // `type:*` — в `narrow`/`wide` блок и так стоит одним ключом `live`.
-    return { narrow: normalizeKeys(src.narrow, new Set()), wide, types: normalizeKeys(src.types, new Set()) };
+    // `statuses` — то же для групп по статусу.
+    return {
+      narrow: normalizeKeys(src.narrow, new Set()), wide,
+      types: normalizeKeys(src.types, new Set()), statuses: normalizeKeys(src.statuses, new Set()),
+    };
   }
 
   /** Окно быстрого ввода задачи: свой масштаб, черновики проектов, отправленное. */

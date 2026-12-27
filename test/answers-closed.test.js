@@ -170,7 +170,7 @@ function regrouped(mode, closed) {
     snoozeResolved: { snoozedIds: new Set() },
     closedIds: new Set(closed),
     lastState: { sessions: [{ id: 'c1', title: 'demo', cwd: '/p/demo', live: false }] },
-    seen: {}, localUnread: {}, sortMode: 'name', order: {}, groups: [],
+    seen: {}, localUnread: {}, sortMode: 'name', order: {}, groups: [], bellMode: null,
     paintSort: () => {}, paintToggles: () => {}, render: () => {},
   };
   run(['regroup'], 'regroup()', ctx);

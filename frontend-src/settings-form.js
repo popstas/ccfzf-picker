@@ -164,6 +164,13 @@
     { value: 'answer', label: 'Open Answer' },
   ];
 
+  // Вторая половина `GROUP_SESSIONS` из config-shape.js.
+  const GROUP_SESSIONS = [
+    { value: 'machine', label: 'By machine' },
+    { value: 'projectType', label: 'By project type' },
+    { value: 'status', label: 'By status' },
+  ];
+
   // Вторая половина `VENDOR_MARKS` из config-shape.js.
   const VENDOR_MARKS = [
     { value: 'icon', label: 'Vendor icon' },
@@ -234,10 +241,11 @@
         { id: 'searchDesktop', label: 'Search Claude Desktop sessions', type: 'bool', default: true,
           hint: 'Off: searching and modes like /h skip Claude Desktop sessions; '
             + 'the list itself follows the "claude desktop" toggle.' },
-        { id: 'groupByProjectType', label: 'Group active sessions by project type', type: 'bool',
-          default: false,
-          hint: 'Running sessions are split into work, home, other types and untyped instead of by machine. '
-            + 'Types live in claudeWt.projects of windows11-manager; set them with Type in the ^K menu.' },
+        { id: 'groupSessions', label: 'Group active sessions', type: 'choice',
+          default: 'machine', options: GROUP_SESSIONS,
+          hint: 'By project type: work, home, other types and untyped; types live in claudeWt.projects of '
+            + 'windows11-manager, set them with Type in the ^K menu. By status: whose turn it is. '
+            + 'Drag a group header to change the order of the groups.' },
         { id: 'hideOnBlur', label: 'Hide the window when it loses focus', type: 'bool', default: true },
         { id: 'backgroundRefresh', label: 'Keep polling while the window is closed', type: 'bool',
           default: true,
@@ -738,6 +746,8 @@
     const src = config && typeof config === 'object' ? config : {};
     const fields = {};
     for (const field of FIELDS) fields[field.id] = toField(field, at(src, field.id));
+    // Прежняя галка `groupByProjectType`, пока нового ключа в файле нет.
+    if (src.groupSessions === undefined && src.groupByProjectType === true) fields.groupSessions = 'projectType';
     return fields;
   }
 

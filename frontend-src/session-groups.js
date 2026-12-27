@@ -308,12 +308,17 @@
       if (key === 'snoozed') sortLive(list);
       else sortGroupSessions(list, mode);
     }
-    // Группировка по типу проекта — вместо деления по машинам, только живых.
-    // Закрытые и отложенные стоят своими секциями в конце того же блока типов.
+    // Группировка по типу проекта или по статусу — вместо деления по машинам,
+    // только живых. Закрытые и отложенные стоят своими секциями в конце того же
+    // блока.
     // Живые без окна — за последней типовой секцией: вопрос у той секции «окна
     // нет», а не тип.
-    if (opts.groupByProjectType) {
-      const typed = typeGroups(open, opts.typeOrder);
+    if (opts.groupBy === 'projectType' || opts.groupBy === 'status') {
+      const statusApi = typeof module === 'object' && module.exports
+        ? require('./status-groups') : globalThis.StatusGroups;
+      const typed = opts.groupBy === 'status'
+        ? statusApi.statusGroups(open, opts.statusOrder, opts.bellMode)
+        : typeGroups(open, opts.typeOrder);
       const subGroups = subs.map(([key, label, list]) => ({
         desktop: null, key, label, sessions: list, remote: false, host: '', typeBlock: true,
       }));
@@ -670,9 +675,13 @@
       isClosed: opts.isClosed,
       fifo: opts.fifo === true,
       // Раскладка, а не отсев: запрос и префикс её не отменяют.
-      groupByProjectType: opts.groupByProjectType === true,
-      // Порядок типов, который человек выставил перетаскиванием (order.types).
+      groupBy: opts.groupBy,
+      // Порядок типов и групп по статусу, выставленный перетаскиванием
+      // (order.types, order.statuses).
       typeOrder: Array.isArray(opts.typeOrder) ? opts.typeOrder : [],
+      statusOrder: Array.isArray(opts.statusOrder) ? opts.statusOrder : [],
+      // Режим звонка: от него зависит, непросмотрен ли ребёнок (quietUnseen).
+      bellMode: opts.bellMode ?? null,
     });
     return { ok: true, groups, sort: mode };
   }

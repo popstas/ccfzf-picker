@@ -30,7 +30,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     },
     fullscreen: false,
     collapsed: { narrow: {}, wide: {} },
-    order: { narrow: [], wide: [[], [], [], [], []], types: [] },
+    order: { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
     hidden: { narrow: {}, wide: {} },
     tree: false,
     wideSplit: 'equal',
@@ -55,7 +55,7 @@ test('сохранённый вид возвращается как был', () 
     },
     fullscreen: true,
     collapsed: { narrow: { past: true }, wide: {} },
-    order: { narrow: ['past', 'live'], wide: [['live'], [], ['past'], [], []], types: [] },
+    order: { narrow: ['past', 'live'], wide: [['live'], [], ['past'], [], []], types: [], statuses: [] },
     hidden: { narrow: { projects: true }, wide: {} },
     tree: true,
     wideSplit: 'twoThirds',
@@ -166,7 +166,7 @@ test('в файл уходит ровно то, что читается обра
   const saved = saveArgs('name', toggles);
   assert.deepStrictEqual(saved,
     { sort: 'name', toggles, fullscreen: false, collapsed: { narrow: {}, wide: {} },
-      order: { narrow: [], wide: [[], [], [], [], []], types: [] },
+      order: { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
       hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off',
       ask: { zoom: 100, drafts: {}, pending: [] }, childRows: 'full', answersDrafts: [],
       view: { zoom: 100 } });
@@ -224,7 +224,7 @@ test('порядок секций читается по раскладкам', (
   assert.deepStrictEqual(ui.order, {
     narrow: ['past', 'live', 'projects'],
     wide: [['live'], ['remote', 'projects'], ['past', 'snapshots'], [], []],
-    types: [],
+    types: [], statuses: [],
   });
 });
 
@@ -235,7 +235,7 @@ test('старый ui.json без order читается как «человек
   for (const raw of [{}, { order: null }, { order: 'нет' }, { order: 42 }]) {
     assert.deepStrictEqual(
       normalizeUiState(raw, { toggles: {} }).order,
-      { narrow: [], wide: [[], [], [], [], []], types: [] },
+      { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
       JSON.stringify(raw),
     );
   }
@@ -275,7 +275,7 @@ test('число колонок объявлено и вывешено нару�
 });
 
 test('порядок доезжает до файла пятым аргументом', () => {
-  const order = { narrow: ['past', 'live'], wide: [['live'], [], ['past'], [], []], types: ['home'] };
+  const order = { narrow: ['past', 'live'], wide: [['live'], [], ['past'], [], []], types: ['home'], statuses: [] };
   const saved = saveArgs('cost', {}, false, { narrow: {}, wide: {} }, order);
   assert.deepStrictEqual(saved.order, order);
   // И читается обратно тем же: файл пишет и читает одна пара функций.
@@ -431,4 +431,10 @@ test('свёрнутость уточнения читается только к
   const [draft] = normalizeUiState({ answersDrafts: [{ key: 's1', asks }] }).answersDrafts;
   assert.deepStrictEqual(draft.asks.map(a => a.folded), [true, undefined, undefined, undefined, undefined]);
   assert.strictEqual(Object.keys(draft.asks[1]).includes('folded'), false);
+});
+
+test('order.statuses — порядок групп по статусу, общий для обеих раскладок', () => {
+  const ui = normalizeUiState({ order: { statuses: ['idle', ' you ', 'idle', 7, ''] } }, { toggles: {} });
+  assert.deepStrictEqual(ui.order.statuses, ['idle', 'you']);
+  assert.deepStrictEqual(normalizeUiState({}, { toggles: {} }).order.statuses, []);
 });

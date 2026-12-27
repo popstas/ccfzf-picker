@@ -363,3 +363,40 @@ test('заплатки, пропущенные под перетаскивани
   assert.deepStrictEqual(endDragWith({ drag: { moved: true }, missedPatch: true, heldState: { state: null } }),
     ['applyState', 'askFull']);
 });
+
+// ── commitDrag: группы по статусу пишутся в order.statuses ──────────────────
+const PickerSectionsApi = require('../frontend-src/picker-sections');
+const StatusGroupsApi = require('../frontend-src/status-groups');
+
+function dropBlock(keys, key, at, order) {
+  const ctx = {
+    fullscreen: false,
+    drag: { key },
+    order,
+    saved: 0,
+    window: { PickerSections: PickerSectionsApi, StatusGroups: StatusGroupsApi },
+    narrowHeaders: () => keys,
+    sectionKeyOf: k => k,
+    dropIndexOf: () => at,
+    saveUi: () => { ctx.saved++; },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${sourceOf('commitDrag')}\ncommitDrag(0, 0);`, ctx, { filename: 'sessions.html' });
+  return JSON.parse(JSON.stringify({ order: ctx.order, regroup: ctx.drag.regroup === true, saved: ctx.saved }));
+}
+
+test('commitDrag: группа статуса пишет полный список из шести и не трогает types', () => {
+  const out = dropBlock(['status:you', 'status:working', 'status:idle'], 'status:idle', 0,
+    { narrow: [], wide: [], types: ['home'], statuses: [] });
+  assert.deepStrictEqual(out.order.statuses, ['idle', 'you', 'other', 'nobody', 'done', 'working']);
+  assert.deepStrictEqual(out.order.types, ['home']);
+  assert.strictEqual(out.regroup, true);
+  assert.strictEqual(out.saved, 1);
+});
+
+test('commitDrag: перенос типа не трогает statuses', () => {
+  const out = dropBlock(['type:work', 'type:home'], 'type:home', 0,
+    { narrow: [], wide: [], types: [], statuses: ['idle', 'you'] });
+  assert.deepStrictEqual(out.order.types, ['home', 'work']);
+  assert.deepStrictEqual(out.order.statuses, ['idle', 'you']);
+});

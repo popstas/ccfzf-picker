@@ -857,15 +857,6 @@ test('cacheWarnMinutes: 0 и 59 проходят, 60, -1 и дробь — от�
   assert.ok(bad('2.5'));
 });
 
-test('галка группировки по типу проекта — bool с умолчанием false', () => {
-  const field = PAGES.flatMap(p => p.fields).find(f => f.id === 'groupByProjectType');
-  assert.ok(field, 'поля groupByProjectType нет');
-  assert.strictEqual(field.type, 'bool');
-  assert.strictEqual(field.label, 'Group active sessions by project type');
-  assert.strictEqual(configToFields({ sshHost: 'h' }).groupByProjectType, false);
-  assert.strictEqual(configToFields({ groupByProjectType: true }).groupByProjectType, true);
-});
-
 test('hideDimmedFromTaskbar больше не поле формы', () => {
   // Её заменила галка hide dimmed windows в ui.json (решение Стаса 25.11, 2a):
   // два выключателя одного действия расходились бы. Ключ из config.yaml
@@ -1257,4 +1248,20 @@ test('правка вкладки View не теряет раму ответов
   assert.deepStrictEqual(patch, { pickerSize: { view: { width: 80 } }, view: { images: 'peek' } });
   assert.strictEqual(normalizeConfig({ pickerSize: { view: { width: 80, height: 0.5 } } }).pickerSize.view.width, 80);
   assert.strictEqual(normalizeConfig({ pickerSize: { view: { width: 80, height: 0.5 } } }).pickerSize.view.height, 0);
+});
+
+test('Group active sessions: прежняя галка показана выбором, а By machine доезжает в патч', () => {
+  const field = PAGES.flatMap(p => p.fields).find(f => f.id === 'groupSessions');
+  assert.deepStrictEqual(field.options.map(o => [o.value, o.label]),
+    [['machine', 'By machine'], ['projectType', 'By project type'], ['status', 'By status']]);
+  assert.match(field.hint, /drag/i);
+  assert.match(field.hint, /claudeWt\.projects/);
+  // Высоты в файле — иначе форма дописала бы в патч свои 65.
+  const original = { groupByProjectType: true, pickerSize: { narrow: { height: 0 }, wide: { height: 0 } } };
+  const fields = configToFields(original);
+  assert.strictEqual(fields.groupSessions, 'projectType');
+  assert.deepStrictEqual(fieldsToPatch(fields, original), {});
+  const patch = fieldsToPatch({ ...fields, groupSessions: 'machine' }, original);
+  assert.deepStrictEqual(patch, { groupSessions: 'machine' });
+  assert.strictEqual(configToFields({ ...original, ...patch }).groupSessions, 'machine');
 });
