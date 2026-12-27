@@ -2147,6 +2147,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       stale: staleConfig,
       vendorMark: extra.vendorMark,
       taskStatusList: extra.taskStatusList,
+      autopilotMark: extra.autopilotMark,
     },
     // Им выбирается заливка значка вендора.
     resolvedTheme: () => extra.theme || 'dark',
@@ -3902,6 +3903,7 @@ function onSubagentRow(event, ctxExtra, flags = {}) {
     phoneList: () => false,
     menuOpen: false,
     suppressClick: false,
+    CONFIG: {},
     active: 0,
     rows: [],
     paint: () => calls.push('paint'),
@@ -4108,4 +4110,36 @@ test('статус задачи: длинное название режется 
 
 test('статус задачи: шапка Answer рисует имя без метки', () => {
   assert.match(SESSIONS_HTML, /const name = sessionNameHtml\(row, 0\);/);
+});
+
+test('значок автопилота после возраста — только при autopilotMark: hoverTime', () => {
+  const row = autopilotMark => taskRow({ showAnswer: true }, { autopilot: true }, { autopilotMark });
+  assert.match(metaLine(row('hoverTime')), /<div class="age">[^<]*<\/div><span class="apname"/);
+  for (const way of [undefined, 'always', 'hoverName', 'never']) {
+    assert.ok(!metaLine(row(way)).includes('apname'), String(way));
+    // В строке имени значок есть всегда: видимость решает CSS по `#list[data-apmark]`.
+    assert.ok(nameLine(row(way)).includes('apname'), String(way));
+  }
+});
+
+test('клик и Ctrl+клик ведут в Answer по своим настройкам', () => {
+  const click = (CONFIG, ctrl, answerId = 's1') => {
+    const opened = [];
+    const { calls } = onSubagentRow('click', {
+      CONFIG,
+      window: { OpenTransport: { noAutoplaceWanted: () => ctrl } },
+      answerIdOf: () => answerId,
+      openAnswers: id => opened.push(id),
+      choose: opts => opened.push(opts.noAutoplace ? 'choose:here' : 'choose'),
+    });
+    assert.deepStrictEqual(calls, []);
+    return opened;
+  };
+  assert.deepStrictEqual(click({ sessionClick: 'answer', sessionCtrlClick: 'terminal' }, false), ['s1']);
+  assert.deepStrictEqual(click({ sessionClick: 'answer', sessionCtrlClick: 'terminal' }, true), ['choose:here']);
+  assert.deepStrictEqual(click({ sessionClick: 'terminal', sessionCtrlClick: 'answer' }, false), ['choose']);
+  assert.deepStrictEqual(click({ sessionClick: 'terminal', sessionCtrlClick: 'answer' }, true), ['s1']);
+  // Без пункта Answer (проект, снимок, zellij, мак) строка открывается как раньше.
+  assert.deepStrictEqual(click({ sessionClick: 'answer', sessionCtrlClick: 'answer' }, false, null), ['choose']);
+  assert.deepStrictEqual(click({ sessionClick: 'answer', sessionCtrlClick: 'answer' }, true, null), ['choose:here']);
 });

@@ -264,6 +264,19 @@ trayIconColor: system
 # вендора (тем же, что в меню ^K), `text` — словом `codex` / `agy`.
 vendorMark: icon   # icon | text
 
+# Где строка списка показывает значок автопилота head-сессии: always — всегда
+# после имени; hoverName — после имени, пока мышь на строке; hoverTime — после
+# возраста, пока мышь на строке; never — нигде. Шапка Answer значок показывает
+# всегда.
+autopilotMark: always   # always | hoverName | hoverTime | never
+
+# Что делает клик и Ctrl+клик по строке сессии: terminal — открыть сессию (как
+# Enter; с Ctrl — на экране под мышью), answer — открыть окно Answer. answer
+# действует только там, где у строки есть пункт меню Answer (Windows); прочие
+# строки открываются как раньше.
+sessionClick: terminal       # terminal | answer
+sessionCtrlClick: terminal   # terminal | answer
+
 # Колонка usage: цифра контекста в токенах (`243k`, от миллиона `1.2M`) или в
 # процентах окна (`24%`). Цвет от единицы не зависит. Нет токенов у сессии
 # (старый ccfzf) — печатается процент в обоих режимах.
