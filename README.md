@@ -270,7 +270,8 @@ and a session opens in the terminal of your choice.
   skipped with a statusline notice.
 - **Snooze a session** — `Ctrl+S` on the highlighted row, `^K` / right-click →
   **Snooze…**, or `s` in answers mode puts a live session of this machine aside
-  and marks it seen, for 30m, 1h, 2h, 3h, 4h, 6h, 8h or a custom time (keys: the number of hours, `` ` `` / `ё` for 30m, `c` for custom),
+  and marks it seen, for 30m, 1h, 2h, 3h, 4h, 6h, 8h or a custom time (keys: the number of hours, `` ` `` / `ё` for 30m, `c` for custom; a bare number in the custom field is hours),
+  or for the same time as last time (the first row, `s`),
   child sessions included. It moves into the `Snoozed` sublist, collapsed by
   default, until the time is up or you pick **Unsnooze**. On waking, with
   windows11-manager on this machine, the taskbar button of its window blinks
