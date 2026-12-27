@@ -206,6 +206,7 @@ test('снятое выделение не забывает панель: paint 
     rows: [{ id: 's0', panel: 'live' }], active: -1, activePanel: 'history',
     selectionSync: { sync: (id) => synced.push(id) },
     paintProjectDim: () => {},
+    paintCardFrames: () => {},
   };
   vm.createContext(ctx);
   vm.runInContext(functionSource('paint') + '\npaint();', ctx);

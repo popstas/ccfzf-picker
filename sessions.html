@@ -801,8 +801,9 @@
             align-items: flex-start; flex-wrap: nowrap; gap: 12px;
             padding: 9px 14px 10px 12px; border-radius: 8px;
         }
-        #list.cards .row.card:hover, #list.cards .card-part:hover { border-color: var(--border); }
-        #list.cards .row.card.active, #list.cards .row.card-part.active { border-color: var(--link); }
+        /* Рамка — вокруг всей склеенной карточки: классы на части ставит paintCardFrames. */
+        #list.cards :is(.row, .subagent-row).card-over { border-color: var(--border); }
+        #list.cards :is(.row, .subagent-row).card-lit { border-color: var(--link); }
         #list.cards .row.card .dot { margin-top: 6px; }
         #list.cards .row.card .text { flex: 1 1 0; min-width: 0; }
         #list.cards .row.card .name { font-size: 14px; white-space: nowrap; }
@@ -844,6 +845,11 @@
             margin-bottom: 0; border-bottom: 0; border-radius: 8px 8px 0 0;
         }
         #list.cards :is(.row, .subagent-row).card-part:has(+ .card-part) { border-radius: 0; }
+        /* Кружки — своя остановка стрелок: подложка внутри карточки говорит, что выбраны они. */
+        #list.cards .row.child-strip.card-part { position: relative; isolation: isolate; padding-top: 4px; }
+        #list.cards .child-strip.card-part::before { content: ''; position: absolute; inset: 0 6px 4px 25px; border-radius: 6px; z-index: -1; }
+        #list.cards .child-strip.card-part:hover::before { background: var(--row-hover); }
+        #list.cards .child-strip.card-part.active::before { background: var(--row-active); }
 
         .row.snapshot-day, .row.sublist-group { padding: 9px 18px 5px; }
         .row.snapshot-day .name, .row.sublist-group .name {
@@ -4537,6 +4543,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // восстановлением после каждой смены выбора, включая ту, что делает сам
     // render.
     paintProjectDim();
+    paintCardFrames();
+  }
+
+  /** `^J`: части карточки — соседи в DOM; выбранная или наведённая помечает всю группу. */
+  function paintCardFrames() {
+    for (const [cls, state] of [['card-lit', '.active'], ['card-over', ':hover']]) {
+      list.querySelectorAll(`.${cls}`).forEach(node => node.classList.remove(cls));
+      let node = list.querySelector(`.row.card${state}, .card-part${state}`);
+      while (node?.classList.contains('card-part')) node = node.previousElementSibling;
+      while (node) {
+        node.classList.add(cls);
+        node = node.nextElementSibling?.classList.contains('card-part') ? node.nextElementSibling : null;
+      }
+    }
   }
 
   /** Разложить решение dimsForHover по узлам списка. */
@@ -9939,6 +9959,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     hoverProjectCwd = '';
     paintProjectDim();
   });
+
+  // Субагент выбора не переносит, поэтому рамку под мышью paint не увидит.
+  for (const type of ['mouseover', 'mouseleave']) list.addEventListener(type, paintCardFrames);
 
   const phoneBar = document.getElementById('phone-bar');
   // Нажатие не уводит фокус из открытого поля: клавиатура телефона не прячется.

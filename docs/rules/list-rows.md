@@ -752,7 +752,10 @@
   элемент и с карточки, `taskStatusList` на неё не влияет (статус всегда меткой
   во второй строке, `cardState` в `status-groups.js`). Ответ отдельной строкой —
   `agentAnswer`, только когда вторую занял вопрос или `wait.ask`. Кружки детей и
-  субагенты приклеены классом `card-part` с отступом и тоном родителя.
+  субагенты приклеены классом `card-part` с отступом и тоном родителя. Части —
+  соседи в DOM, обёртки нет, поэтому рамку на всю группу CSS выразить не может:
+  `card-lit` (выбор) и `card-over` (мышь) ставит `paintCardFrames`. Выбранные
+  кружки отличает подложка (`.child-strip.card-part::before`), а не рамка.
 - **Статус задачи в строке** (`taskStatus` из `--state`, вид — `taskStatusList`).
   Разбор — `taskStatusOf` (session-list.js), разметка — `taskStatusHtml` и
   `taskStatusBarHtml` (session-glyph.js), место выбирает `sessionItem`. Метку
