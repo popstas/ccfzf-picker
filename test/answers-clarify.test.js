@@ -171,7 +171,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
         return { ...rectAt(() => 10), scrollIntoView: () => {} };
       },
     }),
-    selectionSync: { sync: () => {} },
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} },
     list: { style: {} },
     message: { style: {} },
     notice: '',

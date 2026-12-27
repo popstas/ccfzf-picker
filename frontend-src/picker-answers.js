@@ -1358,7 +1358,7 @@
       + `${a.folded ? '▸' : '▾'} ${about ? `Details: ${esc(about)}` : 'Details'}</button>${a.folded ? '' : body}</div>`;
   }
 
-  /** Подсказка на время отправки: при кнопке Send рисуется в её строке. */
+  /** Подсказка на время отправки: страница кладёт её в строку статуса. */
   const SENDING = 'sending…';
   const REOPENING = 'reopening the session…';
   const sendingText = frame => (frame?.resumable ? REOPENING : SENDING);
@@ -1403,9 +1403,6 @@
     // Вопросы и строка ответа одной строкой: она идёт на своё место и вторично
     // под текстом хода (`.ans-again`), чтобы длинный текст не заставлял листать вверх.
     let ask = '';
-    // Блоком под строкой клавиш `sending…` сдвигал бы текст ниже на время отправки.
-    const waitText = sendingText(f);
-    const sending = state.hint === waitText && f.kind === 'choices' && !f.readOnly;
 
     if (f.kind === 'choices') {
       const parts = [];
@@ -1448,7 +1445,7 @@
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден. Свои ответы видны в строке `answer:`.
       const comments = replyCount(notes.filter(n => !isOwn(n)));
       const count = comments && ` + ${comments}`;
-      if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send" title="Ctrl+click: send and stay on this session">Send</button>${sending ? `<span class="ans-sending">${waitText}</span>` : ''}</div>`);
+      if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send" title="Ctrl+click: send and stay on this session">Send</button></div>`);
       ask = parts.join('');
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${noteKey} own answer` : ''}` : '';
@@ -1483,12 +1480,10 @@
       else if (state.reply) keysLine(KEYS_REPLY, replyCount(notes));
       else keysLine(keysReview(act, state.draft) + pages, draftMark);
     }
-    const hint = state.hint && !sending ? `<div class="ans-hint">${esc(state.hint)}</div>` : '';
-    out.push(hint);
     // Телефон (`askLast`): вопросы одной копией под текстом — к низу их прижимает `phone.css`.
     const bottom = askLast && ask ? out.splice(out.indexOf(ask)) : null;
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
-    // вытолкнул бы вопросы и подсказку из окна.
+    // вытолкнул бы вопросы из окна.
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
       out.push(`<div class="ans-msg">${turnHtml(f.message)}</div>`);
     }
@@ -1497,7 +1492,7 @@
     out.push(notesHtml(listed, new Set(questionsOf(f).map(q => q.n))));
     if (bottom) out.push(`<div class="ans-bottom">${bottom.join('')}</div>`);
     // Последним: страница прячет повтор, пока начало вопросов ещё на виду.
-    else if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}${hint}</div>`);
+    else if (ask && typeof f.message === 'string' && f.message.trim()) out.push(`<div class="ans-again">${ask}</div>`);
     // Уточнения цитат — одним контейнером в конце: под место цитаты их переносит
     // страница (`placeQuoted`), а не найденная цитата оставляет блок здесь.
     const quoted = asksFor(asks, f).filter(a => a.quote).map(a => detailHtml(a, pathOf, sessionOf, vault)).join('');

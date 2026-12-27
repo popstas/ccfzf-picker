@@ -128,7 +128,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     answersHtml: '',
     notice: '',
     answersZoom: 100,
-    selectionSync: { sync: () => {} },
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} },
     list: { style: {} },
     message: { style: {} },
     answersBody: { innerHTML: '', querySelector: () => null },

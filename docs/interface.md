@@ -511,7 +511,8 @@ refused, unclear, or the questions changed — the comments and reply text are n
 longer tied to their message: they move to the panel you see next, and to the
 session's following messages, until you send or delete them; so does text
 typed on the `the agent is working` panel and not sent. A reply field left open
-by such a refusal is scrolled into view together with the reason. On a panel that
+by such a refusal is scrolled into view; the reason is in the
+[status line](#status-line). On a panel that
 cannot take them they are listed as lines. Picks stay with their questions. This
 needs a matching windows11-manager; with an older one the panel takes no reply.
 Any question can also be answered in your own words: press `Alt+Q` (the key from
@@ -755,11 +756,11 @@ closed itself, or any closed one Answer shows because it has no window — can b
 replied to on its latest message: the header says `closed`, and choices, `r`, `Enter`, `Send` and comments work
 as usual. Sending starts the session again minimized, without a taskbar button
 and without taking focus, and passes the answer as its first message; meanwhile
-the panel says `reopening the session…` (up to 30 seconds): the reply field is
+the status line says `reopening the session…` (up to 30 seconds): the reply field is
 read only, `e` waits (it would start a second copy), and other sessions can
 still be answered. A failure that arrives after you have moved on names the
 session. The answer counts as sent only when the session confirms it: otherwise
-the text and the chosen options stay, with the reason under them. `w`, `s` and
+the text and the chosen options stay, with the reason in the status line. `w`, `s` and
 `t` answer `the session is closed`; the Allow button and **Close task** do not
 reopen a session, and no task status is detected or set on such a frame. Older
 pages are read only; Codex and agy sessions cannot be replied to this way (the
@@ -878,5 +879,8 @@ other windows, but does not stay on top: a click in another window covers it.
 Sorting, the `^K` menu hint, filter checkboxes (`project`, `only windowed`,
 `show all`, `dim stale`), the key reference, the wide-mode switch, pin, the
 hierarchy and [child sessions](#the-session-row) buttons and the settings gear.
-The Answer window keeps the key reference, the bell, pin, usage and the gear:
-the rest is about the list.
+The Answer window keeps the key reference, the bell, pin and the gear: the rest
+is about the list, and Claude usage is not shown there. Its place on the left is
+where Answer says `sending…`, why something was not sent and its other notices,
+so you see them however far you have scrolled; a long one wraps. On the phone the
+line appears only while there is something to say.

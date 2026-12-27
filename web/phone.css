@@ -1,7 +1,10 @@
 /* Answer, Ask и Picker на телефоне. Всё под body.phone: класс ставит shim.js, а окна пикера
    этот файл не получают вовсе. Цвета — токены theme.css. */
 body.phone { height: 100dvh; border: 0; border-radius: 0; touch-action: manipulation; }
-body.phone #statusline { display: none !important; }
+/* Строка статуса на телефоне — только ради `#ans-status`: без текста её нет. */
+body.phone #statusline:not(:has(#ans-status:not([hidden]))),
+body.phone #statusline > :not(#ans-status) { display: none !important; }
+body.phone #ans-status { font-size: 14px; }
 body.phone:not(.picker) #search { display: none !important; }
 body.phone #answers { padding: 8px 10px; overflow-x: hidden; overflow-wrap: anywhere; }
 body.phone #answers .ans-head { flex-wrap: wrap; }

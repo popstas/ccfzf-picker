@@ -72,7 +72,7 @@ function page({ config = {}, frames } = {}) {
     answersBody: { innerHTML: '', querySelector: sel => (sel.startsWith('.ans-head ') ? null : rect), querySelectorAll: () => [] },
     answersPanel: { querySelector: () => null, ...rect, scrollTop: 0, clientHeight: 600, style: {} },
     shownQuestions: () => ({ querySelector: () => ({ ...rect, scrollIntoView() {} }) }),
-    selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
     lastState: { sessions: [] }, rowsOf: state => state.sessions,
     answersHeadHtml: () => '', taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml, answersSessionOf: () => null,
     syncAgain: () => {}, placeQuoted: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, showNotice: () => {},
