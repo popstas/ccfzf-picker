@@ -26,7 +26,7 @@ function sourceOf(name) {
 const FUNCTIONS = ['notesNow', 'sendingThis', 'closeDraft', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged',
   'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown', 'replyKeydown', 'guardFieldKeys', 'typeReply', 'answersClick',
   'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'saveUi', 'answersRow',
-  'notesShown', 'renderAnswers', 'renderKeeping', 'hasLog', 'clarifyRefusal',
+  'notesShown', 'renderAnswers', 'headHeight', 'renderKeeping', 'hasLog', 'clarifyRefusal',
   'taskStatusKey', 'taskStatusSource', 'loadTaskStatusList', 'freshTaskStatusMin', 'taskStatusView', 'autoTaskStatus', 'runTaskStatus', 'taskStatusT', 'taskStatusClick', 'closeTask'];
 
 const ids = ['s1', 's2', 's3', 's4', 's5'];

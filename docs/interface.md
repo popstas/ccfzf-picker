@@ -422,6 +422,10 @@ option picks it and, once every question is answered, sends and stays. With pin
 comment field `Ctrl+Enter` does nothing. A plain `Enter` still follows the
 setting.
 
+The first line of the panel — the session, its state and the waiting counter —
+stays at the top while you scroll; the task and its status scroll away with the
+text. Moving the choice with the keys never leaves it under that line.
+
 While Answer is open, the right side of its header refreshes by itself every five
 seconds: the waiting counter, the queue for `Tab` (new questions join it in the
 manager's order; a session you left with `q`, `w` or `s` is offered again only

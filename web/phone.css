@@ -6,7 +6,7 @@ body.phone #statusline:not(:has(#ans-status:not([hidden]))),
 body.phone #statusline > :not(#ans-status) { display: none !important; }
 body.phone #ans-status { font-size: 14px; }
 body.phone:not(.picker) #search { display: none !important; }
-body.phone #answers { padding: 8px 10px; overflow-x: hidden; overflow-wrap: anywhere; }
+body.phone #answers { --ans-pad: 10px; padding: 0 10px 8px; overflow-x: hidden; overflow-wrap: anywhere; }
 body.phone #answers .ans-head { flex-wrap: wrap; }
 /* Имя сессии видно целиком — кому отвечаешь; метки и счётчики уходят ниже. */
 body.phone #answers .ans-row { flex-wrap: wrap; row-gap: 2px; }

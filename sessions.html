@@ -34,8 +34,11 @@
         #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 0; }
         /* Панель режима ответов (`/a`, picker-answers.js) — на месте списка:
            вопросы показываются целиком, окна сессии за пикером не видно. */
-        #answers { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 14px; }
-        #answers .ans-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--fg-strong); font-weight: 600; }
+        #answers { --ans-pad: 14px; position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--ans-pad) 8px; }
+        /* Первая строка закреплена при прокрутке. Отступ сверху — у неё, а не у панели:
+           иначе текст просвечивал бы над ней; фон на всю ширину — отрицательными полями.
+           `z-index` выше блоков текста и ниже подсказки щита. */
+        #answers .ans-head { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; gap: 8px; margin: 0 calc(-1 * var(--ans-pad)) 8px; padding: 8px var(--ans-pad) 4px; color: var(--fg-strong); font-weight: 600; background: var(--bg); border-bottom: 1px solid var(--border); }
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
         #answers .ans-row .text { flex: 1 1 auto; }
@@ -5811,10 +5814,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const nodes = () => [...answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-line, .ans-msg > *, .ans-anns')]
       .filter(n => !n.closest('.ans-detail'));
     const top = answersPanel.scrollTop;
+    // Верх читаемого — под закреплённой шапкой.
+    const edge = top + headHeight();
     const boxTop = parseFloat(answersBox.style.top);
-    const inView = answersDraft && boxTop < top + answersPanel.clientHeight && boxTop + answersBox.offsetHeight > top;
+    const inView = answersDraft && boxTop < top + answersPanel.clientHeight && boxTop + answersBox.offsetHeight > edge;
     const list = nodes();
-    const seen = list.findIndex(n => n.offsetTop + n.offsetHeight > top);
+    const seen = list.findIndex(n => n.offsetTop + n.offsetHeight > edge);
     // Поле комментария к цитате держится за узел над ним: у него нет своего вопроса.
     const boxed = answersDraft && answersDraft.q === undefined
       // Скрытая копия `.ans-again` стоит последней и меряется нулями.
@@ -5832,6 +5837,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (inView) answersPanel.scrollTop = top + parseFloat(answersBox.style.top) - boxTop;
   }
 
+  /** Высота закреплённой первой строки: под ней читаемого не видно. */
+  function headHeight() {
+    return answersBody.querySelector('.ans-head')?.offsetHeight || 0;
+  }
+
   /**
    * Повтор вопросов (`.ans-again`) нужен, только если к его началу верх верхних
    * вопросов уже ушёл за край панели; помещается — лишний. Рисуется видимым и
@@ -5839,11 +5849,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * и браузер сдвинул бы прокрутку вверх.
    */
   function syncAgain() {
+    const head = headHeight();
+    // Высота шапки меняется с Ctrl+= и переносом; `scrollIntoView` вверх не прячет под неё выбранное.
+    answersPanel.style.scrollPaddingTop = `${head}px`;
     const again = answersBody.querySelector('.ans-again');
     const first = answersBody.querySelector('.ans-q');
     if (!again || !first) return;
     again.hidden = false;
-    again.hidden = again.offsetTop - answersPanel.clientHeight <= first.offsetTop;
+    again.hidden = again.offsetTop - answersPanel.clientHeight + head <= first.offsetTop;
   }
 
   /**
@@ -5855,7 +5868,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const again = answersBody.querySelector('.ans-again');
     const first = answersBody.querySelector('.ans-q');
     if (!again || again.hidden || !first) return answersBody;
-    const seen = first.offsetTop < answersPanel.scrollTop
+    const seen = first.offsetTop < answersPanel.scrollTop + headHeight()
       && again.offsetTop < answersPanel.scrollTop + answersPanel.clientHeight;
     return seen ? again : answersBody;
   }

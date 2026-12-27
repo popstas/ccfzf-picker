@@ -21,20 +21,20 @@ function sourceOf(name) {
  * высота панели `height`, прокрутка `scroll`. У спрятанного повтора offsetTop
  * не читается (в браузере он отдал бы 0) — так тест ловит замер без `hidden = false`.
  */
-function page({ first = 30, again = 900, height = 600, scroll = 0, hidden = false, withAgain = true } = {}) {
+function page({ first = 30, again = 900, height = 600, scroll = 0, hidden = false, withAgain = true, head = 0 } = {}) {
   const againNode = {
     hidden,
     get offsetTop() { return this.hidden ? 0 : again; },
   };
   const firstNode = { offsetTop: first };
   const ctx = {
-    answersPanel: { clientHeight: height, scrollTop: scroll },
+    answersPanel: { clientHeight: height, scrollTop: scroll, style: {} },
     answersBody: {
-      querySelector: sel => ({ '.ans-again': withAgain ? againNode : null, '.ans-q': firstNode })[sel] ?? null,
+      querySelector: sel => ({ '.ans-again': withAgain ? againNode : null, '.ans-q': firstNode, '.ans-head': { offsetHeight: head } })[sel] ?? null,
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(['syncAgain', 'shownQuestions'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['headHeight', 'syncAgain', 'shownQuestions'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, againNode };
 }
 
@@ -70,6 +70,20 @@ test('shownQuestions: вверху — основные вопросы, вниз
   assert.strictEqual(reading.ctx.shownQuestions(), reading.ctx.answersBody);
   const hidden = page({ again: 900, height: 600, scroll: 400, hidden: true });
   assert.strictEqual(hidden.ctx.shownQuestions(), hidden.ctx.answersBody);
+});
+
+test('закреплённая шапка: прокрутка к выбору встаёт под неё, и видимое считается ниже неё', () => {
+  // Кадр без повтора — отступ прокрутки ставится всё равно.
+  const bare = page({ withAgain: false, head: 40 });
+  bare.ctx.syncAgain();
+  assert.strictEqual(bare.ctx.answersPanel.style.scrollPaddingTop, '40px');
+  // 620 - 600 + 40 = 60 > 50: у начала повтора верх вопросов уже под шапкой.
+  const again = page({ first: 50, again: 620, height: 600, head: 40 });
+  again.ctx.syncAgain();
+  assert.strictEqual(again.againNode.hidden, false);
+  // 100 < 80 + 40: верх вопросов закрыт шапкой — главная копия нижняя.
+  const under = page({ first: 100, again: 600, height: 600, scroll: 80, head: 40 });
+  assert.strictEqual(under.ctx.shownQuestions(), under.againNode);
 });
 
 test('applyAnswers и writeReply берут вопросы и строку ответа из shownQuestions()', () => {
