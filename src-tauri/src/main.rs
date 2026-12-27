@@ -1938,12 +1938,19 @@ async fn task_jev_key(source: String, action: String, key: String) -> Result<ser
 
 /// Отдать фронтенду то, что уже известно, и подтолкнуть опрос.
 ///
-/// Зовётся один раз, сразу после подписки на событие `state`: поток мог
+/// Зовётся один раз, сразу после подписки на события о списке: поток мог
 /// ответить раньше, чем фронтенд успел подписаться, и без этого толчка первый
 /// кадр ждал бы целого такта.
 #[tauri::command]
 fn poll_now(poller: tauri::State<poller::Poller>) -> serde_json::Value {
     poller.nudge();
+    poller.snapshot()
+}
+
+/// Документ по сигналу `full`: ответ команды идёт через `fetch`, а не скриптом.
+/// Без `nudge` — тот публикует с `force`, и вышел бы круг из `full` и этой команды.
+#[tauri::command]
+fn state_now(poller: tauri::State<poller::Poller>) -> serde_json::Value {
     poller.snapshot()
 }
 
@@ -4496,7 +4503,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            usage::feature_used, hide_picker, open_answers, open_list, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, view::view_file, view::view_current, view::view_preload, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            usage::feature_used, hide_picker, open_answers, open_list, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, state_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, view::view_file, view::view_current, view::view_preload, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window, unread_session, seen_session, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
             restore_snapshot, place_windows, set_picker_selection, open_session, open_project,
@@ -5356,6 +5363,16 @@ mod tests {
         assert_eq!(src.matches("window.show();").count(), 2, "показ мимо show_window");
         assert!(body("fn build_window(").contains("webview_memory::low_after_load("), "скрытое с запуска окно");
         assert!(body(".setup(move |app| {").contains("build_window("), "окна запуска идут общей дорогой");
+    }
+
+    /// `state_now` с `nudge` дал бы круг: публикация с `force` → `full` → снова команда.
+    #[test]
+    fn state_now_does_not_nudge() {
+        let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
+        let body = src.split_once("fn state_now(").expect("нет команды").1.split_once("\n}").unwrap().0;
+        assert!(body.contains("snapshot()") && !body.contains("nudge"));
+        let handlers = src.split_once("generate_handler![").unwrap().1.split_once(']').unwrap().0;
+        assert!(handlers.contains("state_now"));
     }
 
     /// Клик по имени сессии в Answer: список показывается раньше, чем ему
