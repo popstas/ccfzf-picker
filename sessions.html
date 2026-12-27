@@ -1434,6 +1434,7 @@
      его из globalThis в момент загрузки. -->
 <script src="vendors.js"></script>
 <script src="state-shape.js"></script>
+<script src="state-patch.js"></script>
 <script src="session-agent.js"></script>
 <!-- stale-items до session-windows, session-windows до session-list: каждый
      берёт соседа из globalThis в момент загрузки — раскладка спрашивает у
@@ -3716,6 +3717,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // открыты окна и какому процессу они принадлежат. Пустой объект — рабочее
   // состояние, а не поломка: оконного трекера может не быть вовсе.
   let lastState = {};
+  // Номер документа в `lastState` (`rev` из poller.rs): заплатка годится только
+  // к своему. `askingFull` — полный документ уже спрошен, второй раз не просим.
+  let stateRev = 0;
+  let askingFull = false;
 
   /**
    * Достижима ли машина `host` — объявил ли её трекер http-адрес.
@@ -3921,6 +3926,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // перетаскиваемый узел подменился бы под указателем прямо в движении; в
     // широкой раскладке вдобавок пересобрался бы каркас блоков целиком.
     // Придержанный ответ применяется сразу после отпускания (endDrag).
+    // Ответ `poll_now` идёт своим каналом и может отстать от заплатки: старый
+    // документ не берётся — за ним приехали бы одни `tick`. У телефона номера нет.
+    if (payload && payload.rev < stateRev) return;
     if (drag) { heldState = payload; return; }
     const state = payload && payload.state;
     if (!state) {
@@ -3958,6 +3966,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // своём экране человеку нечего.
     snapshotRows = window.PickerSnapshots.snapshotsHere(state, CONFIG.windowHost);
     lastState = state;
+    stateRev = payload.rev;
     advanceSnoozeNow({ closedIds: closedSnoozeIds(state, payload), silent: true });
     sendWindowSets(state);
     regroup();
@@ -3971,6 +3980,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
     returnLostTask();
     paintAsk();
     countReopenAnswer();
+  }
+
+  /** Заплатки разошлись с документом страницы — берём полный. */
+  function askFull() {
+    if (askingFull) return;
+    askingFull = true;
+    invoke('poll_now').then(applyState).catch(() => {}).finally(() => { askingFull = false; });
+  }
+
+  /**
+   * Приехали только изменившиеся строки (`publish` в poller.rs). Документ
+   * собирается из прошлого и идёт той же дорогой, что полный.
+   */
+  function applyPatch(patch) {
+    if (patch.rev === stateRev) return;
+    // Под перетаскиванием не накладывается: следующая посчитана уже от этой, и
+    // после отпускания нужен полный (endDrag).
+    if (drag) { missedPatch = true; return; }
+    if (patch.base !== stateRev) { askFull(); return; }
+    applyState({ state: window.StatePatch.apply(lastState, patch), error: patch.error, rev: patch.rev });
   }
 
   /**
@@ -7294,6 +7323,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // подменился бы под указателем прямо в движении. В широкой раскладке
   // вдобавок менялся бы blocksShape, а это пересборка контейнеров целиком.
   let heldState = null;
+  // Пришла заплатка, пока тащили: после отпускания нужен полный документ.
+  let missedPatch = false;
   // Клик приходит после pointerup, и после настоящего перетаскивания он
   // свернул бы секцию, которую только что перенесли.
   let suppressClick = false;
@@ -7483,6 +7514,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // всегда — ответ с отказом или кривой формы кончается одним render(), и
     // перенос выглядел бы несработавшим до следующего удачного ответа.
     if (regroupAfter) regroup();
+    if (missedPatch) {
+      missedPatch = false;
+      askFull();
+    }
   }
 
   list.addEventListener('pointerdown', (e) => {
@@ -10051,6 +10086,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
     // Ответ агрегатора приезжает событием: опросом распоряжается Rust.
     await listen(`state-${ROLE}`, (event) => applyState(event.payload));
+    // Изменившийся документ — только отличиями от прошлого.
+    await listen(`patch-${ROLE}`, (event) => applyPatch(event.payload));
     // Тот же ответ при неизменном документе — только время.
     await listen(`tick-${ROLE}`, (event) => applyTick(event.payload));
     await listen('closed-waiting', (event) => applyClosedWaiting(event.payload));
