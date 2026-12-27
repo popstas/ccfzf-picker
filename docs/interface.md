@@ -327,8 +327,9 @@ survives a restart.
 its window, in an [Answer window](#windows) of its own. Open it with **`Alt+Win+F10`** (the session whose window you are
 in, if it has something to answer — it is marked unread first; a working Claude
 Code session is shown too and is not marked — otherwise the first waiting
-session), `^R` or the waiting line in the list, `^K` →
-**Answer**, or `/a` in the search line. The panel shows the questions and options in full, with the
+session), `^R` in the list (the selected session; with no session selected —
+the first waiting one), the waiting line, `^K` →
+**Answer** (every session has it, whatever its status), or `/a` in the search line. The panel shows the questions and options in full, with the
 agent's last message below them: a digit (`1`–`9`) or a letter picks an option
 of the current question and moves on, `↑` / `↓` move between questions,
 `Backspace` undoes the last pick, `Enter` sends (`1a 2b`). The mouse does the
@@ -393,7 +394,7 @@ after a sent answer, after `Ctrl+R` and when Answer is opened anew; `Ctrl+R` on
 an answer from the log keeps it on screen. If the log cannot be read (an older
 `ccfzf`, ssh is down), only the saved answers are paged and the panel says
 `session log unavailable: …`. Codex and agy page the saved answers only.
-A working Claude Code session takes a reply too: `^K` → **Answer** is offered on
+A working Claude Code session takes a reply too: open **Answer** on
 it, and on the `the agent is working` panel press `r` or `Enter`; the text is
 typed into the session, where Claude Code queues it (`queued`). Codex and agy do
 not. It is not counted as waiting.

@@ -279,12 +279,10 @@
     }
     // Ответить на вопросы, не поднимая окна (режим ответов). Только Windows:
     // кадр и печать делает windows11-manager своей машины, а он есть только
-    // там. Правило — `canAnswerRow`, то же у касания строки на телефоне.
-    // Плюс работающая сессия Claude Code: ответ встаёт в её очередь, а Codex и
-    // agy при работе менеджер отвергает. Не в `canAnswerRow` — тот кормит
-    // счёт ждущих.
-    const working = row && row.live && row.agentState === 'active' && vendor.id === 'claude';
-    if ((opts || {}).os === 'windows' && (canAnswerRow(row) || working)) actions.push({ id: 'answer', label: 'Answer' });
+    // там. У каждой строки сессии, в любом статусе (решение Стаса 27.12): что
+    // показать, решает менеджер — без ответа это `none` с причиной и история.
+    // Тем же пунктом решают `^R` и касание строки на телефоне.
+    if ((opts || {}).os === 'windows' && row && row.id) actions.push({ id: 'answer', label: 'Answer' });
     if (row && row.agentUpdated && row.agentSeen) actions.push({ id: 'unread', label: 'Mark unread' });
     // Зеркало предыдущего, и условие у него зеркальное же: отмечать
     // просмотренным нечего у строки без записи агента и незачем у той, что уже
