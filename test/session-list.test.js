@@ -1061,3 +1061,12 @@ test('фоновый форк ищется не перебором всего о
   const big = reads(200);
   assert.ok(big < small * 3, `100 сессий - ${small} чтений, 200 - ${big}`);
 });
+
+test('autopilot доезжает до строки только булевым', () => {
+  const rows = buildSessionList({ sessions: [
+    { id: 'a', cwd: '/p', autopilot: true }, { id: 'b', cwd: '/p', autopilot: false },
+    { id: 'c', cwd: '/p' }, { id: 'd', cwd: '/p', autopilot: 'yes' },
+  ] });
+  const got = Object.fromEntries(rows.map(r => [r.id, r.autopilot]));
+  assert.deepStrictEqual(got, { a: true, b: false, c: null, d: null });
+});

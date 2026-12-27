@@ -278,6 +278,25 @@ report the state, the item always reads `To background`.
 `Ctrl+B` belongs to this action now: a `hotkey: Ctrl+B` of your own action in
 `config.yaml` is ignored, give it another combination.
 
+## Autopilot
+
+A head session may carry an **Autopilot** item in the `^K` menu (under
+`To background`, no letter): **`Autopilot on`** or **`Autopilot off`**. It types
+`autopilot on` / `autopilot off` into that session the same way an answer from
+Answer mode is sent; in a working session the phrase is queued. The status line
+says `autopilot on sent`, the reason nothing was sent (`a dialog is open`), or
+`check its window - the command may have been sent` — the picker never retries
+on its own.
+
+While autopilot is on, a crossed-out person stands next to the session name, in
+the list and in the Answer header. The mark follows what `ccfzf --state`
+reports, not the menu item: it changes once the session itself has recorded the
+new state.
+
+The item is there on Windows only, for a live session with a window on this
+machine, and only when `ccfzf --state` reports the `autopilot` field (head
+sessions of Claude Code; an older ccfzf does not report it at all).
+
 ## Keys
 
 **The `^K` menu** — actions on a session; an item fires on a bare letter,
