@@ -3,7 +3,12 @@
 //! конца общие — `test/fixtures/state-patch.json`.
 
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+/// Id строки; у прошедших `by_id` он есть.
+fn id(row: &Value) -> &str {
+    row["id"].as_str().unwrap_or_default()
+}
 
 /// Строки по id; `None` — список не массив, у строки нет id или id повторён.
 fn by_id(state: &Value) -> Option<HashMap<&str, &Value>> {
@@ -18,15 +23,20 @@ pub fn diff(old: &Value, new: &Value) -> Option<Value> {
     let (was, now) = (by_id(old)?, by_id(new)?);
     let (old, new) = (old.as_object()?, new.as_object()?);
     let (before, after) = (old["sessions"].as_array()?, new["sessions"].as_array()?);
-    let id = |row: &Value| row["id"].as_str().unwrap_or_default().to_string();
-    let same = |row: &&Value| was.get(id(row).as_str()) == now.get(id(row).as_str());
+    let kept: HashSet<&str> =
+        now.iter().filter(|(id, row)| was.get(*id) == Some(*row)).map(|(id, _)| *id).collect();
     // Нетронутые строки страница не переставляет: их порядок обязан совпасть.
-    if !before.iter().filter(same).map(id).eq(after.iter().filter(same).map(id)) {
+    let order = |rows| <[Value]>::iter(rows).map(id).filter(|id| kept.contains(id));
+    if !order(before).eq(order(after)) {
         return None;
     }
-    let rows: Vec<Value> =
-        after.iter().enumerate().filter(|(_, row)| !same(row)).map(|(i, row)| json!([i, row])).collect();
-    let removed: Vec<String> = before.iter().map(id).filter(|id| !now.contains_key(id.as_str())).collect();
+    let rows: Vec<Value> = after
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| !kept.contains(id(row)))
+        .map(|(i, row)| json!([i, row]))
+        .collect();
+    let removed: Vec<&str> = before.iter().map(id).filter(|id| !now.contains_key(id)).collect();
     let top = |key: &&String| !matches!(key.as_str(), "sessions" | "generated");
     let fields: Map<String, Value> = new
         .iter()
