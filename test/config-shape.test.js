@@ -749,6 +749,10 @@ test('groupSessions: три значения, прежний groupByProjectType 
   assert.strictEqual(of({ groupByProjectType: true }), 'projectType');
   assert.strictEqual(of({ groupByProjectType: 'yes' }), 'machine');
   assert.strictEqual(of({ groupSessions: 'status' }), 'status');
+  // Без старого ключа: с ним умолчание прятало, что заглавную `T` не узнают.
+  assert.strictEqual(of({ groupSessions: 'projectType' }), 'projectType');
+  assert.strictEqual(of({ groupSessions: ' ProjectType ' }), 'projectType');
+  assert.strictEqual(of({ groupSessions: 'machine' }), 'machine');
   assert.strictEqual(of({ groupSessions: 'machine', groupByProjectType: true }), 'machine');
   assert.strictEqual(of({ groupSessions: 'мусор', groupByProjectType: true }), 'projectType');
 });

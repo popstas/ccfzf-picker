@@ -290,7 +290,8 @@
    */
   function choice(raw, allowed, fallback) {
     const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-    return allowed.includes(value) ? value : fallback;
+    // Сравнение без регистра с обеих сторон, ответ — в написании списка: `projectType`.
+    return allowed.find(a => a.toLowerCase() === value) ?? fallback;
   }
 
   const PROJECT_OPEN_ACTIONS = ['new', 'focus'];
