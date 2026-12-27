@@ -826,13 +826,13 @@ function focusPage(pin, refuse) {
     inBackground: () => false,
   };
   vm.createContext(ctx);
-  vm.runInContext(['openFailed', 'focusSession'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['openFailed', 'makeWay', 'focusSession'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, log };
 }
 
-async function focusLog(pin, raiseOnly, refuse) {
+async function focusLog(pin, raiseOnly, refuse, keepShown) {
   const { ctx, log } = focusPage(pin, refuse);
-  await ctx.focusSession({ id: 's2' }, raiseOnly);
+  await ctx.focusSession({ id: 's2' }, raiseOnly, keepShown);
   return log;
 }
 
@@ -852,10 +852,10 @@ test('отказ поднять названную сессию: Answer на м�
     ['set_pin:once', 'focus_window', 'set_pin:off', 'notice:no window']);
 });
 
-test('`e` гасит Answer как прежде, отказ его возвращает', async () => {
-  assert.deepStrictEqual(await focusLog('off', false), ['hide_picker', 'focus_window']);
-  assert.deepStrictEqual(await focusLog('off', false, true),
-    ['hide_picker', 'focus_window', 'open_answers', 'notice:no window']);
+test('`e` Answer не гасит, отказ снимает свой pin и окно заново не открывает', async () => {
+  assert.deepStrictEqual(await focusLog('off', false, false, true), ['set_pin:once', 'focus_window']);
+  assert.deepStrictEqual(await focusLog('off', false, true, true),
+    ['set_pin:once', 'focus_window', 'set_pin:off', 'notice:no window']);
 });
 
 test('raiseOnly шлёт только клик по имени: `e` и прочие просят как прежде', async () => {
@@ -871,7 +871,7 @@ test('raiseOnly шлёт только клик по имени: `e` и проч�
     pin: 'off',
   };
   vm.createContext(ctx);
-  vm.runInContext(['focusSession', 'openFromAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['openFailed', 'makeWay', 'focusSession', 'openFromAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   await ctx.focusSession({ id: 's2' }, true);
   await ctx.focusSession({ id: 's2' });
   ctx.openFromAnswers('s3');

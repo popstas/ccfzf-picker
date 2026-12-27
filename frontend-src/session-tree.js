@@ -139,6 +139,21 @@
     return out;
   }
 
+  /** Дети раскладываются по узлам; все потомки узла в порядке дерева. */
+  function kidsOf(nodes) {
+    for (const node of nodes) if (node.parent) node.parent.children.push(node);
+    const under = node => node.children.flatMap(child => [child, ...under(child)]);
+    return under;
+  }
+
+  /** Все потомки сессии `id`, по карточке на каждого, — кружки в шапке Answer. */
+  function descendantsOf(rows, id) {
+    const nodes = linkNodes(Array.isArray(rows) ? rows : []);
+    const under = kidsOf(nodes);
+    const node = nodes.find(n => n.key === id);
+    return node ? under(node).map(n => n.row) : [];
+  }
+
   /**
    * Режим `minimal`: все потомки корневого head уходят из строк участка, а
    * после последней карточки корня встаёт одна строка `child-strip` на всех.
@@ -148,8 +163,7 @@
   function foldByHead(rows, expanded) {
     return bySegment(rows, (segment) => {
       const nodes = linkNodes(segment);
-      for (const node of nodes) if (node.parent) node.parent.children.push(node);
-      const under = node => node.children.flatMap(child => [child, ...under(child)]);
+      const under = kidsOf(nodes);
       const folded = new Set();
       const strips = new Map();
       for (const root of nodes) {
@@ -177,5 +191,5 @@
     });
   }
 
-  return { nestByHead, foldByHead, rootRowOf, linkNodes };
+  return { nestByHead, foldByHead, rootRowOf, linkNodes, descendantsOf };
 });

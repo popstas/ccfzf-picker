@@ -82,7 +82,7 @@
     f('list.open-project', 'Open a project row'), f('list.project-prompt', 'New session with a prompt (/p)'),
     f('list.tab-project', 'Tab: name the project'), f('list.fold', 'Fold a section or group'),
     f('list.drag', 'Drag sections'), f('list.child-dot', 'Child dot click'),
-    f('list.answer-button', '? button in a row'), f('list.waiting-line', 'Waiting sessions line'),
+    f('list.waiting-line', 'Waiting sessions line'),
     f('list.answers-key', 'Answers from the list (^R)'), f('list.focus-search', '/ back to search'),
     f('list.move-block', 'Move between blocks (wide view)'), f('window.resize', 'Resize with Alt+arrows'),
 
@@ -110,6 +110,7 @@
     f('answers.allow', 'Answer: allow a command'), f('answers.copy', 'Answer: copy code'),
     f('answers.link', 'Answer: open a link'), f('answers.command', 'Answer: / skill suggestion'),
     f('answers.mention', 'Answer: @ session mention'),
+    f('answers.child-dot', 'Answer: child dot click'), f('answers.name', 'Answer: show in the list'),
 
     // Трей: `tray.<id пункта>` пишет Rust (`usage::tray`).
     f('tray.click', 'Tray: left click'), f('tray.middle-click', 'Tray: middle click'),

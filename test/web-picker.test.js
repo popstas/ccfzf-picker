@@ -65,7 +65,9 @@ const STATE = {
 };
 
 /** Страница Picker целиком. `requests` — всё, что ушло службе. */
-async function pickerPage({ stored = {}, config = { taskStatusShow: false, windowHost: 'pc' } } = {}) {
+async function pickerPage({ stored = {}, config = { taskStatusShow: false, windowHost: 'pc' }, state = STATE } = {}) {
+  // Что отдаёт следующий опрос; тест меняет его на ходу.
+  const feed = { state };
   const log = { requests: [], links: [], focused: [] };
   const store = new Map(Object.entries(stored));
   const ids = {};
@@ -108,7 +110,7 @@ async function pickerPage({ stored = {}, config = { taskStatusShow: false, windo
     fetch: async (url, init) => {
       const sent = JSON.parse(init.body);
       log.requests.push(sent);
-      const value = sent.cmd === 'poll_now' ? { state: STATE, error: '' } : sent.cmd === 'load_config' ? config : null;
+      const value = sent.cmd === 'poll_now' ? { state: feed.state, error: '' } : sent.cmd === 'load_config' ? config : null;
       return { status: 200, ok: true, json: async () => ({ ok: true, value }) };
     },
   };
@@ -137,7 +139,7 @@ async function pickerPage({ stored = {}, config = { taskStatusShow: false, windo
     });
   };
   return {
-    ...log, ctx, store, run, fire, row, list, byId,
+    ...log, ctx, store, run, fire, row, list, byId, feed,
     message: () => byId('message').textContent,
     sent: () => plain(log.requests.map(r => r.cmd)),
     tap: (find, also) => row('click', find, also),
@@ -184,21 +186,20 @@ test('клавиатура сама не выскакивает: поиск в �
   assert.ok(!p.focused.includes('search'), p.focused.join());
 });
 
-test('строка телефона — имя, «?», возраст и проект; широкой разметки нет', async () => {
+test('строка телефона — имя, возраст и проект; «?» и широкой разметки нет', async () => {
   const p = await pickerPage();
   const html = p.run("rendered.html.join('')");
-  assert.ok(html.includes('asks-one') && html.includes('answer-btn'));
+  assert.ok(html.includes('asks-one') && !html.includes('answer-btn') && !html.includes('>?<'), html);
   for (const cls of ['usage', 'winhost', 'summary', 'prompt']) assert.ok(!html.includes(`class="${cls}`), cls);
   assert.strictEqual(p.message(), '');
   assert.ok(p.ctx.document.body.classList.contains('picker'));
 });
 
-test('касание ждущей строки и «?» открывают её Answer', async () => {
+test('касание ждущей строки открывает её Answer', async () => {
   const p = await pickerPage();
   await p.tap(bySession(1));
-  await p.tap(bySession(1), ['.answer-btn']);
   const link = { href: `/answer/#id=${UUID(1)}`, target: '_blank', rel: 'noopener' };
-  assert.deepStrictEqual(plain(p.links), [link, link]);
+  assert.deepStrictEqual(plain(p.links), [link]);
   assert.deepStrictEqual(onlyRead(p.sent()), []);
 });
 
@@ -291,4 +292,63 @@ test('без WINDOW_HOST пункта raise нет', async () => {
   const p = await pickerPage({ config: { taskStatusShow: false, windowHost: '' } });
   await p.hold(bySession(1));
   assert.ok(!p.menu().includes('raise'), p.menu().join());
+});
+
+// ── `picker-select`: клик по имени сессии в Answer ──────────────────────────
+
+const select = (p, id) => p.run(`selectSession(${JSON.stringify(id)})`);
+
+test('picker-select ставит выбор на названную сессию, не только на первую', async () => {
+  const p = await pickerPage();
+  select(p, UUID(2));
+  assert.strictEqual(p.run('rows[active].id'), UUID(2));
+  assert.strictEqual(p.byId('search').value, '');
+  assert.match(PAGE, /await listen\('picker-select', \(event\) => selectSession\(event\.payload\)\);/);
+});
+
+test('спрятанная строка: имя встаёт в поиск, среди тёзок выбирается по id', async () => {
+  const twin = session(UUID(4), 'closed-one', { live: false, pid: 0 });
+  const p = await pickerPage({ state: { ...STATE, sessions: [...STATE.sessions, twin] } });
+  assert.ok(!p.run(`rows.some(r => r.id === ${JSON.stringify(UUID(4))})`), 'строка не спрятана — тест сторожит не то');
+  select(p, UUID(4));
+  assert.ok(p.byId('search').value.startsWith('closed-one'), p.byId('search').value);
+  assert.strictEqual(p.run('rows[active].id'), UUID(4));
+});
+
+test('сессии в списке нет — список без запроса и причина в статуслайне', async () => {
+  const p = await pickerPage();
+  select(p, UUID(9));
+  assert.strictEqual(p.byId('search').value, '');
+  assert.strictEqual(p.message(), 'Session is not in the list');
+});
+
+test('холодный список: выбор ждёт первого состояния', async () => {
+  const p = await pickerPage({ state: null });
+  select(p, UUID(2));
+  p.feed.state = STATE;
+  await p.poll();
+  assert.strictEqual(p.run('rows[active].id'), UUID(2));
+});
+
+test('следующий показ не помнит прошлый id', async () => {
+  const p = await pickerPage({ state: null });
+  select(p, UUID(2));
+  p.run('beginShow()');
+  p.feed.state = STATE;
+  await p.poll();
+  assert.notStrictEqual(p.run('rows[active].id'), UUID(2));
+});
+
+test('после запроса в прошлом показе выбор не съезжает на следующем опросе', async () => {
+  // Окна только у нижних трёх: под запросом видны все шесть, без него — отсев.
+  const jobs = [1, 2, 3, 4, 5, 6].map(n => session(UUID(n), `job-${n}`,
+    { mtime: NOW - 60 * n, ...(n > 3 && { window: { host: 'pc', pid: n } }) }));
+  const p = await pickerPage({ state: { ...STATE, sessions: jobs } });
+  p.run('toggles.onlyWindow = true; regroup()');
+  await p.type('job');
+  p.run('beginShow()');
+  select(p, UUID(5));
+  assert.strictEqual(p.run('rows[active].id'), UUID(5));
+  p.run('regroup()');
+  assert.strictEqual(p.run('rows[active].id'), UUID(5));
 });

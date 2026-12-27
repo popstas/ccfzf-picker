@@ -38,6 +38,14 @@
         #answers .ans-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--fg-strong); font-weight: 600; }
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
+        #answers .ans-row .text { flex: 1 1 auto; }
+        #answers .ans-name { cursor: pointer; }
+        #answers .ans-name:hover { text-decoration: underline; }
+        /* Кружки детей берут только остаток строки (`flex-basis: 0`): имя
+           ужимается позже них. Минимум — под «+N». */
+        #answers .ans-kids { display: flex; flex: 1 1 0; align-items: center; align-self: center; gap: 8px; min-width: 40px; margin-left: 8px; font-size: 11px; font-weight: normal; color: var(--fg-soft); }
+        #answers .ans-kids[hidden] { display: none; }
+        #answers .ans-kids .child-dot { cursor: pointer; }
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
         /* Задача крупно, до двух строк, между строкой сессии и статусом (Стас 27.12, макет A).
            В строке статуса её тогда не видно, но место остаётся: оно держит кнопки справа. */
@@ -648,7 +656,7 @@
         .child-dots { display: flex; gap: 2px; min-width: 0; overflow: hidden; margin-left: -4px; }
         .child-dot { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; min-height: 14px; padding: 0 4px; }
         .child-dot[hidden] { display: none; }
-        .child-strip .child-dot .deploy { margin-left: 0; }
+        .child-dots .child-dot .deploy { margin-left: 0; }
         .child-dot:hover { background: var(--row-active); }
         /* Закрытый ребёнок (история): у строки место под кружок пустует, а
            здесь без контура не по чему было бы щёлкнуть. */
@@ -844,22 +852,10 @@
         .name .wname, .name .sname, .name .zname, .name .hname {
             margin-left: 6px; font-size: 11px; color: var(--fg-dim); font-weight: normal;
         }
-        /* Метка «?» — в последнем ответе есть вопросы (asksNameHtml). Цвет тот
-           же, что у кружка «агент спрашивает»: в обоих случаях ждут человека.
-           Не сжимается: в узком списке место уступает имя, у него есть
-           многоточие. */
-        .name .asks {
-            flex: 0 0 auto; margin-left: 5px; color: var(--warn); font-weight: 600;
-        }
-        /* Та же «?» кнопкой режима ответов (answerNameHtml) — только на
-           Windows и только у сессии, на которую можно ответить. */
-        .name .asks.answer-btn { cursor: pointer; padding: 0 3px; border-radius: 3px; }
-        .name .asks.answer-btn:hover { background: var(--row-hover); }
-        /* Метка выкатки (deployNameHtml) — `↑` в залитом круге, а не
-           цветной знак, как «?»: два знака подряд («?↑») читались бы одной
-           подписью. Круг — токен `--deploy` (малиновый, решение Стаса 05.12),
-           от оранжевого «?» и красного кольца hot его отличает оттенок. Не
-           сжимается, по той же причине, что «?».
+        /* Метка выкатки (deployNameHtml) — `↑` в залитом круге. Круг — токен
+           `--deploy` (малиновый, решение Стаса 05.12), от красного кольца hot
+           его отличает оттенок. Не сжимается: в узком списке место уступает
+           имя, у него есть многоточие.
 
            Размер и сдвиг сняты замером рендера (headless Chromium, шрифты с
            самих машин, 05.12): на 9px стрелка в 1× читалась точкой, на 11px
@@ -870,8 +866,8 @@
            пределах ±0,12px у обоих шрифтов.
 
            Обводка `-webkit-text-stroke` цветом знака — потому что в 1×
-           ножка стрелки выходила в 0,65–0,87px и бледнее штриха «?» рядом
-           (~2px); на доске то же лечили белой обводкой. 0,8px дают ножку
+           ножка стрелки выходила в 0,65–0,87px и бледнее штриха соседнего
+           текста (~2px); на доске то же лечили белой обводкой. 0,8px дают ножку
            1,7–1,8px, наконечник ещё не слипается (на 1px — слипается);
            центровку обводка не сдвигает. WebView2 и WKWebView свойство
            знают. */
@@ -885,7 +881,7 @@
             -webkit-text-stroke: 0.8px var(--deploy-fg);
         }
         /* Метка вендора (vendorNameHtml) — подпись того же рода, что head и
-           zellij, но не сжимается, как «?»: вендор решает, что сделает Enter,
+           zellij, но не сжимается: вендор решает, что сделает Enter,
            и в узком списке место уступает имя. Цвет ссылки, а не тусклый:
            отличить codex от Claude — то, ради чего метка и заведена. */
         .name .vname {
@@ -2238,7 +2234,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml, snapshotNameHtml,
-    autopilotNameHtml, worktreeNameHtml, asksNameHtml, answerNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
+    autopilotNameHtml, worktreeNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
     taskStatusHtml, taskStatusBarHtml,
     visibleSubagents, subagentRowHtml, subagentMoreHtml,
   } = window.SessionGlyph;
@@ -2736,7 +2732,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Содержимое `.name` строки сессии: иконка окна, имя, «?», метки, id.
+   * Содержимое `.name` строки сессии: иконка окна, имя, метки, id.
    * Общая у строки списка и шапки режима ответов — вторая сборка разошлась бы
    * с первой на первой же новой метке. Чистая: в `rows` ничего не кладёт.
    * `depth` — глубина в дереве head-сессий (у вложенной подписи `head:` нет).
@@ -2749,13 +2745,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // не сдвигается. См. windowIconHtml и requestWindowIcons.
       windowIconHtml(session, windowIcons) +
       (title || `<span class="label">${escapeHtml(session.label)}</span>`) +
-      // Вопросы в последнем ответе — раньше всех подписей: в узком списке
-      // видно то, что ближе к имени. См. asksNameHtml. На Windows у сессии,
-      // на которую можно ответить, «?» — кнопка режима ответов.
-      answerNameHtml(session, answersInRow(session)) +
-      // Сессия держит цель выкатки — малиновый кружок сразу за «?»: порядок
-      // связки «вопрос > выкатка», и в узком списке метка должна остаться на
-      // виду, место уступает имя. См. deployNameHtml.
+      // Сессия держит цель выкатки — малиновый кружок сразу за именем: в
+      // узком списке метка должна остаться на виду, место уступает имя.
+      // См. deployNameHtml.
       deployNameHtml(session) +
       // Codex- и agy-сессия — знак вендора (или слово) у имени: Enter у неё
       // другой (без перехвата, продолжение через ccfzf). См. vendorNameHtml.
@@ -2769,7 +2761,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // taskNameHtml. После имени и подписей родства: опознают строку по
       // имени, задача уточняет, чем она занята. С заголовком-задачей здесь
       // только snooze: он в первой строке перед PR.
-      // Статус задачи — после имени и «?», до задачи. Шапка Answer его не
+      // Статус задачи — после имени, до задачи. Шапка Answer его не
       // передаёт: там он своей строкой под ней.
       mark +
       (title ? tail : nameTagsHtml(session, depth) + taskNameHtml(session, toggles.showTask)) +
@@ -3115,6 +3107,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * Кружки детей: состояние и метка выкатки, имя в подсказке. Общие у строки
+   * `child-strip` (клик по `data-child`) и шапки Answer (по `data-id`).
+   */
+  function childDotsHtml(children) {
+    return children.map((child, i) =>
+      `<span class="child-dot" data-child="${i}" data-id="${escapeHtml(child.id || '')}" title="${escapeHtml(sessionName(child))}">`
+      + statusDotHtml(child, bellMode) + deployNameHtml(child) + '</span>').join('');
+  }
+
+  /**
    * Дети head одной строкой (режим `minimal`, foldByHead): кружок состояния и
    * метка выкатки на ребёнка. Щелчок по кружку открывает его сессию, по строке
    * и Enter — разворачивает.
@@ -3125,9 +3127,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const depth = (tree ? Number(row.head.treeDepth) || 0 : 0) + 1;
     // Погашенный head гасит и эту строку — как строки субагентов.
     const stale = dimmedAt(nowSec)(row.head) ? ' stale' : '';
-    const dots = row.children.map((child, i) =>
-      `<span class="child-dot" data-child="${i}" title="${escapeHtml(sessionName(child))}">`
-      + statusDotHtml(child, bellMode) + deployNameHtml(child) + '</span>').join('');
+    const dots = childDotsHtml(row.children);
     return {
       key: `cs:${rowKey(row.head)}`,
       // Треугольника нет: состояние и действие говорит подсказка строки.
@@ -3138,9 +3138,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     };
   }
 
-  /** Кружки, не влезшие в строку детей, прячутся под счёт «+N»: переноса нет. */
+  /** Кружки, не влезшие в строку детей или шапку Answer, прячутся под «+N»: переноса нет. */
   function fitChildStrips() {
-    for (const box of list.querySelectorAll('.child-dots')) {
+    for (const box of [list, answersBody].flatMap(root => [...root.querySelectorAll('.child-dots')])) {
       const dots = box.querySelectorAll('.child-dot');
       const more = box.nextElementSibling;
       for (const dot of dots) dot.hidden = false;
@@ -3934,6 +3934,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     advanceSnoozeNow({ closedIds: closedSnoozeIds(state, payload), silent: true });
     sendWindowSets(state);
     regroup();
+    if (selectLater) {
+      const id = selectLater;
+      selectLater = '';
+      selectSession(id);
+    }
     shownDimmed = dimmedKey();
     forgetSentTasks();
     returnLostTask();
@@ -4469,15 +4474,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return PICKER_OS === 'windows';
   }
 
-  /** Можно ли открыть режим ответов на строке — кнопка «?» и пункт `^K`. */
-  function answersInRow(session) {
-    return answersHere() && window.SessionActions.canAnswerRow(session);
-  }
-
   /**
    * Показать режим ответов на сессии `id` или, без него, на первой
    * ждущей (порядок задаёт менеджер). Входы: хоткей (`answers-open`),
-   * строка «N sessions waiting» и `^R`, кнопка «?» в строке, пункт `Answer` в
+   * строка «N sessions waiting» и `^R`, пункт `Answer` в
    * `^K`, набранный `/a`. `byHotkey` — только у хоткея: он просит кадр окна,
    * из которого нажали. У списка режима нет: Answer — своё окно.
    */
@@ -5770,11 +5770,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Шапка кадра — первая строка списка: точка состояния, иконка окна, имя, «?»
+   * Шапка кадра — первая строка списка: точка состояния, иконка окна, имя
    * и прочие метки, теми же функциями, что строка (`sessionNameHtml`). Сессии
    * нет в списке (в режиме ответов он не строится, сессия может прийти только
    * из `waiting` менеджера) — пусто, и `render` рисует запасную шапку.
-   * `.meta` здесь пустой: величины кладёт `renderAnswers` мимо этой разметки.
+   * `.meta` и место под кружки детей здесь пустые: их наполняет `renderAnswers`
+   * мимо этой разметки.
    */
   function answersHeadHtml(frame) {
     // `label` строке приписывает labelSessions уже над готовым списком, а у
@@ -5785,7 +5786,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
       ? window.SessionGroups.labelSessions(rowsOf(lastState)) : [];
     const row = rows.find(r => r.id === frame.id);
     if (!row) return '';
-    return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${sessionNameHtml(row, 0)}</div></div><div class="meta"></div>`;
+    // Имя кликается — кроме телефона: окна списка там нет.
+    const name = sessionNameHtml(row, 0);
+    const shown = globalThis.document?.body?.classList?.contains('phone') ? name
+      : name.replace('<span class="label">', '<span class="label ans-name" title="Show in the list">');
+    return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${shown}`
+      + '<span class="ans-kids" hidden><span class="child-dots"></span><span class="child-more"></span></span>'
+      + '</div></div><div class="meta"></div>';
+  }
+
+  /** Кружки живых потомков сессии для шапки; закрытые лежат в истории списка. */
+  function answersKidsHtml(id) {
+    const rows = window.SessionGroups.labelSessions(rowsOf(lastState));
+    return childDotsHtml(window.SessionTree.descendantsOf(rows, id).filter(r => r.live));
   }
 
   /** Нажатие в режиме ответов. true — клавиша съедена режимом. */
@@ -5910,19 +5923,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * `e`: перейти в окно сессии — той же дорогой, что Enter в списке (подъём
-   * окна, менеджер или местный терминал; окно Answer гасится там же). Кадр не
-   * забывается: отменили или не вышло — он остаётся с причиной (openFailed), а
-   * после удачи его снимет `picker-hidden`. Просмотренной сессию не делаем.
+   * окна, менеджер или местный терминал), но окно Answer остаётся
+   * (`keepShown`, см. `makeWay`): кадр на месте, отказ называет в нём причину.
    */
   function openFromAnswers(id) {
     // Пока ответ поднимает сессию, строка ещё мертва: открытие запустило бы вторую копию.
     if (answersReopening.has(id)) { showNotice('the session is starting'); render(); return; }
     // Сессия только из `waiting` менеджера строки не имеет — окно ищется по id.
     const row = answersRow(id);
-    if (row) openSession(row);
+    if (row) openSession(row, { keepShown: true });
     // У закрытой окна нет: поднимать по id нечего.
     else if (answersState?.frame?.closed) { showNotice('the session is closed and not in the list'); render(); }
-    else focusSession({ id });
+    else focusSession({ id }, false, true);
   }
 
   /** Итог клавиши или клика: состояние, отправка, переход. */
@@ -6035,7 +6047,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    const el = e.target.closest('.ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session, note, vault } = el.dataset;
@@ -6062,6 +6074,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Диалог первым кликом отправляет, второй ему не нужен.
     if (second && !(opt && frame.kind === 'choices' && prev && !prev.sent
       && prev.id === frame.id && prev.version === frame.version && prev.key === key)) return;
+    // Имя в шапке — список на этой сессии, Answer остаётся. Выделенное мышью не клик.
+    if (el.classList.contains('ans-name')) {
+      if (String(window.getSelection())) return;
+      globalThis.used?.('answers.name');
+      invoke('open_list', { id: answersState.frame.id }).catch(err => showNotice(String(err)));
+      return;
+    }
+    // Кружок ребёнка в шапке: его окно той же дорогой, что `e`, кадр остаётся своим.
+    if (el.classList.contains('child-dot')) {
+      // На телефоне окна сессии не поднять: кружки там только показывают.
+      if (globalThis.document?.body?.classList?.contains('phone')) return;
+      const child = answersRow(el.dataset.id);
+      if (child) {
+        globalThis.used?.('answers.child-dot');
+        openSession(child, { keepShown: true });
+      }
+      return;
+    }
     if (el.classList.contains('ts-btn') || el.classList.contains('ts-name')) {
       if (el.dataset.act) taskStatusClick(el.dataset.act, el.dataset.name);
       return;
@@ -6199,6 +6229,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
         meta.shown = values;
       }
     }
+    // Кружки детей — тоже мимо неё: состояние ребёнка не должно стирать набранное.
+    const kids = row && answersBody.querySelector('.ans-head .ans-kids');
+    if (kids) {
+      const dots = answersKidsHtml(row.id);
+      if (kids.shown !== dots) {
+        kids.querySelector('.child-dots').innerHTML = dots;
+        kids.hidden = !dots;
+        kids.shown = dots;
+      }
+      // Каждый раз: ширина строки меняется и от величин справа, и от масштаба.
+      fitChildStrips();
+    }
     syncAgain();
     // После перерисовки прежние диапазоны указывают в снятые узлы.
     paintNotes();
@@ -6307,41 +6349,51 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * только владельцу либо тому, кто получил последнее событие ввода; это право
    * выдаёт `focus_window` на стороне Rust, и выдать его надо, пока
    * последнее нажатие ещё наше. Гасить после значило бы отбирать у окна фокус
-   * сразу после того, как оно его получило. Исключения — клик по имени сессии в
-   * Answer и «From background» (`raiseOnly`, Стас 23.12 и 24.12): окно не гасится вовсе, а pin `once`
-   * держит его при уходе фокуса и снимает «поверх всех», иначе поднятое окно
-   * сессии осталось бы под ним. То же правило гашения — у трёх остальных
-   * просьб, кончающихся окном: `openProjectRow`, `newSessionHere`,
-   * `openViaManager`.
+   * сразу после того, как оно его получило. Исключения (`keepShown`, см.
+   * `makeWay`) — клик по имени сессии в тексте Answer и «From background»
+   * (`raiseOnly`, Стас 23.12 и 24.12), а также `e` и кружок ребёнка в Answer
+   * (Стас 27.12): те поднимают и закрытое окно, `raiseOnly` им не нужен. То же
+   * правило гашения — у трёх остальных просьб, кончающихся окном:
+   * `openProjectRow`, `newSessionHere`, `openViaManager`.
    *
    * Отказ менеджера доезжает до статуслайна пикера.
    */
-  /**
-   * Открытие не вышло. Список называет причину строкой отказа. Кадр Answer
-   * рисует только notice, а окно, погашенное перед просьбой (`hiddenId`),
-   * возвращается с той же сессией — список при этом не трогаем.
-   */
-  function openFailed(text, hiddenId) {
+  /** Открытие не вышло: список называет причину строкой отказа, кадр Answer — notice. */
+  function openFailed(text) {
     if (ROLE !== 'answers') {
       error = text;
       render();
       return;
     }
-    if (hiddenId) invoke('open_answers', { id: hiddenId, keepList: true }).catch(() => {});
     showNotice(text);
   }
 
-  async function focusSession(row, raiseOnly = false) {
-    // Свою позицию (`once`, `always`) не трогаем; поставленную здесь снимает отказ.
-    const pinned = raiseOnly && pin === 'off';
-    if (!raiseOnly) await invoke('hide_picker');
-    else if (pinned) await invoke('set_pin', { mode: 'once' });
+  /**
+   * Освободить передний план перед просьбой, кончающейся окном: обычно окно
+   * гасится. С `keepShown` оно остаётся, а pin `once` держит его при уходе
+   * фокуса и снимает «поверх всех», иначе поднятое окно сессии осталось бы под
+   * ним. Свою позицию (`once`, `always`) не трогаем. Возвращает, что сделать
+   * при отказе просьбы: назвать причину и снять поставленный здесь pin.
+   */
+  async function makeWay(keepShown) {
+    if (!keepShown) {
+      await invoke('hide_picker');
+      return openFailed;
+    }
+    const pinned = pin === 'off';
+    if (pinned) await invoke('set_pin', { mode: 'once' });
+    return async (text) => {
+      if (pinned) await invoke('set_pin', { mode: 'off' });
+      showNotice(text);
+    };
+  }
+
+  async function focusSession(row, raiseOnly = false, keepShown = raiseOnly) {
+    const failed = await makeWay(keepShown);
     try {
       await invoke('focus_window', { id: row.id, http: focusHttp(row), ...(raiseOnly && { raiseOnly }) });
     } catch (e) {
-      if (!raiseOnly) return openFailed(String(e), row.id);
-      if (pinned) await invoke('set_pin', { mode: 'off' });
-      showNotice(String(e));
+      await failed(String(e));
       return;
     }
     error = '';
@@ -6372,12 +6424,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Отметка «посмотрел» ставится: сессию человек увидел — то же, что у
    * подъёма окна и у местного открытия.
    */
-  async function openInDesktopApp(row) {
-    await invoke('hide_picker');
+  async function openInDesktopApp(row, opts = {}) {
+    const failed = await makeWay(opts.keepShown);
     try {
       await invoke('open_desktop_session', { id: row.id });
     } catch (e) {
-      openFailed(String(e), row.id);
+      await failed(String(e));
       return;
     }
     error = '';
@@ -6568,7 +6620,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     );
     // Окно уже открыто, и поднять его умеет только эта дорога: она гасит пикер
     // до просьбы и выдаёт трекеру право на передний план.
-    if (action === 'focus') return focusSession(row);
+    if (action === 'focus') return focusSession(row, false, opts.keepShown);
     if (row.missing) return showGone(row);
     // Живая не-Claude, чьё окно отсюда не поднять: продолжение подняло бы
     // второй процесс на той же сессии, а перехвата у неё нет (решение coord
@@ -6583,7 +6635,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // затем, чтобы у такой строки осталась прежняя дорога. Пропущенная ветка
     // не уводит в сторону — `action` здесь не `manager`, и дальше всё идёт
     // местным открытием, тем самым, каким Enter ходил до этой правки.
-    if (action === 'desktop' && !opts.viaTerminal) return openInDesktopApp(row);
+    if (action === 'desktop' && !opts.viaTerminal) return openInDesktopApp(row, opts);
     // Менеджер знает профиль Windows Terminal для этого проекта; собранная
     // здесь команда его теряет.
     if (action === 'manager') return openViaManager(row, opts);
@@ -6624,16 +6676,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
       );
       if (!ok) return;
     }
+    // Пункт трея (`reopen` с `keepShown`) гасит пикер сам, после последней
+    // строки, и pin ему не нужен.
+    const failed = opts.keepShown && !opts.reopen ? await makeWay(true) : openFailed;
     try {
       await invoke('spawn_detached', { argv: cmd.argv, cwd: cmd.cwd });
     } catch (e) {
-      openFailed(String(e));
+      await failed(String(e));
       return;
     }
     // Отметка «посмотрел» ставится здесь: другого повода на маке нет.
     await markSeen(row.id, Math.floor(Date.now() / 1000));
     // `keepShown` — у пункта трея, который поднимает несколько строк подряд и
-    // гасит пикер сам, после последней.
+    // гасит пикер сам, после последней, и у Answer (`e`, кружок ребёнка).
     if (!opts.keepShown) invoke('hide_picker');
   }
 
@@ -6660,7 +6715,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * умеет.
    */
   async function openViaManager(row, opts = {}) {
-    await invoke('hide_picker');
+    const failed = await makeWay(opts.keepShown);
     try {
       await invoke('open_session', {
         id: row.id, cwd: window.OpenTransport.rowProjectDir(row),
@@ -6680,7 +6735,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         ) === 'manager',
       });
     } catch (e) {
-      openFailed(String(e), row.id);
+      await failed(String(e));
       return;
     }
     error = '';
@@ -6789,6 +6844,37 @@ const infoBackdrop = document.getElementById('info-backdrop');
     regroup();
   }
 
+  /** Id из `picker-select`, пока список не получил ни одного состояния. */
+  let selectLater = '';
+
+  /**
+   * Клик по имени сессии в Answer (`picker-select`): поставить выбор на её
+   * строку. Спрятанную (свёрнутая секция, ребёнок в `minimal`) находит запрос
+   * по имени — под ним ничего не сворачивается; среди тёзок выбирается по id.
+   */
+  function selectSession(id) {
+    if (!lastState.sessions) { selectLater = id; return; }
+    // Показ список не пересобирает: в группах ещё отсевы прошлого запроса, и
+    // со следующим опросом номер выбранной строки указал бы на чужую.
+    regroup();
+    // Карточка в снимке раскладки — не строка самой сессии.
+    const at = () => rows.findIndex(r => r.id === id && r.kind !== 'snapshot-session');
+    let index = at();
+    if (index < 0) {
+      const row = window.SessionGroups.labelSessions(rowsOf(lastState)).find(r => r.id === id);
+      if (row) {
+        search.value = row.label;
+        onSearchInput();
+        index = at();
+        if (index < 0) { search.value = ''; onSearchInput(); }
+      }
+    }
+    if (index < 0) return showNotice('Session is not in the list');
+    active = index;
+    paint();
+    scrollActiveIntoView();
+  }
+
   /**
    * Вернуть фокус в строку поиска, ничего в ней не меняя.
    *
@@ -6867,8 +6953,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * `active` и `selectionReset` остались бы от прежнего запроса, и выбор
    * повис бы на строке, которой в новом списке нет.
    *
-   * На свежепоказанном окне строка пуста всегда (`beginShow`), так что первый
-   * же Esc после открытия гасит пикер, как и раньше.
+   * На свежепоказанном окне строка пуста (`beginShow`), так что первый же Esc
+   * после открытия гасит пикер. Кроме показа по имени из Answer со спрятанной
+   * строкой: `selectSession` вписывает имя в поиск, и первый Esc чистит его.
    */
   function onEscape() {
     if (search.value) {
@@ -8566,14 +8653,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     showNotice(`"${sessionName(row)}" has nothing to answer`);
   }
 
-  /** Строка телефона: кружок, имя, «?», возраст; ниже проект и задача. */
+  /** Строка телефона: кружок, имя, возраст; ниже проект и задача. */
   function phoneRowHtml(session, index, rowKind, stale, nowSec) {
     const project = projectLine(session.label, session.cwd, session);
     const second = [escapeHtml(project || ''), taskNameHtml(session, true)].filter(Boolean).join(' ');
     return `<div class="row ${rowKind}${session.live ? '' : ' closed'}${stale}" data-index="${index}">` +
       statusDotHtml(session, bellMode) +
-      `<div class="text"><div class="name"><span class="label">${escapeHtml(session.label)}</span>` +
-      `${answerNameHtml(session, answersInRow(session))}</div>` +
+      `<div class="text"><div class="name"><span class="label">${escapeHtml(session.label)}</span></div>` +
       (second ? `<div class="cwd">${second}</div>` : '') +
       `</div><div class="meta">${ageHtml(session, nowSec)}</div></div>`;
   }
@@ -9346,12 +9432,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       return;
     }
-    // Кнопка «?» — режим ответов на этой сессии, а не открытие её окна.
-    if (e.target.closest('.answer-btn') && rows[active]) {
-      globalThis.used?.('list.answer-button');
-      openAnswers(rows[active].id);
-      return;
-    }
     // Shift+клик переключает отметку вместо открытия: прочитанную строку
     // возвращает в непрочитанное, непрочитанную помечает просмотренной. Какое
     // из двух действий подходит строке, решает не клик, а availableActions —
@@ -9441,6 +9521,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // доходили), не должен продолжать рисовать подсказку в новом сеансе.
     document.body.classList.remove('shift');
     if (ROLE === 'picker') {
+      selectLater = '';
       search.value = '';
       active = 0;
       selectionReset = true;
@@ -9700,6 +9781,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // ищется в `PREFIXES` — незнакомое `withPrefix` оставит строку как есть,
     // то есть окно просто откроется обычным списком.
     await listen('picker-mode', (event) => showMode(event.payload));
+
+    // Клик по имени сессии в Answer; приходит после `picker-shown`.
+    await listen('picker-select', (event) => selectSession(event.payload));
 
     // Окно Answer: хоткей ответов и входы из списка. Кадр спрашивается заново
     // на каждый раз, прошлый мог устареть, пока окно было скрыто.
