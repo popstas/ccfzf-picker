@@ -338,3 +338,17 @@ test('следующий показ не помнит прошлый id', async 
   await p.poll();
   assert.notStrictEqual(p.run('rows[active].id'), UUID(2));
 });
+
+test('после запроса в прошлом показе выбор не съезжает на следующем опросе', async () => {
+  // Окна только у нижних трёх: под запросом видны все шесть, без него — отсев.
+  const jobs = [1, 2, 3, 4, 5, 6].map(n => session(UUID(n), `job-${n}`,
+    { mtime: NOW - 60 * n, ...(n > 3 && { window: { host: 'pc', pid: n } }) }));
+  const p = await pickerPage({ state: { ...STATE, sessions: jobs } });
+  p.run('toggles.onlyWindow = true; regroup()');
+  await p.type('job');
+  p.run('beginShow()');
+  select(p, UUID(5));
+  assert.strictEqual(p.run('rows[active].id'), UUID(5));
+  p.run('regroup()');
+  assert.strictEqual(p.run('rows[active].id'), UUID(5));
+});

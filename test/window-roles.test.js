@@ -348,3 +348,16 @@ test('клик по имени в шапке просит список на эт
   await flush();
   assert.deepStrictEqual(p.log.invoked, [['open_list', { id: 's1' }]]);
 });
+
+test('на телефоне кружок ребёнка только показывает: касание ничего не шлёт', async () => {
+  const p = opening({ action: 'focus' });
+  Object.assign(p.ctx, {
+    answersState: { frame: { id: 's1' } }, answersLastOpt: null, answersDraft: null,
+    document: { body: { classList: { contains: c => c === 'phone' } } },
+  });
+  vm.runInContext(sourceOf('answersClick'), p.ctx);
+  const dot = { dataset: { id: 'kid' }, classList: { contains: c => c === 'child-dot' } };
+  p.ctx.answersClick({ detail: 1, target: { closest: s => (s.split(', ').includes('.child-dot') ? dot : null) } });
+  await flush();
+  assert.deepStrictEqual(p.commands(), []);
+});

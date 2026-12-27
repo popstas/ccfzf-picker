@@ -345,6 +345,7 @@ in the [`minimal` child rows](#the-session-row), with the child's name in the
 tooltip; closed children are not shown. The dots give way before the name:
 those that do not fit are counted as `+N`. A click on a dot brings that
 session's window forward the way `e` does, and Answer stays on its own session.
+On the phone the dots only show.
 
 A click on the name opens the list with this session selected, and Answer stays
 open. If the row is folded away (a collapsed panel, a `minimal` child row), the

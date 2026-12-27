@@ -6064,6 +6064,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // Кружок ребёнка в шапке: его окно той же дорогой, что `e`, кадр остаётся своим.
     if (el.classList.contains('child-dot')) {
+      // На телефоне окна сессии не поднять: кружки там только показывают.
+      if (globalThis.document?.body?.classList?.contains('phone')) return;
       const child = answersRow(el.dataset.id);
       if (child) {
         globalThis.used?.('answers.child-dot');
@@ -6833,6 +6835,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function selectSession(id) {
     if (!lastState.sessions) { selectLater = id; return; }
+    // Показ список не пересобирает: в группах ещё отсевы прошлого запроса, и
+    // со следующим опросом номер выбранной строки указал бы на чужую.
+    regroup();
     // Карточка в снимке раскладки — не строка самой сессии.
     const at = () => rows.findIndex(r => r.id === id && r.kind !== 'snapshot-session');
     let index = at();
@@ -6929,8 +6934,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * `active` и `selectionReset` остались бы от прежнего запроса, и выбор
    * повис бы на строке, которой в новом списке нет.
    *
-   * На свежепоказанном окне строка пуста всегда (`beginShow`), так что первый
-   * же Esc после открытия гасит пикер, как и раньше.
+   * На свежепоказанном окне строка пуста (`beginShow`), так что первый же Esc
+   * после открытия гасит пикер. Кроме показа по имени из Answer со спрятанной
+   * строкой: `selectSession` вписывает имя в поиск, и первый Esc чистит его.
    */
   function onEscape() {
     if (search.value) {
