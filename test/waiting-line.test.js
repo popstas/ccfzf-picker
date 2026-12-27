@@ -6,17 +6,17 @@ const path = require('node:path');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
-test('^R входит в режим ответов без id и не перезагружает страницу', () => {
+test('^R входит в режим ответов и не перезагружает страницу', () => {
   const branch = SESSIONS_HTML.match(/if \(plainCtrl && e\.code === 'KeyR'\) \{[\s\S]*?\n {4}\}\n/);
   assert.ok(branch, 'ветки ^R нет');
   // preventDefault раньше проверки системы: иначе на маке webview перезагрузился бы.
-  assert.match(branch[0], /e\.preventDefault\(\);[\s\S]*if \(answersHere\(\)\) openAnswers\(\);/);
+  assert.match(branch[0], /e\.preventDefault\(\);[\s\S]*if \(answersHere\(\)\) openAnswers\(answerIdOf\(rows\[active\]\)\);/);
   // От панели `waiting` клавиша не зависит: её можно спрятать в настройках.
   assert.doesNotMatch(branch[0], /panel|section|waitingCount/i);
 });
 
 const vm = require('node:vm');
-const { countWaiting, waitingLabel } = require('../frontend-src/session-actions');
+const { availableActions, countWaiting, waitingLabel } = require('../frontend-src/session-actions');
 
 function sourceOf(name) {
   const re = new RegExp(`\\n {2}function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`);
@@ -75,8 +75,20 @@ test('строка рисуется подписью с клавишей и не
   });
   assert.strictEqual(items.length, 1);
   assert.match(items[0].html, /3 sessions waiting/);
-  assert.match(items[0].html, /\^R/);
+  assert.match(items[0].html, />\/a</);
+  assert.doesNotMatch(items[0].html, /\^R/);
   assert.doesNotMatch(items[0].html, /data-index|class="row/);
+});
+
+test('^R берёт выделенную сессию, без неё и на проекте — первую ждущую', () => {
+  const idOf = (rows, active) => run(['answerIdOf'], 'answerIdOf(rows[active])', {
+    rows, active,
+    actionsFor: row => availableActions(row, {}, { os: 'windows' }),
+  });
+  const rows = [WAITING_ROW, { id: 'b', live: false, cwd: '/w' }, { kind: 'project', cwd: '/w' }];
+  assert.strictEqual(idOf(rows, 1), 'b');
+  assert.strictEqual(idOf(rows, -1), null);
+  assert.strictEqual(idOf(rows, 2), null);
 });
 
 test('клик по строке входит в режим ответов без id', () => {

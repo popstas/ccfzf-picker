@@ -563,8 +563,8 @@ test('под Windows у своей строки не остаётся ни од�
   const ids = availableActions(WIN_ROW, CONFIGURED, { os: 'windows' }).map(a => a.id);
   for (const id of SHELL_ITEMS) assert.ok(!ids.includes(id), `${id} остался: ${ids.join(',')}`);
   // Пустым меню при этом не становится: настроенное действие с папкой,
-  // Snooze и «Session info» работают там как прежде.
-  assert.deepStrictEqual(ids, ['editor', 'explorer', 'snooze', 'info']);
+  // Answer, Snooze и «Session info» работают там как прежде.
+  assert.deepStrictEqual(ids, ['editor', 'explorer', 'answer', 'snooze', 'info']);
 });
 
 test('под Windows строка с ssh-источника пункты сохраняет', () => {
@@ -732,38 +732,29 @@ test('у местного источника пункта автокомпакт
 });
 
 // ── режим ответов ──────────────────────────────────────────────────────────
-// Пункт `Answer` — у сессии с вопросами в последнем ответе (`agentAsks`) или с
-// открытым диалогом AskUserQuestion (`agentDialog`), и только на Windows:
+// Пункт `Answer` — у каждой строки сессии в любом статусе и только на Windows:
 // кадр строит windows11-manager своей машины.
-test('Answer есть у вопросов и у диалога AskUserQuestion, только на Windows', () => {
-  const ids = (row, os) => availableActions(row, {}, { os }).map(a => a.id);
-  const base = { id: 's1', live: true, cwd: '/w' };
-  assert.ok(ids({ ...base, agentAsks: true }, 'windows').includes('answer'));
-  assert.ok(ids({ ...base, agentDialog: true }, 'windows').includes('answer'));
-  // Диалог разрешения: state question без текста — agentDialog ложен.
-  assert.ok(!ids({ ...base, agentState: 'question', agentDialog: false }, 'windows').includes('answer'));
-  assert.ok(!ids({ ...base, agentAsks: true }, 'macos').includes('answer'));
-  assert.ok(!ids({ ...base, agentAsks: true }, 'linux').includes('answer'));
-  // Закрытая сессия ответа не ждёт — как и метка «?».
-  assert.ok(!ids({ ...base, live: false, agentAsks: true }, 'windows').includes('answer'));
-  const item = availableActions({ ...base, agentAsks: true }, {}, { os: 'windows' }).find(a => a.id === 'answer');
-  assert.strictEqual(item.label, 'Answer');
-});
-
-test('Answer есть у работающей сессии Claude Code — ответ встаёт в очередь', () => {
+test('Answer есть у любой строки сессии, только на Windows', () => {
   const ids = (row, os = 'windows') => availableActions(row, {}, { os }).map(a => a.id);
-  const working = { id: 's1', live: true, cwd: '/w', agentState: 'active', agentUpdated: 100, agentSeen: true };
-  const list = ids(working);
+  const base = { id: 's1', live: true, cwd: '/w', agentUpdated: 100, agentSeen: true };
+  for (const extra of [
+    { agentAsks: true }, { agentState: 'idle' }, { agentState: 'active' }, { live: false },
+    { vendor: 'codex' }, { vendor: 'agy', agentState: 'active' }, { windowHost: 'other' },
+  ]) {
+    assert.ok(ids({ ...base, ...extra }).includes('answer'), JSON.stringify(extra));
+    assert.ok(!ids({ ...base, ...extra }, 'macos').includes('answer'), JSON.stringify(extra));
+  }
+  assert.ok(!ids(base, 'linux').includes('answer'));
+  for (const kind of ['project', 'zellij', 'snapshot', 'snapshot-day', 'section', 'sublist-group', 'snapshot-session']) {
+    assert.ok(!ids({ ...base, kind }).includes('answer'), kind);
+  }
+  // У строк без сессии (`child-strip`, `⋯`) нет id.
+  assert.ok(!ids({ kind: 'tail' }).includes('answer'));
+  const list = ids(base);
   assert.strictEqual(list.indexOf('answer'), list.indexOf('unread') - 1);
-  assert.ok(ids({ ...working, agentSeen: false }).includes('answer'));
-  assert.ok(!ids(working, 'macos').includes('answer'));
-  assert.ok(!ids({ ...working, live: false }).includes('answer'));
-  assert.ok(!ids({ ...working, vendor: 'codex' }).includes('answer'));
-  assert.ok(!ids({ ...working, vendor: 'agy' }).includes('answer'));
-  // Ждущая без вопросов и уже просмотренная — по-прежнему без пункта.
-  assert.ok(!ids({ ...working, agentState: 'review' }).includes('answer'));
-  // В «?» и счёт ждущих работающая не попадает: расширено только меню.
-  assert.strictEqual(canAnswerRow(working), false);
+  assert.strictEqual(availableActions(base, {}, { os: 'windows' }).find(a => a.id === 'answer').label, 'Answer');
+  // Счёт ждущих не расширен: расширено только меню.
+  assert.strictEqual(canAnswerRow({ ...base, agentState: 'active' }), false);
 });
 
 test('canAnswerRow — живость и вопрос, мусор не считается', () => {

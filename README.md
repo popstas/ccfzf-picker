@@ -104,9 +104,10 @@ and a session opens in the terminal of your choice.
   Snapshots block stays and says why — `no data` while this machine's tracker
   is silent, `0` when it simply hasn't taken any yet.
 - **Answer questions without raising the window** (Windows) — `Alt+Win+F10`,
-  `^R` or `^K` → **Answer** shows a session's questions in full,
-  with the agent's last message below them. `^K` → **Answer** is also offered on
-  a working Claude Code session: the panel shows its last message, and the text
+  `^R` (the selected session) or `^K` → **Answer** shows a session's questions in full,
+  with the agent's last message below them. **Answer** is offered on every session,
+  whatever its status; when there is nothing to answer, the panel says why. On a
+  working Claude Code session it shows the last message, and the text
   you type is queued in it. Pressed while a session's window is in front,
   `Alt+Win+F10` shows that session first — a waiting one that was seen is marked
   unread, a working one is not; if it has nothing to answer (already answered), the order is
