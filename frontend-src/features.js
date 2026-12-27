@@ -110,7 +110,7 @@
     f('answers.allow', 'Answer: allow a command'), f('answers.copy', 'Answer: copy code'),
     f('answers.link', 'Answer: open a link'), f('answers.command', 'Answer: / skill suggestion'),
     f('answers.mention', 'Answer: @ session mention'),
-    f('answers.child-dot', 'Answer: child dot click'),
+    f('answers.child-dot', 'Answer: child dot click'), f('answers.name', 'Answer: show in the list'),
 
     // Трей: `tray.<id пункта>` пишет Rust (`usage::tray`).
     f('tray.click', 'Tray: left click'), f('tray.middle-click', 'Tray: middle click'),

@@ -39,6 +39,8 @@
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
         #answers .ans-row .text { flex: 1 1 auto; }
+        #answers .ans-name { cursor: pointer; }
+        #answers .ans-name:hover { text-decoration: underline; }
         /* Кружки детей берут только остаток строки (`flex-basis: 0`): имя
            ужимается позже них. Минимум — под «+N». */
         #answers .ans-kids { display: flex; flex: 1 1 0; align-items: center; align-self: center; gap: 8px; min-width: 40px; margin-left: 8px; font-size: 11px; font-weight: normal; color: var(--fg-soft); }
@@ -3929,6 +3931,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     advanceSnoozeNow({ closedIds: closedSnoozeIds(state, payload), silent: true });
     sendWindowSets(state);
     regroup();
+    if (selectLater) {
+      const id = selectLater;
+      selectLater = '';
+      selectSession(id);
+    }
     shownDimmed = dimmedKey();
     forgetSentTasks();
     returnLostTask();
@@ -5760,7 +5767,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       ? window.SessionGroups.labelSessions(rowsOf(lastState)) : [];
     const row = rows.find(r => r.id === frame.id);
     if (!row) return '';
-    return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${sessionNameHtml(row, 0)}`
+    // Имя кликается — кроме телефона: окна списка там нет.
+    const name = sessionNameHtml(row, 0);
+    const shown = globalThis.document?.body?.classList?.contains('phone') ? name
+      : name.replace('<span class="label">', '<span class="label ans-name" title="Show in the list">');
+    return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${shown}`
       + '<span class="ans-kids" hidden><span class="child-dots"></span><span class="child-more"></span></span>'
       + '</div></div><div class="meta"></div>';
   }
@@ -6017,7 +6028,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else answersBox.focus();
       return;
     }
-    const el = e.target.closest('.child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    const el = e.target.closest('.ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session, note, vault } = el.dataset;
@@ -6044,6 +6055,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Диалог первым кликом отправляет, второй ему не нужен.
     if (second && !(opt && frame.kind === 'choices' && prev && !prev.sent
       && prev.id === frame.id && prev.version === frame.version && prev.key === key)) return;
+    // Имя в шапке — список на этой сессии, Answer остаётся. Выделенное мышью не клик.
+    if (el.classList.contains('ans-name')) {
+      if (String(window.getSelection())) return;
+      globalThis.used?.('answers.name');
+      invoke('open_list', { id: answersState.frame.id }).catch(err => showNotice(String(err)));
+      return;
+    }
     // Кружок ребёнка в шапке: его окно той же дорогой, что `e`, кадр остаётся своим.
     if (el.classList.contains('child-dot')) {
       const child = answersRow(el.dataset.id);
@@ -6803,6 +6821,34 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (shown.mode === 'transcripts' && CONFIG.sshHost) transcriptSearch.input(shown.query);
     regroup();
+  }
+
+  /** Id из `picker-select`, пока список не получил ни одного состояния. */
+  let selectLater = '';
+
+  /**
+   * Клик по имени сессии в Answer (`picker-select`): поставить выбор на её
+   * строку. Спрятанную (свёрнутая секция, ребёнок в `minimal`) находит запрос
+   * по имени — под ним ничего не сворачивается; среди тёзок выбирается по id.
+   */
+  function selectSession(id) {
+    if (!lastState.sessions) { selectLater = id; return; }
+    // Карточка в снимке раскладки — не строка самой сессии.
+    const at = () => rows.findIndex(r => r.id === id && r.kind !== 'snapshot-session');
+    let index = at();
+    if (index < 0) {
+      const row = window.SessionGroups.labelSessions(rowsOf(lastState)).find(r => r.id === id);
+      if (row) {
+        search.value = row.label;
+        onSearchInput();
+        index = at();
+        if (index < 0) { search.value = ''; onSearchInput(); }
+      }
+    }
+    if (index < 0) return showNotice('Session is not in the list');
+    active = index;
+    paint();
+    scrollActiveIntoView();
   }
 
   /**
@@ -9443,6 +9489,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // доходили), не должен продолжать рисовать подсказку в новом сеансе.
     document.body.classList.remove('shift');
     if (ROLE === 'picker') {
+      selectLater = '';
       search.value = '';
       active = 0;
       selectionReset = true;
@@ -9702,6 +9749,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // ищется в `PREFIXES` — незнакомое `withPrefix` оставит строку как есть,
     // то есть окно просто откроется обычным списком.
     await listen('picker-mode', (event) => showMode(event.payload));
+
+    // Клик по имени сессии в Answer; приходит после `picker-shown`.
+    await listen('picker-select', (event) => selectSession(event.payload));
 
     // Окно Answer: хоткей ответов и входы из списка. Кадр спрашивается заново
     // на каждый раз, прошлый мог устареть, пока окно было скрыто.

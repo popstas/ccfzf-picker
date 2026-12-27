@@ -179,7 +179,7 @@ test('место под кружки — в строке имени после �
   };
   vm.createContext(ctx);
   vm.runInContext(sourceOf('answersHeadHtml'), ctx);
-  assert.match(ctx.answersHeadHtml({ id: 's1' }), /<span class="label">head<\/span><span class="ans-kids" hidden><span class="child-dots"><\/span><span class="child-more"><\/span><\/span><\/div>/);
+  assert.match(ctx.answersHeadHtml({ id: 's1' }), /<span class="label ans-name" title="Show in the list">head<\/span><span class="ans-kids" hidden><span class="child-dots"><\/span><span class="child-more"><\/span><\/span><\/div>/);
 });
 
 test('не влезшие кружки уходят под «+N» и в шапке, а не только в списке', () => {

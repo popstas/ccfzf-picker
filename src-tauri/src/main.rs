@@ -518,6 +518,15 @@ fn open_answers(app: tauri::AppHandle, id: Option<String>, keep_list: Option<boo
     }
 }
 
+/// Клик по имени сессии в Answer: список на этой сессии, Answer остаётся.
+/// `picker-select` уходит после `show_window`, то есть после `picker-shown`,
+/// по которому страница чистит поиск и выбор (тот же порядок, что у `emit_mode`).
+#[tauri::command]
+fn open_list(app: tauri::AppHandle, id: String) {
+    show_window(&app, Win::Picker, None);
+    let _ = app.emit_to(Win::Picker.label(), "picker-select", id);
+}
+
 fn emit_answers_open(app: &tauri::AppHandle, id: Option<String>, by_hotkey: bool) {
     let _ = app.emit_to(
         Win::Answers.label(),
@@ -4333,7 +4342,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            usage::feature_used, hide_picker, open_answers, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            usage::feature_used, hide_picker, open_answers, open_list, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, load_seen, save_seen, load_snooze, save_snooze, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window, unread_session, seen_session, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
             restore_snapshot, place_windows, set_picker_selection, open_session, open_project,
@@ -5198,6 +5207,16 @@ mod tests {
         // Второй `show()` — окна настроек, оно не из `Win`.
         assert_eq!(src.matches("window.show();").count(), 2, "показ мимо show_window");
         assert!(body(".setup(move |app| {").contains("webview_memory::low_after_load("), "скрытое с запуска окно");
+    }
+
+    /// Клик по имени сессии в Answer: список показывается раньше, чем ему
+    /// называют сессию (`picker-shown` чистит поиск и выбор), и Answer не гасится.
+    #[test]
+    fn open_list_selects_after_show_and_keeps_answers() {
+        let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
+        let body = src.split_once("fn open_list(").unwrap().1.split_once("\n}").unwrap().0;
+        assert!(body.find("show_window(").unwrap() < body.find("\"picker-select\"").unwrap());
+        assert!(!body.contains("hide_window") && !body.contains("dismiss_window"));
     }
 
     /// Позиция pin приходит со страницы строкой; незнакомое слово — отказ,

@@ -333,3 +333,18 @@ test('клик по кружку ребёнка в шапке поднимает
   assert.deepStrictEqual(p.commands(), ['set_pin', 'focus_window']);
   assert.strictEqual(p.log.invoked[1][1].id, 'kid');
 });
+
+test('клик по имени в шапке просит список на этой сессии; с выделенным текстом — нет', async () => {
+  const p = opening();
+  let selected = '';
+  p.ctx.window.getSelection = () => selected;
+  Object.assign(p.ctx, { answersState: { frame: { id: 's1' } }, answersLastOpt: null, answersDraft: null });
+  vm.runInContext(sourceOf('answersClick'), p.ctx);
+  const name = { dataset: {}, classList: { contains: c => c === 'ans-name' } };
+  const click = () => p.ctx.answersClick({ detail: 1, target: { closest: s => (s.split(', ').includes('.ans-name') ? name : null) } });
+  click();
+  selected = 'выделено';
+  click();
+  await flush();
+  assert.deepStrictEqual(p.log.invoked, [['open_list', { id: 's1' }]]);
+});

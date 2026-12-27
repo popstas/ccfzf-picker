@@ -4106,5 +4106,5 @@ test('статус задачи: длинное название режется 
 });
 
 test('статус задачи: шапка Answer рисует имя без метки', () => {
-  assert.match(SESSIONS_HTML, /\$\{sessionNameHtml\(row, 0\)\}`/);
+  assert.match(SESSIONS_HTML, /const name = sessionNameHtml\(row, 0\);/);
 });
