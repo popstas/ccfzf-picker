@@ -70,5 +70,27 @@
     })).filter(g => g.sessions.length);
   }
 
-  return { STATUS_GROUPS, statusGroupOf, statusOrder, statusGroups };
+  /**
+   * Вторая строка карточки: метка, её подсказка и класс цвета, тон фона
+   * (`you`, `review` или пусто) и текст.
+   */
+  function cardState(session, bellMode = null) {
+    const { dotState, taskStatusParts } = glyphApi();
+    const dot = dotState(session, bellMode);
+    const working = dot === 'active' || dot === 'shell';
+    const status = !working && taskStatusParts(session);
+    const [label, cls] = working ? ['Working', 'turn-c-green']
+      : status ? [status.label, status.cls]
+      : dot === 'question' ? ['Question', 'turn-c-amber']
+      : dot === 'review' ? ['Unseen', 'turn-c-orange']
+      : ['Idle', 'turn-c-grey'];
+    const tone = dot === 'question' || (!working && session.taskStatus?.turn === 'you') ? 'you'
+      : dot === 'review' ? 'review' : '';
+    // Стоящий на вопросе говорит вопросом (он и есть agentDescription).
+    const text = (session.agentState === 'question' && session.agentDescription)
+      || session.waitAsk || session.agentDescription || '';
+    return { label, hint: status ? status.hint : '', cls, tone, text };
+  }
+
+  return { cardState, STATUS_GROUPS, statusGroupOf, statusOrder, statusGroups };
 });

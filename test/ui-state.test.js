@@ -16,7 +16,7 @@ const DEFAULTS = {
 
 /** uiStateToSave берёт объект; сторожам ниже удобнее перечислять поля по порядку. */
 const UI_KEYS = ['sort', 'toggles', 'fullscreen', 'collapsed', 'order', 'hidden', 'tree', 'wideSplit',
-  'answersZoom', 'pin', 'ask', 'childRows', 'answersDrafts'];
+  'answersZoom', 'pin', 'ask', 'childRows', 'answersDrafts', 'view', 'cards'];
 const saveArgs = (...values) => uiStateToSave(Object.fromEntries(values.map((v, i) => [UI_KEYS[i], v])));
 
 test('пустой файл даёт вид по умолчанию', () => {
@@ -40,6 +40,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     answersDrafts: [],
     childRows: 'full',
     view: { zoom: 100 },
+    cards: false,
   });
   assert.deepStrictEqual(normalizeUiState(null, DEFAULTS), normalizeUiState({}, DEFAULTS));
   assert.deepStrictEqual(normalizeUiState('мусор', DEFAULTS), normalizeUiState({}, DEFAULTS));
@@ -65,6 +66,7 @@ test('сохранённый вид возвращается как был', () 
     answersDrafts: [{ key: 's1', reply: 'r' }],
     childRows: 'minimal',
     view: { zoom: 120 },
+    cards: true,
   };
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
 });
@@ -169,7 +171,7 @@ test('в файл уходит ровно то, что читается обра
       order: { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
       hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off',
       ask: { zoom: 100, drafts: {}, pending: [] }, childRows: 'full', answersDrafts: [],
-      view: { zoom: 100 } });
+      view: { zoom: 100 }, cards: false });
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.
@@ -437,4 +439,14 @@ test('order.statuses — порядок групп по статусу, общи
   const ui = normalizeUiState({ order: { statuses: ['idle', ' you ', 'idle', 7, ''] } }, { toggles: {} });
   assert.deepStrictEqual(ui.order.statuses, ['idle', 'you']);
   assert.deepStrictEqual(normalizeUiState({}, { toggles: {} }).order.statuses, []);
+});
+
+test('cards — только true, пишет его окно списка, а не настройки', () => {
+  for (const raw of ['yes', 1, undefined, null]) {
+    assert.strictEqual(normalizeUiState({ cards: raw }, DEFAULTS).cards, false, String(raw));
+  }
+  const ui = normalizeUiState({ cards: true }, DEFAULTS);
+  assert.strictEqual(ui.cards, true);
+  assert.strictEqual(ownedUi('picker', ui).cards, true);
+  assert.ok(!('cards' in ownedUi('settings', ui)));
 });

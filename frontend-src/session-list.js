@@ -620,6 +620,11 @@
           agentModelFamily: typeof (s.agent || {}).modelFamily === 'string'
             ? s.agent.modelFamily.trim() : '',
           agentDescription: agentApi.sessionDescription(agent),
+          // Ответ без вопроса: карточка показывает его отдельной строкой, когда
+          // вторую занял вопрос.
+          agentAnswer: agentApi.sessionDescription(agent && { ...agent, question: '' }),
+          // Чего ждёт сессия (`claude-wt wait set`) — вторая строка карточки.
+          waitAsk: typeof s.wait?.ask === 'string' ? s.wait.ask.trim() : '',
           agentPrompt: (agent || {}).prompt || '',
           agentCostUsd: (agent || {}).costUsd || 0,
           // Сумма по дереву head (treeCostOf) — поле самой строки `--state`,

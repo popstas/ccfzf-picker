@@ -230,7 +230,7 @@
         body.ask { border-radius: 4px; }
         body.ask > :is(#search, #list, #answers, #message, #statusline) { display: none !important; }
         /* Окно Answer списка не показывает — и кнопки про список в нём мертвы. */
-        body.answers-window :is(#sort-control, #status-checks, #wide-button, #tree-button, #child-rows-button) { display: none !important; }
+        body.answers-window :is(#sort-control, #status-checks, #wide-button, #tree-button, #child-rows-button, #cards-button) { display: none !important; }
         #ask { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; font-size: 14px; line-height: 1.45; }
         #ask[hidden], #ask-err[hidden], #ask-menu[hidden] { display: none; }
         #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
@@ -549,10 +549,15 @@
         /* Включённый широкий режим: кнопка светлее ряда. Состояние показано
            цветом, а не вторым глифом, — чем меньше разных знаков, тем меньше
            шансов на квадратик-заглушку в чужом системном шрифте. */
-        #wide-button.on, #tree-button.on, #child-rows-button.on, #bell-button.on, #pin-button.on { color: var(--fg-strong); }
+        #wide-button.on, #tree-button.on, #child-rows-button.on, #bell-button.on, #pin-button.on, #cards-button.on { color: var(--fg-strong); }
         /* Рисунок в ряду знаков: опускается к базовой линии соседних глифов,
            иначе стоял бы выше `⛶` и `⚙`. */
-        #tree-button svg, #child-rows-button svg, #bell-button svg, #pin-button svg { vertical-align: -2px; }
+        #tree-button svg, #child-rows-button svg, #bell-button svg, #pin-button svg, #cards-button svg { vertical-align: -2px; }
+        /* Кнопка вида: в списке — карточки, в карточках — строки. Сортировка в
+           карточках по дате создания, переключатель прячется. */
+        #cards-button .cv-list, #cards-button.on .cv-cards { display: none; }
+        #cards-button.on .cv-list { display: inline; }
+        #statusline:has(#cards-button.on) #sort-control { display: none; }
         /* Строки детей head, три положения: стрелка к детям и под ней — две
            строки (`full`), одна (`compact`) или кружки (`minimal`). */
         #child-rows-button .cr-compact, #child-rows-button .cr-minimal { display: none; }
@@ -773,6 +778,67 @@
         /* Заголовок дня и подсписков Closed и Snoozed. Читаются заголовками, как и
            заголовок секции: те же мелкие прописные. Кружка у них нет вовсе — и
            места под кружок тоже: стоят выше строк, а не в одной с ними колонке. */
+        /* Вид карточками (`^J`, класс `cards` на `#list`). Разметка — та же строка
+           сессии (`cardHtml`); история, проекты, снимки и zellij остаются
+           строками. Правила с id: они перебивают раскладку `#list.blocks`.
+           `.card-part` — кружки детей и субагенты, приклеенные к карточке. */
+        #list.cards .row.card, #list.cards .card-part {
+            margin: 0 10px 6px calc(10px + var(--depth, 0) * (var(--dot-size) + var(--row-gap)));
+            background: var(--card); border: 1px solid transparent;
+        }
+        #list.cards .tone-you { --tone: var(--warn); }
+        #list.cards .tone-review { --tone: var(--review); }
+        #list.cards :is(.row.card, .card-part):is(.tone-you, .tone-review) {
+            background: color-mix(in srgb, var(--tone) 17%, var(--card));
+        }
+        #list.cards .row.card {
+            align-items: flex-start; flex-wrap: nowrap; gap: 12px;
+            padding: 9px 14px 10px 12px; border-radius: 8px;
+        }
+        #list.cards .row.card:hover, #list.cards .card-part:hover { border-color: var(--border); }
+        #list.cards .row.card.active, #list.cards .row.card-part.active { border-color: var(--link); }
+        #list.cards .row.card .dot { margin-top: 6px; }
+        #list.cards .row.card .text { flex: 1 1 0; min-width: 0; }
+        #list.cards .row.card .name { font-size: 14px; white-space: nowrap; }
+        #list.cards .row.card.tree-child .name { font-size: 13px; }
+        #list.cards .row.card .name .label.ttl { font-size: 14px; font-weight: 400; }
+        #list.cards .row.card:is(.tone-you, .tone-review) .name .label { font-weight: 600; }
+        #list.cards .row.card .name .meta {
+            flex: 0 0 auto; align-self: flex-start; flex-wrap: nowrap; gap: 12px;
+            margin-left: auto; padding-left: 14px; font-size: 11px; line-height: 19px;
+        }
+        #list.cards .l2 { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+        /* Метка статуса: цвет — классы turn-c-* из theme.css. */
+        #list.cards .chip {
+            flex: none; padding: 1px 7px; border-radius: 4px; font-size: 11px; white-space: nowrap;
+            color: var(--turn); background: color-mix(in srgb, var(--turn) 18%, transparent);
+        }
+        #list.cards .say {
+            flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            font-size: 12px; color: var(--fg-muted);
+        }
+        #list.cards :is(.tone-you, .tone-review) .say { color: var(--fg-strong); }
+        #list.cards .row.card :is(.prompt, .summary, .bgshell) { margin-top: 3px; }
+        #list.cards .l3 {
+            display: flex; margin-top: 5px;
+            font-size: 11px; color: var(--fg-dim); white-space: nowrap;
+        }
+        #list.cards .l3 .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        #list.cards .l3 :is(.wname, .zname, .hname) { margin-left: 6px; }
+        #list.cards .l3 .winhost { padding-left: 0; }
+        #list.cards .l3 .winhost:empty { display: none; }
+        #list.cards .l3 .winhost:not(:empty)::before { content: '\00a0·\00a0'; }
+        #list.cards .l3 .nm:empty + .winhost::before { content: none; }
+        #list.cards .l3 .r { display: flex; gap: 12px; margin-left: auto; padding-left: 12px; }
+        #list.cards .l3 .model { font-weight: 600; }
+        /* Части карточки: те же поля слева, что у текста карточки (12 + кружок + 12). */
+        #list.cards .card-part { padding-left: 33px; padding-right: 14px; border-top: 0; border-radius: 0 0 8px 8px; }
+        #list.cards .card-part:not(:has(+ .card-part)) { padding-bottom: 8px; }
+        #list.cards :is(.row.card, .card-part):has(+ .card-part) {
+            margin-bottom: 0; border-bottom: 0; border-radius: 8px 8px 0 0;
+        }
+        #list.cards :is(.row, .subagent-row).card-part:has(+ .card-part) { border-radius: 0; }
+
         .row.snapshot-day, .row.sublist-group { padding: 9px 18px 5px; }
         .row.snapshot-day .name, .row.sublist-group .name {
             font-size: 10px; letter-spacing: .08em;
@@ -1390,6 +1456,8 @@
   <!-- Строки детей head: full → compact → minimal по кругу. Знак — тот же
        мотив, что `↳` у строк субагентов; вид и подпись ставит paintToggles. -->
   <span id="child-rows-button" class="icon-button"><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 1.5v5h9M9.5 4L12 6.5 9.5 9"/><path class="cr-full" d="M4 11h9M4 14h9"/><path class="cr-compact" d="M4 12.5h9"/><g class="cr-minimal" fill="currentColor" stroke="none"><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="8.5" cy="12.5" r="1.6"/><circle cx="12.5" cy="12.5" r="1.6"/></g></svg></span>
+  <!-- Список карточками (`^J`). Подпись и подсветку ставит paintToggles. -->
+  <span id="cards-button" class="icon-button"><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="cv-cards"><rect x="2" y="2" width="12" height="5" rx="1.4"/><rect x="2" y="9" width="12" height="5" rx="1.4"/></g><path class="cv-list" d="M2 4h12M2 8h12M2 12h12"/></svg></span>
   <!-- Справа и последним: это не часть ряда галок, а выход в другое окно. -->
   <span id="settings-button" class="icon-button" title="Settings (Ctrl+,)"><span class="icon">⚙</span></span>
 </div>
@@ -1993,6 +2061,8 @@
   // отступом (nestByHead в session-tree.js). Седьмое поле ui.json, рядом с
   // fullscreen и по той же причине — это режим списка, а не колонка.
   let tree = false;
+  // Список карточками (`^J`), ui.json `cards`.
+  let cards = false;
   // Строки детей head: `full`, `compact`, `minimal`. Двенадцатое поле ui.json.
   let childRows = 'full';
   // Доли ширины широкой раскладки: поровну или 2/3 у колонки 1 рядом с
@@ -2236,6 +2306,7 @@ let commentRow = null;
   const wideButton = document.getElementById('wide-button');
   const pinButton = document.getElementById('pin-button');
   const treeButton = document.getElementById('tree-button');
+  const cardsButton = document.getElementById('cards-button');
   const childRowsButton = document.getElementById('child-rows-button');
   const bellButton = document.getElementById('bell-button');
   const menuHint = document.getElementById('menu-hint');
@@ -2367,6 +2438,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   });
 
+  cardsButton.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleCards();
+  });
+
+  // Через regroup, а не render: в карточках у живых другой порядок (fifo).
+  function toggleCards() {
+    cards = !cards;
+    saveUi();
+    regroup();
+  }
+
   childRowsButton.addEventListener('click', (e) => {
     e.stopPropagation();
     childRows = window.UiState.nextChildRows(childRows);
@@ -2446,6 +2529,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     wideButton.classList.toggle('on', fullscreen);
     treeButton.title = tree ? 'Flat list' : 'Hierarchy: child sessions under their head';
     treeButton.classList.toggle('on', tree);
+    cardsButton.title = cards ? 'List view (Ctrl+J)' : 'Card view (Ctrl+J)';
+    cardsButton.classList.toggle('on', cards);
+    list.classList.toggle('cards', cards && !phoneList());
     childRowsButton.title = `Child rows: ${childRows} - click for ${window.UiState.nextChildRows(childRows)}`;
     childRowsButton.classList.toggle('on', childRows !== 'full');
     childRowsButton.classList.toggle('compact', childRows === 'compact');
@@ -2527,7 +2613,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // зовётся сменой сортировки (ниже, не только из чекбокса).
     // `view` — поле окна View: `ownedUi` его отсюда не шлёт.
     invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave({
-      sort: sortMode, toggles: uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit,
+      sort: sortMode, toggles: uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, cards,
       answersZoom, pin, ask: askUi, childRows, answersDrafts,
       view: null,
     })) })
@@ -2778,7 +2864,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * `title` — задача на месте имени (taskTitleHtml); имя с подписями тогда
    * рисует sessionItem второй строкой.
    */
-  function sessionNameHtml(session, depth, tail = '', title = '', mark = '') {
+  function sessionNameHtml(session, depth, tail = '', title = '', mark = '', showId = toggles.showId) {
     return (
       // Иконка окна этой машины — 16×16 перед именем; нет её — ничего, имя
       // не сдвигается. См. windowIconHtml и requestWindowIcons.
@@ -2814,8 +2900,67 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // `tail` — остаток срока snooze и проект сжатой строки ребёнка: перед id,
       // иначе id ушёл бы с правого края и разошлись бы правила `.sid + .cost/.model`.
       (title ? '' : tail) +
-      sessionIdHtml(session, toggles.showId)
+      sessionIdHtml(session, showId)
     );
+  }
+
+  /** Рисовать ли сессию карточкой: живая строка списка, не находка и не телефон. */
+  function isCard(session) {
+    return cards && !phoneList() && Boolean(session.live) && session.kind !== 'zellij' && !session.found;
+  }
+
+  /** Класс приклеенной к карточке части (кружки детей, субагенты): тот же фон и тон. */
+  function cardPart(session) {
+    if (!isCard(session)) return '';
+    const { tone } = window.StatusGroups.cardState(session, bellMode);
+    return ` card-part${tone ? ` tone-${tone}` : ''}`;
+  }
+
+  /**
+   * Карточка сессии (`^J`, `#list.cards`): те же `*Html`, что у строки списка, в
+   * другом порядке. Второй разметки строки здесь не заводить. `compact` — ребёнок
+   * head в сжатом режиме: без текста и ответа.
+   */
+  function cardHtml(session, index, nowSec, depth, compact, markable, stale) {
+    const state = window.StatusGroups.cardState(session, bellMode);
+    const title = toggles.showTask ? taskTitleHtml(session) : '';
+    const cwd = toggles.showPaths ? projectLine(session.label, session.cwd, session) : '';
+    // С задачей в первой строке имя и его подписи уходят в третью.
+    const who = [
+      title ? `<span class="who">${escapeHtml(session.label)}</span>${nameTagsHtml(session, depth)}` : '',
+      escapeHtml(cwd),
+    ].filter(Boolean).join(' · ');
+    const cls = `row session card${markable ? ' markable' : ''}${depth > 0 ? ' tree-child' : ''}`
+      + `${title ? ' task-title' : ''}${state.tone ? ` tone-${state.tone}` : ''}${stale}`;
+    return `<div class="${cls}" data-index="${index}"${depth > 0 ? ` style="--depth: ${depth}"` : ''}${titleAttr(session)}>` +
+      statusDotHtml(session, bellMode) +
+      `<div class="text"><div class="name">` +
+      sessionNameHtml(session, depth, snoozeBadgeHtml(session, nowSec), title, '', false) +
+      `<div class="meta">` +
+      todoHtml(session, toggles.showTodo) +
+      windowHtml(session, toggles.showWindow, toggles.showTerminalIcon) +
+      stateHtml(session, toggles.showEvent) +
+      sizeAgeHtml(session, nowSec) +
+      (CONFIG.autopilotMark === 'hoverTime' ? autopilotNameHtml(session) : '') +
+      `</div></div>` +
+      `<div class="l2"><span class="chip ${state.cls}"${state.hint ? ` title="${escapeHtml(state.hint)}"` : ''}>`
+      + `${escapeHtml(state.label)}</span>` +
+      (compact ? '' : `<span class="say">${escapeHtml(state.text)}</span>`) +
+      `</div>` +
+      (toggles.showPrompt && session.agentPrompt
+        ? `<div class="prompt">${escapeHtml(session.agentPrompt)}</div>` : '') +
+      // Ответ — отдельной строкой, только когда вторую занял не он.
+      (toggles.showAnswer && !compact && session.agentAnswer && session.agentAnswer !== state.text
+        ? `<div class="summary">${escapeHtml(session.agentAnswer)}</div>` : '') +
+      shellHtml(session) +
+      commentHtml(session, toggles.showComment) +
+      `<div class="l3"><span class="nm">${who}</span>` +
+      windowHostHtml(session, toggles.showWindowHost) +
+      `<span class="r">` +
+      costHtml(session, toggles.showCost) +
+      modelNameHtml(session, toggles.showModel) +
+      sessionIdHtml(session, toggles.showId) +
+      `</span></div></div></div>`;
   }
 
   function sessionItem(session, nowSec) {
@@ -2871,6 +3016,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // уровня знают только стили (`--depth`).
     const depth = tree ? Number(session.treeDepth) || 0 : 0;
     const indent = depth > 0 ? ` style="--depth: ${depth}"` : '';
+    if (rowKind === 'session' && isCard(session)) {
+      return { key: rowKey(session), html: cardHtml(session, index, nowSec, depth, compact, markable, stale) };
+    }
     // Галка `task title`: задача на месте имени, имя — второй строкой. Без
     // задачи и без галки `task` строка прежняя.
     const title = toggles.showTaskTitle && toggles.showTask && rowKind === 'session' && !found
@@ -2991,8 +3139,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // бы яркие.
   function subagentItems(session, index, depth, nowSec) {
     const { shown, more } = visibleSubagents(session.subagents);
+    // Часть карточки стоит с отступом родителя, а не уровнем глубже.
+    const part = cardPart(session);
     const opts = {
-      parentIndex: index, depth, showCost: toggles.showCost !== false,
+      parentIndex: index, depth: part ? depth - 1 : depth, part, showCost: toggles.showCost !== false,
       stale: dimmedAt(nowSec)(session),
     };
     const key = `sa:${rowKey(session)}`;
@@ -3165,14 +3315,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function childStripItem(row, nowSec) {
     const index = rows.length;
     rows.push(row);
-    const depth = (tree ? Number(row.head.treeDepth) || 0 : 0) + 1;
+    const part = cardPart(row.head);
+    const depth = (tree ? Number(row.head.treeDepth) || 0 : 0) + (part ? 0 : 1);
     // Погашенный head гасит и эту строку — как строки субагентов.
     const stale = dimmedAt(nowSec)(row.head) ? ' stale' : '';
     const dots = childDotsHtml(row.children);
     return {
       key: `cs:${rowKey(row.head)}`,
       // Треугольника нет: состояние и действие говорит подсказка строки.
-      html: `<div class="row child-strip${stale}" data-index="${index}" style="--depth: ${depth}" title="${
+      html: `<div class="row child-strip${part}${stale}" data-index="${index}" style="--depth: ${depth}" title="${
         row.collapsed ? 'Child sessions hidden - click or Enter to show them'
           : 'Child sessions shown below - click or Enter to hide them'}">`
         + `<span class="child-dots">${dots}</span><span class="child-more"></span></div>`,
@@ -3697,6 +3848,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
         // Живые — секциями по типу проекта или по статусу вместо машин.
         // Раскладка, а не отсев: запрос и префикс её не отменяют.
         groupBy: CONFIG.groupSessions, bellMode,
+        // Карточки — по дате создания, старые сверху.
+        fifo: cards && !phoneList(),
         // Порядок этих секций, выставленный перетаскиванием (ui.json).
         typeOrder: order.types || [], statusOrder: order.statuses || [] },
     );
@@ -9607,6 +9760,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       toggleFullscreen();
       return;
     }
+    // Вид карточками. preventDefault: Ctrl+J в webview открывает загрузки.
+    if (plainCtrl && e.code === 'KeyJ') {
+      e.preventDefault();
+      toggleCards();
+      globalThis.used?.('status.cards');
+      return;
+    }
     // Pin окна. preventDefault обязателен: Ctrl+G в webview — «найти далее».
     if (plainCtrl && e.code === 'KeyG') {
       e.preventDefault();
@@ -10030,6 +10190,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     order = ui.order;
     hidden = ui.hidden;
     tree = ui.tree;
+    cards = ui.cards;
     childRows = ui.childRows;
     wideSplit = ui.wideSplit;
     applyAnswersZoom(ui.answersZoom);

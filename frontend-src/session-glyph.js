@@ -1382,9 +1382,10 @@
   // Открывающий тег строки субагента. Класс — не `row`: paint() подсвечивает
   // `.row` по номеру позиции, и лишняя `.row` сдвинула бы подсветку. `data-index`
   // — номер строки родителя, по нему клик открывает его окно.
-  function subagentOpenTag(kind, { parentIndex, depth, stale }) {
+  // `part` — класс части карточки родителя (вид карточками), см. cardPart.
+  function subagentOpenTag(kind, { parentIndex, depth, stale, part = '' }) {
     // Уровень, а не пиксели: ширина уровня у раскладок разная и считается в CSS.
-    return `<div class="subagent-row ${kind}${stale ? ' stale' : ''}" data-index="${Number(parentIndex)}" style="--depth: ${(depth || 0) + 1}"`;
+    return `<div class="subagent-row ${kind}${stale ? ' stale' : ''}${part}" data-index="${Number(parentIndex)}" style="--depth: ${(depth || 0) + 1}"`;
   }
 
   /**
