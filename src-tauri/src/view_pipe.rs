@@ -77,15 +77,18 @@ mod pipe {
     /// Одна просьба: путь одним сообщением, в ответ `1` или `0`.
     fn answer(mut pipe: File, open: &dyn Fn(String) -> bool) {
         let mut buf = vec![0; MAX_MESSAGE];
-        // Сообщение длиннее буфера читается ошибкой — это тоже «не открыл».
         let path = match pipe.read(&mut buf) {
             Ok(n) if n > 0 => String::from_utf8(buf[..n].to_vec()).ok(),
             _ => None,
         };
-        let reply = if path.is_some_and(open) { b"1" } else { b"0" };
-        // `sync_all` дожидается, пока клиент прочтёт: `Disconnect` выбросил бы
-        // непрочитанное.
-        let _ = pipe.write_all(reply).and_then(|()| pipe.sync_all());
+        // Сообщение длиннее буфера читается ошибкой, и клиент ещё пишет остаток:
+        // ответить и ждать прочтения — значит запереть друг друга. Только отключить.
+        if let Some(path) = path {
+            let reply = if open(path) { b"1" } else { b"0" };
+            // `sync_all` дожидается, пока клиент прочтёт: `Disconnect` выбросил бы
+            // непрочитанное.
+            let _ = pipe.write_all(reply).and_then(|()| pipe.sync_all());
+        }
         let _ = unsafe { DisconnectNamedPipe(raw(&pipe)) };
     }
 
