@@ -835,14 +835,18 @@ reaches such a project.
 - The buttons under the field are **modifiers**: each adds its command after the
   text (`/create-task`, `/brainstorming`, `/head-session …`), one toggle per
   `Alt+digit`. `background` also asks the manager not to bring the new window to
-  the front. `answer` adds nothing to the text: it starts the session in the
+  the front. Only `autopilot` starts `/head-session`: when it is off (and your
+  text has no line of its own starting with `/head-session`), `autoclose` adds
+  `/session-close autoclose` instead and `background` adds nothing. `answer` adds nothing to the text: it starts the session in the
   background and [opens Answer on its first reply](#answer-opens-by-itself). They return to their defaults after a start. The list is set by
   [`ask.modifiers`](settings.md#task-window) in `config.yaml`.
 - **Presets** for the toggles: **`Ctrl+N`** leaves only `create-task` on (all off
   in a project that does not show it), **`Ctrl+B`** leaves only `background` and
   `answer` on, **`Ctrl+F`** turns on every toggle of the project but `answer`,
-  `brainstorming` and `background` together, **`Ctrl+D`** brings the defaults back, **`Ctrl+O`** turns every toggle off (it does not switch them
-  back).
+  `brainstorming` and `background` together, **`Ctrl+D`** brings the defaults
+  back, **`Ctrl+O`** leaves only `autoclose`, `background` and `answer` on: a
+  quiet task that closes its session when done. Pressing a preset again changes
+  nothing.
 - The keys are not written on the window: hover the **`?`** in its bottom right
   corner to see them all.
 - **The text is never lost by hiding**: each project keeps its own draft. It is

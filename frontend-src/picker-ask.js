@@ -38,8 +38,9 @@
     modifier('create-task', '/create-task', 'Alt+1', { on: true, projects: ['home', 'ExpertizeMe'] }),
     modifier('brainstorming', '/brainstorming', 'Alt+2'),
     modifier('autopilot', '/head-session autopilot', 'Alt+3', { on: true }),
-    modifier('autoclose', '/head-session autoclose', 'Alt+4', { on: true }),
-    modifier('background', '/head-session background', 'Alt+5', { on: true, background: true }),
+    // `alone` — строка вместо `text`, когда его команду больше никто не зовёт; '' — ничего.
+    modifier('autoclose', '/head-session autoclose', 'Alt+4', { on: true, alone: '/session-close autoclose' }),
+    modifier('background', '/head-session background', 'Alt+5', { on: true, background: true, alone: '' }),
     // Команды нет: кнопка прячет сессию и просит открыть Answer на первом ответе.
     modifier('answer', '', 'Alt+6', { background: true, answer: true }),
   ];
@@ -79,6 +80,8 @@
           return drop(`${field} must be a list of names`);
         }
       }
+      const alone = src.alone ?? undefined;
+      if (alone !== undefined && typeof alone !== 'string') return drop('alone must be a string');
       names.add(name);
       if (key) keys.add(code);
       modifiers.push({
@@ -90,6 +93,7 @@
         turnsOff: (src.turnsOff || []).map(n => n.trim()),
         background: src.background === true,
         answer: src.answer === true,
+        ...(alone === undefined ? {} : { alone: alone.trim() }),
         icon: Object.prototype.hasOwnProperty.call(ICONS, src.icon) ? src.icon : '',
       });
     });
@@ -116,7 +120,7 @@
     return next;
   }
 
-  const PRESETS = { KeyN: m => m.name === 'create-task', KeyF: m => !m.answer, KeyD: m => m.on, KeyO: () => false, KeyB: m => m.name === 'background' || m.answer };
+  const PRESETS = { KeyN: m => m.name === 'create-task', KeyF: m => !m.answer, KeyD: m => m.on, KeyO: m => m.name === 'autoclose' || PRESETS.KeyB(m), KeyB: m => m.name === 'background' || m.answer };
 
   /** Пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O, Ctrl+B по `e.code`; `turnsOff` тут не действует. */
   function preset(modifiers, code) {
@@ -129,17 +133,24 @@
    * команду, в порядке списка; одна команда с разными аргументами склеивается.
    * Текст первым намеренно: команда в начале забирает в аргументы всё
    * сообщение, и команды под ней не срабатывают.
+   * Команду «зовёт» включённый модификатор без `alone` или строка задачи, что с
+   * неё начинается; иначе вместо `text` модификатора с `alone` идёт `alone`.
    */
   function buildPrompt(text, modifiers, on) {
     const lines = [];
     const commands = new Map();
-    for (const m of modifiers) {
-      if (!on[m.name] || !m.text) continue;
-      if (!m.text.startsWith('/') || m.text.includes('\n')) {
-        lines.push({ text: m.text });
+    const task = String(text || '').trim();
+    const active = modifiers.filter(m => on[m.name] && m.text);
+    const head = line => line.split(/\s+/)[0];
+    const called = new Set([...active.filter(m => m.alone === undefined).map(m => m.text), ...task.split('\n')].map(head));
+    for (const m of active) {
+      const add = m.alone === undefined || called.has(head(m.text)) ? m.text : m.alone;
+      if (!add) continue;
+      if (!add.startsWith('/') || add.includes('\n')) {
+        lines.push({ text: add });
         continue;
       }
-      const [command, ...args] = m.text.split(/\s+/);
+      const [command, ...args] = add.split(/\s+/);
       if (!commands.has(command)) {
         const line = { command, args: [] };
         commands.set(command, line);
@@ -150,7 +161,7 @@
       if (joined && !line.args.includes(joined)) line.args.push(joined);
     }
     const tail = lines.map(l => l.text || [l.command, ...l.args].join(' ')).join('\n');
-    return [String(text || '').trim(), tail].filter(Boolean).join('\n\n');
+    return [task, tail].filter(Boolean).join('\n\n');
   }
 
   function isBackground(modifiers, on) {

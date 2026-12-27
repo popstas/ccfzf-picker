@@ -78,7 +78,7 @@
       row('Ctrl+B', answer ? 'Only background and answer' : 'Only background'),
       row('Ctrl+F', answer ? 'All toggles except answer' : 'All toggles'),
       row('Ctrl+D', 'Default toggles'),
-      row('Ctrl+O', 'All toggles off'),
+      row('Ctrl+O', answer ? 'Only autoclose, background and answer' : 'Only autoclose and background'),
     ];
   }
 

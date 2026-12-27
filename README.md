@@ -256,11 +256,14 @@ and a session opens in the terminal of your choice.
   model in `ask.strongModel`, e.g. `fable`, with no backup; without the key it
   does nothing.
   Toggles under the field (`Alt+1`…) append commands such as `/create-task` or
-  `/brainstorming` and can start the session in the background. `answer`
+  `/brainstorming` and can start the session in the background. Only `autopilot`
+  starts `/head-session`: without it `autoclose` appends
+  `/session-close autoclose` and `background` appends nothing. `answer`
   (`Alt+6`) also starts it in the background, and its first reply opens the
   Answer window by itself, without taking the keyboard. `Ctrl+N` leaves only
   `/create-task` on, `Ctrl+B` only `background` and `answer`, `Ctrl+F` turns on
-  all but `answer`, `Ctrl+D` brings the defaults back, `Ctrl+O` turns them all off. `Alt+P`
+  all but `answer`, `Ctrl+D` brings the defaults back, `Ctrl+O` leaves only
+  `autoclose`, `background` and `answer`. `Alt+P`
   changes the project, and hovering
   the `?` in the corner lists every key of the window. A combination the picker's
   own hotkey already uses stays with the picker — reach that project through

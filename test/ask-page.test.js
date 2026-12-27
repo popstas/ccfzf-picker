@@ -355,7 +355,8 @@ test('кнопка answer одна: чистый текст задачи, скр
   const p = page();
   p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
   p.type('дело');
-  p.ctx.askKeydown(key('KeyO', { key: 'o', ctrlKey: true }));
+  // Пресета «всё выключено» нет: кнопки снимаются по одной.
+  p.ctx.askOn = {};
   p.ctx.askKeydown(key('Digit6', { key: '6', altKey: true }));
   p.ctx.askKeydown(key('Enter'));
   await tick();
@@ -392,9 +393,9 @@ test('Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B ставят пресет и в �
     ['KeyN', 'т', ['create-task']],
     ['KeyF', 'а', ALL],
     ['KeyD', 'в', ['create-task', 'autopilot', 'autoclose', 'background']],
-    ['KeyO', 'щ', []],
-    // Повторное нажатие ничего не возвращает.
-    ['KeyO', 'щ', []],
+    ['KeyO', 'щ', ['autoclose', 'background', 'answer']],
+    // Повторное нажатие ничего не меняет.
+    ['KeyO', 'щ', ['autoclose', 'background', 'answer']],
     // `true` от askKeydown: до «To background» списка Ctrl+B не доходит.
     ['KeyB', 'и', ['background', 'answer']],
     ['KeyB', 'и', ['background', 'answer']],
@@ -705,7 +706,7 @@ test('клавиши окна названы подсказкой знака «?
       'Ctrl+B — Only background and answer',
       'Ctrl+F — All toggles except answer',
       'Ctrl+D — Default toggles',
-      'Ctrl+O — All toggles off',
+      'Ctrl+O — Only autoclose, background and answer',
     ]);
     assert.doesNotMatch(html, /ask-keys|ask-n\b|\(Alt\+P\)/);
     assert.match(html, /title="Change project"/);
@@ -1051,6 +1052,18 @@ test('head — только строка /head-session в промпте: мод
     await send(p, text);
     assert.strictEqual(p.calls('suggest_session_name')[0].head, head, text);
   }
+});
+
+test('Ctrl+O: в промпте только /session-close autoclose, имя без -head', async () => {
+  const p = page({ invoke: named('x') });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.ctx.askKeydown(key('KeyO', { key: 'o', ctrlKey: true }));
+  await send(p, 'дело');
+  assert.strictEqual(p.calls('suggest_session_name')[0].head, false);
+  const [sent] = p.calls('new_session');
+  assert.strictEqual(sent.prompt, 'дело\n\n/session-close autoclose');
+  assert.strictEqual(sent.background, true);
+  assert.strictEqual(sent.openAnswer, true);
 });
 
 test('занятое имя получает -2: две задачи одной сути подряд', async () => {
