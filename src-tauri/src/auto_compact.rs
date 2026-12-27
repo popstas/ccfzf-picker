@@ -16,10 +16,13 @@
 //! есть живой и не тусклый предок, вместо `/compact` на `extendAfter` минутах
 //! набирается `.` (`claude-wt session extend`). Порог контекста у точки свой,
 //! `extendThreshold` (решение 26.12.2026).
+//!
+//! Та же `.` — head, под которой на любой глубине кто-то работает (галка
+//! `extendParents`, решение 27.12.2026).
 
 // Имя машины — в сравнимый вид (`norm_host`): одна сторона из файла трекера,
 // другая набрана руками. Формула общая с хоткеями проектов.
-use crate::place_order::{under_live_ancestor, Stale};
+use crate::place_order::{over_working_descendant, under_live_ancestor, Stale};
 use crate::project_hotkeys::norm_host;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -52,12 +55,15 @@ pub struct Settings {
     pub after: i64,
     /// Продлевать кеш детям живых head вместо сжатия.
     pub extend: bool,
+    /// Продлевать кеш head, пока под ней работает ребёнок, — от `extend` не
+    /// зависит.
+    pub extend_parents: bool,
     /// Минуты простоя, на которых слать `.`.
     pub extend_after: i64,
     /// Проценты контекста, с которых кеш стоит продлевать: `.` намного дешевле
     /// новой записи кеша, поэтому порог свой и ниже `threshold`.
     pub extend_threshold: i64,
-    /// Пороги тусклости предка; `enabled` всегда — галка `dim stale` не
+    /// Пороги тусклости предка и тишины потомка; `enabled` всегда — галка `dim stale` не
     /// читается, иначе со снятой галкой продление шло бы без конца. `now_s`
     /// подставляется при расчёте.
     pub stale: Stale,
@@ -88,6 +94,7 @@ pub fn settings_from(config: &Value) -> Settings {
         // Больше 59 не бывает: после часа кэш мёртв, и окно отправки пустое.
         after: whole_in(field("after"), 1, 59, DEFAULT_AFTER),
         extend: field("extend").and_then(|v| v.as_bool()) == Some(true),
+        extend_parents: field("extendParents").and_then(|v| v.as_bool()) == Some(true),
         extend_after: whole_in(field("extendAfter"), 1, MAX_EXTEND_AFTER, DEFAULT_EXTEND_AFTER),
         extend_threshold: whole_in(field("extendThreshold"), 1, 100, DEFAULT_EXTEND_THRESHOLD),
         stale: Stale::from_config(config, true, 0.0),
@@ -217,10 +224,14 @@ fn flag_off(session: &Value) -> bool {
 /// Кому продлевать кеш вместо сжатия: всё, кроме минут простоя. Один предикат
 /// на таймер и на метку `autoExtend` для страницы.
 pub fn extend_candidates(state: &Value, s: &Settings, window_host: &str, now: i64) -> HashSet<String> {
-    if !(s.enabled && s.extend) {
+    if !(s.enabled && (s.extend || s.extend_parents)) {
         return HashSet::new();
     }
-    let held = under_live_ancestor(state, window_host, &Stale { now_s: now as f64, ..s.stale.clone() });
+    let stale = Stale { now_s: now as f64, ..s.stale.clone() };
+    let mut held = if s.extend { under_live_ancestor(state, window_host, &stale) } else { HashSet::new() };
+    if s.extend_parents {
+        held.extend(over_working_descendant(state, window_host, &stale));
+    }
     state
         .get("sessions")
         .and_then(|v| v.as_array())
@@ -632,6 +643,7 @@ mod tests {
             threshold: 16,
             after: 58,
             extend: false,
+            extend_parents: false,
             extend_after: 52,
             extend_threshold: 10,
             stale: Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, ..Stale::default() },
@@ -1207,5 +1219,63 @@ mod tests {
         plain["id"] = json!(OTHER);
         let state = json!({"sessions": [plain, head(json!({})), kid(52 * MIN, json!({}))]});
         assert_eq!(fresh(&state, &on_extend()), [Action::Extend, Action::Compact]);
+    }
+
+    fn on_parents() -> Settings {
+        Settings { extend_parents: true, ..on() }
+    }
+
+    /// Head простаивает с контекстом, ребёнок в состоянии `state` и сам под
+    /// `.` и `/compact` не попадает (кеш свежий).
+    fn waiting_head(idle: i64, state: &str) -> Value {
+        let mut boss = head(json!({}));
+        boss["agent"]["contextPct"] = json!(16);
+        boss["agent"]["cacheAt"] = json!(NOW - idle);
+        json!({"sessions": [boss, kid(60, json!({"agent": {"state": state, "updated": NOW - 60}}))]})
+    }
+
+    #[test]
+    fn nastroyki_roditeley() {
+        let of = |v: Value| settings_from(&json!({"autoCompact": {"extendParents": v}})).extend_parents;
+        assert!(!settings_from(&Value::Null).extend_parents);
+        assert!(!of(json!("true")), "включает только явное true");
+        assert!(of(json!(true)));
+    }
+
+    #[test]
+    fn head_greetsya_poka_rebyonok_rabotaet() {
+        let state = waiting_head(52 * MIN, "active");
+        let steps = Memory::default().plan(&state, &on_parents(), "this-host", NOW);
+        assert!(
+            matches!(steps.as_slice(), [Step::Send { action: Action::Extend, id, .. }] if id == HEAD),
+            "{steps:?}"
+        );
+        // Только детская галка head не греет.
+        assert!(!extend_candidates(&state, &on_extend(), "this-host", NOW).contains(HEAD));
+        assert_eq!(fresh(&waiting_head(58 * MIN, "active"), &on_extend()), [Action::Compact]);
+    }
+
+    #[test]
+    fn galka_roditeley_detey_ne_greet() {
+        assert!(fresh(&family(52 * MIN), &on_parents()).is_empty());
+        let steps = Memory::default().plan(&family(58 * MIN), &on_parents(), "this-host", NOW);
+        assert!(
+            matches!(steps.as_slice(), [Step::Send { action: Action::Compact, id, .. }] if id == ID),
+            "{steps:?}"
+        );
+    }
+
+    #[test]
+    fn rebyonok_zakonchil_head_szhimaetsya() {
+        assert_eq!(fresh(&waiting_head(58 * MIN, "idle"), &on_parents()), [Action::Compact]);
+    }
+
+    #[test]
+    fn metka_u_head() {
+        let config = json!({"windowHost": "this-host", "autoCompact": {"enabled": true, "extendParents": true}});
+        let mut state = waiting_head(10 * MIN, "active");
+        mark_extend(&mut state, &config, &Value::Null, NOW);
+        assert_eq!(state["sessions"][0]["autoExtend"], json!(true));
+        assert!(state["sessions"][1].get("autoExtend").is_none(), "ребёнок по этой галке не греется");
     }
 }
