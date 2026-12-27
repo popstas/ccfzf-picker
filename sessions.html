@@ -5870,19 +5870,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * `e`: перейти в окно сессии — той же дорогой, что Enter в списке (подъём
-   * окна, менеджер или местный терминал; окно Answer гасится там же). Кадр не
-   * забывается: отменили или не вышло — он остаётся с причиной (openFailed), а
-   * после удачи его снимет `picker-hidden`. Просмотренной сессию не делаем.
+   * окна, менеджер или местный терминал), но окно Answer остаётся
+   * (`keepShown`, см. `makeWay`): кадр на месте, отказ называет в нём причину.
    */
   function openFromAnswers(id) {
     // Пока ответ поднимает сессию, строка ещё мертва: открытие запустило бы вторую копию.
     if (answersReopening.has(id)) { showNotice('the session is starting'); render(); return; }
     // Сессия только из `waiting` менеджера строки не имеет — окно ищется по id.
     const row = answersRow(id);
-    if (row) openSession(row);
+    if (row) openSession(row, { keepShown: true });
     // У закрытой окна нет: поднимать по id нечего.
     else if (answersState?.frame?.closed) { showNotice('the session is closed and not in the list'); render(); }
-    else focusSession({ id });
+    else focusSession({ id }, false, true);
   }
 
   /** Итог клавиши или клика: состояние, отправка, переход. */
@@ -6267,41 +6266,51 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * только владельцу либо тому, кто получил последнее событие ввода; это право
    * выдаёт `focus_window` на стороне Rust, и выдать его надо, пока
    * последнее нажатие ещё наше. Гасить после значило бы отбирать у окна фокус
-   * сразу после того, как оно его получило. Исключения — клик по имени сессии в
-   * Answer и «From background» (`raiseOnly`, Стас 23.12 и 24.12): окно не гасится вовсе, а pin `once`
-   * держит его при уходе фокуса и снимает «поверх всех», иначе поднятое окно
-   * сессии осталось бы под ним. То же правило гашения — у трёх остальных
-   * просьб, кончающихся окном: `openProjectRow`, `newSessionHere`,
-   * `openViaManager`.
+   * сразу после того, как оно его получило. Исключения (`keepShown`, см.
+   * `makeWay`) — клик по имени сессии в тексте Answer и «From background»
+   * (`raiseOnly`, Стас 23.12 и 24.12), а также `e` и кружок ребёнка в Answer
+   * (Стас 27.12): те поднимают и закрытое окно, `raiseOnly` им не нужен. То же
+   * правило гашения — у трёх остальных просьб, кончающихся окном:
+   * `openProjectRow`, `newSessionHere`, `openViaManager`.
    *
    * Отказ менеджера доезжает до статуслайна пикера.
    */
-  /**
-   * Открытие не вышло. Список называет причину строкой отказа. Кадр Answer
-   * рисует только notice, а окно, погашенное перед просьбой (`hiddenId`),
-   * возвращается с той же сессией — список при этом не трогаем.
-   */
-  function openFailed(text, hiddenId) {
+  /** Открытие не вышло: список называет причину строкой отказа, кадр Answer — notice. */
+  function openFailed(text) {
     if (ROLE !== 'answers') {
       error = text;
       render();
       return;
     }
-    if (hiddenId) invoke('open_answers', { id: hiddenId, keepList: true }).catch(() => {});
     showNotice(text);
   }
 
-  async function focusSession(row, raiseOnly = false) {
-    // Свою позицию (`once`, `always`) не трогаем; поставленную здесь снимает отказ.
-    const pinned = raiseOnly && pin === 'off';
-    if (!raiseOnly) await invoke('hide_picker');
-    else if (pinned) await invoke('set_pin', { mode: 'once' });
+  /**
+   * Освободить передний план перед просьбой, кончающейся окном: обычно окно
+   * гасится. С `keepShown` оно остаётся, а pin `once` держит его при уходе
+   * фокуса и снимает «поверх всех», иначе поднятое окно сессии осталось бы под
+   * ним. Свою позицию (`once`, `always`) не трогаем. Возвращает, что сделать
+   * при отказе просьбы: назвать причину и снять поставленный здесь pin.
+   */
+  async function makeWay(keepShown) {
+    if (!keepShown) {
+      await invoke('hide_picker');
+      return openFailed;
+    }
+    const pinned = pin === 'off';
+    if (pinned) await invoke('set_pin', { mode: 'once' });
+    return async (text) => {
+      if (pinned) await invoke('set_pin', { mode: 'off' });
+      showNotice(text);
+    };
+  }
+
+  async function focusSession(row, raiseOnly = false, keepShown = raiseOnly) {
+    const failed = await makeWay(keepShown);
     try {
       await invoke('focus_window', { id: row.id, http: focusHttp(row), ...(raiseOnly && { raiseOnly }) });
     } catch (e) {
-      if (!raiseOnly) return openFailed(String(e), row.id);
-      if (pinned) await invoke('set_pin', { mode: 'off' });
-      showNotice(String(e));
+      await failed(String(e));
       return;
     }
     error = '';
@@ -6332,12 +6341,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Отметка «посмотрел» ставится: сессию человек увидел — то же, что у
    * подъёма окна и у местного открытия.
    */
-  async function openInDesktopApp(row) {
-    await invoke('hide_picker');
+  async function openInDesktopApp(row, opts = {}) {
+    const failed = await makeWay(opts.keepShown);
     try {
       await invoke('open_desktop_session', { id: row.id });
     } catch (e) {
-      openFailed(String(e), row.id);
+      await failed(String(e));
       return;
     }
     error = '';
@@ -6528,7 +6537,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     );
     // Окно уже открыто, и поднять его умеет только эта дорога: она гасит пикер
     // до просьбы и выдаёт трекеру право на передний план.
-    if (action === 'focus') return focusSession(row);
+    if (action === 'focus') return focusSession(row, false, opts.keepShown);
     if (row.missing) return showGone(row);
     // Живая не-Claude, чьё окно отсюда не поднять: продолжение подняло бы
     // второй процесс на той же сессии, а перехвата у неё нет (решение coord
@@ -6543,7 +6552,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // затем, чтобы у такой строки осталась прежняя дорога. Пропущенная ветка
     // не уводит в сторону — `action` здесь не `manager`, и дальше всё идёт
     // местным открытием, тем самым, каким Enter ходил до этой правки.
-    if (action === 'desktop' && !opts.viaTerminal) return openInDesktopApp(row);
+    if (action === 'desktop' && !opts.viaTerminal) return openInDesktopApp(row, opts);
     // Менеджер знает профиль Windows Terminal для этого проекта; собранная
     // здесь команда его теряет.
     if (action === 'manager') return openViaManager(row, opts);
@@ -6584,16 +6593,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
       );
       if (!ok) return;
     }
+    // Пункт трея (`reopen` с `keepShown`) гасит пикер сам, после последней
+    // строки, и pin ему не нужен.
+    const failed = opts.keepShown && !opts.reopen ? await makeWay(true) : openFailed;
     try {
       await invoke('spawn_detached', { argv: cmd.argv, cwd: cmd.cwd });
     } catch (e) {
-      openFailed(String(e));
+      await failed(String(e));
       return;
     }
     // Отметка «посмотрел» ставится здесь: другого повода на маке нет.
     await markSeen(row.id, Math.floor(Date.now() / 1000));
     // `keepShown` — у пункта трея, который поднимает несколько строк подряд и
-    // гасит пикер сам, после последней.
+    // гасит пикер сам, после последней, и у Answer (`e`, кружок ребёнка).
     if (!opts.keepShown) invoke('hide_picker');
   }
 
@@ -6620,7 +6632,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * умеет.
    */
   async function openViaManager(row, opts = {}) {
-    await invoke('hide_picker');
+    const failed = await makeWay(opts.keepShown);
     try {
       await invoke('open_session', {
         id: row.id, cwd: window.OpenTransport.rowProjectDir(row),
@@ -6640,7 +6652,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         ) === 'manager',
       });
     } catch (e) {
-      openFailed(String(e), row.id);
+      await failed(String(e));
       return;
     }
     error = '';

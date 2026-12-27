@@ -197,11 +197,11 @@ test('выданное имя и его снятие доходят до сос�
 });
 
 /** `e` окна Answer: настоящие openFromAnswers, openSession и дороги открытия. */
-function opening({ role = 'answers', action = 'local', command = { argv: ['t'], destructive: false }, fail = '', ssh = 'host', row = {} } = {}) {
+function opening({ role = 'answers', action = 'local', command = { argv: ['t'], destructive: false }, fail = '', ssh = 'host', row = {}, pin = 'off' } = {}) {
   const log = { invoked: [], notices: [], left: 0 };
   const session = { id: 's1', kind: 'session', cwd: '/x', ...row };
   const ctx = run({
-    ROLE: role, CONFIG: { sshHost: ssh, caps: {} }, PICKER_OS: 'windows', error: '',
+    ROLE: role, pin, CONFIG: { sshHost: ssh, caps: {} }, PICKER_OS: 'windows', error: '',
     window: {
       OpenStrategy: {
         chooseOpenStrategy: () => 'takeover', buildOpenCommand: () => command,
@@ -217,7 +217,7 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
     sessionName: r => r.id, sourceLabel: () => 'host',
     currentTerminal: async () => ({}), helperPath: async () => '', helperNeeded: () => false, helperError: '',
     confirm: () => false,
-    markSeen: async () => {}, render: () => {},
+    markSeen: async () => {}, render: () => {}, inBackground: () => false,
     answersReopening: new Set(),
     showNotice: text => log.notices.push(text),
     invoke: async (cmd, args) => {
@@ -225,7 +225,7 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
       if (cmd === fail) throw new Error('boom');
     },
   }, 'openFromAnswers', 'openSession', 'focusSession', 'openViaManager', 'openInDesktopApp', 'showGone',
-  'noSources', 'openFailed');
+  'noSources', 'openFailed', 'makeWay');
   const commands = () => log.invoked.map(([cmd]) => cmd);
   return { ctx, log, commands, go: async () => { ctx.openFromAnswers('s1'); await flush(); await flush(); } };
 }
@@ -255,12 +255,58 @@ test('причина отказа открытия видна в кадре', as
   }
 });
 
-test('отказ после гашения возвращает окно Answer, список не закрывая', async () => {
-  for (const [action, fail] of [['focus', 'focus_window'], ['manager', 'open_session'], ['desktop', 'open_desktop_session']]) {
+// Дорога открытия → команда, которой она поднимает окно.
+const ROADS = [['focus', 'focus_window'], ['manager', 'open_session'],
+  ['desktop', 'open_desktop_session'], ['local', 'spawn_detached']];
+
+test('`e` не гасит Answer ни на одной дороге: при pin off ставится once, своё не трогается', async () => {
+  for (const [action, cmd] of ROADS) {
+    for (const [pin, before] of [['off', [['set_pin', { mode: 'once' }]]], ['once', []], ['always', []]]) {
+      const p = opening({ action, pin });
+      await p.go();
+      const at = p.commands().indexOf(cmd);
+      assert.ok(at >= 0, `${action}: ${p.commands()}`);
+      assert.deepStrictEqual(p.log.invoked.slice(0, at), before, `${action} ${pin}`);
+      assert.ok(!p.commands().includes('hide_picker'), `${action} ${pin}`);
+      assert.strictEqual(p.log.left, 0);
+    }
+  }
+});
+
+test('`e` на сессии из waiting без строки поднимает окно по id, не гася Answer', async () => {
+  const p = opening();
+  p.ctx.answersRow = () => undefined;
+  p.ctx.answersState = { frame: {} };
+  await p.go();
+  assert.deepStrictEqual(p.commands(), ['set_pin', 'focus_window']);
+  // `raiseOnly` не едет: закрытое окно менеджер по `e` восстанавливает.
+  assert.ok(!('raiseOnly' in p.log.invoked[1][1]), JSON.stringify(p.log.invoked[1]));
+});
+
+test('отказ после `e`: причина в кадре, поставленный pin снят, окно заново не открывается', async () => {
+  for (const [action, fail] of ROADS) {
     const p = opening({ action, fail });
     await p.go();
-    assert.deepStrictEqual(p.log.invoked.at(-1), ['open_answers', { id: 's1', keepList: true }], action);
+    assert.deepStrictEqual(p.log.invoked.at(-1), ['set_pin', { mode: 'off' }], action);
     assert.match(p.log.notices[0], /boom/, action);
+    assert.ok(!p.commands().includes('open_answers') && !p.commands().includes('hide_picker'), action);
+    const mine = opening({ action, fail, pin: 'always' });
+    await mine.go();
+    assert.ok(!mine.commands().includes('set_pin'), action);
+  }
+});
+
+test('пункт трея с keepShown pin не ставит и пикер сам не гасит', async () => {
+  const p = opening({ role: 'picker' });
+  await p.ctx.openSession({ id: 's1', cwd: '/x' }, { reopen: true, confirmed: true, keepShown: true });
+  assert.deepStrictEqual(p.commands(), ['spawn_detached']);
+});
+
+test('Enter в списке гасит пикер до просьбы, pin не трогая', async () => {
+  for (const [action, cmd] of ROADS.slice(0, 3)) {
+    const p = opening({ role: 'picker', action });
+    await p.ctx.openSession({ id: 's1', cwd: '/x' });
+    assert.deepStrictEqual(p.commands(), ['hide_picker', cmd], action);
   }
 });
 
