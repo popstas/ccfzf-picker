@@ -131,7 +131,7 @@ line.
 
 ## Picker
 
-The session list: state dot, name, **?** and age, under them the project and the
+The session list: state dot, name and age, under them the project and the
 task. The search field is at the top; the keyboard does not open by itself.
 **Refresh** and **+ Task** (opens Ask) are at the bottom.
 
