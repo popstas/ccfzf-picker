@@ -243,7 +243,9 @@ windows11-manager, раздел «Контракт».
   **Пути к файлам** — те же `.md-link`, но с `data-path` (путь уже переведён на
   эту машину). Путь ли это, решает `mapTextPath` в `path-map.js`; модуль разметки
   получает его параметром `pathOf`, и без него вывод прежний. Клик зовёт
-  `open_local_path` (`local_path.rs`): файл — Peek, папка — Проводник,
+  `open_local_path` (`local_path.rs`): картинка и md — окно View (`view.rs`,
+  `view.html`; настройки `view.images`/`view.markdown`), прочий файл — Peek,
+  папка — Проводник,
   Shift+клик — Obsidian по локальной копии вольта. Окно Obsidian после
   `obsidian://` пикер поднимает сам (`raise`, окно ищется по заголовку
   `<заметка> - <вольт> - Obsidian …`): уже запущенный Obsidian вперёд не выходит

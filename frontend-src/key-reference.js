@@ -140,6 +140,16 @@
         ] : [],
       },
       {
+        // Окно картинок и markdown: открывается кликом по пути в Answer.
+        title: 'View window',
+        rows: o.answersHere === true ? [
+          row('^= / ^- / ^wheel', 'Zoom: text size or picture'),
+          row('^0', 'Default zoom'),
+          row('Alt+arrows', 'Resize the window'),
+          row('Esc', 'Close'),
+        ] : [],
+      },
+      {
         // Окно быстрого ввода задачи — пара Win проектного хоткея, только Windows.
         title: 'Task window',
         rows: o.answersHere === true ? [

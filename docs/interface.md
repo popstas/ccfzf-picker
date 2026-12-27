@@ -44,9 +44,10 @@ separate there.
 
 ## Windows
 
-The picker has up to three windows, and all of them can be open at once: the
-**list**, the [task window](#task-window) (Ask) and the Answer window
-([answers mode](#search)). Task and answer windows are Windows only.
+The picker has up to four windows, and all of them can be open at once: the
+**list**, the [task window](#task-window) (Ask), the Answer window
+([answers mode](#search)) and the [View window](#view-window) for pictures and
+markdown. Task, answer and view windows are Windows only.
 
 - The picker's hotkey always opens the list and leaves Ask and Answer as they
   are. Every window hotkey works the same way on its own window: hidden — show;
@@ -92,6 +93,45 @@ The picker has up to three windows, and all of them can be open at once: the
 - Without pin, moving the focus to another application hides all the picker's
   windows; switching between the picker's own windows hides none. With pin none
   is hidden; “until closed” lasts until the last window is closed.
+
+## View window
+
+A picture (`png jpg jpeg gif webp svg bmp`) or a markdown file (`md markdown`,
+any case) opens in the picker's own window instead of PowerToys Peek: on a
+click on its path in Answer, on a link inside another markdown file, or by
+`ccfzf-picker.exe --view <absolute path>` from a terminal. Other files, folders
+and `Shift`+click (Obsidian) work as before.
+
+- The window is not created at picker start. It appears on the first open, or is
+  prepared, hidden, when the mouse is over a suitable link in Answer. Closed, it
+  stays for 10 minutes (`view.keepMinutes`) and is then destroyed; a new open or
+  hover restarts the count.
+- `Esc` and `Alt+F4` close only the View window; Answer under it keeps its draft
+  and gets the focus back. Losing focus to another application and pin work as
+  for the other windows.
+- The top line shows the file name (the full path in its tooltip) and drags the
+  window. `Alt`+arrows change the size, written to `pickerSize.view`.
+- A picture is fitted into the window; a small one is not stretched. `Ctrl`+wheel
+  and `Ctrl =` / `-` / `0` zoom it; the scale is not remembered.
+- Markdown is drawn like the agent's text in Answer, with headings of levels 1–3
+  in different sizes and frontmatter as a code block. `Ctrl`+wheel and
+  `Ctrl =` / `-` / `0` change the text size, which is remembered. Arrows,
+  `PgUp` / `PgDn` and space scroll.
+- Local pictures (`![](path)`, relative to the file) are shown; pictures by
+  `http` are not loaded, and HTML in the file is not run. `http(s)` links open in
+  the browser, links to files open like paths in Answer (a picture or markdown in
+  the same window). A `[text](path)` link relative to the markdown file works for
+  any file; a relative path written as code or plain text is clickable only when it
+  is a picture or markdown. `[[Note]]` stays text.
+- An empty file or one over 64 MB is named in the window; a missing one is
+  reported in Answer, as before. The pictures of one markdown file are loaded one
+  by one, up to 256 MB together.
+- `--view <absolute path>` hands the path to the running picker, which opens it
+  as a click in Answer would (so a kind set to **PowerToys Peek** opens there),
+  and exits with 0. It exits with 1 when the picker is not running, did not answer
+  within 10 s or could not open the file (not found, not an absolute path) — the
+  caller then opens Peek itself. The exe has no console: a script waits for the
+  code with `start /wait` or AutoHotkey's `RunWait`.
 
 ## Search
 
@@ -577,7 +617,8 @@ translate it to this machine: an absolute one under the mapped root (`~/…` is
 that root), or a relative one with a folder and an extension, taken from the
 session's folder. It has to be in inline code or be the target of a
 `[text](path)` link; an absolute one also works as plain text. A `:12` line
-suffix is ignored. Click opens a file in PowerToys Peek and a folder in
+suffix is ignored. Click opens a picture or markdown in the
+[View window](#view-window), another file in PowerToys Peek and a folder in
 Explorer. `Shift`+click opens a file that lies in an Obsidian vault in Obsidian,
 in a new tab: the vault is matched by the last two folders of its path, so a
 local synced copy of the remote vault works, and the picker waits up to 3 s for

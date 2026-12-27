@@ -17,7 +17,7 @@ test('страницы перечисляют поля без повторов',
   const ids = PAGES.flatMap(p => p.fields.map(f => f.id));
   assert.deepStrictEqual([...new Set(ids)], ids);
   assert.deepStrictEqual(PAGES.map(p => p.id),
-    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'taskStatus', 'paths', 'log']);
+    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'view', 'taskStatus', 'paths', 'log']);
 });
 
 test('windowHost живёт на General, pathMap — на своей вкладке', () => {
@@ -1225,4 +1225,36 @@ test('вкладка Task status: в config.yaml только показ, вид
     [['name', 'Label after the name'], ['answer', 'After the project name'], ['bar', 'Colour bar only']]);
   // Ключ едет только командой `task_jev_key`: полем формы он лёг бы в config.yaml.
   assert.ok(!page.fields.some(f => f.type === 'password'));
+});
+
+test('вкладка View: чем открывать и рама окна', () => {
+  const page = PAGES.find(p => p.id === 'view');
+  assert.strictEqual(page.title, 'View');
+  assert.deepStrictEqual(page.fields.map(f => [f.id, f.type]), [
+    ['view.images', 'choice'], ['view.markdown', 'choice'], ['view.keepMinutes', 'number'],
+    ['pickerSize.view.width', 'size'], ['pickerSize.view.height', 'size'],
+  ]);
+  for (const field of page.fields.slice(0, 2)) {
+    assert.deepStrictEqual(field.options.map(o => [o.value, o.label]),
+      [['view', 'View window'], ['peek', 'PowerToys Peek']]);
+    assert.strictEqual(field.default, 'view');
+  }
+  // Без ключа — своё окно; мусор читается так же, что и в Rust (`wants_view`).
+  assert.strictEqual(configToFields(NO_PICKER_SIZE)['view.images'], 'view');
+  assert.strictEqual(normalizeConfig({ view: { images: 'xx', markdown: 'peek' } }).view.images, 'view');
+  assert.strictEqual(normalizeConfig({ view: { markdown: 'peek' } }).view.markdown, 'peek');
+  // Сколько скрытое окно View живёт до уничтожения: минуты, не число или ноль — 10.
+  assert.strictEqual(configToFields(NO_PICKER_SIZE)['view.keepMinutes'], 10);
+  assert.strictEqual(normalizeConfig({ view: { keepMinutes: '2' } }).view.keepMinutes, 2);
+  assert.strictEqual(normalizeConfig({ view: { keepMinutes: 0 } }).view.keepMinutes, 10);
+  assert.strictEqual(configToFields(NO_PICKER_SIZE)['pickerSize.view.width'], 0);
+});
+
+test('правка вкладки View не теряет раму ответов', () => {
+  const config = { pickerSize: { narrow: { height: 0 }, wide: { height: 0 }, answers: { width: 1200 }, view: { width: 0, height: 0 } } };
+  const fields = configToFields(config);
+  const patch = fieldsToPatch({ ...fields, 'pickerSize.view.width': '80', 'view.images': 'peek' }, config);
+  assert.deepStrictEqual(patch, { pickerSize: { view: { width: 80 } }, view: { images: 'peek' } });
+  assert.strictEqual(normalizeConfig({ pickerSize: { view: { width: 80, height: 0.5 } } }).pickerSize.view.width, 80);
+  assert.strictEqual(normalizeConfig({ pickerSize: { view: { width: 80, height: 0.5 } } }).pickerSize.view.height, 0);
 });

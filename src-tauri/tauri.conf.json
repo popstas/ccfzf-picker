@@ -44,6 +44,19 @@
       "decorations": false,
       "alwaysOnTop": true,
       "visible": false
+    }, {
+      "label": "view",
+      "url": "view.html",
+      "create": false,
+      "focus": false,
+      "title": "claude view",
+      "width": 900,
+      "height": 640,
+      "center": true,
+      "resizable": true,
+      "decorations": false,
+      "alwaysOnTop": true,
+      "visible": false
     }],
     "security": { "csp": null }
   },

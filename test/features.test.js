@@ -146,3 +146,9 @@ test('набранный префикс пишется один раз за вв
   type('*');
   assert.deepStrictEqual(written, ['mode.projects', 'search.transcripts']);
 });
+
+test('каждый id, записанный окном View, есть в каталоге', () => {
+  const ids = all(read('view.html'), /used\('((?:[a-z]+\.[a-z-]+))'/g);
+  assert.deepStrictEqual([...new Set(ids)].sort(), ['view.open', 'view.zoom']);
+  assertKnown(ids, 'вызовы used окна View');
+});

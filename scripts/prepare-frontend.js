@@ -64,12 +64,15 @@ const FILES = [
   'frontend-src/picker-sections.js',
   'frontend-src/project-dim.js',
   'frontend-src/picker-panels.js',
+  // Только view.html; после picker-answers: тот даёт ему markdown.
+  'frontend-src/view-page.js',
 ];
 
 fs.mkdirSync(OUT, { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'sessions.html'), path.join(OUT, 'index.html'));
 fs.copyFileSync(path.join(ROOT, 'settings.html'), path.join(OUT, 'settings.html'));
+fs.copyFileSync(path.join(ROOT, 'view.html'), path.join(OUT, 'view.html'));
 for (const src of FILES) {
   fs.copyFileSync(path.join(ROOT, src), path.join(OUT, path.basename(src)));
 }
-console.log(`prepared ${FILES.length + 2} files`);
+console.log(`prepared ${FILES.length + 3} files`);
