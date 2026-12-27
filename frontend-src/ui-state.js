@@ -346,6 +346,9 @@
       childRows: normalizeChildRows(src.childRows, srcToggles.compactChildren),
       // Тринадцатое: черновики режима ответов, по той же схеме, что `ask`.
       answersDrafts: normalizeAnswersDrafts(src.answersDrafts),
+      // Четырнадцатое: окно View — размер шрифта markdown (масштаб картинки
+      // не помнится).
+      view: { zoom: normalizeZoom(src.view?.zoom) },
     };
   }
 
@@ -359,7 +362,7 @@
   }
 
   /**
-   * Ключи ui.json по окнам. `ui.json` пишут четыре страницы, а Rust сливает по
+   * Ключи ui.json по окнам. `ui.json` пишут пять страниц, а Rust сливает по
    * ключам верхнего уровня (`merge_ui`), поэтому каждая шлёт только своё —
    * иначе одна затирала бы черновики другой своим старым снимком. `picker` —
    * всё, чего нет у `ask` и `answers`.
@@ -367,11 +370,12 @@
   const OWNED_UI = {
     ask: ['ask'],
     answers: ['answersZoom', 'answersDrafts'],
+    view: ['view'],
     settings: ['toggles', 'collapsed', 'order', 'hidden', 'wideSplit'],
   };
 
   function ownedUi(role, ui) {
-    const others = [...OWNED_UI.ask, ...OWNED_UI.answers];
+    const others = [...OWNED_UI.ask, ...OWNED_UI.answers, ...OWNED_UI.view];
     const keys = role === 'picker' ? Object.keys(ui).filter(k => !others.includes(k)) : OWNED_UI[role];
     return Object.fromEntries(keys.map(k => [k, ui[k]]));
   }

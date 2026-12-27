@@ -112,6 +112,8 @@
     f('answers.mention', 'Answer: @ session mention'),
     f('answers.child-dot', 'Answer: child dot click'), f('answers.name', 'Answer: show in the list'),
 
+    f('view.open', 'View: open a file'), f('view.zoom', 'View: zoom'),
+
     // Трей: `tray.<id пункта>` пишет Rust (`usage::tray`).
     f('tray.click', 'Tray: left click'), f('tray.middle-click', 'Tray: middle click'),
     f('tray.show', 'Tray: Show'), f('tray.show-projects', 'Tray: Projects'), f('tray.show-remote', 'Tray: Remote'),

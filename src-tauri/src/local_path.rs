@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::editor::Os;
+use crate::view;
 
 /// Путь со страницы: только абсолютный, без управляющих символов и без
 /// сегментов из точек и пробелов — иначе он сошёл бы программе за ключ,
@@ -13,7 +14,7 @@ use crate::editor::Os;
 /// Win32 читает как `a.bat`, а «папкой файла» такой строки был бы сам файл). UNC
 /// пропускается: им бывает сам корень `pathMap`, а чужой хост из текста агента
 /// отсекает `mapTextPath`.
-fn check_path(path: &str) -> Result<(), String> {
+pub(crate) fn check_path(path: &str) -> Result<(), String> {
     let drive = matches!(path.as_bytes(), [d, b':', b'\\' | b'/', ..] if d.is_ascii_alphabetic());
     let dots = path.split(['\\', '/']).any(|s| !s.is_empty() && s.trim_end_matches(['.', ' ']).is_empty());
     if (drive || path.starts_with('/') || path.starts_with(r"\\")) && !dots && !path.chars().any(char::is_control) {
@@ -232,11 +233,17 @@ fn vaults() -> Vec<String> {
 }
 
 /// `app` — `preview` или `obsidian`. Блокирует: сетевой диск отвечает не сразу.
-pub fn open(path: &str, app: &str) -> Result<(), String> {
+/// `show` — окно View: `None` значит «не беру», и файл идёт прежней дорогой.
+pub fn open(path: &str, app: &str, show: impl FnOnce(view::Kind) -> Option<Result<(), String>>) -> Result<(), String> {
     check_path(path)?;
     let meta = std::fs::metadata(path).map_err(|_| format!("not found: {path}"))?;
     match app {
-        "preview" => crate::spawn_detached_argv(guard(preview_argv(path, meta.is_dir(), Os::current(), peek_exe()))?, None),
+        "preview" => {
+            if let Some(done) = view::kind(path).filter(|_| meta.is_file()).and_then(show) {
+                return done;
+            }
+            crate::spawn_detached_argv(guard(preview_argv(path, meta.is_dir(), Os::current(), peek_exe()))?, None)
+        }
         "obsidian" => {
             if meta.is_dir() {
                 return Err(format!("not a file: {path}"));

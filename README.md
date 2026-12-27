@@ -155,8 +155,9 @@ and a session opens in the terminal of your choice.
   `http://` and `https://` links in the agent's text (not in questions or
   options) open in your browser on click. A path to a file
   there (`~/tmp/shot.png`, `docs/notes.md`) that `pathMap` can reach from this
-  machine opens in PowerToys Peek on click (a folder in Explorer) and in Obsidian
-  on `Shift`+click. In a session of an Obsidian vault, `[[Note]]` in that text is
+  machine opens on click — a picture or markdown in the View window (below),
+  another file in PowerToys Peek, a folder in Explorer — and in Obsidian on
+  `Shift`+click. In a session of an Obsidian vault, `[[Note]]` in that text is
   a link that opens the note in Obsidian. The name of an open session in the same
   text, in a question or in an option — `@name`, or `name` in inline code — is a link too:
   a click brings its window forward and leaves the answers open behind it (pinned
@@ -168,6 +169,17 @@ and a session opens in the terminal of your choice.
   of their own, next to the list and the task window: `Esc` closes it, and the
   list hotkey leaves it open. `Ctrl+=` / `Ctrl+-` change the text size of this
   panel. Needs windows11-manager on the same machine.
+- **View pictures and markdown** (Windows) — `png jpg jpeg gif webp svg bmp`
+  and `md markdown` open in a window of the picker instead of PowerToys Peek:
+  the window is kept ready after the first use (and prepared when the mouse is
+  over a link), so it appears at once, and is destroyed after 10 minutes hidden
+  (`view.keepMinutes`).
+  `Ctrl`+wheel or `Ctrl =` / `-` / `0` zoom (the markdown text size is
+  remembered, the picture scale is not), `Alt`+arrows resize it, `Esc` closes it
+  and leaves Answer as it was. From a terminal or a script,
+  `ccfzf-picker.exe --view <absolute path>` hands a picture or markdown to the
+  running picker; it exits with 1 when nothing opened it, so a script can fall
+  back to Peek. Settings → **View** switches pictures or markdown back to Peek.
 - **From a phone** — a small web service on the machine with the sessions serves
   three installable apps: **Answer** to reply to a waiting session, **Ask** to
   type a task and start a session on the PC and **Picker**, the session list.

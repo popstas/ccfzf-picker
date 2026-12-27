@@ -4,7 +4,8 @@
   works both as a `<script>` and as a CommonJS module in tests. The tag order in
   `sessions.html` is part of the contract: a module takes its neighbour from
   `globalThis` at load time. `test/frontend-load.test.js` guards this.
-- `sessions.html` — the page of the picker's three windows: list (`picker`),
+- `view.html` — the page of the fourth window (`view`): a picture or markdown.
+- `sessions.html` — the page of three windows: list (`picker`),
   task (`ask`) and answers (`answers`). Markup, styles and all writing to the
   DOM; the role is the window label. A page listens with
   `getCurrentWebviewWindow().listen`: the global `event.listen` also receives

@@ -424,11 +424,11 @@ fn payload(cache: &Cache) -> serde_json::Value {
 /// Кому уходит `state`: списку всегда (и скрытая его страница шлёт наборы
 /// трекерам, открывает по проектному хоткею и чистит snooze), окнам Ask и
 /// Answer — только видимым: разбор ответа в скрытых копил бы один мусор.
-fn state_targets(visible: [bool; 3]) -> impl Iterator<Item = crate::Win> {
+fn state_targets(visible: [bool; 4]) -> impl Iterator<Item = crate::Win> {
     crate::Win::ALL
         .into_iter()
         .zip(visible)
-        .filter(|&(win, visible)| win == crate::Win::Picker || visible)
+        .filter(|&(win, visible)| win == crate::Win::Picker || (visible && win != crate::Win::View))
         .map(|(win, _)| win)
 }
 
@@ -894,11 +894,12 @@ mod tests {
     fn hidden_ask_and_answers_get_no_state() {
         use crate::Win::{Answers, Ask, Picker};
         let targets = |v| state_targets(v).collect::<Vec<_>>();
-        assert_eq!(targets([false, false, false]), [Picker]);
-        assert_eq!(targets([true, false, false]), [Picker]);
-        assert_eq!(targets([false, true, false]), [Picker, Ask]);
-        assert_eq!(targets([false, false, true]), [Picker, Answers]);
-        assert_eq!(targets([true, true, true]), [Picker, Ask, Answers]);
+        assert_eq!(targets([false, false, false, false]), [Picker]);
+        assert_eq!(targets([true, false, false, false]), [Picker]);
+        assert_eq!(targets([false, true, false, false]), [Picker, Ask]);
+        assert_eq!(targets([false, false, true, false]), [Picker, Answers]);
+        // Странице View список не нужен вовсе.
+        assert_eq!(targets([true, true, true, true]), [Picker, Ask, Answers]);
     }
 
     /// Мимо `publish` и `send_snapshot` `state` не уходит.

@@ -832,8 +832,9 @@
   }
 
   /** Ссылка на файл этой машины, или null: `pathOf` получает неэкранированный текст. */
-  function pathHtml(escaped, label, pathOf) {
-    const path = pathOf ? pathOf(unesc(escaped)) : null;
+  function pathHtml(escaped, label, pathOf, explicit) {
+    // `explicit` — адрес из `[…](…)`: там путь назван ссылкой, а не угадывается в тексте.
+    const path = pathOf ? pathOf(unesc(escaped), explicit) : null;
     return path ? `<span class="md-link" data-path="${esc(path)}" title="${esc(path)}">${label}</span>` : null;
   }
 
@@ -858,7 +859,7 @@
   function linkHtml(text, escapedUrl, pathOf) {
     const label = text || escapedUrl;
     const web = isHttpUrl(escapedUrl);
-    const file = web ? null : pathHtml(escapedUrl, label, pathOf);
+    const file = web ? null : pathHtml(escapedUrl, label, pathOf, true);
     if (file) return file;
     const data = web ? ` data-url="${escapedUrl}"` : '';
     return `<span class="md-link"${data} title="${escapedUrl}">${label}</span>`;
@@ -1019,12 +1020,18 @@
    * звёздочки и подчёркивания в них не разбирались. `vault` — вольт сессии, пусто —
    * `[[…]]` остаётся текстом.
    */
-  function inline(escaped, pathOf, sessionOf, vault) {
+  function inline(escaped, pathOf, sessionOf, vault, imageOf) {
     const kept = [];
     const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
     const back = s => s.replace(/\u0000(\d+)\u0000/g, (_, i) => back(kept[i]));
     return back(escaped
       .replace(CODE_RE, (_, ticks, code) => keep(`<code>${ticks.length > 1 ? code.trim() : code}</code>`))
+      // Картинки рисует только окно View (`imageOf`); до ссылок — иначе от
+      // `![a](b)` остался бы `!` и ссылка.
+      .replace(IMAGE_RE, (match, alt, src) => {
+        const html = imageOf ? imageOf(unesc(src), unesc(alt)) : null;
+        return html ? keep(html) : match;
+      })
       // Перехода внутри webview нет намеренно: http(s) открывает оболочка по `data-url`.
       .replace(/\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (_, text, url) => keep(linkHtml(text, url, pathOf)))
       // После ссылок: заметка из адреса `[…](…)` развернулась бы внутрь атрибута.
@@ -1063,6 +1070,9 @@
       .replace(/(?<![\p{L}\p{N}*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\p{L}\p{N}*])/gu, '<em>$1</em>')
       .replace(/(?<![\p{L}\p{N}_])_(?=[^\s_])([^_]*[^\s_])_(?![\p{L}\p{N}_])/gu, '<em>$1</em>'));
   }
+
+  /** `![подпись](путь)`: пробелы в пути — можно, подпись в кавычках отрежет `imageOf`. */
+  const IMAGE_RE = /!\[([^[\]]*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)/g;
 
   /**
    * Строка таблицы → ячейки. Делит по `|` вне кода (серия кавычек до такой же
@@ -1106,7 +1116,7 @@
    * колонок, `|` в обеих строках), дальше тело до пустой строки или строки без
    * `|`. Не таблица — null, и строка остаётся абзацем.
    */
-  function table(lines, i, pathOf, sessionOf, vault) {
+  function table(lines, i, pathOf, sessionOf, vault, imageOf) {
     const head = lines[i];
     const sep = lines[i + 1];
     if (sep == null || !head.includes('|') || !sep.includes('|')) return null;
@@ -1114,7 +1124,7 @@
     const seps = splitRow(sep);
     if (!heads.length || heads.length !== seps.length || !seps.every(c => /^:?-+:?$/.test(c))) return null;
     const align = seps.map(c => (c.startsWith(':') ? (c.endsWith(':') ? 'center' : 'left') : (c.endsWith(':') ? 'right' : '')));
-    const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text, pathOf, sessionOf, vault)}</${tag}>`;
+    const cell = (tag, text, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${inline(text, pathOf, sessionOf, vault, imageOf)}</${tag}>`;
     const rows = [];
     let next = i + 2;
     while (next < lines.length && lines[next].trim() && lines[next].includes('|') && !QUOTE.test(lines[next])) {
@@ -1142,12 +1152,12 @@
    * списки, цитаты, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
    * CSP у окна выключен, и тег из сообщения выполнился бы.
    */
-  function markdown(text, pathOf, sessionOf, vault) {
-    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, sessionOf, 0, vault);
+  function markdown(text, pathOf, sessionOf, vault, imageOf) {
+    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, sessionOf, 0, vault, imageOf);
   }
 
   /** Блоки уже экранированных строк; `depth` — сколько цитат вокруг них. */
-  function blocks(lines, pathOf, sessionOf, depth, vault) {
+  function blocks(lines, pathOf, sessionOf, depth, vault, imageOf) {
     const out = [];
     let para = [];
     let item = null;
@@ -1156,8 +1166,8 @@
     // два нельзя, у вложенного под `9.` и под `10.` их разное число.
     let indents = [];
     const flush = () => {
-      if (para.length) out.push(`<p>${para.map(line => inline(line, pathOf, sessionOf, vault)).join('<br>')}</p>`);
-      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '), pathOf, sessionOf, vault)}</span></div>`);
+      if (para.length) out.push(`<p>${para.map(line => inline(line, pathOf, sessionOf, vault, imageOf)).join('<br>')}</p>`);
+      if (item) out.push(`<div class="md-li md-d${item.depth}"><span class="md-m">${item.mark}</span><span>${inline(item.text.join(' '), pathOf, sessionOf, vault, imageOf)}</span></div>`);
       para = [];
       item = null;
     };
@@ -1181,21 +1191,27 @@
         const inner = [];
         while (i < lines.length && QUOTE.test(lines[i])) inner.push(lines[i++].replace(QUOTE, ''));
         i--;
-        out.push(`<blockquote>${blocks(inner, pathOf, sessionOf, depth + 1, vault)}</blockquote>`);
+        out.push(`<blockquote>${blocks(inner, pathOf, sessionOf, depth + 1, vault, imageOf)}</blockquote>`);
         continue;
       }
       const fence = line.match(/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/);
-      const head = line.match(/^#{1,6}\s+(.*)/);
+      const head = line.match(/^(#{1,6})\s+(.*)/);
       const li = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/);
       if (fence) { flush(); code = { fence: fence[1] || fence[2], indent: line.search(/\S/), lines: [] }; }
       else if (!line.trim()) flush();
-      else if (head) { flush(); indents = []; out.push(`<div class="md-h">${inline(head[1], pathOf, sessionOf, vault)}</div>`); }
+      else if (head) {
+        flush();
+        indents = [];
+        // Документ (окно View) различает уровни размером, ход агента — нет.
+        const level = imageOf ? ` md-h${Math.min(3, head[1].length)}` : '';
+        out.push(`<div class="md-h${level}">${inline(head[2], pathOf, sessionOf, vault, imageOf)}</div>`);
+      }
       else if (li) {
         flush();
         while (indents.length && indents[indents.length - 1] >= li[1].length) indents.pop();
         item = { depth: Math.min(3, indents.push(li[1].length) - 1), mark: /\d/.test(li[2]) ? li[2] : '•', text: [li[3]] };
       } else if (item && /^\s/.test(line)) item.text.push(line.trim());
-      else if ((tbl = table(lines, i, pathOf, sessionOf, vault))) {
+      else if ((tbl = table(lines, i, pathOf, sessionOf, vault, imageOf))) {
         // Таблица прерывает абзац; в пункте (с отступом) её нет — выше.
         flush();
         indents = [];
