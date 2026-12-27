@@ -9,7 +9,10 @@
 //! (`windowHosts[].http`, `"host:port"`) берётся только порт, а хост всегда
 //! `127.0.0.1` — режим работает лишь на той же машине, что и менеджер.
 
+use std::sync::Mutex;
 use std::time::Duration;
+
+use tauri::Manager;
 
 /// Путь кадра: без `id` — первая в `waiting` менеджера, с `id` — эта сессия.
 ///
@@ -19,6 +22,8 @@ use std::time::Duration;
 pub const FRAME_ROUTE: &str = "/claude-wt/session-answers";
 /// Путь отправки выбора: путь кадра и `/press` (сверяет тот же сторож).
 pub const PRESS_ROUTE: &str = "/claude-wt/session-answers/press";
+/// Что открыто в окне Answer — для клавиш доски OpenDeck (`frontend-src/deck.js`).
+pub const WINDOW_ROUTE: &str = "/claude-wt/answer-window";
 /// Только список ждущих, без кадра, — для значка трея.
 pub const WAITING_ROUTE: &str = "/claude-wt/session-answers/waiting";
 
@@ -166,6 +171,64 @@ pub fn press(http: &str, body: &serde_json::Value, resumable: bool) -> Result<se
         timeout,
         agent.post(&url).set("Content-Type", "application/json").send_string(&body.to_string()),
     )
+}
+
+/// Последний вид Answer, отданный менеджеру: по нему сверяется нажатие доски.
+#[derive(Default)]
+pub struct AnswerWindow {
+    latest: Mutex<serde_json::Value>,
+    /// Виды уходят по одному: опоздавший прежний не перебьёт новый.
+    sending: Mutex<()>,
+}
+
+impl AnswerWindow {
+    /// Запомнить вид. Асинхронные команды приходят не по порядку: прежний `seq`
+    /// того же `boot` новый не перебивает.
+    fn remember(&self, view: serde_json::Value) {
+        let mut latest = self.latest.lock().unwrap();
+        if latest["boot"] == view["boot"] && latest["seq"].as_u64() > view["seq"].as_u64() {
+            return;
+        }
+        *latest = view;
+    }
+
+    /// Чужой `boot` (пикер или страница начались заново) и прежний `seq` — отказ.
+    pub(crate) fn accepts(&self, boot: &str, seq: u64) -> bool {
+        let view = self.latest.lock().unwrap();
+        view["boot"] == boot && view["seq"] == seq
+    }
+}
+
+/// Менеджер прежней версии (404), лежащий и без адреса молчат: доска тогда
+/// работает как раньше, а человеку сообщать не о чем.
+fn post_window(http: &str, view: &serde_json::Value) {
+    let Ok(port) = endpoint_or_refusal(http, WINDOW_ROUTE) else { return };
+    let url = format!("http://127.0.0.1:{port}{WINDOW_ROUTE}");
+    let _ = agent(TIMEOUT).post(&url).set("Content-Type", "application/json").send_string(&view.to_string());
+}
+
+/// Вид от страницы Answer: дописать окно и отдать менеджеру своей машины.
+#[tauri::command]
+#[cfg_attr(not(windows), allow(unused_mut))]
+pub async fn answer_window(window: tauri::WebviewWindow, mut view: serde_json::Value) -> Result<(), String> {
+    if !view.is_object() {
+        return Err("answer_window: not an object".to_string());
+    }
+    #[cfg(windows)]
+    {
+        view["hwnd"] = serde_json::json!(window.hwnd().map_err(|e| e.to_string())?.0 as isize);
+    }
+    let app = window.app_handle().clone();
+    app.state::<AnswerWindow>().remember(view);
+    let http = endpoint_now(&app.state::<crate::poller::Poller>())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AnswerWindow>();
+        let _one = state.sending.lock().unwrap();
+        let view = state.latest.lock().unwrap().clone();
+        post_window(&http, &view);
+    })
+    .await
+    .map_err(|e| format!("answer_window task failed: {e}"))
 }
 
 /// Адрес менеджера **своей** машины — или пусто.
@@ -413,6 +476,27 @@ mod tests {
             .starts_with("manager refused /claude-wt/session-answers/press: "));
         // Кадр ничего не печатает: его таймаут называется по-прежнему.
         assert!(failed(FRAME_ROUTE, ErrorKind::TimedOut).starts_with("manager refused "));
+    }
+
+    #[test]
+    fn a_deck_press_must_match_the_last_view() {
+        let window = AnswerWindow::default();
+        assert!(!window.accepts("b", 1));
+        window.remember(serde_json::json!({"boot": "b", "seq": 7}));
+        window.remember(serde_json::json!({"boot": "b", "seq": 6}));
+        assert!(window.accepts("b", 7), "опоздавший прежний вид не перебивает");
+        assert!(!window.accepts("b", 6), "кадр сменился");
+        assert!(!window.accepts("c", 7), "пикер начался заново");
+        window.remember(serde_json::json!({"boot": "c", "seq": 1}));
+        assert!(window.accepts("c", 1), "новый boot начинает счёт заново");
+    }
+
+    #[test]
+    fn the_view_is_posted_to_the_window_route() {
+        let (port, server) = serve(&[("204 No Content", ""), ("404 Not Found", "")]);
+        post_window(&format!("box:{port}"), &serde_json::json!({"seq": 1}));
+        post_window(&format!("box:{port}"), &serde_json::json!({"seq": 2}));
+        assert_eq!(server.join().unwrap(), [WINDOW_ROUTE, WINDOW_ROUTE]);
     }
 
     /// `resumable` ждёт дольше: менеджер поднимает сессию и до 25 с ждёт отметки хука.

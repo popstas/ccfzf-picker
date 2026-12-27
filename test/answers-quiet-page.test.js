@@ -253,7 +253,7 @@ test('быстрый такт: набранное в поле не подмен�
 
 test('каждый пятый такт обычный и не теряется за незаконченным запросом', () => {
   const fast = [];
-  const ctx = { answersBeat: 0, answersQuiet: false, quietAnswers: o => fast.push(o.fast) };
+  const ctx = { answersBeat: 0, answersQuiet: false, quietAnswers: o => fast.push(o.fast), deckReport: () => {} };
   vm.createContext(ctx);
   vm.runInContext(sourceOf('quietBeat'), ctx);
   for (let i = 0; i < 5; i++) ctx.quietBeat();
