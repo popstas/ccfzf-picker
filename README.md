@@ -85,6 +85,12 @@ and a session opens in the terminal of your choice.
   its own context threshold, `extendThreshold` (10%): a child between it and
   16% gets `.` but never `/compact`. If the `.` cannot be sent, `/compact` goes
   out as usual for a session that has enough context for it.
+  **Keep parent sessions warm** (`autoCompact.extendParents`, off by default,
+  independent of the child switch) does the same for a head session while a
+  session anywhere down its head tree is running a turn or a background command.
+  A child silent for the **dim stale** hours (2) no longer counts, so a
+  forgotten background server does not hold the head forever; a minimized child
+  window does not matter, a snoozed branch is not kept warm.
 - **`^O` opens the folder in your editor** — Zed, VS Code or Cursor, whichever
   is installed, or the one you pick in settings. With Zed, **Use SSH Remote**
   opens remote sessions over SSH instead of a network drive, so Zed notices

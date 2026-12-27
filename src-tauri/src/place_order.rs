@@ -224,6 +224,8 @@ struct Row {
     /// Свёрнуты ли все свои окна и когда сжата — для `Stale::hides`.
     minimized: bool,
     compact_at: f64,
+    /// Идёт ход агента или его фоновая команда — для `over_working_descendant`.
+    working: bool,
 }
 
 /// Пустой и нулевой ключ тонут в конце — порт `missingLast`. Ноль здесь и
@@ -582,6 +584,9 @@ fn all_rows(state: &Value, mine: &str, sort: &str) -> Vec<Row> {
             own_window: has_own_window(&windows, mine),
             minimized: minimized_here(&windows, mine),
             compact_at: compacted_at(&active.agent),
+            // `shell` — поле самой сессии, не записи агента.
+            working: active.agent.get("state").and_then(|v| v.as_str()) == Some("active")
+                || [s, worker].iter().any(|v| v.get("shell") == Some(&Value::Bool(true))),
             window_titles: windows
                 .iter()
                 .filter(|w| norm_host(w.get("host")) == mine)
@@ -692,6 +697,33 @@ pub fn under_live_ancestor(state: &Value, config_host: &str, stale: &Stale) -> H
                 out.insert(row.id.clone());
                 break;
             }
+            up = parent[u];
+        }
+    }
+    out
+}
+
+/// Id всех предков тех строк, что прямо сейчас работают, — кому греть кеш,
+/// пока внизу дерева идёт работа (`auto_compact.rs`).
+///
+/// Держит живая строка с ходом агента или фоновой командой (`Row::working`),
+/// молчащая меньше `session_hours`: забытый фоновый сервер держит `shell`, пока
+/// жив процесс. Не `dim`: окна детей в режиме background свёрнуты всегда, а
+/// давнее сжатие не мешает работать. Отложенная ветка не держит никого.
+pub fn over_working_descendant(state: &Value, config_host: &str, stale: &Stale) -> HashSet<String> {
+    let rows = all_rows(state, &config_host.trim().to_lowercase(), "recent");
+    let parent = parent_index(&rows);
+    let snoozed_set = if stale.enabled { snoozed_in_tree(&rows, stale) } else { HashSet::new() };
+    let mut out = HashSet::new();
+    for (i, r) in rows.iter().enumerate() {
+        let snoozed = snoozed_set.contains(&r.id);
+        if !(r.live && r.working) || stale.is_stale(false, 0.0, r.last_activity, snoozed, 0.0) {
+            continue;
+        }
+        // Мёртвый посредник цепочку не рвёт, как в `under_live_ancestor`.
+        let mut up = parent[i];
+        while let Some(u) = up {
+            out.insert(rows[u].id.clone());
             up = parent[u];
         }
     }
@@ -1365,6 +1397,89 @@ mod tests {
             kin("kid", json!({"headId": "head", "agent": {"state": "idle", "updated": KIN_NOW - 9 * 3600}})),
         ]);
         assert_eq!(ids, ["kid"]);
+    }
+
+    fn over(sessions: Vec<Value>) -> Vec<String> {
+        over_with(sessions, &json!({}))
+    }
+
+    fn over_with(sessions: Vec<Value>, snooze: &Value) -> Vec<String> {
+        let stale = Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, now_s: KIN_NOW as f64, ..Stale::default() }
+            .with_snooze(snooze);
+        let mut ids: Vec<String> = over_working_descendant(&json!({"sessions": sessions}), "this-host", &stale)
+            .into_iter()
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    /// Head и ребёнок с правками `patch`.
+    fn brood(patch: Value) -> Vec<Value> {
+        let mut kid = kin("kid", json!({"headId": "head"}));
+        for (k, v) in patch.as_object().unwrap() {
+            kid[k] = v.clone();
+        }
+        vec![kin("head", json!({})), kid]
+    }
+
+    fn active() -> Value {
+        json!({"agent": {"state": "active", "updated": KIN_NOW - 60}})
+    }
+
+    #[test]
+    fn rabotayushchiy_rebyonok() {
+        assert_eq!(over(brood(active())), ["head"]);
+    }
+
+    #[test]
+    fn fonovaya_komanda() {
+        assert_eq!(over(brood(json!({"shell": true}))), ["head"]);
+    }
+
+    #[test]
+    fn ne_rabota() {
+        for state in ["idle", "review", "question"] {
+            assert!(over(brood(json!({"agent": {"state": state, "updated": KIN_NOW - 60}}))).is_empty(), "{state}");
+        }
+        let mut dead = active();
+        dead["live"] = json!(false);
+        assert!(over(brood(dead)).is_empty(), "мёртвый ребёнок");
+    }
+
+    #[test]
+    fn tishina_dva_chasa() {
+        let quiet = |ago: i64| brood(json!({"shell": true, "agent": {"state": "idle", "updated": KIN_NOW - ago}}));
+        assert!(over(quiet(7200)).is_empty());
+        assert_eq!(over(quiet(7199)), ["head"]);
+    }
+
+    #[test]
+    fn svyornutyy_i_szhatyy() {
+        let kid = json!({
+            "window": {"host": "this-host", "minimized": true},
+            "agent": {"state": "active", "updated": KIN_NOW - 700, "compactAt": KIN_NOW - 660},
+        });
+        assert_eq!(over(brood(kid)), ["head"]);
+    }
+
+    #[test]
+    fn vnuk_cherez_koordinatora() {
+        for head_live in [true, false] {
+            let chain = vec![
+                kin("grand", json!({})),
+                kin("head", json!({"headId": "grand", "live": head_live})),
+                kin("kid", json!({"headId": "head", "agent": {"state": "active", "updated": KIN_NOW - 60}})),
+            ];
+            assert_eq!(over(chain), ["grand", "head"], "head live: {head_live}");
+        }
+    }
+
+    #[test]
+    fn otlozhennaya_vetka() {
+        for id in ["head", "kid"] {
+            let snooze = json!({"active": {id: KIN_NOW + 60}});
+            assert!(over_with(brood(active()), &snooze).is_empty(), "отложен {id}");
+        }
     }
 
     #[test]

@@ -246,7 +246,8 @@ it. Snoozed rows are dimmed, so `hide dimmed windows` and tiling skip them,
 while a question or an unseen result still calls for you; `hide dimmed` keeps
 the sublist. Opening a snoozed session does not wake it. The picker does not
 keep the children of a snoozed session warm
-([Keep child sessions warm](settings.md)): they are compacted as usual.
+([Keep child sessions warm](settings.md)): they are compacted as usual. Nor does
+a snoozed branch keep its parents warm (**Keep parent sessions warm**).
 
 **`Unsnooze`** wakes the whole tree at once, silently. When the time runs out
 instead, the tree comes back and the taskbar button of the session you snoozed
