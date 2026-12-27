@@ -36,7 +36,11 @@
   "  fff — её форк ggg сжат (6500) раньше updated (7000), то есть продолжен:",
   "        порог обычный, строка остаётся;",
   "  hhh — молчит дольше порога по откату на mtime (6060): тусклость обязана",
-  "        считаться по нему же, а не по одной записи агента."
+  "        считаться по нему же, а не по одной записи агента;",
+  "  iii — молчит с 100 и сжата, но под ней работает jjj: остаётся. Метку",
+  "        workingBelow страница читает отсюда, а Rust считает сам и обязан",
+  "        поставить ровно её;",
+  "  jjj — работающий ребёнок iii без окна: в раскладку не идёт."
  ],
  "configHost": "desk-pc",
  "state": {
@@ -201,6 +205,41 @@
       "pid": 4242
      }
     ]
+   },
+   {
+    "id": "iii",
+    "title": "iota",
+    "cwd": "/p/i",
+    "mtime": 1,
+    "live": true,
+    "kind": "session",
+    "pid": 19,
+    "workingBelow": true,
+    "windows": [
+     {
+      "host": "desk-pc",
+      "pid": 4242
+     }
+    ],
+    "agent": {
+     "updated": 100,
+     "compactAt": 200
+    }
+   },
+   {
+    "id": "jjj",
+    "title": "kappa",
+    "cwd": "/p/j",
+    "mtime": 1,
+    "live": true,
+    "kind": "session",
+    "pid": 20,
+    "headId": "iii",
+    "windows": [],
+    "agent": {
+     "state": "active",
+     "updated": 13000
+    }
    }
   ]
  },
@@ -210,6 +249,7 @@
    "bbb",
    "hhh",
    "aaa",
+   "iii",
    "ccc"
   ],
   "cost": [
@@ -217,6 +257,7 @@
    "fff",
    "aaa",
    "hhh",
+   "iii",
    "ccc"
   ],
   "oldest": [
@@ -224,6 +265,7 @@
    "aaa",
    "fff",
    "hhh",
+   "iii",
    "ccc"
   ],
   "newest": [
@@ -231,12 +273,14 @@
    "aaa",
    "bbb",
    "hhh",
+   "iii",
    "ccc"
   ],
   "name": [
    "aaa",
    "bbb",
    "hhh",
+   "iii",
    "fff",
    "ccc"
   ]
@@ -250,22 +294,27 @@
  "expectedStale": {
   "recent": [
    "fff",
-   "aaa"
+   "aaa",
+   "iii"
   ],
   "cost": [
    "fff",
-   "aaa"
+   "aaa",
+   "iii"
   ],
   "oldest": [
    "aaa",
-   "fff"
+   "fff",
+   "iii"
   ],
   "newest": [
    "fff",
-   "aaa"
+   "aaa",
+   "iii"
   ],
   "name": [
    "aaa",
+   "iii",
    "fff"
   ]
  }

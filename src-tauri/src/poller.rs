@@ -12,8 +12,9 @@ pub const PANEL_TICK: Duration = Duration::from_secs(10);
 /// (125-141 мс процессора на ноутбуке), а раз в секунду меняться там нечему.
 /// Своё действие, показ, `poll_now` и трекер спрашивают его вне очереди.
 pub const LOCAL_TICK: Duration = Duration::from_secs(10);
-/// Как часто неизменный поток всё же сливается заново: метки продления
-/// (`auto_compact::mark_extend`) меняются со временем, а не с ответом.
+/// Как часто неизменный поток всё же сливается заново: метки строк
+/// (`auto_compact::mark_extend`, `place_order::mark_working_below`) меняются со
+/// временем, а не с ответом.
 const MARKS_REFRESH: Duration = Duration::from_secs(30);
 /// Нижний такт скрытого окна.
 pub const BACKGROUND_MIN: Duration = Duration::from_secs(60);
@@ -259,9 +260,11 @@ fn accept(
     // должна. Битый конфиг — без меток, о нём говорит статуслайн.
     if let Ok(config) = crate::load_config() {
         let snooze = crate::load_json("snooze.json").unwrap_or_default();
-        crate::auto_compact::mark_extend(&mut state, &config, &snooze, crate::auto_compact::now_sec());
+        let now = crate::auto_compact::now_sec();
+        crate::auto_compact::mark_extend(&mut state, &config, &snooze, now);
+        crate::place_order::mark_working_below(&mut state, &config, &snooze, now);
     }
-    let print = format!("{fp}\n{}", extend_marks(&state));
+    let print = stamped_print(&fp, &state);
     {
         let mut cache = cache.lock().unwrap();
         cache.state = Some(state);
@@ -347,7 +350,7 @@ enum Signal {
 struct Cache {
     state: Option<serde_json::Value>,
     error: String,
-    /// Отпечаток `state` без «сейчас», но с метками продления: по нему решается,
+    /// Отпечаток `state` без «сейчас», но с метками строк: по нему решается,
     /// слать ли окнам документ заново (`needs_state`).
     print: String,
 }
@@ -363,12 +366,15 @@ fn needs_state(sent: &mut Option<Stamp>, now: Stamp, force: bool) -> bool {
     full
 }
 
-/// Метки `autoExtend` (`auto_compact::mark_extend`): ставятся после отпечатка и
-/// меняются со временем, а странице о них узнать надо.
-fn extend_marks(state: &serde_json::Value) -> String {
-    let marked = state.get("sessions").and_then(|v| v.as_array()).into_iter().flatten()
-        .filter(|s| s.get("autoExtend").and_then(|v| v.as_bool()) == Some(true));
-    marked.filter_map(|s| s.get("id").and_then(|v| v.as_str())).collect::<Vec<_>>().join(" ")
+/// Отпечаток для окон: метки строк ставятся после `fingerprint` и меняются со
+/// временем, а странице о них узнать надо.
+fn stamped_print(fp: &str, state: &serde_json::Value) -> String {
+    let marked = |key: &str| {
+        let rows = state.get("sessions").and_then(|v| v.as_array()).into_iter().flatten()
+            .filter(|s| s.get(key).and_then(|v| v.as_bool()) == Some(true));
+        rows.filter_map(|s| s.get("id").and_then(|v| v.as_str())).collect::<Vec<_>>().join(" ")
+    };
+    format!("{fp}\n{}\n{}", marked("autoExtend"), marked("workingBelow"))
 }
 
 /// Тело `tick`: время ответа — странице по нему решать, стар ли список.
@@ -973,9 +979,17 @@ mod tests {
     }
 
     #[test]
-    fn extend_marks_name_the_marked_sessions_only() {
-        let state = serde_json::json!({"sessions": [{"id": "a", "autoExtend": true}, {"id": "b"}]});
-        assert_eq!(extend_marks(&state), "a");
+    fn the_print_changes_with_every_mark() {
+        let plain = serde_json::json!({"sessions": [{"id": "a"}, {"id": "b"}]});
+        let mut prints = vec![stamped_print("fp", &plain)];
+        for key in ["autoExtend", "workingBelow"] {
+            let mut state = plain.clone();
+            state["sessions"][0][key] = true.into();
+            prints.push(stamped_print("fp", &state));
+        }
+        assert_ne!(prints[0], prints[1]);
+        assert_ne!(prints[0], prints[2]);
+        assert_ne!(prints[1], prints[2]);
     }
 
     #[test]

@@ -864,6 +864,14 @@ test('метка продления кеша: только явное true', () 
   assert.strictEqual(row({ autoExtend: 'yes' }).autoExtend, false);
 });
 
+test('метка «под сессией работают»: только явное true', () => {
+  // `workingBelow` ставит Rust (`place_order::mark_working_below`).
+  const row = (extra) => buildSessionList({ sessions: [state(extra)], seen: {} })[0];
+  assert.strictEqual(row({ workingBelow: true }).workingBelow, true);
+  assert.strictEqual(row({}).workingBelow, false);
+  assert.strictEqual(row({ workingBelow: 'yes' }).workingBelow, false);
+});
+
 // Тихий режим звонка гасит у ребёнка только «не смотрели после записи», а
 // явное «непросмотрено» оставляет (решение Стаса 05.12) — строка несёт его
 // отдельным признаком, а `agentSeen` остаётся склейкой обоих для меню,
