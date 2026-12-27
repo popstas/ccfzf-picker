@@ -399,6 +399,7 @@ function notePage(reply) {
     answersZoom: 100,
     invoke: async (cmd, args) => { sent.push(JSON.parse(JSON.stringify(args.body))); return reply; },
     render: () => {},
+    renderKeeping: () => {},
     showNotice: () => {},
     leaveAnswers: () => {},
     goToNeighbour: () => {},
@@ -466,14 +467,13 @@ test('Alt+Q открывает комментарий и в русской ра�
   assert.strictEqual(ctx.answersState.picks.length, 0);
 });
 
-test('при открытом поле буквы и клики не отвечают, Enter сохраняет, а не шлёт', () => {
+test('при открытом поле буквы и Send не отвечают, Enter сохраняет, а не шлёт', () => {
   const { ctx, sent } = notePage({});
   ctx.answersDraft = { key: 's1', quote: 'x', at: 0 };
   const letter = key('KeyA', 'a');
   ctx.answersKeydown(letter);
   assert.strictEqual(letter.prevented, false, 'буква должна достаться полю');
   ctx.answersClick(click('ans-send'));
-  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
   assert.strictEqual(ctx.answersState.picks.length, 0);
   const newline = key('Enter', 'Enter', { shiftKey: true });
   ctx.answersKeydown(newline);
@@ -485,6 +485,122 @@ test('при открытом поле буквы и клики не отвеч�
   // Зажатый Enter после сохранения ответ не отправляет.
   ctx.answersKeydown(key('Enter', 'Enter', { repeat: true }));
   assert.deepStrictEqual(sent, []);
+});
+
+/** Страница с открытым полем и набранным в нём; `frame` — вместо кадра по умолчанию. */
+function typing(draft = {}, frame) {
+  const made = notePage({ result: 'sent', frame: { kind: 'none', id: 's1', waiting: [] } });
+  const { ctx } = made;
+  // Ctrl+клик шлёт со `stay`: отправка смотрит на pin окна.
+  ctx.pin = 'once';
+  if (frame) ctx.answersState = PickerAnswers.initialState(frame);
+  ctx.answersDraft = { key: 's1', quote: 'x', at: 0, ...draft };
+  ctx.answersBox.value = 'second';
+  made.focused = [];
+  ctx.answersBox.focus = opts => made.focused.push(!!opts?.preventScroll);
+  return made;
+}
+
+const TWO_NOTED = { ...TWO, notesOk: true };
+const sameDraft = ctx => [ctx.answersDraft?.key, ctx.answersBox.value];
+
+test('клик по варианту при открытом поле выбирает, поле и текст остаются', () => {
+  const { ctx, sent, focused } = typing({}, TWO_NOTED);
+  const scrolls = watchScrolls(ctx);
+  let kept = 0;
+  ctx.renderKeeping = () => kept++;
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  assert.deepStrictEqual(Array.from(ctx.answersState.picks, p => [p.n, p.letter]), [[1, 'b']]);
+  assert.deepStrictEqual(sameDraft(ctx), ['s1', 'second']);
+  assert.deepStrictEqual([sent, focused, scrolls.take(), kept], [[], [true], [], 1]);
+});
+
+test('остальные клики при открытом поле только возвращают в него фокус', () => {
+  for (const cls of ['ans-send', 'md-link', 'ans-q', 'ans-edit', 'ans-del']) {
+    const { ctx, sent, focused } = typing();
+    ctx.answersClick(click(cls, { q: '1', note: '0', url: 'https://example.com' }));
+    assert.deepStrictEqual([sent, focused, ctx.answersState.picks.length], [[], [false], 0], cls);
+    assert.deepStrictEqual(sameDraft(ctx), ['s1', 'second'], cls);
+    assert.strictEqual(ctx.answersNotes.get('s1').length, 1, cls);
+  }
+});
+
+test('протяжка по варианту и клик, пока ответ уходит, при открытом поле не выбирают', () => {
+  const drag = typing();
+  drag.ctx.window.getSelection = () => 'выделено';
+  drag.ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  const busy = typing();
+  busy.ctx.answersBusy = { id: 's1', version: 'v1' };
+  busy.ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  assert.deepStrictEqual([drag.ctx.answersState.picks.length, busy.ctx.answersState.picks.length], [0, 0]);
+});
+
+test('выделенное в самом поле клик по варианту не глушит', () => {
+  // Chrome при фокусе в textarea отдаёт её выделение через window.getSelection().
+  const { ctx } = typing();
+  let selected = '';
+  ctx.window.getSelection = () => selected;
+  ctx.answersBox.focus = () => { selected = 'eco'; };
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  assert.strictEqual(ctx.answersState.picks.length, 1);
+});
+
+test('двойной клик и Ctrl+клик при открытом поле шлют выбор вместе с набранным, один раз', async () => {
+  for (const send of [
+    ctx => dbl(ctx, { q: '1', letter: 'b' }),
+    ctx => ctx.answersClick({ ...click('ans-opt', { q: '1', letter: 'b' }), ctrlKey: true }),
+  ]) {
+    const { ctx, sent } = typing();
+    send(ctx);
+    assert.strictEqual(sent.length, 1);
+    assert.deepStrictEqual(sent[0].picks, [{ n: 1, letter: 'b' }]);
+    assert.strictEqual(sent[0].notes.split('second').length, 2, sent[0].notes);
+    assert.ok(sent[0].notes.includes('why'));
+    assert.strictEqual(ctx.answersDraft, null);
+    await flush();
+    assert.strictEqual(ctx.answersNotes.get('s1').length, 0);
+  }
+});
+
+test('свой ответ и вариант того же вопроса уходят оба', () => {
+  const { ctx, sent } = typing({ q: 1, quote: '' });
+  ctx.answersClick(click('ans-opt', { q: '1', letter: 'b' }));
+  assert.deepStrictEqual(sameDraft(ctx), ['s1', 'second']);
+  ctx.answersKeydown(key('Enter', 'Enter'));
+  ctx.answersClick(click('ans-send'));
+  assert.deepStrictEqual(sent[0].picks, [{ n: 1, letter: 'b' }]);
+  assert.ok(sent[0].notes.includes('second'));
+});
+
+test('поле уточнения: вариант выбирается, но клик не отправляет', () => {
+  const { ctx, sent } = typing({ q: 1, quote: '', clarify: true });
+  ctx.answersClick({ ...click('ans-opt', { q: '1', letter: 'b' }), ctrlKey: true });
+  assert.strictEqual(ctx.answersState.picks[0].letter, 'b');
+  dbl(ctx, { q: '1', letter: 'b' });
+  assert.deepStrictEqual([sent, sameDraft(ctx)], [[], ['s1', 'second']]);
+  assert.strictEqual(ctx.answersDraft.clarify, true);
+});
+
+test('поле комментария к выделенному в вопросе встаёт под блоком вопроса, а не на вариантах', () => {
+  const ctx = {
+    answersPanel: { scrollTop: 10, getBoundingClientRect: () => ({ top: 0 }) },
+    answersBox: { style: {} },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('placeBox'), ctx, { filename: 'sessions.html' });
+  const at = bottom => ({ getBoundingClientRect: () => ({ bottom }) });
+  const block = at(200);
+  const inQuestion = { parentElement: { closest: sel => (sel === '.ans-q' ? block : null) } };
+  const inMessage = { parentElement: { closest: () => null } };
+  const top = anchor => { ctx.placeBox(anchor); return ctx.answersBox.style.top; };
+  const range = (startContainer, endContainer, endOffset) => ({ ...at(50), startContainer, endContainer, endOffset });
+  assert.strictEqual(top(range(inQuestion, inQuestion, 3)), '214px');
+  assert.strictEqual(top(range(inMessage, inMessage, 3)), '64px');
+  // Тройной клик кончается в начале следующего блока (элемент, offset 0).
+  const next = { closest: () => at(400) };
+  assert.strictEqual(top(range(inQuestion, next, 0)), '214px');
+  // Узел (свой ответ, ✎) — как был.
+  assert.strictEqual(top(at(70)), '84px');
 });
 
 test('Esc отменяет черновик, уход с кадра — сохраняет набранное', () => {

@@ -1434,6 +1434,7 @@
      его из globalThis в момент загрузки. -->
 <script src="vendors.js"></script>
 <script src="state-shape.js"></script>
+<script src="state-patch.js"></script>
 <script src="session-agent.js"></script>
 <!-- stale-items до session-windows, session-windows до session-list: каждый
      берёт соседа из globalThis в момент загрузки — раскладка спрашивает у
@@ -3716,6 +3717,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // открыты окна и какому процессу они принадлежат. Пустой объект — рабочее
   // состояние, а не поломка: оконного трекера может не быть вовсе.
   let lastState = {};
+  // Номер документа в `lastState` (`rev` из poller.rs): заплатка годится только
+  // к своему. `askingFull` — полный документ уже спрошен, второй раз не просим.
+  let stateRev = 0;
+  let askingFull = false;
 
   /**
    * Достижима ли машина `host` — объявил ли её трекер http-адрес.
@@ -3921,6 +3926,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // перетаскиваемый узел подменился бы под указателем прямо в движении; в
     // широкой раскладке вдобавок пересобрался бы каркас блоков целиком.
     // Придержанный ответ применяется сразу после отпускания (endDrag).
+    // Ответ `poll_now` идёт своим каналом и может отстать от заплатки: старый
+    // документ не берётся — за ним приехали бы одни `tick`. У телефона номера нет.
+    if (payload && payload.rev < stateRev) return;
     if (drag) { heldState = payload; return; }
     const state = payload && payload.state;
     if (!state) {
@@ -3958,6 +3966,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // своём экране человеку нечего.
     snapshotRows = window.PickerSnapshots.snapshotsHere(state, CONFIG.windowHost);
     lastState = state;
+    stateRev = payload.rev;
     advanceSnoozeNow({ closedIds: closedSnoozeIds(state, payload), silent: true });
     sendWindowSets(state);
     regroup();
@@ -3971,6 +3980,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
     returnLostTask();
     paintAsk();
     countReopenAnswer();
+  }
+
+  /** Заплатки разошлись с документом страницы — берём полный. */
+  function askFull() {
+    if (askingFull) return;
+    askingFull = true;
+    invoke('poll_now').then(applyState).catch(() => {}).finally(() => { askingFull = false; });
+  }
+
+  /**
+   * Приехали только изменившиеся строки (`publish` в poller.rs). Документ
+   * собирается из прошлого и идёт той же дорогой, что полный.
+   */
+  function applyPatch(patch) {
+    if (patch.rev === stateRev) return;
+    // Под перетаскиванием не накладывается: следующая посчитана уже от этой, и
+    // после отпускания нужен полный (endDrag).
+    if (drag) { missedPatch = true; return; }
+    if (patch.base !== stateRev) { askFull(); return; }
+    applyState({ state: window.StatePatch.apply(lastState, patch), error: patch.error, rev: patch.rev });
   }
 
   /**
@@ -5367,7 +5396,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Поставить поле комментария под `anchor` (узел или диапазон). */
   function placeBox(anchor) {
-    const under = anchor.getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
+    // Выделенное в вопросе: поле — под всем его блоком, а не на вариантах. Тройной клик
+    // кончается в начале следующего блока — тогда вопрос берётся по началу.
+    const end = anchor.endOffset === 0 ? anchor.startContainer : anchor.endContainer;
+    const block = (end?.closest ? end : end?.parentElement)?.closest('.ans-q');
+    const under = (block || anchor).getBoundingClientRect().bottom - answersPanel.getBoundingClientRect().top;
     answersBox.style.top = `${under + answersPanel.scrollTop + 4}px`;
   }
 
@@ -5383,7 +5416,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     placeBox(anchor);
     answersBox.hidden = false;
     openAnswersSuggest(noteField);
-    answersBox.focus();
+    // Фокус сам центрировал бы поле и в низком окне увёл бы вопрос над ним из виду.
+    answersBox.focus({ preventScroll: true });
     answersBox.scrollIntoView({ block: 'nearest' });
     paintNotes();
   }
@@ -6155,7 +6189,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (answersBusy || answersEnding || sendingThis()) return;
       showPage(id, out.entry);
     }
-    render();
+    // Открытое поле остаётся под своим вопросом или цитатой.
+    if (answersDraft) renderKeeping();
+    else render();
     // Читали комментарий внизу или вопросов больше, чем влезает, — выбор
     // должен быть на виду. Клавиша, ничего не изменившая, чтение не сбивает.
     if (changed && !out.still) {
@@ -6213,15 +6249,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
       copyCode(copy);
       return;
     }
-    // Пока открыто поле, мышь не отвечает: Send ушёл бы без набираемого. Кроме `?`
-    // того же вопроса у поля уточнения — он отправляет, как Enter (Стас 26.12).
+    const el = e.target.closest('.ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    // При открытом поле мышь только выбирает вариант: Send ушёл бы без набираемого,
+    // прочее возвращает фокус в поле. `?` того же вопроса у поля уточнения отправляет,
+    // как Enter (Стас 26.12).
     if (answersDraft) {
       const again = answersDraft.clarify && e.target.closest('.ans-ask');
-      if (again && Number(again.dataset.q) === answersDraft.q) finishDraft(true);
-      else answersBox.focus();
-      return;
+      if (again && Number(again.dataset.q) === answersDraft.q) {
+        finishDraft(true);
+        return;
+      }
+      const pick = el?.classList.contains('ans-opt') && answersState.frame?.kind === 'choices';
+      // До focus: у поля своё выделение, и Chrome отдал бы его как выделение страницы.
+      const drag = !second && String(window.getSelection());
+      answersBox.focus(pick ? { preventScroll: true } : undefined);
+      if (!pick || drag || sendingThis()) return;
     }
-    const el = e.target.closest('.ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session, note, vault } = el.dataset;
@@ -6306,20 +6349,30 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Протяжка по тексту — выделение, а не выбор. Кнопки это не касается: клик
     // по ней выделения не снимает, и выделенный комментарий глушил бы Send.
     // Второй клик двойного слово выделил бы сам, если бы mousedown не погасил.
-    if (!send && !second && String(window.getSelection())) return;
+    if (!send && !second && !answersDraft && String(window.getSelection())) return;
     const num = v => (v === undefined ? undefined : Number(v));
     const stay = !!(e.ctrlKey || e.metaKey);
-    const out = window.PickerAnswers.onClick(answersState, {
+    const target = {
       send,
-      stay,
+      // С полем уточнения ответ не уходит — Ctrl+клику остаётся выбор.
+      stay: stay && !answersDraft?.clarify,
       q: num(el.dataset.q),
       letter: el.dataset.letter,
       option: num(el.dataset.option),
-    }, notesNow());
+    };
+    let out = window.PickerAnswers.onClick(answersState, target, notesNow());
+    if (answersDraft && out.send) {
+      // Уточнение в ответ не входит: отправка потеряла бы набранное.
+      if (answersDraft.clarify) return;
+      // Набранное — как по Enter, и в тот же ответ.
+      closeDraft(true);
+      out = window.PickerAnswers.onClick(answersState, target, notesNow());
+    }
     if (opt && !second) answersLastOpt = { id: frame.id, version: frame.version, key, sent: !!out.send };
     if (!out.handled) return;
     globalThis.used?.(window.Features.answersFeature(out, stay));
-    applyAnswers(out, { stay });
+    // Под набираемым панель к следующему вопросу не уезжает.
+    applyAnswers({ ...out, still: !!answersDraft }, { stay });
   }
 
   /** Набор в поле ответа `review` — в состояние и в черновик сессии. */
@@ -7270,6 +7323,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // подменился бы под указателем прямо в движении. В широкой раскладке
   // вдобавок менялся бы blocksShape, а это пересборка контейнеров целиком.
   let heldState = null;
+  // Пришла заплатка, пока тащили: после отпускания нужен полный документ.
+  let missedPatch = false;
   // Клик приходит после pointerup, и после настоящего перетаскивания он
   // свернул бы секцию, которую только что перенесли.
   let suppressClick = false;
@@ -7459,6 +7514,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // всегда — ответ с отказом или кривой формы кончается одним render(), и
     // перенос выглядел бы несработавшим до следующего удачного ответа.
     if (regroupAfter) regroup();
+    if (missedPatch) {
+      missedPatch = false;
+      askFull();
+    }
   }
 
   list.addEventListener('pointerdown', (e) => {
@@ -10027,6 +10086,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
     // Ответ агрегатора приезжает событием: опросом распоряжается Rust.
     await listen(`state-${ROLE}`, (event) => applyState(event.payload));
+    // Изменившийся документ — только отличиями от прошлого.
+    await listen(`patch-${ROLE}`, (event) => applyPatch(event.payload));
     // Тот же ответ при неизменном документе — только время.
     await listen(`tick-${ROLE}`, (event) => applyTick(event.payload));
     await listen('closed-waiting', (event) => applyClosedWaiting(event.payload));
