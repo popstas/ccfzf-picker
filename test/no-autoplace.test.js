@@ -128,5 +128,5 @@ test('оба входа спрашивают модификатор у OpenTrans
 
   const click = SESSIONS_HTML.match(/list\.addEventListener\('click',[\s\S]*?\n {2}\}\);/);
   assert.ok(click, 'обработчик клика не найден — тест сторожит не то');
-  assert.match(click[0], /choose\(\{ noAutoplace: window\.OpenTransport\.noAutoplaceWanted\(e\) \}\)/);
+  assert.match(click[0], /const noAutoplace = window\.OpenTransport\.noAutoplaceWanted\(e\);[\s\S]*choose\(\{ noAutoplace \}\);/);
 });

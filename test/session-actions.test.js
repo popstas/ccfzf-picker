@@ -129,30 +129,30 @@ test('информация о сессии есть всегда', () => {
   // таковую, а не про её окно, живость или каталог, и потому есть у любой
   // строки с настоящим id.
   const ids = availableActions({ id: 'a' }).map(a => a.id);
-  assert.deepStrictEqual(ids, ['comment', 'info']);
+  assert.deepStrictEqual(ids, ['show', 'comment', 'info']);
 });
 
 test('без конфига список действий прежний', () => {
   // Второй аргумент необязателен: вызов остаётся годным там, где конфига под
   // рукой нет.
   const row = { id: 'a', cwd: '/home/user/x' };
-  assert.deepStrictEqual(availableActions(row).map(a => a.id), ['new', 'terminal', 'comment', 'info']);
-  assert.deepStrictEqual(availableActions(row, {}).map(a => a.id), ['new', 'terminal', 'comment', 'info']);
+  assert.deepStrictEqual(availableActions(row).map(a => a.id), ['show', 'new', 'terminal', 'comment', 'info']);
+  assert.deepStrictEqual(availableActions(row, {}).map(a => a.id), ['show', 'new', 'terminal', 'comment', 'info']);
 });
 
 test('действия папки идут первыми, когда путь переводится', () => {
   const ids = availableActions({ id: 'a', cwd: '/home/user/x' }, CONFIGURED).map(a => a.id);
-  assert.deepStrictEqual(ids, ['editor', 'explorer', 'new', 'terminal', 'comment', 'info']);
+  assert.deepStrictEqual(ids, ['show', 'editor', 'explorer', 'new', 'terminal', 'comment', 'info']);
 });
 
 test('Ctrl+O: папка сессии в редакторе — тем же правилом, что действия папки', () => {
   // Пункт стоит там же, где настроенные действия: открывается путь на этой
   // машине, и без pathMap открывать нечего.
   const zed = availableActions({ id: 'a', cwd: '/home/user/x' }, CONFIGURED, { editorLabel: 'Zed' });
-  assert.deepStrictEqual(zed[0], { id: 'editor', label: 'Open in Zed' });
+  assert.deepStrictEqual(zed[1], { id: 'editor', label: 'Open in Zed' });
   // Пока Rust не ответил (или не нашёл ни одного редактора), подпись общая:
   // нажатие всё равно дойдёт до open_in_editor, и отказ тот назовёт словами.
-  const [plain] = availableActions({ id: 'a', cwd: '/home/user/x' }, CONFIGURED);
+  const [, plain] = availableActions({ id: 'a', cwd: '/home/user/x' }, CONFIGURED);
   assert.strictEqual(plain.label, 'Open in editor');
   const outside = availableActions({ id: 'a', cwd: '/etc/nginx' }, CONFIGURED).map(a => a.id);
   assert.ok(!outside.includes('editor'), 'путь не переводится — пункт вёл бы в никуда');
@@ -168,7 +168,7 @@ test('Ctrl+O: папка сессии в редакторе — тем же пр
 test('сессия вне общего дерева настроенных действий не получает', () => {
   // Пункт, открывающий несуществующую папку, хуже отсутствующего.
   const ids = availableActions({ id: 'a', cwd: '/etc/nginx' }, CONFIGURED).map(a => a.id);
-  assert.deepStrictEqual(ids, ['new', 'terminal', 'comment', 'info']);
+  assert.deepStrictEqual(ids, ['show', 'new', 'terminal', 'comment', 'info']);
 });
 
 test('настроенное действие доносит до меню свою подпись и клавишу', () => {
@@ -388,7 +388,7 @@ test('меню решено для каждого вида строки, а не
     zellij: 'home', snapshotId: 'snap-1',
   };
   const decided = {
-    interactive: ['editor', 'explorer', 'pr', 'unread', 'snooze', 'attach', 'new', 'terminal', 'comment', 'info'],
+    interactive: ['show', 'editor', 'explorer', 'pr', 'unread', 'snooze', 'attach', 'new', 'terminal', 'comment', 'info'],
     // Комментария у зелийной строки нет намеренно: настоящего id сессии у
     // неё не бывает, а комментарий ключуется именно им — общий список на
     // машине агрегатора хранится по id.
@@ -564,7 +564,7 @@ test('под Windows у своей строки не остаётся ни од�
   for (const id of SHELL_ITEMS) assert.ok(!ids.includes(id), `${id} остался: ${ids.join(',')}`);
   // Пустым меню при этом не становится: настроенное действие с папкой,
   // Answer, Snooze и «Session info» работают там как прежде.
-  assert.deepStrictEqual(ids, ['editor', 'explorer', 'answer', 'snooze', 'info']);
+  assert.deepStrictEqual(ids, ['show', 'answer', 'editor', 'explorer', 'snooze', 'info']);
 });
 
 test('под Windows строка с ssh-источника пункты сохраняет', () => {
@@ -751,7 +751,7 @@ test('Answer есть у любой строки сессии, только на
   // У строк без сессии (`child-strip`, `⋯`) нет id.
   assert.ok(!ids({ kind: 'tail' }).includes('answer'));
   const list = ids(base);
-  assert.strictEqual(list.indexOf('answer'), list.indexOf('unread') - 1);
+  assert.deepStrictEqual(list.slice(0, 2), ['show', 'answer']);
   assert.strictEqual(availableActions(base, {}, { os: 'windows' }).find(a => a.id === 'answer').label, 'Answer');
   // Счёт ждущих не расширен: расширено только меню.
   assert.strictEqual(canAnswerRow({ ...base, agentState: 'active' }), false);
@@ -872,8 +872,8 @@ test('Open in Codex и Open in Antigravity стоят сразу после де
   };
   const claudeIds = availableActions(claude, CONFIGURED, TYPES).map(a => a.id);
   assert.deepStrictEqual(
-    claudeIds.slice(0, 7),
-    ['editor', 'explorer', 'codex-new', 'agy-new', 'pr', 'plan', 'spec'],
+    claudeIds.slice(0, 8),
+    ['show', 'editor', 'explorer', 'codex-new', 'agy-new', 'pr', 'plan', 'spec'],
     `ssh Claude: ${claudeIds.join(',')}`,
   );
 
@@ -881,8 +881,8 @@ test('Open in Codex и Open in Antigravity стоят сразу после де
   const closedCodex = { ...claude, live: false, vendor: 'codex' };
   const codexIds = availableActions(closedCodex, CONFIGURED, TYPES).map(a => a.id);
   assert.deepStrictEqual(
-    codexIds.slice(0, 6),
-    ['editor', 'explorer', 'codex-new', 'agy-new', 'codex-continue', 'pr'],
+    codexIds.slice(0, 7),
+    ['show', 'editor', 'explorer', 'codex-new', 'agy-new', 'codex-continue', 'pr'],
     `ssh закрытый codex: ${codexIds.join(',')}`,
   );
 
@@ -890,8 +890,8 @@ test('Open in Codex и Open in Antigravity стоят сразу после де
   const closedAgy = { ...claude, live: false, vendor: 'agy' };
   const agyIds = availableActions(closedAgy, CONFIGURED, TYPES).map(a => a.id);
   assert.deepStrictEqual(
-    agyIds.slice(0, 6),
-    ['editor', 'explorer', 'codex-new', 'agy-new', 'agy-continue', 'pr'],
+    agyIds.slice(0, 7),
+    ['show', 'editor', 'explorer', 'codex-new', 'agy-new', 'agy-continue', 'pr'],
     `ssh закрытый agy: ${agyIds.join(',')}`,
   );
 
@@ -899,16 +899,16 @@ test('Open in Codex и Open in Antigravity стоят сразу после де
   const liveCodex = { ...claude, live: true, vendor: 'codex' };
   const liveCodexIds = availableActions(liveCodex, CONFIGURED, TYPES).map(a => a.id);
   assert.deepStrictEqual(
-    liveCodexIds.slice(0, 5),
-    ['editor', 'explorer', 'codex-new', 'agy-new', 'pr'],
+    liveCodexIds.slice(0, 6),
+    ['show', 'editor', 'explorer', 'codex-new', 'agy-new', 'pr'],
     `ssh живой codex: ${liveCodexIds.join(',')}`,
   );
 
   const liveAgy = { ...claude, live: true, vendor: 'agy' };
   const liveAgyIds = availableActions(liveAgy, CONFIGURED, TYPES).map(a => a.id);
   assert.deepStrictEqual(
-    liveAgyIds.slice(0, 5),
-    ['editor', 'explorer', 'codex-new', 'agy-new', 'pr'],
+    liveAgyIds.slice(0, 6),
+    ['show', 'editor', 'explorer', 'codex-new', 'agy-new', 'pr'],
     `ssh живой agy: ${liveAgyIds.join(',')}`,
   );
 

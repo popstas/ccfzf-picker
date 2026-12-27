@@ -171,7 +171,7 @@ test('второй клик двойного нажатия по ⋯ не поп
   assert.ok(handler, 'обработчик клика списка не найден — тест сторожит не то');
   const chosen = [];
   const ctx = {
-    menuOpen: false, suppressClick: false, tailClicked: false, active: 0,
+    menuOpen: false, suppressClick: false, tailClicked: false, active: 0, CONFIG: {},
     rows: [{ kind: 'tail' }, { kind: 'section' }, { kind: 'session' }],
     window: { OpenTransport: { noAutoplaceWanted: () => false } },
     openAnswers: () => {}, runAction: () => {}, phoneList: () => false, choose: () => chosen.push(ctx.rows[ctx.active].kind),

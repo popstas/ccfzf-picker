@@ -734,6 +734,17 @@
   держат строй. Сторож — «без колонки окна пустая колонка…» в
   `test/row-contract.test.js`.
 
+- **Значок автопилота — `autopilotMark`** (Стас 27.12): `always` (после имени),
+  `hoverName`, `hoverTime`, `never`. Только список: страница ставит
+  `#list[data-apmark]`, шапка Answer (`#answers`) зовёт тот же `sessionNameHtml`
+  и значок держит всегда. Наведение — CSS `.row:hover`, без перерисовки, и ничего
+  не двигает: `hoverName` прячет через `visibility` (место остаётся), а у
+  `hoverTime` элемент в `.meta` нулевой ширины и значок выходит в правый отступ
+  строки. Ширину ему не давать — колонки строк разъедутся. Рисунок один на
+  строку, меню и ask — `AUTOPILOT_SHAPE` в `picker-ask.js`. `choice()` в
+  `config-shape.js` приводит к нижнему регистру, поэтому этот ключ проверяется
+  `includes`.
+
 - **Статус задачи в строке** (`taskStatus` из `--state`, вид — `taskStatusList`).
   Разбор — `taskStatusOf` (session-list.js), разметка — `taskStatusHtml` и
   `taskStatusBarHtml` (session-glyph.js), место выбирает `sessionItem`. Метку

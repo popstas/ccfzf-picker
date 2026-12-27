@@ -152,6 +152,18 @@
     { value: 'black', label: 'Black' },
   ];
 
+  // Вторые половины `AUTOPILOT_MARKS` и `SESSION_CLICKS` из config-shape.js.
+  const AUTOPILOT_MARKS = [
+    { value: 'always', label: 'Always, after the name' },
+    { value: 'hoverName', label: 'On hover, after the name' },
+    { value: 'hoverTime', label: 'On hover, after the time' },
+    { value: 'never', label: 'Never' },
+  ];
+  const SESSION_CLICKS = [
+    { value: 'terminal', label: 'Show the session' },
+    { value: 'answer', label: 'Open Answer' },
+  ];
+
   // Вторая половина `VENDOR_MARKS` из config-shape.js.
   const VENDOR_MARKS = [
     { value: 'icon', label: 'Vendor icon' },
@@ -343,6 +355,14 @@
         { id: 'vendorMark', label: `Mark ${joinNames(vendorsApi.marked().map(v => v.name))} sessions with`, type: 'choice',
           default: 'icon', options: VENDOR_MARKS,
           hint: 'The mark stands after the session name in the list.' },
+        { id: 'autopilotMark', label: 'Autopilot mark in the list', type: 'choice',
+          default: 'always', options: AUTOPILOT_MARKS },
+        { id: 'sessionClick', label: 'Click on a session', type: 'choice',
+          default: 'terminal', options: SESSION_CLICKS,
+          hint: 'Answer is Windows only; a row without it opens as before.' },
+        { id: 'sessionCtrlClick', label: 'Ctrl+click on a session', type: 'choice',
+          default: 'terminal', options: SESSION_CLICKS,
+          hint: '“Show the session” here opens it on the display under the mouse.' },
         { id: 'pickerSize.narrow.width', label: 'List width', type: 'size',
           options: SIZE_CHOICES },
         { id: 'pickerSize.narrow.height', label: 'List height', type: 'size',
