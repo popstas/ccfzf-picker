@@ -79,6 +79,12 @@
     ...SIZE_CHOICES.slice(1).filter(o => o.value !== limit),
   ];
 
+  /** Чем открывать картинку или md из Answer и по `--view` (Rust, `wants_view`). */
+  const VIEW_WITH = [
+    { value: 'view', label: 'View window' },
+    { value: 'peek', label: 'PowerToys Peek' },
+  ];
+
   /**
    * Что умеет клик по иконке трея.
    *
@@ -475,6 +481,19 @@
         { id: 'answersParagraphSpacing', label: 'Paragraph spacing', type: 'text',
           decimal: true, default: 1.2,
           hint: 'Space between paragraphs in em, from 0 to 4. Headings get twice as much above.' },
+      ],
+    },
+    // Окно View: картинки и markdown вместо PowerToys Peek. Только Windows.
+    {
+      id: 'view',
+      title: 'View',
+      fields: [
+        { id: 'view.images', label: 'Open images in', type: 'choice', default: 'view', options: VIEW_WITH },
+        { id: 'view.markdown', label: 'Open markdown in', type: 'choice', default: 'view', options: VIEW_WITH },
+        { id: 'pickerSize.view.width', label: 'View width', type: 'size', options: SIZE_CHOICES,
+          hint: 'Default is 70% of the screen. Alt+Left/Right in the View window change it.' },
+        { id: 'pickerSize.view.height', label: 'View height', type: 'size', options: SIZE_CHOICES,
+          hint: 'Default is 85% of the screen. Alt+Up/Down in the View window change it.' },
       ],
     },
     // Строка статуса задачи в Answer. Здесь только ключи config.yaml; список

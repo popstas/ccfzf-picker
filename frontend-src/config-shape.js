@@ -172,7 +172,12 @@
       // Окно быстрого ввода задачи: та же ширина с границами, что у ответов,
       // с теми же умолчаниями; высоты нет — она растёт с текстом.
       ask: { width: 0, minWidth: 0, maxWidth: 0 },
+      // Окно View; Default (ноль) — 70% × 85% экрана, подставляет Rust.
+      view: { width: 0, height: 0 },
     },
+    // Чем открывать картинки и markdown: своим окном (`view`) или PowerToys
+    // Peek. Решает Rust (`wants_view`): всё, кроме `peek`, — своё окно.
+    view: { images: 'view', markdown: 'view' },
     // Модификаторы окна быстрого ввода задачи; разбор и встроенный список —
     // picker-ask.js. `modifiers: null` значит «ключа нет».
     ask: { modifiers: null },
@@ -413,6 +418,7 @@
       ask: {
         width: axis('ask', 'width'), minWidth: axis('ask', 'minWidth'), maxWidth: axis('ask', 'maxWidth'),
       },
+      view: { width: axis('view', 'width'), height: axis('view', 'height') },
     };
   }
 
@@ -604,6 +610,10 @@
       editor: nonEmpty(src.editor) ? src.editor.trim() : DEFAULTS.editor,
       editorSshRemote: src.editorSshRemote === true,
       pickerSize: normalizePickerSize(src.pickerSize),
+      view: {
+        images: src.view?.images === 'peek' ? 'peek' : 'view',
+        markdown: src.view?.markdown === 'peek' ? 'peek' : 'view',
+      },
       ask: normalizeAsk(src.ask),
       // Модель Ctrl+Enter окна ввода и запасная на случай, когда она совпала с основной.
       projectHotkeyShiftModel: modelName(src.projectHotkeyShiftModel),

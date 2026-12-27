@@ -221,6 +221,18 @@ pickerSize:
     width: 0
     minWidth: 0
     maxWidth: 0
+  # Окно View (картинки и markdown): 0 — 70% ширины и 85% высоты экрана.
+  # Alt+стрелки в нём пишут сюда.
+  view:
+    width: 0
+    height: 0
+
+# Чем открывать картинку или markdown по клику в Answer и по
+# `ccfzf-picker --view <путь>`: view — своим окном пикера, peek — PowerToys
+# Peek. Только Windows.
+view:
+  images: view
+  markdown: view
 
 # Модификаторы окна быстрого ввода задачи — переключатели под полем, дописывающие
 # команды в конец промпта. Ключа нет — встроенный список, тот, что ниже
