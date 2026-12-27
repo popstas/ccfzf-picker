@@ -304,6 +304,77 @@ test('клавиша срока равна числу часов, ` и ё — п
   }
 });
 
+// ── последний срок ──────────────────────────────────────────────────────────
+
+test('до первого выбора строки last нет, s гасится и ничего не откладывает', () => {
+  const { ctx, press, ctrlS, snoozed } = listPage([live('a1')]);
+  ctrlS();
+  assert.strictEqual(ctx.menuActions[0].id, 'snooze:30m');
+  assert.ok(press('KeyS', 's').prevented);
+  assert.deepStrictEqual([ctx.menuOpen, snoozed()], [true, []]);
+});
+
+test('после выбора из списка и из Custom строка last первой, s и ы откладывают на тот же срок', () => {
+  const cases = [
+    ['Digit8', null, 28800, '8h (last)'],
+    [null, '2h 30m', 9000, '2h 30m (last)'],
+    [null, '24', 86400, '24h (last)'],
+    [null, '18', 64800, '18h (last)'],
+  ];
+  for (const [code, custom, sec, label] of cases) {
+    for (const k of ['s', 'ы']) {
+      const { ctx, log, press, ctrlS } = listPage([live('a1'), live('a2')]);
+      ctrlS();
+      if (code) press(code, code.slice(5));
+      else {
+        log.custom = { value: custom };
+        press('Enter');
+        log.custom = null;
+      }
+      ctx.active = 1;
+      ctrlS();
+      const first = ctx.menuActions[0];
+      assert.deepStrictEqual([first.id, first.label, first.durationSec, ctx.menuActive], ['snooze:last', label, sec, 0]);
+      assert.ok(ctx.actionsList.innerHTML.includes(`${first.until} · s`), label);
+      const before = Math.floor(Date.now() / 1000);
+      assert.ok(press('KeyS', k).prevented, k);
+      const got = ctx.snoozeState.active.a2 - before;
+      assert.ok(got >= sec && got < sec + 60, `${label} ${k}: ${got}`);
+      assert.strictEqual(ctx.menuOpen, false);
+    }
+  }
+});
+
+test('совпавший с готовым пунктом срок всё равно стоит строкой, Enter берёт её', () => {
+  const { ctx, press, ctrlS, snoozed } = listPage([live('a1')]);
+  ctx.snoozeState = { active: {}, woken: {}, last: 7200 };
+  ctrlS();
+  assert.deepStrictEqual([...ctx.menuActions.slice(0, 2).map(a => a.id)], ['snooze:last', 'snooze:30m']);
+  assert.ok(ctx.menuActions.some(a => a.id === 'snooze:2h'));
+  press('Enter');
+  assert.deepStrictEqual(snoozed(), ['a1']);
+});
+
+test('s, s в Answer откладывает и ведёт к следующей, автоповтор — нет', () => {
+  const { ctx, log, press, snoozed } = page(FRAMES.review);
+  ctx.snoozeState = { active: {}, woken: {}, last: 3600 };
+  press('KeyS', 's');
+  assert.ok(press('KeyS', 's', { repeat: true }).prevented);
+  assert.deepStrictEqual([ctx.menuOpen, snoozed()], [true, []]);
+  press('KeyS', 's');
+  assert.deepStrictEqual(snoozed(), ['s1']);
+  assert.deepStrictEqual(log.loaded, ['s2']);
+});
+
+test('при открытом поле Custom s достаётся полю', () => {
+  const { ctx, press, ctrlS, snoozed } = listPage([live('a1')]);
+  ctx.snoozeState = { active: {}, woken: {}, last: 3600 };
+  ctrlS();
+  press('KeyC', 'c');
+  assert.ok(!press('KeyS', 's').prevented);
+  assert.deepStrictEqual([ctx.menuOpen, snoozed()], [true, []]);
+});
+
 test('цифры без срока и прочие буквы гасятся, экран остаётся', () => {
   const { ctx, press, ctrlS, snoozed, log } = listPage([live('a1')]);
   ctrlS();

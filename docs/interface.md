@@ -272,7 +272,11 @@ in the `^K` menu (or a right click), puts a session aside for a while. It is
 offered for live sessions of this machine only; on a session already snoozed it
 sets a new period. In answers mode the key is `s`, for the session on screen.
 The second screen lists `30m`, `1h`, `2h`, `3h`, `4h`, `6h` and `8h`, each with
-the time it ends, then `Custom…`. The key of a period is its number of hours:
+the time it ends, then `Custom…`. Once you have snoozed something, the first
+row is the last period you chose, such as `18h (last)`, with the key `s` / `ы`:
+`Enter` or `s` snoozes for that long again (the same duration, not the same end
+time), so `s`, `s` in answers mode puts several sessions aside in a row. Holding
+`s` down does not pick it. The key of a period is its number of hours:
 `1`, `2`, `3`, `4`, `6`, `8`, with `` ` `` / `ё` (the same physical key) for `30m`; `c` is `Custom…`. That key,
 `Enter` or a click picks one; `Esc`, `←`, `Backspace` or `← Back` returns to the
 menu, or closes the screen when a key opened it.
@@ -282,9 +286,9 @@ its child sessions are not marked. A turn the agent finishes during the snooze
 is unseen again. Cancelling the screen, `Unsnooze` and waking up leave the mark
 alone.
 
-`Custom…` turns its row into a text field: type `2h30m`, `2h 30m`, `90m` or `3h`
-(whole hours and minutes, not zero), the end time shows on the right, and `Enter`
-snoozes. Input that does not parse is highlighted and keeps the menu open; `Esc`
+`Custom…` turns its row into a text field: type `2h30m`, `2h 30m`, `90m`, `3h` or
+a bare number of hours such as `24` (whole hours and minutes, not zero), the end
+time shows on the right, and `Enter` snoozes. Input that does not parse is highlighted and keeps the menu open; `Esc`
 returns to the list of periods.
 
 A snoozed session and its whole tree of child sessions leave your live sessions

@@ -33,18 +33,20 @@
   }
 
   /**
-   * Срок, набранный руками: `2h30m`, `2h 30m`, `90m`, `3H` — в секунды.
-   * Всё прочее (голое число, дни, дроби, ноль) — `0`, то есть ошибка ввода.
+   * Срок, набранный руками: `2h30m`, `2h 30m`, `90m`, `3H` — в секунды, голое
+   * целое число — часы. Всё прочее (дни, дроби, ноль) — `0`, то есть ошибка ввода.
    */
   function parseSnoozeDuration(text) {
-    const m = String(text ?? '').trim().match(/^(?:(\d+)h)?\s*(?:(\d+)m)?$/i);
+    const raw = String(text ?? '').trim();
+    const m = (/^\d+$/.test(raw) ? `${raw}h` : raw).match(/^(?:(\d+)h)?\s*(?:(\d+)m)?$/i);
     if (!m) return 0;
     const sec = Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60;
     return positiveFinite(sec) ? sec : 0;
   }
 
   /**
-   * Привести сырой объект из `snooze.json` к чистой форме `{ active, woken }`.
+   * Привести сырой объект из `snooze.json` к чистой форме `{ active, woken, last? }`;
+   * `last` — последний выбранный срок в секундах.
    *
    * Отбрасываются любые нечисловые, неположительные и невалидные записи: файл
    * живёт на диске и может быть правлен руками или оборван старой версией.
@@ -69,7 +71,7 @@
         }
       }
     }
-    return { active, woken };
+    return positiveFinite(src.last) ? { active, woken, last: src.last } : { active, woken };
   }
 
   /**
@@ -86,6 +88,7 @@
     const until = nowSec + durationSec;
     if (!positiveFinite(until)) return next;
     next.active[id] = until;
+    next.last = durationSec;
     delete next.woken[id];
     return next;
   }
@@ -111,7 +114,7 @@
    * - старые `woken` (`nowSec - at >= pruneAfterSec`) вычищаются.
    */
   function advanceSnooze(state, nowSec, opts = {}) {
-    const { active, woken } = normalizeSnoozeState(state);
+    const { active, woken, ...rest } = normalizeSnoozeState(state);
     const closed = opts && opts.closedIds
       ? (opts.closedIds instanceof Set ? opts.closedIds : new Set(opts.closedIds))
       : null;
@@ -145,7 +148,7 @@
       }
     }
 
-    return { state: { active, woken }, changed };
+    return { state: { active, woken, ...rest }, changed };
   }
 
   /**

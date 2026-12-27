@@ -33,7 +33,7 @@ test('периоды snooze и TTL жёлтого мигания совпада�
   assert.strictEqual(SNOOZE_BLINK_TTL_SEC, 3600);
 });
 
-test('parseSnoozeDuration понимает часы и минуты, остальное — ошибка ввода', () => {
+test('parseSnoozeDuration понимает часы и минуты, голое число — часы, остальное — ошибка ввода', () => {
   const cases = {
     '2h30m': 9000,
     '2h 30m': 9000,
@@ -44,7 +44,11 @@ test('parseSnoozeDuration понимает часы и минуты, остал�
     '0m': 0,
     '0h0m': 0,
     abc: 0,
-    2: 0,
+    2: 7200,
+    24: 86400,
+    ' 24 ': 86400,
+    0: 0,
+    '2h 30': 0,
     '1d': 0,
     '1.5h': 0,
     '30m 2h': 0,
@@ -95,7 +99,7 @@ test('normalizeSnoozeState отбрасывает мусор, NaN, отрица�
 test('snoozeSession ставит дедлайн, снимает прошлый woken и не мутирует вход', () => {
   const prev = { active: {}, woken: { s1: { at: NOW - 10, blink: true } } };
   const next = snoozeSession(prev, 's1', 3600, NOW);
-  assert.deepStrictEqual(next, { active: { s1: NOW + 3600 }, woken: {} });
+  assert.deepStrictEqual(next, { active: { s1: NOW + 3600 }, woken: {}, last: 3600 });
   assert.deepStrictEqual(prev, { active: {}, woken: { s1: { at: NOW - 10, blink: true } } });
   // Негодные доводы состояние не портят.
   assert.deepStrictEqual(snoozeSession(next, '', 3600, NOW), next);
@@ -142,6 +146,20 @@ test('advanceSnooze переводит истёкшие в woken с мигани
   // Повторный прогон в ту же секунду без изменений.
   const again = advanceSnooze(res.state, NOW, { pruneAfterSec: 3600 });
   assert.strictEqual(again.changed, false);
+});
+
+test('last — последний выбранный срок: пишется при откладывании, переживает остальные ходы', () => {
+  const state = snoozeSession(null, 's1', 64800, NOW);
+  assert.strictEqual(state.last, 64800);
+  assert.strictEqual(snoozeSession(state, 's2', 0, NOW).last, 64800, 'отказ не меняет');
+  assert.strictEqual(snoozeSession(state, '', 60, NOW).last, 64800, 'отказ не меняет');
+  assert.strictEqual(snoozeSession(state, 's2', 60, NOW).last, 60);
+  assert.strictEqual(normalizeSnoozeState(state).last, 64800);
+  assert.strictEqual(unsnoozeSession(state, 's1', NOW).last, 64800);
+  assert.strictEqual(advanceSnooze(state, NOW + 70000).state.last, 64800);
+  for (const last of [0, -1, NaN, Infinity, '60', null, undefined]) {
+    assert.ok(!('last' in normalizeSnoozeState({ last })), String(last));
+  }
 });
 
 test('resolveSnoozed распространяет snooze на потомков произвольной глубины, а wakeAt — только на главную', () => {

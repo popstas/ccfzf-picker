@@ -7596,7 +7596,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     else closeMenu();
   }
 
-  /** Второй экран контекстного меню: выбор периода snooze, «Custom…» (`c`) и «← Back». */
+  /** Второй экран контекстного меню: последний срок (`s`), периоды snooze, «Custom…» (`c`) и «← Back». */
   function renderSnoozeMenu(data) {
     menuSubmenu = 'snooze';
     menuMainData = data;
@@ -7605,8 +7605,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const name = data.label ? sessionName(data) : shortPath(data.cwd || '') || 'Session';
     actionsTitle.textContent = `${name} — Snooze`;
     const durations = window.SessionSnooze.SNOOZE_DURATIONS;
+    const last = snoozeState.last;
+    const lastItem = last
+      ? [{ id: 'last', label: `${window.SessionSnooze.formatSnoozeRemaining(last, 0)} (last)`, sec: last, key: 's' }]
+      : [];
     menuActions = [
-      ...durations.map(d => ({
+      ...[...lastItem, ...durations].map(d => ({
         id: `snooze:${d.id}`,
         label: d.label,
         durationSec: d.sec,
@@ -9247,10 +9251,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
       else if (menuSubmenu === 'snooze' && !(e.ctrlKey || e.metaKey || e.altKey)) {
         e.preventDefault();
-        // По `code`, чтобы `c` и `` ` `` (`ё`) работали и в русской раскладке. У «← Back»
-        // клавиши нет; цифры без срока (0, 5, 7, 9) только гасятся.
+        // По `code`, чтобы `c`, `s` и `` ` `` (`ё`) работали и в русской раскладке. У «← Back»
+        // клавиши нет; цифры без срока (0, 5, 7, 9) только гасятся. Автоповтор `s` — тоже:
+        // в Answer экран открывает та же `s`, и удержание отложило бы на последний срок.
         const key = /^Digit\d$/.test(e.code) ? e.code.slice(5)
-          : e.code === 'KeyC' ? 'c' : e.code === 'Backquote' ? '`' : '';
+          : e.code === 'KeyS' && !e.repeat ? 's'
+            : e.code === 'KeyC' ? 'c' : e.code === 'Backquote' ? '`' : '';
         const index = menuActions.findIndex(a => a.key === key);
         if (index !== -1) {
           menuActive = index;
