@@ -1130,6 +1130,7 @@ function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit, pinMode) {
     hidden: { narrow: {}, wide: {} },
     // Седьмой — режим иерархии head-сессий, кнопка рядом с ^F.
     tree: Boolean(treeMode),
+    cards: false,
     childRows: 'full',
     // Восьмой — доли ширины широкой раскладки; ставят его настройки, а пишет
     // и пикер — при каждой смене сортировки.
@@ -1165,13 +1166,15 @@ test('saveUi пишет двухосный uiToggles, ось statusline не т�
     // Свёрнутых секций человек не трогал — обе половинки пусты.
     collapsed: { narrow: {}, wide: {} },
     // Порядка не назначал — тоже пусто, то есть «как по умолчанию».
-    order: { narrow: [], wide: [[], [], [], [], []], types: [] },
+    order: { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
     hidden: { narrow: {}, wide: {} },
     // Иерархию не включали — режим выключен.
     tree: false,
     childRows: 'full',
     // Переключатель ширины не трогали — поровну.
     wideSplit: 'equal',
+    // Карточки не включали.
+    cards: false,
     // answersZoom, answersDrafts и ask пишут окна answers и ask.
     pin: 'off',
   });
@@ -1463,7 +1466,9 @@ test('окно настроек знает все галки пикера и н�
   // прочитанное, а таблица галок читает `ui.toggles[key].statusline` без
   // предохранителя. Подпись без умолчания уронила бы отрисовку вкладки UI.
   assert.deepStrictEqual(
-    settings.defaults.sort(),
+    // showAutopilot — только ось answer: в list у него выбор вида
+    // (autopilotMark), галки в пикере нет.
+    settings.defaults.filter(key => key !== 'showAutopilot').sort(),
     [...settings.toggles, ...settings.filters].sort(),
   );
 });
@@ -1541,7 +1546,7 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
     'refreshSnoozeResolved(nowSec, sourceRows)', 'snoozeOptsFor(row)');
   let opts = null;
   const ctx = {
-    phoneList: () => false,
+    phoneList: () => config.phone === true,
     ROLE: 'picker',
     window: {
       StaleItems,
@@ -1571,7 +1576,9 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
     localUnread: {},
     sortMode: 'recent',
     groups: [],
-    order: { narrow: [], wide: [], types: config.typeOrder || [] },
+    order: { narrow: [], wide: [], types: config.typeOrder || [], statuses: config.statusOrder || [] },
+    cards: config.cards === true,
+    bellMode: 'noChildren',
     paintSort: () => {},
     paintToggles: () => {},
     render: () => {},
@@ -2118,11 +2125,12 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   // разошлась бы с настоящим правилом молча.
   const source = pageFunctions(
     'markToggleId(row)', 'rowKey(session)', 'snoozeOptsFor(row)', 'snoozeBadgeHtml(session, nowSec)',
-    'nameTagsHtml(session, depth)', "sessionNameHtml(session, depth, tail = '', title = '', mark = '')",
-    'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec)', 'subheadItem(row)',
+    'nameTagsHtml(session, depth)', "sessionNameHtml(session, depth, tail = '', title = '', mark = '', showId = toggles.showId)",
+    'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec, shown = toggles)', 'subheadItem(row)',
     'sublistGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
-    'sectionsFor(mode, query)', 'layoutName()', 'childDotsHtml(children)', 'childStripItem(row, nowSec)');
+    'sectionsFor(mode, query)', 'layoutName()', 'childDotsHtml(children)', 'childStripItem(row, nowSec)',
+    'isCard(session)', 'cardPart(session)', 'cardHtml(session, index, nowSec, depth, compact, markable, stale)');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
   // Та же подстановка умолчания, что и в renderProjectRows: тест, назвавший
   // только stale.enabled, не должен молча получить погашенную галку.
@@ -2138,6 +2146,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       SessionWindows,
       SessionTree,
       SessionSnooze,
+      StatusGroups: require('../frontend-src/status-groups'),
       // sectionsFor спрашивает activeFilters, прятать ли погашенные проекты.
       SessionGroups: Groups,
     },
@@ -2158,6 +2167,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     childRows: extra.childRows || 'full',
     expandedChildren: extra.expandedChildren || new Set(),
     openTails: new Set(),
+    cards: Boolean(extra.cards),
     sessionName: Glyph.sessionName,
     fullscreen: Boolean(extra.fullscreen),
     // Режим звонка WezTerm страницы: им sessionItem красит кружки детей.
@@ -2172,7 +2182,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     hidden: { narrow: {}, wide: {} },
     // Своя машина — только когда тест её назвал: остальные тесты стоят на
     // прежнем «машина не названа», и отказ от неё их не касается.
-    // `payload` — прочие доводы сборки групп (groupByProjectType): тест,
+    // `payload` — прочие доводы сборки групп (groupBy): тест,
     // не назвавший их, получает прежнее умолчание.
     groups: buildSessionsPayload(state, 'recent',
       extra.configHost || extra.payload
@@ -3301,16 +3311,18 @@ test('shell: ответ старого ccfzf без поля — строка б
 });
 
 test('regroup подаёт порядок типов из ui.json (order.types) в buildSessionsPayload', () => {
-  const opts = regroupWith(true, {}, undefined, {}, { groupByProjectType: true, typeOrder: ['home', 'work'] });
+  const opts = regroupWith(true, {}, undefined, {}, { groupSessions: 'projectType', typeOrder: ['home', 'work'] });
   assert.deepStrictEqual([...opts.typeOrder], ['home', 'work']);
 });
 
-test('regroup подаёт CONFIG.groupByProjectType в buildSessionsPayload', () => {
-  assert.strictEqual(regroupWith(true, {}, undefined, {}, { groupByProjectType: true }).groupByProjectType, true);
-  assert.strictEqual(regroupWith(true, {}, undefined, {}, {}).groupByProjectType, false);
+test('regroup подаёт группировку, порядок групп по статусу и режим звонка', () => {
+  const config = { groupSessions: 'status', statusOrder: ['idle'] };
+  const opts = regroupWith(true, {}, undefined, {}, config);
+  assert.strictEqual(opts.groupBy, 'status');
+  assert.deepStrictEqual([...opts.statusOrder], ['idle']);
+  assert.strictEqual(opts.bellMode, 'noChildren');
   // Раскладка, а не отсев: запрос её не отменяет.
-  assert.strictEqual(regroupWith(true, {}, { mode: 'sessions', query: 'x' }, {}, { groupByProjectType: true })
-    .groupByProjectType, true);
+  assert.strictEqual(regroupWith(true, {}, { mode: 'sessions', query: 'x' }, {}, config).groupBy, 'status');
 });
 
 test('галки hide dimmed windows и dim stale пересылают набор панели задач сразу, hide dimmed — нет', () => {
@@ -3442,7 +3454,7 @@ test('строка сессии из worktree несёт значок, а под
 
 test('ребёнок head в worktree встаёт под head в секции его типа', () => {
   const { items } = renderSessionRows(worktreeFamily(), '', null, null, true,
-    { payload: { groupByProjectType: true } });
+    { payload: { groupBy: 'projectType' } });
   // Секция home держит head и ребёнка подряд, ребёнок — с отступом; work —
   // своя секция, и ребёнок туда не уехал.
   const keys = items.map(i => i.key);
@@ -4109,7 +4121,7 @@ test('статус задачи: длинное название режется 
 });
 
 test('статус задачи: шапка Answer рисует имя без метки', () => {
-  assert.match(SESSIONS_HTML, /const name = sessionNameHtml\(row, 0\);/);
+  assert.match(SESSIONS_HTML, /const name = sessionNameHtml\(\s*[^;]*?, 0, '', '', '', false\);/);
 });
 
 test('значок автопилота после возраста — только при autopilotMark: hoverTime', () => {
@@ -4142,4 +4154,118 @@ test('клик и Ctrl+клик ведут в Answer по своим настр�
   // Без пункта Answer (проект, снимок, zellij, мак) строка открывается как раньше.
   assert.deepStrictEqual(click({ sessionClick: 'answer', sessionCtrlClick: 'answer' }, false, null), ['choose']);
   assert.deepStrictEqual(click({ sessionClick: 'answer', sessionCtrlClick: 'answer' }, true, null), ['choose:here']);
+});
+
+// ── вид карточками (`^J`) ────────────────────────────────────────────────
+const CARD_TOGGLES = {
+  showPaths: true, showId: true, showModel: true, showCost: true, showContext: true, showCache: true,
+  showPrompts: true, showPrompt: true, showAnswer: true, showComment: true, showTask: true,
+  showTodo: true, showEvent: true, showWindowHost: true,
+};
+const cardSession = extra => aggregatorSession({
+  title: 'demo-session', cwd: '/home/user/projects/shop', prompts: 4,
+  plan: '/p/plan.md', comment: 'после обеда', task: { text: 'Разобрать папку', more: 2 },
+  todo: [{ label: 'next', done: 1, todo: 3 }], wait: { kind: 'other', ask: 'ждём Юлю' },
+  agent: { state: 'idle', updated: NOW - 60, prompt: 'сделай', summary: 'сделал', costUsd: 6,
+    contextPct: 40, contextTokens: 98000, pr_url: 'https://github.com/o/r/pull/12' },
+  ...extra,
+});
+const render = (session, toggles = CARD_TOGGLES, extra = { cards: true }) =>
+  renderSessionRows({ ok: true, sessions: [session], seen: { [session.id]: NOW } }, '', { ...toggles }, undefined, false, extra)
+    .items.filter(item => item.html.includes('data-index') && !item.html.includes('row section'))
+    .map(item => item.html).join('');
+
+test('карточка: строки по порядку макета', () => {
+  const html = render(cardSession({ shell: true, shellCmd: 'npm test' }));
+  assert.match(html, /^<div class="row session card[^"]*"/);
+  const order = ['Разобрать папку', 'class="more">+2', 'class="pr"', 'class="docs"', 'class="meta"',
+    'class="todo', 'class="ctx', 'class="prompts"', 'class="l2"', 'class="chip turn-c-green', '>ждём Юлю<',
+    'class="prompt"', 'class="summary">сделал', 'class="bgshell"', 'class="comment"', 'class="l3"',
+    'class="who">demo-session', 'class="cost"', 'class="sid"'];
+  let at = 0;
+  for (const piece of order) {
+    const next = html.indexOf(piece, at);
+    assert.ok(next >= 0, `${piece} нет после позиции ${at}: ${html}`);
+    at = next;
+  }
+  assert.ok(!html.includes('tstat'), 'taskStatusList на карточку не влияет');
+});
+
+test('карточка: статус всегда, ответ не повторяет строку 2, без задачи имя в первой', () => {
+  const html = render(cardSession({ wait: undefined, task: undefined, shell: false }));
+  assert.match(html, /class="chip turn-c-grey"[^>]*>Idle</);
+  assert.match(html, /class="say">сделал</);
+  assert.ok(!html.includes('class="summary"'), 'ответ уже стоит во второй строке');
+  assert.ok(html.indexOf('class="label">demo-session') < html.indexOf('class="l2"'));
+  assert.ok(!html.includes('class="who"'));
+});
+
+test('карточка: каждая галка list убирает свой элемент', () => {
+  const session = cardSession({ task: { text: 'Разобрать папку' } });
+  for (const [key, piece] of [['showId', 'class="sid"'], ['showCost', 'class="cost"'], ['showContext', 'class="ctx'],
+    ['showPrompts', 'class="prompts"'], ['showPrompt', 'class="prompt"'], ['showAnswer', 'class="summary"'],
+    ['showComment', 'class="comment"'], ['showTask', 'Разобрать папку'], ['showTodo', 'class="todo'],
+    ['showPaths', ' · shop<'], ['showEvent', 'class="state"']]) {
+    assert.ok(render(session).includes(piece), `${key}: ${piece} не нарисован`);
+    assert.ok(!render(session, { ...CARD_TOGGLES, [key]: false }).includes(piece), `${key} не убрал ${piece}`);
+  }
+  assert.strictEqual(render(session, CARD_TOGGLES, { cards: true, taskStatusList: 'bar' }), render(session));
+});
+
+test('карточкой становится только живая сессия, не находка; cards: false — строка прежняя', () => {
+  const session = cardSession();
+  assert.strictEqual(render(session, CARD_TOGGLES, { cards: false }), render(session, CARD_TOGGLES, {}));
+  assert.ok(!render(session, CARD_TOGGLES, {}).includes(' card'));
+  assert.ok(!render(cardSession({ live: false })).includes(' card'), 'закрытая');
+  assert.ok(!render(session, CARD_TOGGLES, { cards: true, found: { who: 'you', before: '', match: 'x', after: '' } })
+    .includes(' card'), 'находка');
+  const zellij = renderSessionRows({ ok: true, sessions: [], zellij: [{ name: 'home', created: 50 }], seen: {} },
+    '', { ...CARD_TOGGLES }, undefined, false, { cards: true }).items;
+  assert.ok(!zellij.some(item => item.html.includes(' card')), 'zellij');
+});
+
+test('карточка: тон you и review классом', () => {
+  assert.match(render(cardSession({ agent: { state: 'question', updated: NOW + 60, question: 'Что?' } })),
+    /class="row session card[^"]* tone-you/);
+  assert.match(render(cardSession({ agent: { state: 'review', updated: NOW + 60 } })),
+    /class="row session card[^"]* tone-review/);
+});
+
+test('карточка: compact-ребёнок без текста, minimal и субагенты — части карточки родителя', () => {
+  const state = { ok: true, seen: {}, sessions: [
+    cardSession({ id: 'h', title: 'head', agent: { state: 'question', updated: NOW + 60, question: 'Что?' },
+      subagents: [{ id: 's', description: 'ревью', state: 'running' }] }),
+    cardSession({ id: 'k', title: 'kid', headId: 'h', head: 'head', wait: undefined }),
+  ] };
+  const draw = childRows => renderSessionRows(state, '', { ...CARD_TOGGLES }, undefined, true,
+    { cards: true, childRows }).items.map(item => item.html);
+  const kid = draw('compact').find(h => h.includes('class="who">kid'));
+  assert.ok(kid.includes('class="chip') && !kid.includes('class="say"') && !kid.includes('class="summary"'), kid);
+  assert.ok(draw('full').find(h => h.includes('class="who">kid')).includes('class="say"'));
+  const minimal = draw('minimal');
+  const strip = minimal.find(h => h.includes('child-strip'));
+  assert.match(strip, /class="row child-strip card-part tone-you[^"]*" data-index="\d+" style="--depth: 0"/);
+  assert.match(strip, /class="child-dot" data-child="0" data-id="k"/);
+  assert.match(minimal.find(h => h.includes('subagent-row')), /class="subagent-row running card-part tone-you" data-index="\d+" style="--depth: 0"/);
+  const flat = renderSessionRows(state, '', { ...CARD_TOGGLES }, undefined, true, { childRows: 'minimal' }).items;
+  assert.ok(!flat.some(item => item.html.includes('card-part')), 'в списке части не помечаются');
+});
+
+test('в карточках regroup передаёт fifo; в списке и на телефоне — нет', () => {
+  const fifo = config => regroupWith(true, {}, undefined, {}, config).fifo;
+  assert.strictEqual(fifo({ cards: true }), true);
+  assert.strictEqual(fifo({}), false);
+  assert.strictEqual(fifo({ cards: true, phone: true }), false);
+});
+
+test('showAge снят в list — возраста нет в строке и на карточке, у проекта остаётся', () => {
+  const off = { ...CARD_TOGGLES, showAge: false };
+  const session = cardSession();
+  assert.ok(render(session, CARD_TOGGLES, {}).includes('class="age"'));
+  assert.ok(!render(session, off, {}).includes('class="age"'));
+  assert.ok(!render(session, off).includes('class="age"'));
+  const out = renderProjectRows([{ path: '/home/user/projects/shop', name: 'shop', sessions: 2, mtime: NOW - 60 }],
+    '', { ...off });
+  const project = JSON.stringify(out);
+  assert.match(project, /class=\\"age\\"/);
 });

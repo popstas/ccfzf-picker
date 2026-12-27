@@ -162,6 +162,7 @@
     showWindowHost: 'window host', showTerminalIcon: 'terminal icon',
     // Размер сессии: сколько раз человек в ней писал.
     showPrompts: 'prompts',
+    showAge: 'last turn age',
     // Колонка строки проекта, а не сессии — единственная такая в списке. В
     // таблице она всё равно наравне с соседями: вкладка распоряжается осями
     // показа, а не тем, каким видам строк колонка достаётся.
@@ -207,14 +208,16 @@
       showTaskTitle: { list: false, statusline: false },
       showHotkey: { list: true, statusline: false },
       showEvent: { list: false, statusline: false },
-      showId: { list: false, statusline: true },
+      showId: { list: false, statusline: true, answer: false },
       showModel: { list: true, statusline: false },
       showCost: { list: false, statusline: false },
-      showContext: { list: true, statusline: true },
-      showCache: { list: true, statusline: false },
+      showContext: { list: true, statusline: true, answer: 'list' },
+      showCache: { list: true, statusline: false, answer: 'list' },
       showWindow: { list: true, statusline: false },
       showWindowHost: { list: true, statusline: false },
-      showPrompts: { list: true, statusline: false },
+      showPrompts: { list: true, statusline: false, answer: 'list' },
+      showAge: { list: true, statusline: false, answer: true },
+      showAutopilot: { list: true, statusline: false, answer: true },
       showTodo: { list: true, statusline: false },
       onlyWindow: { list: false, statusline: false },
       showAll: { list: false, statusline: true },
@@ -855,6 +858,7 @@
     statusline: 'Show this toggle in the status line at the bottom of the picker',
     list: 'Show this column in the list',
     enabled: 'Apply this filter to the list',
+    answer: 'Show this in the Answer header',
   };
 
   // Иконка на строку — шрифтовый знак, тем же приёмом, что и у пунктов меню
@@ -888,6 +892,8 @@
     showWindowHost: '⌂',
     showTerminalIcon: '⌨',
     showPrompts: '🗨︎',
+    showAge: '◷',
+    showAutopilot: '⟳',
     // Тот же знак, каким колонку открывает сама строка (todoHtml в
     // session-glyph.js) и каким её печатает статуслайн агента
     // (statusline-block.sh): счёт у всех трёх один и тот же файл.
@@ -1086,10 +1092,25 @@
         ? '<td></td>'
         : `<td><input type="checkbox" data-axis="statusline" data-key="${key}"${
           ui.toggles[key].statusline ? ' checked' : ''} title="${esc(AXIS_HINTS.statusline)}"></td>`;
+      // Оси answer нет у ключа — ячейка пустая, а не мёртвая галка.
       return `<tr><td><span class="col-icon">${esc(COLUMN_ICONS[key] || '')}</span>${labelHtml}</td>`
         + `<td><input type="checkbox" data-axis="list" data-key="${key}"${
           ui.toggles[key].list ? ' checked' : ''} title="${esc(AXIS_HINTS.list)}"></td>`
-        + statuslineCell + '</tr>';
+        + statuslineCell + answerCell(key) + '</tr>'
+        // Следом за возрастом — autopilot: в list у него не галка, а вид значка.
+        + (key === 'showAge' ? autopilotRow() : '');
+    };
+    const answerCell = key => (ui.toggles[key]?.answer === undefined ? '<td></td>'
+      : `<td><input type="checkbox" data-axis="answer" data-key="${key}"${
+        ui.toggles[key].answer ? ' checked' : ''} title="${esc(AXIS_HINTS.answer)}"></td>`);
+    const autopilotRow = () => {
+      const field = PAGES.find(p => p.id === 'columns').fields[0];
+      const options = field.options.map(o => `<option value="${esc(o.value)}"${
+        o.value === fields.autopilotMark ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
+      return `<tr><td><span class="col-icon">${esc(COLUMN_ICONS.showAutopilot)}</span>`
+        + `${hinted('autopilot', field.label)}</td>`
+        + `<td><select data-field="autopilotMark">${options}</select></td><td></td>`
+        + answerCell('showAutopilot') + '</tr>';
     };
     const th = (label, hint) => `<th title="${esc(hint)}">${esc(label)}</th>`;
     // hide dimmed windows — только на Windows, как и в статуслайне пикера
@@ -1111,6 +1132,7 @@
     const groupTable = (title, keys, listHeadCell) => '<div class="field axes-group">'
       + `<label>${esc(title)}</label><table class="axes"><tr><th>Column</th>`
       + (listHeadCell || th('list', AXIS_HINTS.list)) + th('statusline', AXIS_HINTS.statusline)
+      + th('answer', AXIS_HINTS.answer)
       + '</tr>' + keys.map(row).join('') + '</table></div>';
     return groupTable('Recommended', RECOMMENDED_KEYS, recommendedHead)
       + groupTable('Other', otherKeys)
@@ -1754,9 +1776,16 @@
         // из него же — иначе на экране остались бы отметки, которых в файле
         // уже нет.
         ui = fresh;
+        const focused = document.activeElement?.dataset?.field;
         renderPage();
+        if (focused) page.querySelector(`[data-field="${focused}"]`)?.focus();
         document.getElementById('status').textContent = 'saved';
-      } else {
+      }
+      // Остальные вкладки пишут config.yaml; Columns — только когда его поле
+      // (autopilotMark) расходится с файлом. По значению, а не по dirtyFields:
+      // пометка очищается до записи, и после отказа повтор молча ничего не писал.
+      if (current !== 'panels' && (current !== 'columns'
+        || fields.autopilotMark !== configToFields(config).autopilotMark)) {
         // Проверка до записи: сохранённый пустой sshHost оставил бы человека
         // с пикером, который не работает и не говорит почему.
         const problems = validate(fields, hotkeyDefaults);

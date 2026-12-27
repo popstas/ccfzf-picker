@@ -79,6 +79,9 @@ async function saveUiTab({ onDisk, snapshot, dirty }) {
     current: 'columns',
     ui: snapshot,
     dirtyAxes,
+    dirtyFields: new Set(),
+    config: {}, fields: require('../frontend-src/settings-form').configToFields({}),
+    configToFields: require('../frontend-src/settings-form').configToFields,
     renderPage: () => {},
   };
   vm.createContext(ctx);
@@ -178,6 +181,9 @@ function axesHtml(os = 'Win32') {
     ui: defaults(),
     window: { TerminalPresets: require('../frontend-src/terminal-presets') },
     platform: () => os,
+    // Строка autopilot берёт поле у формы.
+    PAGES: require('../frontend-src/settings-form').PAGES,
+    fields: { autopilotMark: 'always' },
   };
   vm.createContext(ctx);
   vm.runInContext(`${src}\nvar out = axesTableHtml();`, ctx, { filename: 'settings.html' });
@@ -1674,4 +1680,99 @@ test('строка Replace гаснет при любой правке хотк�
   const src = sourceOf(/\n {2}function setHotkey\(id, combo\) \{[\s\S]*?\n {2}\}\n/, 'setHotkey');
   assert.match(src, /\.hotkey-confirm/);
   assert.match(src, /hidden = true/);
+});
+
+// ── колонка answer и строка autopilot на вкладке Columns ─────────────────
+const rowOf = (html, key) => html.split('<tr>').find(row => row.includes(`data-key="${key}"`));
+
+test('колонка answer — галка только у ключей с этой осью, у прочих пустая ячейка', () => {
+  const html = axesHtml();
+  for (const key of ['showId', 'showContext', 'showCache', 'showPrompts', 'showAge']) {
+    assert.match(rowOf(html, key), /data-axis="answer"/, key);
+  }
+  assert.ok(!rowOf(html, 'showCost').includes('data-axis="answer"'));
+  assert.match(rowOf(html, 'showCost'), /<td><\/td><\/tr>/);
+  assert.match(html, /title="Show this in the Answer header">answer<\/th>/);
+});
+
+test('строка autopilot: list — выбор из четырёх, statusline пусто, answer галкой', () => {
+  const row = axesHtml().split('<tr>').find(r => r.includes('data-field="autopilotMark"'));
+  assert.ok(row, 'строки autopilot нет');
+  assert.strictEqual(row.match(/<option /g).length, 4);
+  assert.match(row, /<\/select><\/td><td><\/td><td><input type="checkbox" data-axis="answer" data-key="showAutopilot" checked/);
+});
+
+test('autopilotMark — поле вкладки Columns, с Window popup ушло', () => {
+  const { PAGES } = require('../frontend-src/settings-form');
+  const ids = id => PAGES.find(p => p.id === id).fields.map(f => f.id);
+  assert.ok(ids('columns').includes('autopilotMark'));
+  assert.ok(!ids('window').includes('autopilotMark'));
+});
+
+test('сохранение вкладки Columns: autopilotMark — в config.yaml, оси — в ui.json', async () => {
+  const calls = [];
+  const status = { className: '', textContent: '' };
+  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  let config = { autopilotMark: 'always' };
+  const fields = { ...configToFields(config), autopilotMark: 'never' };
+  const snapshot = defaults();
+  snapshot.toggles.showAge = { ...snapshot.toggles.showAge, answer: false };
+  const ctx = {
+    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    document: { getElementById: () => status, documentElement: { dataset: {} } },
+    invoke: (cmd, args) => {
+      calls.push({ cmd, args });
+      if (cmd === 'load_config') return Promise.resolve({ ...config, ...args?.patch });
+      return Promise.resolve(cmd === 'load_ui' ? {} : {});
+    },
+    current: 'columns', ui: snapshot, config, fields,
+    dirtyAxes: new Map([['showAge', new Set(['answer'])]]),
+    dirtyFields: new Set(['autopilotMark']),
+    renderPage: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${sourceOf(/\n {2}const UI_DEFAULTS = \{[\s\S]*?\n {2}\};\n/, 'UI_DEFAULTS')}
+    ${persistCoreSrc()}\nvar done = persist();`, ctx, { filename: 'settings.html' });
+  await ctx.done;
+  const ui = calls.find(c => c.cmd === 'save_ui').args.ui;
+  assert.strictEqual(ui.toggles.showAge.answer, false);
+  assert.strictEqual(calls.find(c => c.cmd === 'save_config').args.patch.autopilotMark, 'never');
+  assert.strictEqual(status.textContent, 'saved');
+});
+
+test('заголовок Recommended по-прежнему правит только list', () => {
+  const { applyRecommendedToggle } = recommendedLogic();
+  const before = allToggles();
+  const next = applyRecommendedToggle(before, new Map());
+  assert.strictEqual(next.showContext.answer, before.showContext.answer);
+});
+
+test('autopilotMark: запись не удалась — повторный Save пишет её, а не говорит saved впустую', async () => {
+  const patches = [];
+  const status = { className: '', textContent: '' };
+  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const config = { autopilotMark: 'always' };
+  const ctx = {
+    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    document: { getElementById: () => status, documentElement: { dataset: {} } },
+    invoke: (cmd, args) => {
+      if (cmd === 'save_config') {
+        patches.push(args.patch);
+        if (patches.length === 1) return Promise.reject(new Error('disk'));
+      }
+      return Promise.resolve(cmd === 'load_config' ? { ...config, autopilotMark: 'never' } : {});
+    },
+    current: 'columns', ui: defaults(), config,
+    fields: { ...configToFields(config), autopilotMark: 'never' },
+    dirtyAxes: new Map(), dirtyFields: new Set(['autopilotMark']), renderPage: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${sourceOf(/\n {2}const UI_DEFAULTS = \{[\s\S]*?\n {2}\};\n/, 'UI_DEFAULTS')}
+    ${persistCoreSrc()}`, ctx, { filename: 'settings.html' });
+  await vm.runInContext('persist()', ctx);
+  assert.strictEqual(status.className, 'bad');
+  await vm.runInContext('persist()', ctx);
+  assert.strictEqual(patches.length, 2, 'повтор обязан дойти до save_config');
+  assert.strictEqual(patches[1].autopilotMark, 'never');
+  assert.strictEqual(status.textContent, 'saved');
 });

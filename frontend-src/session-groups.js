@@ -214,6 +214,11 @@
     return sessions.sort((a, b) => compareSessions(a, b, mode));
   }
 
+  /** Порядок живых в карточках: по дате создания, старые сверху, без даты — в конце. */
+  function sortByCreated(sessions) {
+    return sessions.sort((a, b) => missingLast(a.createdAt, b.createdAt, true) || tieBreak(a, b));
+  }
+
   // Кто уходит в подсписки `Closed` и `Snoozed`. Спрашивают и группировка, и
   // отсевы payload: разойдись они, строка отсеялась бы раньше своего подсписка.
   const inClosed = (opts, r) => Boolean(!r.live && opts.isClosed?.(r));
@@ -234,6 +239,8 @@
    * «что из этого работает прямо сейчас» важнее любой дальнейшей разбивки.
    *
    * Внутри группы — выбранный режим сортировки (по умолчанию cost desc).
+   * `opts.fifo` (карточки) ставит живых, в том числе отложенных и без окна,
+   * по дате создания; закрытые, история и Zellij остаются на `sort`.
    */
   function groupSessions(sessions, sort = DEFAULT_SORT, opts = {}) {
     const mode = normalizeSort(sort);
@@ -290,19 +297,28 @@
       ? [{ desktop: null, key: 'zellij', label: 'Zellij', sessions: sortGroupSessions(zellij, mode) }]
       : [];
 
-    const bare = windowless.length ? [windowlessGroup(sortGroupSessions(windowless, mode))] : [];
+    const sortLive = list => (opts.fifo ? sortByCreated(list) : sortGroupSessions(list, mode));
+    const bare = windowless.length ? [windowlessGroup(sortLive(windowless))] : [];
 
     // Подсписки под своими живыми, в порядке показа.
     const subs = [['closed', 'Closed', closed], ['snoozed', 'Snoozed', snoozed]].filter(sub => sub[2].length);
     if (!open.length && !subs.length) return [...bare, ...past, ...tail];
-    sortGroupSessions(open, mode);
-    for (const sub of subs) sortGroupSessions(sub[2], mode);
-    // Группировка по типу проекта — вместо деления по машинам, только живых.
-    // Закрытые и отложенные стоят своими секциями в конце того же блока типов.
+    sortLive(open);
+    for (const [key, , list] of subs) {
+      if (key === 'snoozed') sortLive(list);
+      else sortGroupSessions(list, mode);
+    }
+    // Группировка по типу проекта или по статусу — вместо деления по машинам,
+    // только живых. Закрытые и отложенные стоят своими секциями в конце того же
+    // блока.
     // Живые без окна — за последней типовой секцией: вопрос у той секции «окна
     // нет», а не тип.
-    if (opts.groupByProjectType) {
-      const typed = typeGroups(open, opts.typeOrder);
+    if (opts.groupBy === 'projectType' || opts.groupBy === 'status') {
+      const statusApi = typeof module === 'object' && module.exports
+        ? require('./status-groups') : globalThis.StatusGroups;
+      const typed = opts.groupBy === 'status'
+        ? statusApi.statusGroups(open, opts.statusOrder, opts.bellMode)
+        : typeGroups(open, opts.typeOrder);
       const subGroups = subs.map(([key, label, list]) => ({
         desktop: null, key, label, sessions: list, remote: false, host: '', typeBlock: true,
       }));
@@ -657,10 +673,15 @@
       onlyWindow: !!opts.onlyWindow,
       isSnoozed: opts.isSnoozed,
       isClosed: opts.isClosed,
+      fifo: opts.fifo === true,
       // Раскладка, а не отсев: запрос и префикс её не отменяют.
-      groupByProjectType: opts.groupByProjectType === true,
-      // Порядок типов, который человек выставил перетаскиванием (order.types).
+      groupBy: opts.groupBy,
+      // Порядок типов и групп по статусу, выставленный перетаскиванием
+      // (order.types, order.statuses).
       typeOrder: Array.isArray(opts.typeOrder) ? opts.typeOrder : [],
+      statusOrder: Array.isArray(opts.statusOrder) ? opts.statusOrder : [],
+      // Режим звонка: от него зависит, непросмотрен ли ребёнок (quietUnseen).
+      bellMode: opts.bellMode ?? null,
     });
     return { ok: true, groups, sort: mode };
   }

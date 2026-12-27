@@ -16,7 +16,7 @@ const DEFAULTS = {
 
 /** uiStateToSave берёт объект; сторожам ниже удобнее перечислять поля по порядку. */
 const UI_KEYS = ['sort', 'toggles', 'fullscreen', 'collapsed', 'order', 'hidden', 'tree', 'wideSplit',
-  'answersZoom', 'pin', 'ask', 'childRows', 'answersDrafts'];
+  'answersZoom', 'pin', 'ask', 'childRows', 'answersDrafts', 'view', 'cards'];
 const saveArgs = (...values) => uiStateToSave(Object.fromEntries(values.map((v, i) => [UI_KEYS[i], v])));
 
 test('пустой файл даёт вид по умолчанию', () => {
@@ -30,7 +30,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     },
     fullscreen: false,
     collapsed: { narrow: {}, wide: {} },
-    order: { narrow: [], wide: [[], [], [], [], []], types: [] },
+    order: { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
     hidden: { narrow: {}, wide: {} },
     tree: false,
     wideSplit: 'equal',
@@ -40,6 +40,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     answersDrafts: [],
     childRows: 'full',
     view: { zoom: 100 },
+    cards: false,
   });
   assert.deepStrictEqual(normalizeUiState(null, DEFAULTS), normalizeUiState({}, DEFAULTS));
   assert.deepStrictEqual(normalizeUiState('мусор', DEFAULTS), normalizeUiState({}, DEFAULTS));
@@ -55,7 +56,7 @@ test('сохранённый вид возвращается как был', () 
     },
     fullscreen: true,
     collapsed: { narrow: { past: true }, wide: {} },
-    order: { narrow: ['past', 'live'], wide: [['live'], [], ['past'], [], []], types: [] },
+    order: { narrow: ['past', 'live'], wide: [['live'], [], ['past'], [], []], types: [], statuses: [] },
     hidden: { narrow: { projects: true }, wide: {} },
     tree: true,
     wideSplit: 'twoThirds',
@@ -65,6 +66,7 @@ test('сохранённый вид возвращается как был', () 
     answersDrafts: [{ key: 's1', reply: 'r' }],
     childRows: 'minimal',
     view: { zoom: 120 },
+    cards: true,
   };
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
 });
@@ -166,10 +168,10 @@ test('в файл уходит ровно то, что читается обра
   const saved = saveArgs('name', toggles);
   assert.deepStrictEqual(saved,
     { sort: 'name', toggles, fullscreen: false, collapsed: { narrow: {}, wide: {} },
-      order: { narrow: [], wide: [[], [], [], [], []], types: [] },
+      order: { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
       hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off',
       ask: { zoom: 100, drafts: {}, pending: [] }, childRows: 'full', answersDrafts: [],
-      view: { zoom: 100 } });
+      view: { zoom: 100 }, cards: false });
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.
@@ -224,7 +226,7 @@ test('порядок секций читается по раскладкам', (
   assert.deepStrictEqual(ui.order, {
     narrow: ['past', 'live', 'projects'],
     wide: [['live'], ['remote', 'projects'], ['past', 'snapshots'], [], []],
-    types: [],
+    types: [], statuses: [],
   });
 });
 
@@ -235,7 +237,7 @@ test('старый ui.json без order читается как «человек
   for (const raw of [{}, { order: null }, { order: 'нет' }, { order: 42 }]) {
     assert.deepStrictEqual(
       normalizeUiState(raw, { toggles: {} }).order,
-      { narrow: [], wide: [[], [], [], [], []], types: [] },
+      { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
       JSON.stringify(raw),
     );
   }
@@ -275,7 +277,7 @@ test('число колонок объявлено и вывешено нару�
 });
 
 test('порядок доезжает до файла пятым аргументом', () => {
-  const order = { narrow: ['past', 'live'], wide: [['live'], [], ['past'], [], []], types: ['home'] };
+  const order = { narrow: ['past', 'live'], wide: [['live'], [], ['past'], [], []], types: ['home'], statuses: [] };
   const saved = saveArgs('cost', {}, false, { narrow: {}, wide: {} }, order);
   assert.deepStrictEqual(saved.order, order);
   // И читается обратно тем же: файл пишет и читает одна пара функций.
@@ -431,4 +433,59 @@ test('свёрнутость уточнения читается только к
   const [draft] = normalizeUiState({ answersDrafts: [{ key: 's1', asks }] }).answersDrafts;
   assert.deepStrictEqual(draft.asks.map(a => a.folded), [true, undefined, undefined, undefined, undefined]);
   assert.strictEqual(Object.keys(draft.asks[1]).includes('folded'), false);
+});
+
+test('order.statuses — порядок групп по статусу, общий для обеих раскладок', () => {
+  const ui = normalizeUiState({ order: { statuses: ['idle', ' you ', 'idle', 7, ''] } }, { toggles: {} });
+  assert.deepStrictEqual(ui.order.statuses, ['idle', 'you']);
+  assert.deepStrictEqual(normalizeUiState({}, { toggles: {} }).order.statuses, []);
+});
+
+test('cards — только true, пишет его окно списка, а не настройки', () => {
+  for (const raw of ['yes', 1, undefined, null]) {
+    assert.strictEqual(normalizeUiState({ cards: raw }, DEFAULTS).cards, false, String(raw));
+  }
+  const ui = normalizeUiState({ cards: true }, DEFAULTS);
+  assert.strictEqual(ui.cards, true);
+  assert.strictEqual(ownedUi('picker', ui).cards, true);
+  assert.ok(!('cards' in ownedUi('settings', ui)));
+});
+
+// ── ось answer (шапка Answer) ────────────────────────────────────────────
+const ANSWER_DEFAULTS = {
+  toggles: {
+    showId: { list: false, statusline: true, answer: false },
+    showContext: { list: true, statusline: true, answer: 'list' },
+    showCache: { list: true, statusline: false, answer: 'list' },
+    showPrompts: { list: true, statusline: false, answer: 'list' },
+    showAge: { list: true, statusline: false, answer: true },
+    showAutopilot: { list: true, statusline: false, answer: true },
+    showCost: { list: false, statusline: false },
+  },
+};
+const answersOf = file => UiState.answerColumns(normalizeUiState(file, ANSWER_DEFAULTS).toggles);
+
+test('ось answer — только у ключей, у чьего умолчания она названа', () => {
+  assert.deepStrictEqual(answersOf({}),
+    { showId: false, showContext: true, showCache: true, showPrompts: true, showAge: true, showAutopilot: true });
+  assert.ok(!('answer' in normalizeUiState({ toggles: { showCost: { list: true, answer: true } } },
+    ANSWER_DEFAULTS).toggles.showCost));
+});
+
+test('файл без answer и старая булева форма: context, cache, prompts — как их list', () => {
+  for (const off of [{ list: false, statusline: true }, false]) {
+    const got = answersOf({ toggles: { showContext: off, showCache: off, showPrompts: off, showId: true, showAge: off } });
+    assert.deepStrictEqual(got,
+      { showId: false, showContext: false, showCache: false, showPrompts: false, showAge: true, showAutopilot: true });
+  }
+});
+
+test('записанное answer переживает смену list и запись файла', () => {
+  const ui = normalizeUiState({ toggles: { showContext: { list: false, answer: true }, showId: { answer: true } } },
+    ANSWER_DEFAULTS);
+  ui.toggles.showContext = { ...ui.toggles.showContext, list: true };
+  ui.toggles.showId = { ...ui.toggles.showId, list: false, statusline: false };
+  const again = uiStateToSave(ui);
+  assert.strictEqual(again.toggles.showContext.answer, true);
+  assert.strictEqual(again.toggles.showId.answer, true);
 });

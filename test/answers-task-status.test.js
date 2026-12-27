@@ -66,7 +66,7 @@ function page({ config = {}, frames } = {}) {
     taskStatusMin: 0.6, taskStatusMinAt: Date.now(), taskStatusMinLoad: null,
     setTimeout: fn => timers.push(fn),
     clearTimeout: n => { if (n) timers[n - 1] = null; },
-    ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false,
+    ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false, cards: false,
     wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
     answersBox: box(), answersReply: box(),
     answersBody: { innerHTML: '', querySelector: sel => (sel.startsWith('.ans-head ') ? null : rect), querySelectorAll: () => [] },

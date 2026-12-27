@@ -24,7 +24,7 @@ test('пустой конфиг даёт рабочие значения по у
   assert.strictEqual(c.hideOnBlur, true);
   assert.strictEqual(c.searchDesktop, true);
   // Группировка активных по типу проекта выключена: без галки список ровно прежний.
-  assert.strictEqual(c.groupByProjectType, false);
+  assert.strictEqual(c.groupSessions, 'machine');
   assert.deepStrictEqual(c.terminal, { file: '/opt/homebrew/bin/kitty', args: ['--single-instance'] });
   // Пустое имя машины — фокуса не бывает. Умолчания у него нет по той же
   // причине, что и у sshHost: любое значение было бы чужим именем машины.
@@ -559,10 +559,6 @@ test('cacheWarnMinutes: вне 0…59 и не целое — умолчание'
   }
 });
 
-test('groupByProjectType — только строгое true', () => {
-  assert.strictEqual(normalizeConfig({ groupByProjectType: true }).groupByProjectType, true);
-  assert.strictEqual(normalizeConfig({ groupByProjectType: 'yes' }).groupByProjectType, false);
-});
 
 test('hideDimmedFromTaskbar: умолчание false, только строгое true', () => {
   // Ключ остался только ради миграции в галку hide dimmed windows, и включать
@@ -745,4 +741,18 @@ test('taskStatus*: умолчания, мусор и образец конфиг
   }
   const example = fs.readFileSync(path.join(__dirname, '..', 'config.example.yml'), 'utf8');
   for (const [key, value] of Object.entries(keys)) assert.ok(example.includes(`\n${key}: ${value}\n`), `в образце нет ${key}: ${value}`);
+});
+
+test('groupSessions: три значения, прежний groupByProjectType читается, новый ключ главнее', () => {
+  const of = src => normalizeConfig(src).groupSessions;
+  assert.strictEqual(of({}), 'machine');
+  assert.strictEqual(of({ groupByProjectType: true }), 'projectType');
+  assert.strictEqual(of({ groupByProjectType: 'yes' }), 'machine');
+  assert.strictEqual(of({ groupSessions: 'status' }), 'status');
+  // Без старого ключа: с ним умолчание прятало, что заглавную `T` не узнают.
+  assert.strictEqual(of({ groupSessions: 'projectType' }), 'projectType');
+  assert.strictEqual(of({ groupSessions: ' ProjectType ' }), 'projectType');
+  assert.strictEqual(of({ groupSessions: 'machine' }), 'machine');
+  assert.strictEqual(of({ groupSessions: 'machine', groupByProjectType: true }), 'machine');
+  assert.strictEqual(of({ groupSessions: 'мусор', groupByProjectType: true }), 'projectType');
 });

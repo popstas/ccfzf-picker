@@ -156,7 +156,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     clearTimeout: n => { if (n) timers[n - 1] = null; },
     disk: {},
     ROLE: 'answers',
-    sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false,
+    sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false, cards: false,
     wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
     answersDraft: null, answersLastOpt: null, replyShown: false,
     answersBox: box(),

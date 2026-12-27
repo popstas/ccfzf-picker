@@ -212,7 +212,7 @@ test('ярлыки режимов заняли свои буквы, а pr уст
   // ветка действия перехватывала бы клавишу у pin, ровно та поломка, за
   // которую уже заплачено списком `c v x z` и правилом про `KeyF`.
   assert.strictEqual(BUILTIN_ACTION_KEYS.pr, undefined);
-  for (const code of ['KeyP', 'KeyL', 'KeyH', 'KeyS', 'KeyF', 'KeyK', 'KeyG']) {
+  for (const code of ['KeyP', 'KeyL', 'KeyH', 'KeyS', 'KeyF', 'KeyK', 'KeyG', 'KeyJ']) {
     assert.ok(RESERVED_CODES.includes(code), code);
   }
   // `^A` вернулся полю поиска: ярлык проектов ушёл на `^P`, и «выделить всё»

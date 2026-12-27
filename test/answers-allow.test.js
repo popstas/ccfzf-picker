@@ -154,7 +154,7 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0, answersHtml: '',
     answersDraft: null, answersLastOpt: null, replyShown: false,
     setTimeout: () => 0, clearTimeout: () => {},
-    ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false,
+    ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false, cards: false,
     wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
     answersBox: { value: '', hidden: true, focus: () => {} }, answersReply: { value: '', hidden: true, focus: () => {}, scrollIntoView: () => {} },
     answersBody: { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] },

@@ -1167,3 +1167,26 @@ test('секция closed в groupByProjectType: внутри блока live, �
   assert.strictEqual(PickerSections.orderKeyOf({ key: 'closed' }), 'live');
   assert.strictEqual(PickerSections.typeDrop(['type:work', 'closed', 'snoozed'], 'closed', 0), null);
 });
+
+test('группы по статусу — тот же блок, что и типы: место live, /l и /r, typeDrop', () => {
+  assert.strictEqual(PickerSections.orderKeyOf('status:you'), 'live');
+  assert.deepStrictEqual(
+    PickerSections.moveBlockKey(['status:you', 'status:idle', 'past'], 'status:idle', 3), ['past', 'live']);
+  const groups = [
+    { key: 'status:you', label: 'Needs you', sessions: [session('a')], typeBlock: true, remote: false },
+    { key: 'status:idle', label: 'Idle', sessions: [{ ...session('b'), windowHost: 'other' }], typeBlock: true, remote: false },
+  ];
+  for (const [query, keys] of [['/l ', ['status:you']], ['/r ', ['status:idle']]]) {
+    const sections = buildSections(base({ groups, projects: [], mode: query === '/l ' ? 'local' : 'remote' }));
+    assert.deepStrictEqual(sections.map(s => s.key).filter(k => k.startsWith('status:')), keys, query);
+  }
+});
+
+test('typeDrop двигает группы статуса внутри своего блока и не смешивает виды', () => {
+  const keys = ['status:you', 'status:working', 'status:idle', 'past'];
+  assert.deepStrictEqual(PickerSections.typeDrop(keys, 'status:idle', 0), ['idle', 'you', 'working']);
+  assert.strictEqual(PickerSections.typeDrop(keys, 'status:idle', 4), null);
+  assert.strictEqual(PickerSections.typeDrop(['type:work', 'status:you'], 'status:you', 0), null);
+  assert.deepStrictEqual(PickerSections.typeDrop(['type:work', 'type:home', 'status:you'], 'type:home', 0),
+    ['home', 'work']);
+});

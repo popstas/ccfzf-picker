@@ -1058,13 +1058,13 @@ test('без опции группировка ровно прежняя', () =>
   // Сторож анти-цели: выключенная галка не меняет раскладку ни на бит.
   const sessions = TYPED.map(s => ({ ...s }));
   assert.deepStrictEqual(groupSessions(sessions.map(s => ({ ...s })), 'recent', {}),
-    groupSessions(sessions.map(s => ({ ...s })), 'recent', { groupByProjectType: false }));
+    groupSessions(sessions.map(s => ({ ...s })), 'recent', { groupBy: 'machine' }));
   const keys = groupSessions(sessions, 'recent', {}).map(g => g.key);
   assert.deepStrictEqual(keys, ['live', 'remote:host-b', 'past']);
 });
 
 test('с опцией живые — секциями по типу, машины вместе, порядок work, home, прочие, untyped', () => {
-  const groups = groupSessions(TYPED.map(s => ({ ...s })), 'recent', { groupByProjectType: true });
+  const groups = groupSessions(TYPED.map(s => ({ ...s })), 'recent', { groupBy: 'projectType' });
   assert.deepStrictEqual(groups.map(g => g.key), ['type:work', 'type:home', 'type:alpha', 'type:untyped', 'past']);
   assert.deepStrictEqual(groups.map(g => g.label), ['work', 'home', 'alpha', 'untyped', 'History']);
   const work = groups.find(g => g.key === 'type:work');
@@ -1079,13 +1079,13 @@ test('с опцией живые без окна (onlyWindow) — за посл�
     row({ id: 'w', live: true, projectType: 'work', window: { host: 'h' } }),
     row({ id: 'bare', live: true, projectType: 'work', window: null }),
   ];
-  const groups = groupSessions(sessions, 'recent', { groupByProjectType: true, onlyWindow: true });
+  const groups = groupSessions(sessions, 'recent', { groupBy: 'projectType', onlyWindow: true });
   assert.deepStrictEqual(groups.map(g => g.key), ['type:work', 'nowindow']);
 });
 
 test('buildSessionsPayload подаёт groupByProjectType в groupSessions', () => {
   const res = { ok: true, seen: {}, sessions: [{ id: 'a', title: 'A', cwd: '/p/a', live: true, projectType: 'home' }] };
-  const on = buildSessionsPayload(res, 'recent', { groupByProjectType: true });
+  const on = buildSessionsPayload(res, 'recent', { groupBy: 'projectType' });
   assert.deepStrictEqual(on.groups.map(g => g.key), ['type:home']);
   const off = buildSessionsPayload(res, 'recent', {});
   assert.deepStrictEqual(off.groups.map(g => g.key), ['live']);
@@ -1094,7 +1094,7 @@ test('buildSessionsPayload подаёт groupByProjectType в groupSessions', ()
 // ── Свой порядок типов (order.types в ui.json) ─────────────────────────────
 
 const typeKeys = (typeOrder) => groupSessions(TYPED.map(s => ({ ...s })), 'recent',
-  { groupByProjectType: true, typeOrder })
+  { groupBy: 'projectType', typeOrder })
   .filter(g => g.typeBlock).map(g => g.label);
 
 test('сохранённый порядок типов перебивает зашитый', () => {
@@ -1123,7 +1123,7 @@ test('buildSessionsPayload подаёт typeOrder в groupSessions', () => {
     { id: 'a', title: 'A', cwd: '/p/a', live: true, projectType: 'home' },
     { id: 'b', title: 'B', cwd: '/p/b', live: true, projectType: 'work' },
   ] };
-  const out = buildSessionsPayload(res, 'recent', { groupByProjectType: true, typeOrder: ['home', 'work'] });
+  const out = buildSessionsPayload(res, 'recent', { groupBy: 'projectType', typeOrder: ['home', 'work'] });
   assert.deepStrictEqual(out.groups.map(g => g.key), ['type:home', 'type:work']);
 });
 
@@ -1140,7 +1140,7 @@ test('untyped, поставленная первой, не уезжает в х�
 // не меняется и показывается как раньше.
 
 const typeOf = (groups, id) => (groups.find(g => g.typeBlock && g.sessions.some(s => s.id === id)) || {}).label;
-const byType = sessions => groupSessions(sessions, 'recent', { groupByProjectType: true });
+const byType = sessions => groupSessions(sessions, 'recent', { groupBy: 'projectType' });
 
 test('ребёнок другого типа стоит в секции своего head', () => {
   const groups = byType([
@@ -1183,7 +1183,7 @@ test('head в секции без окна (onlyWindow) — ребёнок по 
   const groups = groupSessions([
     row({ id: 'head', title: 'h', live: true, projectType: 'home', window: null }),
     row({ id: 'child', title: 'c', live: true, projectType: 'work', headId: 'head', window: { host: 'x' } }),
-  ], 'recent', { groupByProjectType: true, onlyWindow: true });
+  ], 'recent', { groupBy: 'projectType', onlyWindow: true });
   assert.strictEqual(typeOf(groups, 'child'), 'work');
 });
 
@@ -1240,12 +1240,12 @@ test('groupSessions выносит отложенные локальные жи�
   assert.deepStrictEqual(onlySnoozed[0].snoozed.map(s => s.id), ['s1']);
 });
 
-test('groupSessions в режиме groupByProjectType добавляет секцию snoozed в тот же typeBlock', () => {
+test('groupSessions в режиме groupBy: projectType добавляет секцию snoozed в тот же typeBlock', () => {
   const isSnoozed = r => r.id === 's1';
   const groups = groupSessions([
     row({ id: 'a', label: 'a', live: true, projectType: 'work' }),
     row({ id: 's1', label: 's1', live: true, projectType: 'work' }),
-  ], 'recent', { groupByProjectType: true, isSnoozed });
+  ], 'recent', { groupBy: 'projectType', isSnoozed });
   assert.deepStrictEqual(groups.map(g => g.key), ['type:work', 'snoozed']);
   const sn = groups[1];
   assert.strictEqual(sn.label, 'Snoozed');
@@ -1306,9 +1306,9 @@ test('без живых своих закрытая всё равно созда
   assert.deepStrictEqual(groups.map(g => [g.key, ids(g.sessions), ids(g.closed)]), [['live', [], ['c']]]);
 });
 
-test('при groupByProjectType closed — отдельная секция перед snoozed', () => {
+test('при groupBy: projectType closed — отдельная секция перед snoozed', () => {
   const { groups } = buildSessionsPayload(CLOSED_RAW, 'name', {
-    isClosed: r => r.id === 'c', isSnoozed, groupByProjectType: true,
+    isClosed: r => r.id === 'c', isSnoozed, groupBy: 'projectType',
   });
   assert.deepStrictEqual(groups.map(g => g.key), ['type:work', 'closed', 'snoozed', 'past']);
   assert.strictEqual(groups[1].label, 'Closed');
@@ -1317,11 +1317,138 @@ test('при groupByProjectType closed — отдельная секция пе�
 });
 
 test('без закрытых нет и группы; строка с live: true остаётся среди живых', () => {
-  for (const groupByProjectType of [false, true]) {
+  for (const groupBy of ['machine', 'projectType']) {
     for (const isClosed of [() => false, r => r.id === 'a']) {
-      const { groups } = buildSessionsPayload(CLOSED_RAW, 'name', { isClosed, groupByProjectType });
-      assert.ok(!groups.some(g => g.key === 'closed' || g.closed), `${groupByProjectType}`);
+      const { groups } = buildSessionsPayload(CLOSED_RAW, 'name', { isClosed, groupBy });
+      assert.ok(!groups.some(g => g.key === 'closed' || g.closed), groupBy);
       assert.ok(groups.some(g => ids(g.sessions).includes('a') && !g.past));
     }
   }
+});
+
+// ── FIFO карточек ────────────────────────────────────────────────────────────
+// `fifo` меняет порядок одних живых: история, Closed и Zellij стоят по `sort`.
+const { nestByHead } = require('../frontend-src/session-tree');
+
+const sessionsOf = (groups, key) => (groups.find(g => g.key === key) || { sessions: [] }).sessions;
+const idsIn = list => list.map(r => r.id);
+
+test('fifo: живые идут по дате создания, ноль в конец, равные — по имени', () => {
+  const live = extra => row({ live: true, window: { pid: 1 }, ...extra });
+  const rows = [
+    live({ id: 'none', label: 'none', createdAt: 0, lastActivity: 999 }),
+    live({ id: 'late', label: 'late', createdAt: 300 }),
+    live({ id: 'b', label: 'b', createdAt: 100 }),
+    live({ id: 'a', label: 'a', createdAt: 100 }),
+  ];
+  const groups = groupSessions(rows, 'recent', { fifo: true });
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'live')), ['a', 'b', 'late', 'none']);
+});
+
+test('fifo: Snoozed, без окна и чужие машины тоже по дате создания', () => {
+  const rows = [
+    row({ id: 'w2', label: 'w2', live: true, createdAt: 100 }),
+    row({ id: 'w1', label: 'w1', live: true, createdAt: 200 }),
+    row({ id: 's2', label: 's2', live: true, createdAt: 100 }),
+    row({ id: 's1', label: 's1', live: true, createdAt: 200 }),
+    row({ id: 'r2', label: 'r2', live: true, windowHost: 'other', window: { pid: 1 }, createdAt: 100 }),
+    row({ id: 'r1', label: 'r1', live: true, windowHost: 'other', window: { pid: 2 }, createdAt: 200 }),
+  ];
+  const groups = groupSessions(rows, 'newest', {
+    fifo: true, onlyWindow: true, isSnoozed: r => r.id.startsWith('s'),
+  });
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'nowindow')), ['w2', 'w1']);
+  assert.deepStrictEqual(idsIn(groups.find(g => g.key === 'live').snoozed), ['s2', 's1']);
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'remote:other')), ['r2', 'r1']);
+});
+
+test('fifo не трогает Closed, историю и Zellij', () => {
+  const rows = [
+    row({ id: 'c1', label: 'c1', createdAt: 100, agentStarted: 100 }),
+    row({ id: 'c2', label: 'c2', createdAt: 200, agentStarted: 200 }),
+    row({ id: 'h1', label: 'h1', createdAt: 100, agentStarted: 100 }),
+    row({ id: 'h2', label: 'h2', createdAt: 200, agentStarted: 200 }),
+    row({ id: 'z1', label: 'z1', kind: 'zellij', live: true, createdAt: 100, agentStarted: 100 }),
+    row({ id: 'z2', label: 'z2', kind: 'zellij', live: true, createdAt: 200, agentStarted: 200 }),
+  ];
+  const groups = groupSessions(rows, 'newest', { fifo: true, isClosed: r => r.id.startsWith('c') });
+  assert.deepStrictEqual(idsIn(groups.find(g => g.key === 'live').closed), ['c2', 'c1']);
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'past')), ['h2', 'h1']);
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'zellij')), ['z2', 'z1']);
+});
+
+test('без fifo порядок прежний, а режимы сортировки не менялись', () => {
+  const rows = [
+    row({ id: 'old', label: 'old', live: true, createdAt: 100, lastActivity: 60 }),
+    row({ id: 'fresh', label: 'fresh', live: true, createdAt: 200, lastActivity: 600 }),
+  ];
+  assert.deepStrictEqual(idsIn(sessionsOf(groupSessions(rows, 'recent'), 'live')), ['fresh', 'old']);
+  assert.deepStrictEqual(SORT_MODES, ['cost', 'oldest', 'newest', 'recent', 'name']);
+  assert.strictEqual(cycleSort('name'), 'cost');
+});
+
+test('fifo и nestByHead: дети стоят под родителем, старшие сверху', () => {
+  const live = extra => row({ live: true, ...extra });
+  const rows = [
+    live({ id: 'kid-new', label: 'kid-new', title: 'kid-new', headId: 'head', createdAt: 300 }),
+    live({ id: 'kid-old', label: 'kid-old', title: 'kid-old', headId: 'head', createdAt: 200 }),
+    live({ id: 'head', label: 'head', title: 'head', createdAt: 100 }),
+  ];
+  const groups = groupSessions(rows, 'recent', { fifo: true });
+  assert.deepStrictEqual(idsIn(nestByHead(sessionsOf(groups, 'live'))), ['head', 'kid-old', 'kid-new']);
+});
+
+test('buildSessionsPayload передаёт fifo в группировку', () => {
+  const res = { ...RAW, sessions: [
+    { id: 'b', title: 'b', live: true, createdAt: 200 },
+    { id: 'a', title: 'a', live: true, createdAt: 100 },
+  ] };
+  const groups = buildSessionsPayload(res, 'name', { fifo: false }).groups;
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'live')), ['a', 'b']);
+  const byDate = buildSessionsPayload({ ...res, sessions: [
+    { id: 'a', title: 'a', live: true, createdAt: 200 },
+    { id: 'b', title: 'b', live: true, createdAt: 100 },
+  ] }, 'name', { fifo: true }).groups;
+  assert.deepStrictEqual(idsIn(sessionsOf(byDate, 'live')), ['b', 'a']);
+});
+
+// ── Группировка живых по статусу (groupBy: status) ───────────────────────────
+test('groupBy status: секции status:* без пустых, за ними Closed, Snoozed, без окна и история', () => {
+  const live = extra => row({ live: true, window: { pid: 1 }, ...extra });
+  const rows = [
+    live({ id: 'work', label: 'work', agentState: 'active' }),
+    live({ id: 'ask', label: 'ask', agentState: 'question' }),
+    row({ id: 'closed', label: 'closed' }),
+    row({ id: 'snoozed', label: 'snoozed', live: true }),
+    row({ id: 'bare', label: 'bare', live: true }),
+    row({ id: 'old', label: 'old' }),
+  ];
+  const groups = groupSessions(rows, 'name', {
+    groupBy: 'status', onlyWindow: true,
+    isClosed: r => r.id === 'closed', isSnoozed: r => r.id === 'snoozed',
+  });
+  assert.deepStrictEqual(groups.map(g => g.key),
+    ['status:you', 'status:working', 'closed', 'snoozed', 'nowindow', 'past']);
+  assert.deepStrictEqual(groups.map(g => g.typeBlock === true), [true, true, true, true, false, false]);
+});
+
+test('groupBy status: порядок групп из statusOrder, режим звонка из bellMode', () => {
+  const rows = [
+    row({ id: 'kid', label: 'kid', live: true, headId: 'gone-elsewhere', agentState: 'review' }),
+    row({ id: 'w', label: 'w', live: true, agentState: 'active' }),
+  ];
+  const keys = opts => groupSessions(rows, 'name', { groupBy: 'status', ...opts }).map(g => g.key);
+  assert.deepStrictEqual(keys({ statusOrder: ['working', 'you'] }), ['status:working', 'status:you']);
+  assert.deepStrictEqual(keys({ bellMode: 'off' }), ['status:working', 'status:idle']);
+});
+
+test('buildSessionsPayload: Mark seen и Mark unread переносят строку в другую группу', () => {
+  const res = { ok: true, seen: {}, sessions: [
+    { id: 'a', title: 'a', live: true, agent: { state: 'review', updated: 100 } },
+  ] };
+  const keys = marks => buildSessionsPayload({ ...res, ...marks }, 'name', { groupBy: 'status' })
+    .groups.map(g => g.key);
+  assert.deepStrictEqual(keys({}), ['status:you']);
+  assert.deepStrictEqual(keys({ seen: { a: 101 } }), ['status:idle']);
+  assert.deepStrictEqual(keys({ seen: { a: 99 }, unread: { a: 200 } }), ['status:you']);
 });

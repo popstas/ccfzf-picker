@@ -18,7 +18,7 @@
   /** Встроенная клавиша без действия строки — id фичи, которую она зовёт. */
   const KEY_FEATURES = {
     KeyK: 'menu.open', KeyP: 'mode.projects', KeyL: 'mode.local', KeyH: 'mode.history',
-    KeyR: 'list.answers-key', KeyF: 'status.wide', KeyG: 'status.pin', Comma: 'status.settings',
+    KeyR: 'list.answers-key', KeyF: 'status.wide', KeyG: 'status.pin', KeyJ: 'status.cards', Comma: 'status.settings',
   };
 
   /** Набранный префикс поиска (`PickerMode.parseQuery`) → фича. */
@@ -31,14 +31,14 @@
   const STATUS_BUTTONS = {
     'sort-control': 'status.sort', 'tree-button': 'status.tree', 'wide-button': 'status.wide',
     'pin-button': 'status.pin', 'child-rows-button': 'status.child-rows', 'bell-button': 'status.bell',
-    'settings-button': 'status.settings', 'keys-button': 'status.keys',
+    'settings-button': 'status.settings', 'keys-button': 'status.keys', 'cards-button': 'status.cards',
   };
 
   /** Галки `TOGGLE_CHECKS` страницы: ключ и подпись. */
   const TOGGLES = {
     showId: 'id', showModel: 'model', showHotkey: 'hotkeys', showPrompt: 'prompt', showAnswer: 'answer',
     showPaths: 'project', showComment: 'comment', showTask: 'task', showTaskTitle: 'task title',
-    showEvent: 'events', showCost: 'cost', showContext: 'context', showCache: 'cache', showPrompts: 'prompts',
+    showEvent: 'events', showCost: 'cost', showContext: 'context', showCache: 'cache', showPrompts: 'prompts', showAge: 'last turn age',
     showWindow: 'window', showWindowHost: 'window host', showTodo: 'todo', onlyWindow: 'only windowed',
     showAll: 'show all', showDesktop: 'claude desktop', hideStale: 'hide dimmed',
     hideDimmedWindows: 'hide dimmed windows', dimStale: 'dim stale', dimProject: 'dim project',
@@ -87,7 +87,7 @@
     f('list.move-block', 'Move between blocks (wide view)'), f('window.resize', 'Resize with Alt+arrows'),
 
     f('status.sort', 'Sort'), f('status.tree', 'Tree view'), f('status.wide', 'Wide view'),
-    f('status.pin', 'Pin window'), f('status.child-rows', 'Child rows'), f('status.bell', 'Bell'),
+    f('status.pin', 'Pin window'), f('status.child-rows', 'Child rows'), f('status.bell', 'Bell'), f('status.cards', 'Card view'),
     f('status.settings', 'Settings', true), f('status.keys', 'Keyboard shortcuts', true),
     ...Object.entries(TOGGLES).filter(([key]) => key !== 'showTerminalIcon')
       .map(([key, label]) => f(toggleFeature(key), `Checkbox: ${label}`)),

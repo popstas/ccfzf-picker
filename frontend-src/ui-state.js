@@ -36,7 +36,9 @@
   function axesOf(fallback) {
     if (typeof fallback === 'boolean') return { list: fallback, statusline: false };
     const base = fallback && typeof fallback === 'object' ? fallback : {};
-    return { list: Boolean(base.list), statusline: Boolean(base.statusline) };
+    const axes = { list: Boolean(base.list), statusline: Boolean(base.statusline) };
+    if (base.answer !== undefined) axes.answer = base.answer;
+    return axes;
   }
 
   /**
@@ -49,12 +51,17 @@
    */
   function normalizeToggle(saved, fallback) {
     const def = axesOf(fallback);
-    if (typeof saved === 'boolean') return { list: saved, statusline: def.statusline };
-    if (!saved || typeof saved !== 'object') return def;
-    return {
-      list: typeof saved.list === 'boolean' ? saved.list : def.list,
-      statusline: typeof saved.statusline === 'boolean' ? saved.statusline : def.statusline,
-    };
+    const src = typeof saved === 'boolean' ? { list: saved }
+      : saved && typeof saved === 'object' ? saved : {};
+    const pick = (value, other) => (typeof value === 'boolean' ? value : other);
+    const out = { list: pick(src.list, def.list), statusline: pick(src.statusline, def.statusline) };
+    // Ось `answer` (шапка Answer) есть только у ключей, у чьего умолчания она
+    // названа; `'list'` в умолчании — «как list из файла», чтобы у прежнего
+    // ui.json шапка не изменилась.
+    if (def.answer !== undefined) {
+      out.answer = pick(src.answer, def.answer === 'list' ? out.list : def.answer);
+    }
+    return out;
   }
 
   // Раскладок две, и умолчания свёрнутости у них разные и по разным причинам:
@@ -212,7 +219,11 @@
     // `types` — порядок типовых секций внутри блока типов проекта, общий для
     // обеих раскладок: блок в них один и тот же. Имена типов, а не ключи
     // `type:*` — в `narrow`/`wide` блок и так стоит одним ключом `live`.
-    return { narrow: normalizeKeys(src.narrow, new Set()), wide, types: normalizeKeys(src.types, new Set()) };
+    // `statuses` — то же для групп по статусу.
+    return {
+      narrow: normalizeKeys(src.narrow, new Set()), wide,
+      types: normalizeKeys(src.types, new Set()), statuses: normalizeKeys(src.statuses, new Set()),
+    };
   }
 
   /** Окно быстрого ввода задачи: свой масштаб, черновики проектов, отправленное. */
@@ -349,6 +360,8 @@
       // Четырнадцатое: окно View — размер шрифта markdown (масштаб картинки
       // не помнится).
       view: { zoom: normalizeZoom(src.view?.zoom) },
+      // Пятнадцатое: список карточками (`^J`), пишет окно списка.
+      cards: src.cards === true,
     };
   }
 
@@ -393,5 +406,13 @@
     return out;
   }
 
-  return { normalizeUiState, uiStateToSave, ownedUi, keepAnswersDraft, listColumns, normalizeZoom, nextPin, PIN_MODES, nextChildRows, WIDE_COLUMNS, WIDE_SPLITS };
+  /** Что показывает шапка окна Answer: ключ галки → ось `answer`. */
+  function answerColumns(toggles) {
+    return Object.fromEntries(Object.entries(toggles || {})
+      .filter(([, axes]) => axes && axes.answer !== undefined)
+      // `'list'` дожить досюда может только без загрузки ui.json.
+      .map(([key, axes]) => [key, axes.answer === 'list' ? Boolean(axes.list) : Boolean(axes.answer)]));
+  }
+
+  return { answerColumns, normalizeUiState, uiStateToSave, ownedUi, keepAnswersDraft, listColumns, normalizeZoom, nextPin, PIN_MODES, nextChildRows, WIDE_COLUMNS, WIDE_SPLITS };
 });

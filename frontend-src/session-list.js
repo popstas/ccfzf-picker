@@ -620,6 +620,11 @@
           agentModelFamily: typeof (s.agent || {}).modelFamily === 'string'
             ? s.agent.modelFamily.trim() : '',
           agentDescription: agentApi.sessionDescription(agent),
+          // Ответ без вопроса: карточка показывает его отдельной строкой, когда
+          // вторую занял вопрос.
+          agentAnswer: agentApi.sessionDescription(agent && { ...agent, question: '' }),
+          // Чего ждёт сессия (`claude-wt wait set`) — вторая строка карточки.
+          waitAsk: typeof s.wait?.ask === 'string' ? s.wait.ask.trim() : '',
           agentPrompt: (agent || {}).prompt || '',
           agentCostUsd: (agent || {}).costUsd || 0,
           // Сумма по дереву head (treeCostOf) — поле самой строки `--state`,
@@ -656,6 +661,9 @@
           // здесь `s.agent`, а не активный `agent` — единственное поле из
           // четырёх, взятое не у него.
           agentStarted: (s.agent || {}).started || 0,
+          // Когда сессию создали — ключ FIFO в карточках. `started` хук переписывает
+          // на `/compact` и resume, поэтому он только запасной (старый ccfzf).
+          createdAt: Number(s.createdAt) || Number((s.agent || {}).started) || 0,
           // Когда сессия последний раз подавала признаки жизни. Записи агента
           // мало: её пишет хук, а хуков не бывает на Windows вовсе и не бывает
           // у сессии приложения. Такая строка получала ноль, `missingLast`
