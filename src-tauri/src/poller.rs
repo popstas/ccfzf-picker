@@ -960,7 +960,8 @@ mod tests {
         assert_eq!(window_event("patch", Picker), "patch-picker");
         assert_eq!(window_event("full", Picker), "full-picker");
         let page = include_str!("../../sessions.html");
-        for kind in ["state", "patch", "tick"] {
+        // `state` Rust не шлёт, но его шлёт `web/shim.js`.
+        for kind in ["state", "full", "patch", "tick"] {
             assert!(page.contains(&format!("listen(`{kind}-${{ROLE}}`")), "{kind}: подписка не по метке окна");
             assert!(!page.contains(&format!("listen('{kind}")), "{kind}: подписка с именем, общим для окон");
         }
