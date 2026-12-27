@@ -363,8 +363,6 @@
         { id: 'vendorMark', label: `Mark ${joinNames(vendorsApi.marked().map(v => v.name))} sessions with`, type: 'choice',
           default: 'icon', options: VENDOR_MARKS,
           hint: 'The mark stands after the session name in the list.' },
-        { id: 'autopilotMark', label: 'Autopilot mark in the list', type: 'choice',
-          default: 'always', options: AUTOPILOT_MARKS },
         { id: 'sessionClick', label: 'Click on a session', type: 'choice',
           default: 'terminal', options: SESSION_CLICKS,
           hint: 'Answer is Windows only; a row without it opens as before.' },
@@ -400,7 +398,11 @@
             + 'and cannot move its window.' },
       ],
     },
-    { id: 'columns', title: 'Columns', fields: [] },
+    { id: 'columns', title: 'Columns', fields: [
+      // Рисует его строка autopilot таблицы (axesTableHtml), а не fieldHtml.
+      { id: 'autopilotMark', label: 'Autopilot mark in the list', type: 'choice',
+        default: 'always', options: AUTOPILOT_MARKS },
+    ] },
     // Полей у неё нет по той же причине, что и у `columns`: правит она
     // ui.json, а не config.yaml, и рисуется своим кодом в settings.html —
     // таблицей панелей широкого режима.

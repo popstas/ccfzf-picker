@@ -248,7 +248,8 @@ test('отправка ответа передаёт набор в onResult: п�
 
 function headPage(rows) {
   const ctx = {
-    window: { SessionGroups: { labelSessions: list => list.map(r => ({ ...r, label: r.label ?? r.title })) } },
+    window: { SessionGroups: { labelSessions: list => list.map(r => ({ ...r, label: r.label ?? r.title })) }, UiState: require('../frontend-src/ui-state.js') },
+    uiToggles: {},
     lastState: { sessions: [] },
     bellMode: null,
     rowsOf: () => rows,
@@ -299,7 +300,8 @@ test('шапка: имя берётся из сырого ответа чере�
     ],
   };
   const ctx = {
-    window: { SessionGroups },
+    window: { SessionGroups, UiState: require('../frontend-src/ui-state.js') },
+    uiToggles: {},
     lastState: state,
     bellMode: null,
     seen: {},

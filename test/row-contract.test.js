@@ -1466,7 +1466,9 @@ test('окно настроек знает все галки пикера и н�
   // прочитанное, а таблица галок читает `ui.toggles[key].statusline` без
   // предохранителя. Подпись без умолчания уронила бы отрисовку вкладки UI.
   assert.deepStrictEqual(
-    settings.defaults.sort(),
+    // showAutopilot — только ось answer: в list у него выбор вида
+    // (autopilotMark), галки в пикере нет.
+    settings.defaults.filter(key => key !== 'showAutopilot').sort(),
     [...settings.toggles, ...settings.filters].sort(),
   );
 });
@@ -2124,7 +2126,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   const source = pageFunctions(
     'markToggleId(row)', 'rowKey(session)', 'snoozeOptsFor(row)', 'snoozeBadgeHtml(session, nowSec)',
     'nameTagsHtml(session, depth)', "sessionNameHtml(session, depth, tail = '', title = '', mark = '', showId = toggles.showId)",
-    'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec)', 'subheadItem(row)',
+    'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec, shown = toggles)', 'subheadItem(row)',
     'sublistGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()', 'childDotsHtml(children)', 'childStripItem(row, nowSec)',
@@ -4119,7 +4121,7 @@ test('статус задачи: длинное название режется 
 });
 
 test('статус задачи: шапка Answer рисует имя без метки', () => {
-  assert.match(SESSIONS_HTML, /const name = sessionNameHtml\(row, 0\);/);
+  assert.match(SESSIONS_HTML, /const name = sessionNameHtml\(\s*[^;]*?, 0, '', '', '', false\);/);
 });
 
 test('значок автопилота после возраста — только при autopilotMark: hoverTime', () => {
@@ -4254,4 +4256,16 @@ test('в карточках regroup передаёт fifo; в списке и н
   assert.strictEqual(fifo({ cards: true }), true);
   assert.strictEqual(fifo({}), false);
   assert.strictEqual(fifo({ cards: true, phone: true }), false);
+});
+
+test('showAge снят в list — возраста нет в строке и на карточке, у проекта остаётся', () => {
+  const off = { ...CARD_TOGGLES, showAge: false };
+  const session = cardSession();
+  assert.ok(render(session, CARD_TOGGLES, {}).includes('class="age"'));
+  assert.ok(!render(session, off, {}).includes('class="age"'));
+  assert.ok(!render(session, off).includes('class="age"'));
+  const out = renderProjectRows([{ path: '/home/user/projects/shop', name: 'shop', sessions: 2, mtime: NOW - 60 }],
+    '', { ...off });
+  const project = JSON.stringify(out);
+  assert.match(project, /class=\\"age\\"/);
 });

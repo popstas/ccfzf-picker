@@ -22,7 +22,8 @@ test('три ключа: умолчания, свои значения и кри
 });
 
 test('три ключа есть в окне настроек с теми же значениями', () => {
-  const fields = PAGES.find(p => p.id === 'window').fields;
+  // autopilotMark стоит на вкладке Columns, клики — на Window popup.
+  const fields = PAGES.flatMap(p => p.fields);
   for (const [key, values] of Object.entries(KEYS)) {
     const field = fields.find(f => f.id === key);
     assert.strictEqual(field.type, 'choice', key);

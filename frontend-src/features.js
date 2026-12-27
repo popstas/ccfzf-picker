@@ -38,7 +38,7 @@
   const TOGGLES = {
     showId: 'id', showModel: 'model', showHotkey: 'hotkeys', showPrompt: 'prompt', showAnswer: 'answer',
     showPaths: 'project', showComment: 'comment', showTask: 'task', showTaskTitle: 'task title',
-    showEvent: 'events', showCost: 'cost', showContext: 'context', showCache: 'cache', showPrompts: 'prompts',
+    showEvent: 'events', showCost: 'cost', showContext: 'context', showCache: 'cache', showPrompts: 'prompts', showAge: 'last turn age',
     showWindow: 'window', showWindowHost: 'window host', showTodo: 'todo', onlyWindow: 'only windowed',
     showAll: 'show all', showDesktop: 'claude desktop', hideStale: 'hide dimmed',
     hideDimmedWindows: 'hide dimmed windows', dimStale: 'dim stale', dimProject: 'dim project',

@@ -1062,8 +1062,8 @@
             font-size: 11px; color: var(--fg-dim); white-space: nowrap;
             font-variant-numeric: tabular-nums;
         }
-        /* В шапке Answer id не нужен (Стас 27.12), галка `id` — про список. */
-        .ans-row .sid { display: none; }
+        /* В шапке Answer номер — по оси `answer`, первым среди величин справа. */
+        .ans-row .meta .sid { font-size: 11px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
         /* Задача в Answer - своей строкой (`.ans-task`), второй раз в шапке не нужна. */
         .ans-row .name .task { display: none; }
         /* Буква модели исполнителя (modelNameHtml) — в правом углу под id.
@@ -1910,6 +1910,8 @@
     // `context`: величины отвечают на разные вопросы — «сколько осталось до
     // сжатия» против «насколько длинный разговор», — и выключают их порознь.
     { key: 'showPrompts', label: 'prompts', side: 'right' },
+    // Возраст последнего хода — последней величиной той же группы.
+    { key: 'showAge', label: 'last turn age', side: 'right' },
     { key: 'showWindow', label: 'window', side: 'right' },
     { key: 'showWindowHost', label: 'window host', side: 'right' },
     // Одна галка на обе колонки: галочки живут в docs/TODO.md каталога, а
@@ -1971,19 +1973,23 @@
     showTaskTitle: { list: false, statusline: false },
     showHotkey: { list: true, statusline: false },
     showEvent: { list: false, statusline: false },
-    showId: { list: false, statusline: true },
+    showId: { list: false, statusline: true, answer: false },
     // Включена (решение Стаса 05.12): буква есть только у исполнителей head,
     // и у остальных строк галка ничего не рисует. В статуслайн не вынесена —
     // место внизу кончилось.
     showModel: { list: true, statusline: false },
     showCost: { list: false, statusline: false },
-    showContext: { list: true, statusline: true },
+    showContext: { list: true, statusline: true, answer: 'list' },
     // Включён: ради него и заводили — одним взглядом найти сессию, где кеш
     // вот-вот остынет. В статуслайн не вынесен — место внизу кончилось.
-    showCache: { list: true, statusline: false },
+    showCache: { list: true, statusline: false, answer: 'list' },
     // Включена: это ответ на вопрос «большая ли сессия», ради которого её и
     // заводили. В статуслайн не вынесена — место внизу кончилось.
-    showPrompts: { list: true, statusline: false },
+    showPrompts: { list: true, statusline: false, answer: 'list' },
+    showAge: { list: true, statusline: false, answer: true },
+    // Только ось answer: вид значка в списке решает `autopilotMark`, галки в
+    // статуслайне у него нет.
+    showAutopilot: { list: true, statusline: false, answer: true },
     showWindow: { list: true, statusline: false },
     // Включена, хотя у одного трекера пустует всегда: имя машины появляется
     // ровно тогда, когда оно нужно, — у окна, стоящего не здесь. Выключенной
@@ -3119,16 +3125,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Контекст и кеш, число промптов, возраст — конец правой группы строки.
    * Один на строку списка и шапку окна Answer: порядок, цвета и галки общие.
    */
-  function sizeAgeHtml(session, nowSec) {
+  function sizeAgeHtml(session, nowSec, shown = toggles) {
     // У находки вне `--state` ни контекста, ни числа промптов нет, а «0k» и
     // «0» читались бы как факт. Сессия с репликами без единого промпта не
     // бывает, так что ноль здесь значит «не знаем».
     return (session.found && !session.promptCount ? '' : usageHtml(session, {
-      ...toggles, contextLevels: CONFIG.contextLevels,
+      ...shown, contextLevels: CONFIG.contextLevels,
       contextTokenLevels: CONFIG.contextTokenLevels, contextUnit: CONFIG.contextUnit,
     }, nowSec) +
-    promptsHtml(session, toggles.showPrompts)) +
-    ageHtml(session, nowSec);
+    promptsHtml(session, shown.showPrompts)) +
+    // У находки возраст — единственное, что о ней известно из колонок.
+    (shown.showAge === false && !session.found ? '' : ageHtml(session, nowSec));
   }
 
   // Строки субагентов под строкой сессии — только для информации: в `rows` они
@@ -6186,7 +6193,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const row = rows.find(r => r.id === frame.id);
     if (!row) return '';
     // Имя кликается — кроме телефона: окна списка там нет.
-    const name = sessionNameHtml(row, 0);
+    // Что показывать, решает ось `answer`; номер, если включён, стоит в `.meta`.
+    const axes = window.UiState.answerColumns(uiToggles);
+    const name = sessionNameHtml(
+      axes.showAutopilot === false ? { ...row, autopilot: null } : row, 0, '', '', '', false);
     const shown = globalThis.document?.body?.classList?.contains('phone') ? name
       : name.replace('<span class="label">', '<span class="label ans-name" title="Show in the list">');
     return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${shown}`
@@ -6718,7 +6728,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // после полной перерисовки новый пустой узел заполняется снова.
     const meta = row && answersBody.querySelector('.ans-head .meta');
     if (meta) {
-      const values = sizeAgeHtml(row, Math.floor(Date.now() / 1000));
+      const axes = window.UiState.answerColumns(uiToggles);
+      const values = sessionIdHtml(row, axes.showId === true)
+        + sizeAgeHtml(row, Math.floor(Date.now() / 1000), axes);
       if (meta.shown !== values) {
         meta.innerHTML = values;
         meta.shown = values;

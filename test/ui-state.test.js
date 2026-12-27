@@ -450,3 +450,42 @@ test('cards — только true, пишет его окно списка, а �
   assert.strictEqual(ownedUi('picker', ui).cards, true);
   assert.ok(!('cards' in ownedUi('settings', ui)));
 });
+
+// ── ось answer (шапка Answer) ────────────────────────────────────────────
+const ANSWER_DEFAULTS = {
+  toggles: {
+    showId: { list: false, statusline: true, answer: false },
+    showContext: { list: true, statusline: true, answer: 'list' },
+    showCache: { list: true, statusline: false, answer: 'list' },
+    showPrompts: { list: true, statusline: false, answer: 'list' },
+    showAge: { list: true, statusline: false, answer: true },
+    showAutopilot: { list: true, statusline: false, answer: true },
+    showCost: { list: false, statusline: false },
+  },
+};
+const answersOf = file => UiState.answerColumns(normalizeUiState(file, ANSWER_DEFAULTS).toggles);
+
+test('ось answer — только у ключей, у чьего умолчания она названа', () => {
+  assert.deepStrictEqual(answersOf({}),
+    { showId: false, showContext: true, showCache: true, showPrompts: true, showAge: true, showAutopilot: true });
+  assert.ok(!('answer' in normalizeUiState({ toggles: { showCost: { list: true, answer: true } } },
+    ANSWER_DEFAULTS).toggles.showCost));
+});
+
+test('файл без answer и старая булева форма: context, cache, prompts — как их list', () => {
+  for (const off of [{ list: false, statusline: true }, false]) {
+    const got = answersOf({ toggles: { showContext: off, showCache: off, showPrompts: off, showId: true, showAge: off } });
+    assert.deepStrictEqual(got,
+      { showId: false, showContext: false, showCache: false, showPrompts: false, showAge: true, showAutopilot: true });
+  }
+});
+
+test('записанное answer переживает смену list и запись файла', () => {
+  const ui = normalizeUiState({ toggles: { showContext: { list: false, answer: true }, showId: { answer: true } } },
+    ANSWER_DEFAULTS);
+  ui.toggles.showContext = { ...ui.toggles.showContext, list: true };
+  ui.toggles.showId = { ...ui.toggles.showId, list: false, statusline: false };
+  const again = uiStateToSave(ui);
+  assert.strictEqual(again.toggles.showContext.answer, true);
+  assert.strictEqual(again.toggles.showId.answer, true);
+});

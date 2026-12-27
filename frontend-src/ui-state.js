@@ -36,7 +36,9 @@
   function axesOf(fallback) {
     if (typeof fallback === 'boolean') return { list: fallback, statusline: false };
     const base = fallback && typeof fallback === 'object' ? fallback : {};
-    return { list: Boolean(base.list), statusline: Boolean(base.statusline) };
+    const axes = { list: Boolean(base.list), statusline: Boolean(base.statusline) };
+    if (base.answer !== undefined) axes.answer = base.answer;
+    return axes;
   }
 
   /**
@@ -49,12 +51,17 @@
    */
   function normalizeToggle(saved, fallback) {
     const def = axesOf(fallback);
-    if (typeof saved === 'boolean') return { list: saved, statusline: def.statusline };
-    if (!saved || typeof saved !== 'object') return def;
-    return {
-      list: typeof saved.list === 'boolean' ? saved.list : def.list,
-      statusline: typeof saved.statusline === 'boolean' ? saved.statusline : def.statusline,
-    };
+    const src = typeof saved === 'boolean' ? { list: saved }
+      : saved && typeof saved === 'object' ? saved : {};
+    const pick = (value, other) => (typeof value === 'boolean' ? value : other);
+    const out = { list: pick(src.list, def.list), statusline: pick(src.statusline, def.statusline) };
+    // Ось `answer` (шапка Answer) есть только у ключей, у чьего умолчания она
+    // названа; `'list'` в умолчании — «как list из файла», чтобы у прежнего
+    // ui.json шапка не изменилась.
+    if (def.answer !== undefined) {
+      out.answer = pick(src.answer, def.answer === 'list' ? out.list : def.answer);
+    }
+    return out;
   }
 
   // Раскладок две, и умолчания свёрнутости у них разные и по разным причинам:
@@ -399,5 +406,13 @@
     return out;
   }
 
-  return { normalizeUiState, uiStateToSave, ownedUi, keepAnswersDraft, listColumns, normalizeZoom, nextPin, PIN_MODES, nextChildRows, WIDE_COLUMNS, WIDE_SPLITS };
+  /** Что показывает шапка окна Answer: ключ галки → ось `answer`. */
+  function answerColumns(toggles) {
+    return Object.fromEntries(Object.entries(toggles || {})
+      .filter(([, axes]) => axes && axes.answer !== undefined)
+      // `'list'` дожить досюда может только без загрузки ui.json.
+      .map(([key, axes]) => [key, axes.answer === 'list' ? Boolean(axes.list) : Boolean(axes.answer)]));
+  }
+
+  return { answerColumns, normalizeUiState, uiStateToSave, ownedUi, keepAnswersDraft, listColumns, normalizeZoom, nextPin, PIN_MODES, nextChildRows, WIDE_COLUMNS, WIDE_SPLITS };
 });

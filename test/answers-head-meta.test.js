@@ -26,7 +26,10 @@ function page() {
     window: {
       PickerAnswers, Vendors: require('../frontend-src/vendors.js'), PathMap: { vaultOf: () => '' },
       SessionTree: require('../frontend-src/session-tree.js'), SessionGroups: { labelSessions: rows => rows },
+      UiState: require('../frontend-src/ui-state.js'),
     },
+    uiToggles: {},
+    sessionIdHtml: Glyph.sessionIdHtml,
     answersState: PickerAnswers.initialState({
       kind: 'choices', id: 's1', version: 'v1', waiting: [],
       questions: [{ n: 1, text: 'Да?', options: [{ letter: 'a', text: 'да' }] }],
@@ -117,18 +120,76 @@ test('после полной перерисовки новый узел вел�
   assert.match(p.meta(), /91k/);
 });
 
-test('галки context, cache и prompts действуют на шапку', () => {
+// Шапка читает ось `answer`, а не `list` (Стас 27.12).
+const headDefaults = () => ({
+  toggles: {
+    showId: { list: false, statusline: true, answer: false },
+    showContext: { list: true, statusline: true, answer: 'list' },
+    showCache: { list: true, statusline: false, answer: 'list' },
+    showPrompts: { list: true, statusline: false, answer: 'list' },
+    showAge: { list: true, statusline: false, answer: true },
+  },
+});
+const UiState = require('../frontend-src/ui-state.js');
+function headMeta(file) {
   const p = page();
-  p.ctx.row = { ...p.ctx.row, agentCacheAt: now() - 60 };
+  p.ctx.row = { ...p.ctx.row, id: 'abcd1234', agentCacheAt: now() - 60, lastActivity: now() - 360 };
+  p.ctx.uiToggles = UiState.normalizeUiState(file, headDefaults()).toggles;
+  p.ctx.toggles = UiState.listColumns(p.ctx.uiToggles);
   p.ctx.renderAnswers();
-  p.ctx.toggles = { showContext: false, showCache: false, showPrompts: false };
-  p.ctx.renderAnswers();
-  assert.doesNotMatch(p.meta(), /usage|prompts/);
-  assert.match(p.meta(), /class="age"/);
+  return p.meta().replace(/cache[^<]*">\d+/, 'cache">N');
+}
+
+test('файл прежней версии даёт ту же шапку: context, cache, prompts — как в списке, возраст есть', () => {
+  const same = (file, shown) => {
+    const p = page();
+    p.ctx.row = { ...p.ctx.row, id: 'abcd1234', agentCacheAt: now() - 60, lastActivity: now() - 360 };
+    p.ctx.toggles = shown;
+    const before = p.ctx.sizeAgeHtml(p.ctx.row, now()).replace(/cache[^<]*">\d+/, 'cache">N');
+    assert.strictEqual(headMeta(file), before);
+  };
+  same({}, { showContext: true, showCache: true, showPrompts: true });
+  same({ toggles: { showContext: false, showPrompts: false } },
+    { showContext: false, showCache: true, showPrompts: false });
+});
+
+test('answer у id ставит номер первым в .meta; снятая ось убирает свой элемент; list на шапку не влияет', () => {
+  assert.match(headMeta({ toggles: { showId: { answer: true } } }), /^<span class="sid">abcd<\/span><div class="usage"/);
+  assert.doesNotMatch(headMeta({}), /sid/);
+  assert.doesNotMatch(headMeta({ toggles: { showAge: { answer: false } } }), /class="age"/);
+  assert.doesNotMatch(headMeta({ toggles: { showContext: { answer: false }, showCache: { answer: false } } }), /usage/);
+  const listOff = headMeta({ toggles: { showContext: { list: false, answer: true }, showAge: { list: false } } });
+  assert.match(listOff, /class="usage".*class="age"/);
+});
+
+test('автопилот в шапке — по своей оси answer, номер из строки имени ушёл', () => {
+  const name = uiToggles => {
+    const ctx = {
+      window: { SessionGroups: { labelSessions: rows => rows }, UiState },
+      lastState: { sessions: [{ id: 's1', autopilot: true }] }, rowsOf: state => state.sessions,
+      statusDotHtml: () => '', bellMode: 'off', uiToggles,
+      sessionNameHtml: (row, depth, tail, title, mark, showId) =>
+        `<span class="label">head</span>${row.autopilot ? 'AP' : ''}${showId ? 'ID' : ''}`,
+    };
+    vm.createContext(ctx);
+    vm.runInContext(sourceOf('answersHeadHtml'), ctx);
+    return ctx.answersHeadHtml({ id: 's1' });
+  };
+  assert.match(name({}), /AP<span/);
+  assert.match(name({ showAutopilot: { list: true, answer: false } }), /<\/span><span class="ans-kids"/);
+  assert.doesNotMatch(name({ showId: { list: true, answer: true } }), /ID/);
+  assert.doesNotMatch(SESSIONS_HTML, /\.ans-row \.sid \{ display: none; \}/);
 });
 
 test('строка списка зовёт ту же sizeAgeHtml', () => {
   assert.ok(sourceOf('sessionItem').includes('sizeAgeHtml(session, nowSec)'));
+});
+
+test('showAge: list false убирает возраст у сессии, находка его сохраняет', () => {
+  const p = page();
+  p.ctx.toggles = { showAge: false };
+  assert.doesNotMatch(p.ctx.sizeAgeHtml(p.ctx.row, now()), /class="age"/);
+  assert.match(p.ctx.sizeAgeHtml({ ...p.ctx.row, found: { match: 'x' } }, now()), /class="age"/);
 });
 
 // Кружки детей в шапке (Стас 27.12): живые потомки, мимо сравниваемой разметки.
@@ -173,7 +234,8 @@ test('смена состояния ребёнка меняет кружок и 
 
 test('место под кружки — в строке имени после всех меток', () => {
   const ctx = {
-    window: { SessionGroups: { labelSessions: rows => rows } },
+    window: { SessionGroups: { labelSessions: rows => rows }, UiState: require('../frontend-src/ui-state.js') },
+    uiToggles: {},
     lastState: { sessions: FAMILY }, rowsOf: state => state.sessions,
     statusDotHtml: () => '', bellMode: 'off', sessionNameHtml: () => '<span class="label">head</span>',
   };
