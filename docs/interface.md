@@ -355,6 +355,20 @@ question would then be pushed off screen). In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
 
+While Answer is open, the right side of its header refreshes by itself every five
+seconds: the waiting counter, the queue for `Tab` (new questions join it in the
+manager's order; a session you left with `q`, `w` or `s` is offered again only
+after it has left the queue and come back) and the `closed` mark, with the keys
+of a closed session; typed text stays. The text under the header is not swapped
+while you may be reading it: when the session on screen answers again, the header
+says `new answer · ^R` (`new answer` on the phone, where **Refresh** takes it).
+Only a panel with nothing to lose — `nobody is waiting`, or `the agent is working`
+and other reasons with nothing typed — takes the new text at once. On an older
+answer only the counter and `closed` change. While an answer is being sent or a
+session closed, and on a failed request, the header keeps what it had. The status
+dot, child dots and figures keep their own pace (every 10 seconds with only
+Answer open).
+
 The keys of a panel are not spelled out on it: hover the `?` icon at the right of
 the line under the questions (under the text on a finished answer). That line
 shows only `draft` when a reply is typed but not
@@ -418,8 +432,9 @@ Under `the agent is working` the panel shows the session's last message with its
 time (`last message 05:47`): the newest text of the running turn, or the answer of
 the turn before when this one has written none yet. It is read from the session
 log a moment after the panel opens, and again on `Ctrl+R` (**Refresh** on the
-phone) and after a reply is sent; it does not update by itself. `Ctrl+↑` then
-goes to the answers before it. Claude Code does not always write a mid-turn
+phone) and after a reply is sent. By itself it is read again only when the
+session has finished a turn and started the next one while nothing is typed;
+within one turn it does not update. `Ctrl+↑` then goes to the answers before it. Claude Code does not always write a mid-turn
 remark to the log, so the window may already show something newer. If the log
 cannot be read, the panel stays as it is. Codex and agy show none.
 
