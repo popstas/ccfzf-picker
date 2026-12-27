@@ -2122,7 +2122,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec)', 'subheadItem(row)',
     'sublistGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
-    'sectionsFor(mode, query)', 'layoutName()', 'childStripItem(row, nowSec)');
+    'sectionsFor(mode, query)', 'layoutName()', 'childDotsHtml(children)', 'childStripItem(row, nowSec)');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
   // Та же подстановка умолчания, что и в renderProjectRows: тест, назвавший
   // только stale.enabled, не должен молча получить погашенную галку.
@@ -2198,11 +2198,6 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     taskTitleHtml: Glyph.taskTitleHtml,
     autopilotNameHtml: Glyph.autopilotNameHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
-    asksNameHtml: Glyph.asksNameHtml,
-    answerNameHtml: Glyph.answerNameHtml,
-    // Кнопка режима ответов — только на Windows; здесь строка рисуется как
-    // на маке, кнопку сторожит session-glyph.test.js.
-    answersInRow: () => false,
     deployNameHtml: Glyph.deployNameHtml,
     taskStatusHtml: Glyph.taskStatusHtml,
     taskStatusBarHtml: Glyph.taskStatusBarHtml,
@@ -3346,72 +3341,28 @@ test('щелчок hide dimmed windows не пересобирает списо�
   assert.deepStrictEqual({ ...r.calls }, { render: 1, regroup: 0, saveUi: 1, resend: 1 });
   assert.deepStrictEqual({ ...r.ctx.uiToggles.hideDimmedWindows }, { list: true, statusline: true });
 });
-// ── метка вопросов в последнем ответе ───────────────────────────────────────
+// ── знака «?» в строке нет ───────────────────────────────────────────────────
 
-test('признак вопросов доезжает от ответа агрегатора до «?» сразу после имени', () => {
+test('у ждущей сессии в строке нет «?», метка выкатки — сразу за именем', () => {
+  const deploy = [{ target: 'nb:ccfzf-picker', branch: 'feat/x', pr: 108, since: '2026-12-05T04:00:00.000Z' }];
   const agent = { ...aggregatorSession().agent, asks: true };
-  const { items } = renderSessionRows({
-    ok: true,
-    sessions: [
-      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000011', title: 'asking',
-        agent, worktree: { path: '/home/user/x.wt', branch: 'x' }, head: 'lead' }),
-      aggregatorSession({ id: 'aaaa0000-0000-4000-8000-000000000012', title: 'plain' }),
-    ],
-  });
-  const asking = items.find(i => i.html.includes('>asking<')).html;
-  // Сразу после имени: всё, что правее, в узком списке может не поместиться.
-  assert.match(asking, /<span class="label">asking<\/span><span class="asks"[^>]*>\?<\/span><span class="wtname"/);
-  assert.ok(asking.includes('class="hname"'), asking);
-  const plain = items.find(i => i.html.includes('>plain<')).html;
-  assert.ok(!plain.includes('class="asks"'), plain);
-});
-
-test('«?» есть у живой сессии с окном и без него, а у закрытой его нет', () => {
-  const agent = { ...aggregatorSession().agent, asks: true };
-  const row = (n, title, extra) => aggregatorSession({
-    id: `aaaa0000-0000-4000-8000-00000000002${n}`, title, agent, window: null, windows: [], ...extra });
-  const win = { title: 'windowed', host: 'demo-host', focusedAt: 0 };
   const { items, rows } = renderSessionRows({
     ok: true,
-    sessions: [
-      row(1, 'windowed', { window: win, windows: [win] }),
-      row(2, 'windowless'),
-      row(3, 'finished', { live: false, pid: 0 }),
-    ],
+    sessions: [aggregatorSession({ title: 'asking', agent, deploy })],
   });
-  const find = title => ({
-    html: items.find(i => i.html.includes(`<span class="label">${title}<`)).html,
-    row: rows.find(r => r.title === title),
-  });
-  // Признак доехал до всех трёх строк: метку у закрытой снимает `live`.
-  for (const title of ['windowed', 'windowless', 'finished']) {
-    assert.strictEqual(find(title).row.agentAsks, true, title);
-  }
-  assert.ok(find('windowed').row.window, 'у строки с окном нет окна — тест сторожит не то');
-  assert.strictEqual(find('windowless').row.window, null);
-  assert.ok(find('windowed').html.includes('class="asks"'), find('windowed').html);
-  assert.ok(find('windowless').html.includes('class="asks"'), find('windowless').html);
-  assert.ok(find('finished').html.includes(' closed'), find('finished').html);
-  assert.ok(!find('finished').html.includes('class="asks"'), find('finished').html);
-});
-
-test('метка вопросов не сжимается, а её цвет — токен темы', () => {
-  // Без `flex: 0 0 auto` метку сжимало бы вместе с соседними подписями.
-  // Уступать место должно имя: у него есть многоточие.
-  const style = SESSIONS_HTML.match(/<style>[\s\S]*?<\/style>/)[0];
-  const rule = style.match(/\.name \.asks \{[^}]*\}/);
-  assert.ok(rule, 'нет правила .name .asks');
-  assert.match(rule[0], /flex: 0 0 auto/);
-  assert.match(rule[0], /color: var\(--[a-z-]+\)/);
+  // Признак доехал: по нему считаются ждущие и открывается Answer.
+  assert.strictEqual(rows.find(r => r.title === 'asking').agentAsks, true);
+  const { html } = items.find(i => i.html.includes('>asking<'));
+  assert.ok(!html.includes('class="asks') && !html.includes('>?<'), html);
+  assert.match(html, /<span class="label">asking<\/span><span class="deploy"/);
 });
 
 // ── метка выкатки: поле `deploy` от ccfzf ────────────────────────────────────
 
-test('метка выкатки — у живого держателя, сразу за «?»; у остальных и у закрытой её нет', () => {
+test('метка выкатки — у живого держателя; у остальных и у закрытой её нет', () => {
   const deploy = [{ target: 'nb:ccfzf-picker', branch: 'feat/x', pr: 108, since: '2026-12-05T04:00:00.000Z' }];
-  const agent = { ...aggregatorSession().agent, asks: true };
   const row = (n, title, extra) => aggregatorSession({
-    id: `aaaa0000-0000-4000-8000-00000000003${n}`, title, agent, window: null, windows: [], ...extra });
+    id: `aaaa0000-0000-4000-8000-00000000003${n}`, title, window: null, windows: [], ...extra });
   const { items, rows } = renderSessionRows({
     ok: true,
     sessions: [
@@ -3425,7 +3376,6 @@ test('метка выкатки — у живого держателя, сраз
   assert.deepStrictEqual(rows.find(r => r.title === 'finished').deploy, deploy);
   const holder = html('holder');
   assert.ok(holder.includes('class="deploy"'), holder);
-  assert.ok(holder.indexOf('class="asks"') < holder.indexOf('class="deploy"'), 'метка выкатки стоит после «?»');
   assert.ok(!html('bystander').includes('class="deploy"'), html('bystander'));
   assert.ok(html('finished').includes(' closed'), html('finished'));
   assert.ok(!html('finished').includes('class="deploy"'), html('finished'));
@@ -4061,15 +4011,15 @@ const VAULT_TASK = { task: { text: 'Задача про тесты', vault: 'hom
 const nameLine = html => html.slice(html.indexOf('<div class="name">'), html.indexOf('</div>', html.indexOf('<div class="name">')));
 const metaLine = html => html.slice(html.indexOf('<div class="meta">'));
 
-test('статус задачи: метка после имени и «?», до задачи; в строке с заголовком - в первой строке', () => {
+test('статус задачи: метка после имени, до задачи; в строке с заголовком - в первой строке', () => {
   const extra = { childRows: 'compact' };
   for (const [over, toggles] of [[{}, undefined], [CHILD, undefined], [VAULT_TASK, TITLE], [{ agent: {} }, undefined]]) {
     const html = statusRow('name', { ...over, taskStatus: TASK_STATUS }, toggles, extra);
     assert.match(nameLine(html), /<span class="tstat turn-c-amber" title="Решить · 0\.93">Решить<\/span>/, html);
     assert.strictEqual(html.split('tstat').length, 2, 'метка одна');
   }
-  const asked = statusRow('name', { ...VAULT_TASK, agent: { asks: true }, taskStatus: TASK_STATUS });
-  assert.ok(asked.indexOf('class="asks') < asked.indexOf('tstat') && asked.indexOf('tstat') < asked.indexOf('class="task'), asked);
+  const named = statusRow('name', { ...VAULT_TASK, taskStatus: TASK_STATUS });
+  assert.ok(named.indexOf('class="label"') < named.indexOf('tstat') && named.indexOf('tstat') < named.indexOf('class="task'), named);
 });
 
 const YOU = '<span class="tstat turn-c-amber" title="Решить · 0\\.93">Решить</span>';
@@ -4157,5 +4107,5 @@ test('статус задачи: длинное название режется 
 });
 
 test('статус задачи: шапка Answer рисует имя без метки', () => {
-  assert.match(SESSIONS_HTML, /\$\{sessionNameHtml\(row, 0\)\}<\/div>/);
+  assert.match(SESSIONS_HTML, /const name = sessionNameHtml\(row, 0\);/);
 });

@@ -59,7 +59,7 @@ function page(windowFields = {}) {
   const consts = HTML.match(/\n {2}const localBackground = \{\};[\s\S]*?const LOCAL_BACKGROUND_MS = [\d_]+;\n/);
   assert.ok(consts, 'местная отметка фона не найдена в sessions.html');
   vm.runInContext(consts[0] + ['inBackground', 'markBackground', 'toggleBackground', 'actionsFor',
-    'runAction', 'openFailed', 'focusSession'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+    'runAction', 'openFailed', 'makeWay', 'focusSession'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   const row = { id: 's1', live: true, window: { host: 'box', pid: 7, ...windowFields } };
   const label = () => ctx.actionsFor(row).find(a => a.id === 'background').label;
   const press = async () => { ctx.runAction(row, 'background'); await flush(); };

@@ -55,13 +55,14 @@ function bodyOf(name, opts, args = '') {
     // помощника: этот сторож про тело просьбы.
     managerReachable: () => true,
     render: () => {},
+    openFailed: () => {},
     error: '',
     row: ROW,
     opts,
   };
   vm.createContext(ctx);
   const extraArgs = args ? `${args}, ` : '';
-  vm.runInContext(`${source[0]}\nresult = ${name}(row, ${extraArgs}opts);`, ctx, { filename: 'sessions.html' });
+  vm.runInContext(`${SESSIONS_HTML.match(/\n {2}async function makeWay\([\s\S]*?\n {2}\}\n/)[0]}\n${source[0]}\nresult = ${name}(row, ${extraArgs}opts);`, ctx, { filename: 'sessions.html' });
   return ctx.result.then(() => sent);
 }
 

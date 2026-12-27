@@ -79,6 +79,7 @@ function callsOf(name, extra = {}, args = '') {
     // у настоящего помощника, — та же, что у managerHttpHere рядом.
     managerReachable: () => true,
     render: () => {},
+    openFailed: () => {},
     error: '',
     row: ROW,
     ...extra,
@@ -87,13 +88,13 @@ function callsOf(name, extra = {}, args = '') {
   // Второй аргумент — раскладка: он нужен только placeWindows, а прочие
   // ветки лишний аргумент не замечают.
   const extraArgs = args ? `${args}, ` : '';
-  vm.runInContext(`${sourceOf(name)}\nresult = ${name}(row, ${extraArgs}'tile');`, ctx, { filename: 'sessions.html' });
+  vm.runInContext(`${sourceOf('makeWay')}\n${sourceOf(name)}\nresult = ${name}(row, ${extraArgs}'tile');`, ctx, { filename: 'sessions.html' });
   return ctx.result.then(() => calls);
 }
 
 const BRANCHES = [
-  // Второй аргумент — `raiseOnly`: клик по имени в Answer окно не гасит.
-  ['focusSession', 'focus_window', 'false'],
+  // Доводы — `raiseOnly` и `keepShown`: с ними Answer окно не гасит.
+  ['focusSession', 'focus_window', 'false, false'],
   ['openProjectRow', 'open_project'],
   ['newSessionHere', 'new_session'],
   // «Open in Codex» и «Open in Antigravity» кончаются новым окном агента у

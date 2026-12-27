@@ -103,8 +103,8 @@ and a session opens in the terminal of your choice.
   sessions, or one window out of it. When there is nothing to show, the
   Snapshots block stays and says why — `no data` while this machine's tracker
   is silent, `0` when it simply hasn't taken any yet.
-- **Answer questions without raising the window** (Windows) — `Alt+Win+F10`, the
-  `?` button on a row or `^K` → **Answer** shows a session's questions in full,
+- **Answer questions without raising the window** (Windows) — `Alt+Win+F10`,
+  `^R` or `^K` → **Answer** shows a session's questions in full,
   with the agent's last message below them. `^K` → **Answer** is also offered on
   a working Claude Code session: the panel shows its last message, and the text
   you type is queued in it. Pressed while a session's window is in front,
@@ -181,14 +181,16 @@ and a session opens in the terminal of your choice.
   reply. `q` marks the session seen (everywhere in this mode) and moves to the next
   one — on the last one it closes the window; Tab only browses and leaves it unseen.
   `w` ends a session that is not working (`claude-wt session end` on the aggregator
-  machine) and moves on the same way; `e` jumps to the session's window;
+  machine) and moves on the same way; `e` brings the session's window forward and leaves the panel open;
   `s` snoozes the session for a chosen time, marks it seen and moves on.
   `Shift+Q` is for a session that should not have called you:
   it does what `q` does and saves the message to a file on the aggregator machine
   (`claude-wt session false-call`, needs a recent ccfzf).
   The keys of the panel are listed under the `?` icon at its bottom right.
   The panel header is the session's list row, with its context, cache timer,
-  message count and age on the right.
+  message count and age on the right. A dot for each running child session
+  follows the name (a click raises its window), and a click on the name shows
+  the session in the list.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
   Tab moves on and keeps what you typed). A Claude Code session that closed itself
   (`claude-wt session close --self`) keeps its final summary here, marked
@@ -307,7 +309,7 @@ flowchart TB
 |---|---|---|
 | **ccfzf-picker** | always | The session list of this machine (`localSource: true`), search and modes, the projects panel, status circles, the prompt-cache timer, Enter to resume in a terminal or in Claude Desktop, `^O` to open the folder in an editor, the `^K` menu, wide mode, the settings window. The bundled aggregator needs `bash` and `python3` on Linux and macOS, `python` on `PATH` on Windows. |
 | **[ccfzf]** on another machine | the agents run elsewhere | That machine's sessions, read over ssh (`sshHost`); there it is also an fzf picker in the terminal. One remote machine, merged with this one's list. `*words` searches the text of its Claude sessions. |
-| **Agent hooks** (part of ccfzf) | you want more than the status | The last prompt and the agent's last reply under each row, context used, cost, the permission request a session waits on, the PR link, a `?` by the name of a live session when its last reply has questions for you, a session kept live across `/clear`. They need `bash` and `jq`, so not on native Windows. Without hooks the status, the agent's question, the cache timer and the compaction mark still come — read from the transcript tail. |
+| **Agent hooks** (part of ccfzf) | you want more than the status | The last prompt and the agent's last reply under each row, context used, cost, the permission request a session waits on, the PR link, a session kept live across `/clear`. They need `bash` and `jq`, so not on native Windows. Without hooks the status, the agent's question, the cache timer and the compaction mark still come — read from the transcript tail. |
 | **[windows11-manager]** | Windows | Terminal windows bound to sessions: the window letter in the row, Enter raises the open window instead of starting a second one, sessions open in their Windows Terminal profile, per-project hotkeys, layout snapshots that restore, tile / cascade / group layouts, seen and unread marks shared with the tracker and the taskbar button, taskbar buttons of dimmed sessions hidden by the `hide dimmed windows` checkbox, and the WezTerm bell sound its `wezterm.lua` plays, muted from the picker's status line for every session or only for child sessions. Its file reaches the aggregator through a shared folder; it talks to the picker over http. |
 | **[macos-windows-manager]** | macOS | Terminal windows bound to sessions, tile and cascade layouts, layout snapshots (the picker restores them itself, session by session). Its file reaches the aggregator over ssh, and the bundled one as well. The picker asks it over http to raise a window on Enter and to tile; with a tracker that announces no http address it still binds windows, and lays them out from its tray menu. |
 | **Home Assistant + openHASP** | a wall panel | Sessions as rows on a touch panel; a tap raises the session's window. Published by windows11-manager. |
