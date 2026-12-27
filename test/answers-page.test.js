@@ -332,14 +332,15 @@ test('тик с той же разметкой не пишет панель за
   // (answers-head-meta.test.js): тик меняет её только со сменой шапки или кадра.
   let writes = 0;
   let head = '<div class="dot idle"></div>';
+  const queue = {};
   const ctx = {
-    window: { PickerAnswers: { draftKey: PickerAnswers.draftKey, takesText: () => true, render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) }, PathMap: { vaultOf: () => '' } },
-    answersState: {},
+    window: { PickerAnswers: { draftKey: PickerAnswers.draftKey, queueText: PickerAnswers.queueText, takesText: () => true, render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) }, PathMap: { vaultOf: () => '' } },
+    answersState: { frame: { id: 's1', waiting: [] } },
     answersHtml: '',
     answersPanel: { style: {}, querySelector: () => null },
     shownQuestions: () => ctx.answersPanel,
     syncAgain: () => {},
-    answersBody: { set innerHTML(v) { writes++; } },
+    answersBody: { set innerHTML(v) { writes++; }, querySelector: sel => (sel === '.ans-head .ans-queue' ? queue : null) },
     answersHeadHtml: () => head,
     taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml,
     answersRow: () => undefined,
@@ -363,6 +364,10 @@ test('тик с той же разметкой не пишет панель за
   head = '<div class="dot active"></div>';
   ctx.renderAnswers();
   assert.strictEqual(writes, 2, 'сменилась шапка — панель переписывается');
+  ctx.answersState = { frame: { id: 's1', waiting: [{ id: 's1' }, { id: 's2' }] } };
+  ctx.renderAnswers();
+  assert.strictEqual(queue.textContent, '[1 of 2 waiting]');
+  assert.strictEqual(writes, 2, 'сменился счётчик — меняется только узел');
 });
 
 // ── Комментарии на странице ─────────────────────────────────────────────────

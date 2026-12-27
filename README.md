@@ -121,10 +121,13 @@ and a session opens in the terminal of your choice.
   out (**Dim answered questions** on the Answers settings tab, on by default);
   after the last answer the focus moves to **Send** and every question fades. A
   digit or a click answers an AskUserQuestion dialog, Tab walks the
-  waiting sessions, `Ctrl+↑` / `Ctrl+↓` go back and forth through the session's
-  earlier questions and marked summaries (answered ones are read only). For a
-  Claude Code session the earlier answers come from its log too, so `Ctrl+↑`
-  reaches the ones the picker never saved (up to 50, marked `log`, read only).
+  waiting sessions (the queue, its counter and the `closed` mark refresh every
+  five seconds while the window is open; a new answer of the session on screen is
+  announced as `new answer · ^R`, not swapped under your eyes), `Ctrl+↑` /
+  `Ctrl+↓` go back and forth through the session's earlier questions and marked
+  summaries (answered ones are read only). For a Claude Code session the earlier
+  answers come from its log too, so `Ctrl+↑` reaches the ones the picker never
+  saved (up to 50, marked `log`, read only).
   If the panel has no answer to show (no window, for example) and the agent is
   not working, `Ctrl+↑` starts from the last answer.
   Any question can be answered in your own words: `Alt+Q` with nothing selected
