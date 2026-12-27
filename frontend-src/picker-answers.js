@@ -82,6 +82,19 @@
     return REASONS[r] || r;
   }
 
+  const PROMPT_UNSENT = '/compact нажат, промпт нет: посмотрите на поле ввода';
+
+  /**
+   * Что сказать, когда исход кнопки compact неясен; `copied` — блок лёг в буфер.
+   * «/compact sent» — только на причину второй половины: на прочих он мог не уйти.
+   */
+  function compactNote(reason, copied) {
+    if (reason === PROMPT_UNSENT) {
+      return copied ? '/compact sent, the prompt is in the clipboard' : '/compact sent, the prompt is not: look at the session window';
+    }
+    return `${reasonText(reason) || 'unexpected reply'}${copied ? '; the prompt is in the clipboard' : ''}`;
+  }
+
   /** Подсказка пункта, на который отвечать нельзя, или пусто. */
   function readOnlyText(frame) {
     return frame?.readOnly ? `read only: ${reasonText(frame.reason)}` : '';
@@ -973,8 +986,7 @@
     }
     if (!asking.length) return [];
     // Блоки — из готовой разметки: уходит то, что показано.
-    // Срезаются пустые строки по краям, но не отступ первой строки команды.
-    const commands = [...markdown(message).matchAll(/<code>([^<]*)<\/code><\/pre>/g)].map(m => unesc(m[1]).replace(/^(?:\s*\n)+|\s+$/g, ''));
+    const commands = [...markdown(message).matchAll(/<code>([^<]*)<\/code><\/pre>/g)].map(m => blockText(unesc(m[1])));
     if (commands.length !== asking.length) return [];
     return asking.flatMap(({ n, a, names }, i) => {
       const target = a && names.length === 1 && sessionOf(names[0]);
@@ -1152,17 +1164,34 @@
     + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 5"/></svg>'
     + '</button>';
 
+  /** Текст блока для отправки: без пустых строк по краям, отступ первой строки цел. */
+  const blockText = raw => String(raw).replace(/^(?:\s*\n)+|\s+$/g, '');
+
+  // Кнопка «compact, then continue» (Стас 27.12): в строке перед блоком оба слова.
+  // `compact` — отдельное слово: `AUTO_COMPACT` и `compact-run` не в счёт.
+  const COMPACT_RE = /(?<![\p{L}\p{N}_-])compact(?![\p{L}\p{N}_-])/iu;
+  const PROMPT_RE = /(?<![\p{L}\p{N}_])(?:промпт|prompt)/iu;
+
+  /** Что отправить из блока после `/compact`, или `''`. `text` — уже экранированный. */
+  function compactPrompt(before, text) {
+    return COMPACT_RE.test(before) && PROMPT_RE.test(before) ? blockText(unesc(text)) : '';
+  }
+
+  /** Обе иконки сразу, как у копирования: какая видна — решает класс. Без текстовых узлов. */
+  const compactButton = state => `<button type="button" class="ans-compact${state ? ` ${state}` : ''}" aria-label="Compact, then send this prompt">`
+    + `${icon(0, 24, 'M2 2.5 5 5.5l3-3M2 13.5l3-3 3 3M1.5 8h7M12.5 8h9M18 4.5 21.5 8 18 11.5')}${icon(0, 16, 'M3 8.5l3.2 3.2L13 5')}</button>`;
+
   /**
    * Маленький markdown для последнего комментария агента: абзацы, заголовки,
    * списки, цитаты, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
    * CSP у окна выключен, и тег из сообщения выполнился бы.
    */
-  function markdown(text, pathOf, sessionOf, vault, imageOf) {
-    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, sessionOf, 0, vault, imageOf);
+  function markdown(text, pathOf, sessionOf, vault, imageOf, compact) {
+    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, sessionOf, 0, vault, imageOf, compact);
   }
 
   /** Блоки уже экранированных строк; `depth` — сколько цитат вокруг них. */
-  function blocks(lines, pathOf, sessionOf, depth, vault, imageOf) {
+  function blocks(lines, pathOf, sessionOf, depth, vault, imageOf, compact) {
     const out = [];
     let para = [];
     let item = null;
@@ -1176,7 +1205,12 @@
       para = [];
       item = null;
     };
-    const pre = () => out.push(`<pre>${COPY_BUTTON}<code>${code.lines.join('\n')}</code></pre>`);
+    // `compact` в цитату не передаётся: кнопка — только у блока верхнего уровня.
+    const pre = closed => {
+      const text = code.lines.join('\n');
+      const button = closed && compact ? compact(compactPrompt(code.before, text)) : '';
+      out.push(`<pre>${button}${COPY_BUTTON}<code>${text}</code></pre>`);
+    };
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       let tbl;
@@ -1185,7 +1219,7 @@
         // С четырёх пробелов это содержимое, а не конец, — кроме блока в
         // списке, открытого ещё глубже.
         const closes = t.startsWith(code.fence) && /^(`+|~+)$/.test(t) && line.search(/\S/) <= Math.max(3, code.indent);
-        if (closes) { pre(); code = null; }
+        if (closes) { pre(true); code = null; }
         else code.lines.push(line);
         continue;
       }
@@ -1202,7 +1236,7 @@
       const fence = line.match(/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/);
       const head = line.match(/^(#{1,6})\s+(.*)/);
       const li = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/);
-      if (fence) { flush(); code = { fence: fence[1] || fence[2], indent: line.search(/\S/), lines: [] }; }
+      if (fence) { flush(); code = { fence: fence[1] || fence[2], indent: line.search(/\S/), before: lines.slice(0, i).findLast(l => l.trim()) || '', lines: [] }; }
       else if (!line.trim()) flush();
       else if (head) {
         flush();
@@ -1321,7 +1355,7 @@
    * запасная: имя и состояние из кадра.
    * `taskHtml` — задача сессии своей строкой под шапкой, тоже готовая.
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, taskHtml = '', statusHtml = '', statusKey = false, askLast = false } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, taskHtml = '', statusHtml = '', statusKey = false, askLast = false, compacted = () => '' } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1341,6 +1375,12 @@
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
     head.push('<span class="ans-waiting ans-queue"></span>');
     const out = [`<div class="ans-head">${head.join('')}</div>`, taskHtml && `<div class="ans-task">${taskHtml}</div>`, statusHtml];
+    // Кнопка compact — на кадре с `compactOk`, а после нажатия — по своему состоянию.
+    const compact = prompt => {
+      const sent = prompt ? compacted(prompt) : '';
+      return prompt && (sent || f.compactOk) ? compactButton(sent) : '';
+    };
+    const turnHtml = text => markdown(text, pathOf, sessionOf, vault, undefined, compact);
     const act = closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
     const falseKey = !state.reply && falseCallOf(f) ? ' · Shift+Q false call' : '';
     // Строка под кадром: видно только состояние, клавиши — в подсказке.
@@ -1410,7 +1450,7 @@
       // Текст — содержимое кадра, а не хвост под вопросами: сверху, до подсказки.
       if (f.textFrom === 'summary') out.push('<div class="ans-note">summary only - the full answer was not saved</div>');
       out.push(typeof f.text === 'string' && f.text.trim()
-        ? `<div class="ans-msg ans-review">${markdown(f.text, pathOf, sessionOf, vault)}</div>`
+        ? `<div class="ans-msg ans-review">${turnHtml(f.text)}</div>`
         : '<div class="ans-note">no text</div>');
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
@@ -1436,7 +1476,7 @@
     // Последним, под всем, чем отвечают: текст длинный (до ~16 КБ), и выше он
     // вытолкнул бы вопросы и подсказку из окна.
     if ((f.kind === 'choices' || f.kind === 'dialog') && typeof f.message === 'string' && f.message.trim()) {
-      out.push(`<div class="ans-msg">${markdown(f.message, pathOf, sessionOf, vault)}</div>`);
+      out.push(`<div class="ans-msg">${turnHtml(f.message)}</div>`);
     }
     // У диалога комментариев нет — только то, что ждёт кадра с ответом.
     const listed = f.kind === 'dialog' ? notes.filter(n => n.saved) : notes;
@@ -1451,7 +1491,7 @@
     return out.join('');
   }
 
-  return { answersArmed, allAnswered, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
+  return { answersArmed, allAnswered, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, compactPrompt, compactNote, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter };
 });
