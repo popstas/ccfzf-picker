@@ -141,8 +141,16 @@ test('готово: только Close task', () => {
   assert.deepStrictEqual(acts(html), ['close']);
 });
 
-test('задачи нет или их две: причина, без кнопок записи', () => {
-  const none = line({ reply: reply({ task: null, taskWhy: 'none', detected: det('Решить', 0.93) }) });
+test('задачи нет: строки нет, пока не нажат t', () => {
+  const none = reply({ task: null, taskWhy: 'none', detected: det('Решить', 0.93) });
+  assert.strictEqual(line({ reply: none }), '');
+  for (const busy of ['read', 'auto']) assert.strictEqual(line({ reply: null, busy, noTask: true }), '');
+  assert.match(line({ reply: null, busy: 'detect', noTask: true }), /detecting…/);
+  assert.match(line({ reply: null, error: 'no answer in 20 s', noTask: true }), /no answer/);
+});
+
+test('задачи нет (по t) или их две: причина, без кнопок записи', () => {
+  const none = line({ asked: true, reply: reply({ task: null, taskWhy: 'none', detected: det('Решить', 0.93) }) });
   assert.strictEqual(text(none), 'Решить 0.93 no task is signed with this session');
   assert.deepStrictEqual(acts(none), []);
   const many = line({ reply: reply({ task: null, taskWhy: 'many' }) });
@@ -273,8 +281,7 @@ test('skipped от --auto - не ошибка', () => {
     const html = line({ reply: reply({ skipped, written: false }) });
     assert.doesNotMatch(html, /ts-why/, skipped);
   }
-  const alone = line({ reply: reply({ skipped: 'not-linked', task: null, taskWhy: 'none' }) });
-  assert.strictEqual(text(alone), 'no task is signed with this session');
+  assert.strictEqual(line({ reply: reply({ skipped: 'not-linked', task: null, taskWhy: 'none' }) }), '');
 });
 
 test('до ответа по ssh строка рисуется из taskStatus сессии', () => {

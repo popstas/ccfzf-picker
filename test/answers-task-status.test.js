@@ -176,9 +176,26 @@ test('порог строки и t - из settings машины сессий', a
 
 test('до ответа по ssh строка берётся из taskStatus строки списка', async () => {
   const p = page();
-  p.ctx.lastState.sessions = [{ id: 's1', taskStatus: { name: 'Отложена', turn: 'nobody', confidence: 0.8 } }];
+  p.ctx.lastState.sessions = [{ id: 's1', task: { text: 'Задача s1' }, taskStatus: { name: 'Отложена', turn: 'nobody', confidence: 0.8 } }];
   p.ctx.render();
   assert.match(p.html(), /Отложена/);
+});
+
+test('сессия без задачи: строки нет, t остаётся и показывает её', async () => {
+  const p = page();
+  const none = { task: null, taskWhy: 'none' };
+  p.ctx.lastState.sessions = [{ id: 's1', task: { text: 'Готовая', done: true } }];
+  p.ctx.render();
+  assert.doesNotMatch(p.html(), /ans-status/, 'места до ответа не занимает');
+  await p.pause();
+  await p.reply(0, answer('s1', none));
+  assert.doesNotMatch(p.html(), /ans-status/);
+  assert.match(p.html(), /t status/);
+  p.t();
+  await settle();
+  assert.match(p.html(), /detecting…/);
+  await p.reply(1, answer('s1', { ...none, detected: { name: 'Решить', turn: 'you', confidence: 0.9, manual: false, top: [] } }));
+  assert.match(p.html(), /Решить.*no task is signed/);
 });
 
 test('t на показанном статусе, которого нет в файле, сохраняет его', async () => {
