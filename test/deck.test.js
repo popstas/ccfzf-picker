@@ -105,3 +105,10 @@ test('option отправляет пункт диалога', () => {
   const out = Deck.step(A.initialState(DIALOG), { do: 'option', arg: '2' });
   assert.deepStrictEqual(out.send.picks, [{ option: 2 }]);
 });
+
+test('option с буквой действия — не клавиша: сессию не закрывает и не отмечает', () => {
+  for (const arg of ['w', 'q', 's', 'Enter', undefined]) {
+    const out = Deck.step(A.initialState(DIALOG), { do: 'option', arg });
+    assert.deepStrictEqual([out.handled, out.end, out.seen], [false, undefined, undefined], String(arg));
+  }
+});

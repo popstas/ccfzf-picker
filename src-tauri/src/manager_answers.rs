@@ -182,6 +182,16 @@ pub struct AnswerWindow {
 }
 
 impl AnswerWindow {
+    /// Запомнить вид. Асинхронные команды приходят не по порядку: прежний `seq`
+    /// того же `boot` новый не перебивает.
+    fn remember(&self, view: serde_json::Value) {
+        let mut latest = self.latest.lock().unwrap();
+        if latest["boot"] == view["boot"] && latest["seq"].as_u64() > view["seq"].as_u64() {
+            return;
+        }
+        *latest = view;
+    }
+
     /// Чужой `boot` (пикер или страница начались заново) и прежний `seq` — отказ.
     pub(crate) fn accepts(&self, boot: &str, seq: u64) -> bool {
         let view = self.latest.lock().unwrap();
@@ -209,7 +219,7 @@ pub async fn answer_window(window: tauri::WebviewWindow, mut view: serde_json::V
         view["hwnd"] = serde_json::json!(window.hwnd().map_err(|e| e.to_string())?.0 as isize);
     }
     let app = window.app_handle().clone();
-    *app.state::<AnswerWindow>().latest.lock().unwrap() = view;
+    app.state::<AnswerWindow>().remember(view);
     let http = endpoint_now(&app.state::<crate::poller::Poller>())?;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AnswerWindow>();
@@ -472,10 +482,13 @@ mod tests {
     fn a_deck_press_must_match_the_last_view() {
         let window = AnswerWindow::default();
         assert!(!window.accepts("b", 1));
-        *window.latest.lock().unwrap() = serde_json::json!({"boot": "b", "seq": 7});
-        assert!(window.accepts("b", 7));
+        window.remember(serde_json::json!({"boot": "b", "seq": 7}));
+        window.remember(serde_json::json!({"boot": "b", "seq": 6}));
+        assert!(window.accepts("b", 7), "опоздавший прежний вид не перебивает");
         assert!(!window.accepts("b", 6), "кадр сменился");
         assert!(!window.accepts("c", 7), "пикер начался заново");
+        window.remember(serde_json::json!({"boot": "c", "seq": 1}));
+        assert!(window.accepts("c", 1), "новый boot начинает счёт заново");
     }
 
     #[test]

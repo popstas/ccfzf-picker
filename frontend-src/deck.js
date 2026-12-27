@@ -43,7 +43,8 @@
     const letter = String(arg ?? '').toLowerCase();
     // Клик, а не клавиша: вариантом тогда служат и `q`, `w`, `e`, `s`.
     if (what === 'pick') return A.onClick(state, { q, letter }, notes);
-    if (what === 'option') return A.onClick(state, { option: letter }, notes);
+    // Только номер: пункт диалога `onClick` отдаёт в `onKey`, где `w` закрыл бы сессию.
+    if (what === 'option') return /^\d+$/.test(letter) ? A.onClick(state, { option: letter }, notes) : { state, handled: false };
     if (what === 'comment') {
       // Без прежней пары этого вопроса: повтор последнего выбора отправил бы
       // ответ, а удержание не шлёт ничего.
