@@ -111,8 +111,16 @@
   const askApi = typeof module === 'object' && module.exports
     ? require('./picker-ask')
     : globalThis.PickerAsk;
-  const backgroundMark = (theme) => svgUri(24, askApi.ICONS.background,
+  const strokeMark = (theme, body) => svgUri(24, body,
     ` fill="none" stroke="${fill(theme)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`);
+
+  // Тот же человек, что в строке. Залитая часть рисунка берёт `currentColor`,
+  // а внутрь `<img>` цвет страницы не попадает — он задан атрибутом `color`.
+  const autopilotMark = (theme) => svgUri(16, askApi.AUTOPILOT_SHAPE,
+    ` color="${fill(theme)}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"`);
+
+  // Простое окно для `Show`: `▣` занят пунктом `open-remote`.
+  const WINDOW_SHAPE = '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>';
 
   /** Колокольчик для пункта `unsnooze` («Unsnooze») — монохромный по теме. */
   const unsnoozeMark = (theme) => svgUri(16,
@@ -130,7 +138,10 @@
       'agy-continue': ANTIGRAVITY_MARK,
       snooze: snoozeMark(theme),
       unsnooze: unsnoozeMark(theme),
-      background: backgroundMark(theme),
+      background: strokeMark(theme, askApi.ICONS.background),
+      autopilot: autopilotMark(theme),
+      answer: strokeMark(theme, askApi.ICONS.answer),
+      show: strokeMark(theme, WINDOW_SHAPE),
     };
   };
 

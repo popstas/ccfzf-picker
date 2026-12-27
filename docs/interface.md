@@ -332,7 +332,10 @@ says `autopilot on sent`, the reason nothing was sent (`a dialog is open`), or
 on its own.
 
 While autopilot is on, a crossed-out person stands next to the session name, in
-the list and in the Answer header. The mark follows what `ccfzf --state`
+the list and in the Answer header. `Autopilot mark in the list` (`autopilotMark`)
+moves it in the list only: `Always, after the name` (the default), `On hover,
+after the name` (the place is kept, so nothing shifts), `On hover, after the
+time` (past the age of the row) or `Never`. The mark follows what `ccfzf --state`
 reports, not the menu item: it changes once the session itself has recorded the
 new state.
 
@@ -344,9 +347,21 @@ sessions of Claude Code; an older ccfzf does not report it at all).
 
 **The `^K` menu** — actions on a session; an item fires on a bare letter,
 without Ctrl. For your own actions from `config.yaml` the letter is set by the
-`menuKey` field.
+`menuKey` field. The menu of a session starts with **Show** — the same as
+`Enter` on the row — and **Answer** (Windows only; on a Mac it is just
+**Show**), with a separator under them; neither has a letter, and **Show** is
+the highlighted item when the menu opens. Project, snapshot and zellij rows and
+the phone menu have no **Show**.
 
-**Ctrl+Enter or Ctrl+click** — open the session on whichever display the mouse
+**Click and Ctrl+click** (`Cmd+click` on a Mac) on a session row do what
+`Click on a session` and `Ctrl+click on a session` say: `Show the session` (the
+default for both) or `Open Answer`. `Open Answer` works where the row has an
+**Answer** item; a project, snapshot or zellij row, and any row on a Mac, opens
+as usual. `Enter`, `Ctrl+Enter`, `Shift`+click, the child circles and the
+waiting line do not change.
+
+**Ctrl+Enter or Ctrl+click** (the click only while it shows the session) — open
+the session on whichever display the mouse
 is on, and leave the window there: the window tracker will not pull it to where
 this session lived yesterday, nor to a rule from its own config. This works
 where the window manager opens windows (Windows); it does not consult the

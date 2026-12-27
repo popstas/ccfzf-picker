@@ -271,6 +271,12 @@
     // Чем строка списка называет сессию codex и agy: `icon` — знаком вендора,
     // `text` — словом `codex`/`agy`. Читает только страница (vendorNameHtml).
     vendorMark: 'icon',
+    // Где значок автопилота в строке списка; шапки Answer настройка не касается.
+    autopilotMark: 'always',
+    // Что делает клик и Ctrl+клик по строке сессии. `answer` действует только
+    // там, где у строки есть пункт Answer.
+    sessionClick: 'terminal',
+    sessionCtrlClick: 'terminal',
   };
 
   /**
@@ -303,6 +309,8 @@
   const THEMES = ['system', 'dark', 'light'];
   const CONTEXT_UNITS = ['tokens', 'percent'];
   const VENDOR_MARKS = ['icon', 'text'];
+  const AUTOPILOT_MARKS = ['always', 'hoverName', 'hoverTime', 'never'];
+  const SESSION_CLICKS = ['terminal', 'answer'];
 
   /**
    * Конфиг с проставленными умолчаниями.
@@ -644,8 +652,12 @@
       ),
       theme: choice(src.theme, THEMES, DEFAULTS.theme),
       vendorMark: choice(src.vendorMark, VENDOR_MARKS, DEFAULTS.vendorMark),
+      // Не `choice`: тот приводит к нижнему регистру и `hoverName` не узнал бы.
+      autopilotMark: AUTOPILOT_MARKS.includes(src.autopilotMark) ? src.autopilotMark : DEFAULTS.autopilotMark,
+      sessionClick: choice(src.sessionClick, SESSION_CLICKS, DEFAULTS.sessionClick),
+      sessionCtrlClick: choice(src.sessionCtrlClick, SESSION_CLICKS, DEFAULTS.sessionCtrlClick),
     };
   }
 
-  return { DEFAULTS, THEMES, VENDOR_MARKS, normalizeConfig };
+  return { DEFAULTS, THEMES, VENDOR_MARKS, AUTOPILOT_MARKS, SESSION_CLICKS, normalizeConfig };
 });
