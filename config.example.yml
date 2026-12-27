@@ -167,6 +167,11 @@ onlyLive: true
 # Гасить окно, когда фокус ушёл мимо него.
 hideOnBlur: true
 
+# Как стоят живые сессии: machine — по машинам, projectType — по типу проекта
+# (claudeWt.projects у windows11-manager), status — по тому, чей ход. Порядок
+# групп перетаскивают за заголовок, он живёт в ui.json.
+groupSessions: machine   # machine | projectType | status
+
 # Размер окна пикера — долями экрана, по стороне на каждую раскладку: `narrow`
 # — обычный список, `wide` — широкий режим, тот самый, что включает `^F`.
 #
