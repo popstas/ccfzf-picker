@@ -131,6 +131,7 @@
         title: 'Answers mode',
         rows: o.answersHere === true ? [
           ...(o.annotateKey ? [row(formatHotkey(o.annotateKey), 'Comment on selection / own answer')] : []),
+          row('^Enter', 'Send and wait for the reply here'),
           row('^= / ^-', 'Text size'),
           row('^0', 'Default text size'),
           row('^↑ / ^↓', 'Older / newer answer of the session'),

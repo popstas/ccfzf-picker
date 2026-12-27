@@ -201,7 +201,7 @@ test('render review: шапка, markdown с таблицей, подсказк�
   assert.ok(html.includes('sign-pdf'), html);
   assert.ok(html.includes('<strong>обе</strong>'), html);
   assert.ok(html.includes('class="md-table"'), html);
-  assert.ok(keysOf(html).includes('q seen · w close · e window · s snooze · ^R refresh · Tab next · Enter or r reply · Esc close'), html);
+  assert.ok(keysOf(html).includes('q seen · w close · e window · s snooze · ^R refresh · Tab next · Enter or r reply · Ctrl+Enter send and stay · Esc close'), html);
   assert.strictEqual(A.queueText(reviewFrame()), '[1 of 2 waiting]');
 });
 
@@ -228,8 +228,8 @@ test('render review: пустой text не даёт пустую панель',
 
 test('render review: при открытом поле подсказка про отправку и перенос', () => {
   const html = A.render(opened('x'), 0);
-  assert.ok(keysOf(html).includes('Enter send · Shift+Enter new line · Tab next · Esc cancel'), html);
-  assert.ok(!keysOf(html).includes('q seen · w close · e window · s snooze · ^R refresh · Tab next · Enter or r reply · Esc close'), html);
+  assert.ok(keysOf(html).includes('Enter send · Ctrl+Enter send and stay · Shift+Enter new line · Tab next · Esc cancel'), html);
+  assert.ok(!keysOf(html).includes('q seen · w close · e window · s snooze · ^R refresh · Tab next · Enter or r reply · Ctrl+Enter send and stay · Esc close'), html);
 });
 
 test('render review: комментарии к выделенному под текстом', () => {

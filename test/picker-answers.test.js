@@ -438,7 +438,7 @@ test('render несёт адреса клика, кнопку Send и новые
   let html = A.render(A.initialState(choicesFrame()), 0);
   assert.ok(html.includes('data-q="2" data-letter="b"'), html);
   assert.ok(/class="ans-q current" data-q="1"/.test(html), html);
-  assert.ok(/<button type="button" class="ans-send">Send<\/button>/.test(html), html);
+  assert.ok(/<button type="button" class="ans-send" title="[^"]*">Send<\/button>/.test(html), html);
   assert.ok(keysOf(html).includes('1-9 or letter choose · ↑↓ question'));
   html = A.render(A.initialState(dialogFrame()), 0);
   assert.ok(html.includes('data-option="2"'), html);
@@ -1371,4 +1371,24 @@ test('работающая сессия: под причиной последн�
   assert.ok(html.includes(`<div class="ans-reason">the agent is working</div><div class="ans-note">last message ${hhmm}</div><div class="ans-msg ans-review">`), html);
   assert.ok(html.includes('<strong>done</strong> &lt;img src=x&gt;'), html);
   assert.ok(A.render(A.setReply(state, 'typed'), 0).includes('<strong>done</strong>'));
+});
+
+test('клик по варианту со stay отправляет, только когда отвечены все', () => {
+  const one = A.initialState(choicesFrame({ questions: [choicesFrame().questions[0]] }));
+  assert.deepStrictEqual(A.onClick(one, { q: 1, letter: 'b', stay: true }).send.picks, [{ n: 1, letter: 'b' }]);
+  assert.strictEqual(A.onClick(one, { q: 1, letter: 'b' }).send, undefined);
+
+  const two = A.initialState(choicesFrame({ notesOk: true }));
+  const first = A.onClick(two, { q: 1, letter: 'b', stay: true });
+  assert.strictEqual(first.send, undefined);
+  assert.deepStrictEqual(first.state.picks, [{ n: 1, letter: 'b' }]);
+  assert.strictEqual(first.state.current, 2);
+
+  // Второй вопрос закрыт своим ответом — уходит и выбор, и notes.
+  const own = A.onClick(two, { q: 1, letter: 'b', stay: true }, [{ quote: '', comment: 'mine', at: 0, q: 2 }]);
+  assert.deepStrictEqual(own.send.picks, [{ n: 1, letter: 'b' }]);
+  assert.match(own.send.notes, /mine/);
+
+  const closed = A.initialState(choicesFrame({ readOnly: true }));
+  assert.strictEqual(A.onClick(closed, { q: 1, letter: 'b', stay: true }).send, undefined);
 });

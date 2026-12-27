@@ -117,7 +117,8 @@ and a session opens in the terminal of your choice.
   unread, a working one is not; if it has nothing to answer (already answered), the order is
   the usual one. Pick options with digits, letters or the mouse (`↑↓` moves
   between questions); Enter or **Send** types the answer into its WezTerm
-  window. Answered questions fade except the current one, so the ones left stand
+  window. `Ctrl+Enter` (or `Ctrl`+click on **Send** or on the last option) sends
+  and stays on the session, and its next answer appears by itself. Answered questions fade except the current one, so the ones left stand
   out (**Dim answered questions** on the Answers settings tab, on by default);
   after the last answer the focus moves to **Send** and every question fades. A
   digit or a click answers an AskUserQuestion dialog, Tab walks the

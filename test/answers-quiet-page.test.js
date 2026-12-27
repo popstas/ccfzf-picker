@@ -208,3 +208,61 @@ test('новое сообщение работающей сессии — лог
   assert.strictEqual(p.ctx.answersLog, null);
   assert.strictEqual(p.ctx.lastShown, 1);
 });
+
+// Быстрый такт (раз в 1 с): только за новым ответом работающей сессии.
+const REVIEW = { kind: 'review', id: 's1', version: 'v2', waiting: [{ id: 's1' }], text: 'done', notesOk: true };
+
+async function fastTick(p, next) {
+  const run = p.ctx.quietAnswers({ fast: true });
+  p.pending.at(-1).resolve(next);
+  await run;
+}
+
+test('быстрый такт: ответ работающей сессии встаёт на экран с начала', async () => {
+  const p = page(WORKING);
+  await fastTick(p, REVIEW);
+  assert.strictEqual(p.ctx.answersState.frame.kind, 'review');
+  assert.strictEqual(p.ctx.answersPanel.scrollTop, 0);
+});
+
+test('быстрый такт: пришедший none отброшен целиком, лог не спрашивается', async () => {
+  const p = page(WORKING);
+  const before = p.ctx.answersState;
+  await fastTick(p, { ...WORKING, version: 'v2' });
+  assert.strictEqual(p.ctx.answersState, before);
+  assert.strictEqual(p.ctx.lastShown, 0);
+});
+
+test('быстрый такт: не на кадре работающей сессии запроса нет', () => {
+  for (const frame of [frameOf(), { ...WORKING, closed: true }, { ...WORKING, resumable: true }, { ...WORKING, id: null }]) {
+    const p = page(frame);
+    p.ctx.quietAnswers({ fast: true });
+    assert.deepStrictEqual(p.calls, []);
+  }
+});
+
+test('быстрый такт: набранное в поле не подменяется, в кадре newer', async () => {
+  const p = page(WORKING);
+  p.ctx.answersState = { ...p.ctx.answersState, reply: { text: 'next' } };
+  p.ctx.answersReplies.set('s1', 'next');
+  await fastTick(p, REVIEW);
+  assert.strictEqual(p.ctx.answersState.frame.kind, 'none');
+  assert.deepStrictEqual(p.ctx.answersState.reply, { text: 'next' });
+  assert.strictEqual(p.ctx.answersState.frame.newer, true);
+});
+
+test('каждый пятый такт обычный и не теряется за незаконченным запросом', () => {
+  const fast = [];
+  const ctx = { answersBeat: 0, answersQuiet: false, quietAnswers: o => fast.push(o.fast) };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('quietBeat'), ctx);
+  for (let i = 0; i < 5; i++) ctx.quietBeat();
+  assert.deepStrictEqual(fast.splice(0), [true, true, true, true, false]);
+  for (let i = 0; i < 4; i++) ctx.quietBeat();
+  ctx.answersQuiet = true;
+  ctx.quietBeat();
+  ctx.answersQuiet = false;
+  ctx.quietBeat();
+  ctx.quietBeat();
+  assert.deepStrictEqual(fast.slice(4), [false, false, true]);
+});
