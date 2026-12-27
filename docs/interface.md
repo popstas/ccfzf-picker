@@ -722,6 +722,9 @@ reaches such a project.
 - The height follows the text, up to 70% of the screen; `Alt+←/→` changes the
   width, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` the text size. A task is at most 8 KB.
 
+It needs windows11-manager with an http address for this machine: without one
+the window says so and keeps the text.
+
 ### Answer opens by itself
 
 With the `answer` toggle on, the first time the new session asks a question, asks
@@ -733,11 +736,8 @@ start. While an Answer window is open the new one waits for it to close; a
 session you have already looked at does not open. The picker checks every 5
 seconds, only while you are at the machine, and forgets the waiting sessions when
 it is restarted — the taskbar button is still there. Windows only: neither macOS
-nor the phone has the toggle. With the window pinned it is not on top, and can
-open behind another window.
-
-It needs windows11-manager with an http address for this machine: without one
-the window says so and keeps the text.
+nor the phone has the toggle. With the window pinned it still opens above the
+other windows, but does not stay on top: a click in another window covers it.
 
 ## Status line
 

@@ -711,6 +711,13 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
     apply_scrim(app, fullscreen);
     if focus {
         let _ = window.set_focus();
+    } else {
+        // Под pin окна не topmost (`apply_on_top`), и тихий показ оставил бы
+        // Answer под окном, в котором печатают. Заход в topmost и сразу обратно
+        // по pin ставит его над обычными окнами без активации; клик в другое
+        // окно дальше накрывает его, как любое запиненное.
+        let _ = window.set_always_on_top(true);
+        let _ = window.set_always_on_top(on_top(pin_now(app)));
     }
     // Список обновляется на показе: между открытиями он устаревает, а
     // опрашивать закрытый пикер незачем.
@@ -5254,6 +5261,18 @@ mod tests {
         let windows = conf["app"]["windows"].as_array().unwrap();
         let answers = windows.iter().find(|w| w["label"] == "answers").unwrap();
         assert_eq!(answers["focus"], false);
+    }
+
+    /// Запиненные окна не topmost, и тихо открытый Answer без подъёма встал бы
+    /// под окно, в котором печатают. Сторож текстовый: z-порядок без окна не проверить.
+    #[test]
+    fn quiet_show_raises_a_pinned_window() {
+        let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
+        let show = src.split_once("fn show_window(").unwrap().1.split_once("\n}").unwrap().0;
+        let quiet = show.split_once("window.set_focus();\n    } else {").expect("нет ветки тихого показа").1;
+        let up = quiet.find("set_always_on_top(true)").expect("окно не поднимается");
+        let back = quiet.find("set_always_on_top(on_top(pin_now(app)))").expect("pin не возвращён");
+        assert!(up < back);
     }
 
     /// Скрытое окно отдаёт память (`webview_memory`), видимое на Low не остаётся:
