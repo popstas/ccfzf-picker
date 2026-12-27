@@ -98,7 +98,7 @@
     f('ask.project', 'Ask: change project'), f('ask.command', 'Ask: / skill suggestion'),
     f('ask.mention', 'Ask: @ session mention'), f('ask.zoom', 'Ask: text size'),
 
-    f('answers.send', 'Answer: send a choice'), f('answers.reply', 'Answer: free reply'),
+    f('answers.send', 'Answer: send a choice'), f('answers.stay', 'Answer: send and stay'), f('answers.reply', 'Answer: free reply'),
     f('answers.own', 'Answer: own answer to a question'), f('answers.comment', 'Answer: comment on text'),
     f('answers.comment-edit', 'Answer: edit a comment'), f('answers.comment-delete', 'Answer: delete a comment'),
     f('answers.clarify', 'Answer: ask for details (?)'), f('answers.clarify-text', 'Answer: ask about selected text (?)'), f('answers.snooze', 'Answer: snooze'),
@@ -151,9 +151,10 @@
   }
 
   /** Итог клавиши или клика в Answer (`applyAnswers`) → фича. */
-  function answersFeature(out) {
+  function answersFeature(out, stay = false) {
     if (out.older !== undefined || out.go === 'page') return 'answers.page';
     if (out.falseCall) return 'answers.false-call';
+    if (out.send && stay) return 'answers.stay';
     if (out.send) return out.send.picks?.length ? 'answers.send' : 'answers.reply';
     if (out.end) return 'answers.end';
     if (out.status) return 'answers.status';

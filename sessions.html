@@ -1662,6 +1662,7 @@
   const answersDone = new Set();
   // Тихий запрос кадра (раз в 5 с) ещё не вернулся.
   let answersQuiet = false;
+  let answersBeat = 0;
   let answersHtml = '';
   // Черновики по сессиям — до отправки: скрытие пикера, Tab, выход из режима и
   // перезапуск их не теряют. Комментарии (свой ответ — с пустой цитатой),
@@ -4727,10 +4728,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * (Стас 27.12). `answersSeq` не двигает — иначе отменял бы Tab и `^R`; об
    * ошибке молчит. Кадр на экране сменился за время запроса — ответ устарел.
    */
-  async function quietAnswers() {
+  async function quietAnswers({ fast = false } = {}) {
     if (answersQuiet || quietBlocked()) return;
     const seq = answersSeq;
     const was = answersState.frame;
+    // Быстрый такт ждёт только новый ответ работающей сессии (Стас 27.12).
+    if (fast && (was.kind !== 'none' || !was.id || was.closed || was.resumable)) return;
     answersQuiet = true;
     let next;
     try {
@@ -4741,6 +4744,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersQuiet = false;
     }
     if (seq !== answersSeq || quietBlocked() || answersState.frame !== was) return;
+    // Сообщения посреди хода остаются на 5 с: за ними идёт чтение лога по ssh.
+    if (fast && next.kind === 'none') return;
     const typed = !!answersDraft || !!carriedKeys(was.id).length
       || [answersNotes, answersReplies].some(m => m.get(window.PickerAnswers.draftKey(was))?.length);
     const out = window.PickerAnswers.mergeQuiet(answersState, { ...next, latest: true }, { typed });
@@ -4756,6 +4761,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!out.took) return;
     answersPanel.scrollTop = 0;
     await showLast();
+  }
+
+  /** Такт в 1 с: каждый пятый — обычный запрос, и за незаконченным быстрым он не теряется. */
+  function quietBeat() {
+    const full = ++answersBeat >= 5;
+    if (full && !answersQuiet) answersBeat = 0;
+    quietAnswers({ fast: !full });
   }
 
   /**
@@ -4945,7 +4957,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     render();
   }
 
-  async function sendAnswers(body, { generated = false } = {}) {
+  async function sendAnswers(body, { generated = false, stay = false } = {}) {
     if (answersBusy || answersReopening.has(body.id)) return;
     // Кадр закрытой сессии: отправка её поднимает и идёт долго.
     const reopen = !!answersState.frame?.resumable;
@@ -4977,6 +4989,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     let stayed = false;
     render();
     try {
+      // Ответа ждут здесь: щелчок в другое окно не должен гасить Answer (как `e`, см. `makeWay`).
+      if (stay && pin === 'off' && !globalThis.document?.body?.classList?.contains('phone')) {
+        await invoke('set_pin', { mode: 'once' }).catch(() => {});
+      }
       const reply = await invoke('answers_press', {
         body: window.PickerAnswers.pressBody(body, CONFIG.answersIncludeSeen, CONFIG.answersAllowCommands),
         ...(reopen && { resumable: true }),
@@ -5019,7 +5035,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         if (reopen && failed) falseCallFailed = why();
         return;
       }
-      const out = window.PickerAnswers.onResult(answersState, reply, CONFIG.answersAfterSend, body, answersDone);
+      const out = window.PickerAnswers.onResult(answersState, reply, stay ? 'stay' : CONFIG.answersAfterSend, body, answersDone);
       if (out.late) {
         if (failed) showNotice(why());
         adopt();
@@ -5788,6 +5804,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function draftKeydown(e) {
     if (e.isComposing) return true;
     if (suggestKeydown(e, noteField)) return true;
+    // `Ctrl+Enter` — отправка, а Enter здесь только сохраняет.
+    if (window.PickerAnswers.stayEnter(e)) { e.preventDefault(); return true; }
     if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
       e.preventDefault();
       if (!e.repeat) finishDraft(e.key === 'Enter');
@@ -5817,14 +5835,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function replyKeydown(e) {
     if (e.isComposing) return true;
     if (suggestKeydown(e, replyField)) return true;
+    const stay = window.PickerAnswers.stayEnter(e);
     const out = window.PickerAnswers.onKey(answersState, {
-      key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey || e.altKey,
+      key: e.key, shift: e.shiftKey, ctrl: !stay && (e.ctrlKey || e.metaKey || e.altKey),
     }, notesNow());
     if (out.handled) {
       e.preventDefault();
-      globalThis.used?.(window.Features.answersFeature(out));
+      globalThis.used?.(window.Features.answersFeature(out, stay));
       // Зажатый Enter второй раз не отправляет.
-      if (!e.repeat) applyAnswers(out);
+      if (!e.repeat) applyAnswers(out, { stay });
     } else {
       guardFieldKeys(e, answersReply);
     }
@@ -5915,13 +5934,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // ответила бы тем же пунктом и на следующий вопрос (keyOfEvent → null).
     const key = window.PickerAnswers.keyOfEvent(e);
     if (key === null) { e.preventDefault(); return true; }
+    const stay = window.PickerAnswers.stayEnter(e);
     const out = window.PickerAnswers.onKey(answersState, {
-      key, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey || e.altKey,
+      key, shift: e.shiftKey, ctrl: !stay && (e.ctrlKey || e.metaKey || e.altKey),
     }, notesNow());
     if (!out.handled) return false;
     e.preventDefault();
-    globalThis.used?.(window.Features.answersFeature(out));
-    applyAnswers(out);
+    globalThis.used?.(window.Features.answersFeature(out, stay));
+    applyAnswers(out, { stay });
     return true;
   }
 
@@ -6009,7 +6029,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /** Итог клавиши или клика: состояние, отправка, переход. */
-  function applyAnswers(out) {
+  function applyAnswers(out, { stay = false } = {}) {
     // Пока ответ уходит, выбор того же кадра не меняется: на экране оказался бы
     // не тот ответ, что печатается. Tab и Esc (`go`) работают.
     if (!out.go && sendingThis()) return;
@@ -6035,7 +6055,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       seenFromAnswers(out.seen);
     }
     if (out.falseCall) reportFalseCall(out.seen, out.falseCall);
-    if (out.send) sendAnswers(out.send);
+    if (out.send) sendAnswers(out.send, { stay });
     else if (out.end) endFromAnswers(out.end);
     else if (out.snooze) openAnswersSnooze(out.snooze);
     else if (out.status) taskStatusT();
@@ -6205,16 +6225,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Второй клик двойного слово выделил бы сам, если бы mousedown не погасил.
     if (!send && !second && String(window.getSelection())) return;
     const num = v => (v === undefined ? undefined : Number(v));
+    const stay = !!(e.ctrlKey || e.metaKey);
     const out = window.PickerAnswers.onClick(answersState, {
       send,
+      stay,
       q: num(el.dataset.q),
       letter: el.dataset.letter,
       option: num(el.dataset.option),
     }, notesNow());
     if (opt && !second) answersLastOpt = { id: frame.id, version: frame.version, key, sent: !!out.send };
     if (!out.handled) return;
-    globalThis.used?.(window.Features.answersFeature(out));
-    applyAnswers(out);
+    globalThis.used?.(window.Features.answersFeature(out, stay));
+    applyAnswers(out, { stay });
   }
 
   /** Набор в поле ответа `review` — в состояние и в черновик сессии. */
@@ -9916,7 +9938,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       error = String(e);
     }
     setInterval(paintUsage, 60 * 1000);
-    if (ROLE === 'answers') setInterval(quietAnswers, 5000);
+    if (ROLE === 'answers') setInterval(quietBeat, 1000);
 
     await listen('marks-changed', (event) => applyMarks(event.payload));
     await listen('name-issued', (event) => applyIssuedName(event.payload));

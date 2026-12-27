@@ -54,7 +54,7 @@ test('в открытом поле: число комментариев видн
   assert.strictEqual(line(state).shown, '');
   assert.strictEqual(line(state, { notes: [note] }).shown, '1 comment');
   assert.strictEqual(line(state, { notes: [note, note] }).shown, '2 comments');
-  assert.deepStrictEqual(line(state).keys, ['Enter send', 'Shift+Enter new line', 'Tab next', 'Esc cancel']);
+  assert.deepStrictEqual(line(state).keys, ['Enter send', 'Ctrl+Enter send and stay', 'Shift+Enter new line', 'Tab next', 'Esc cancel']);
 });
 
 test('ложного вызова нет — нет и строки о нём', () => {

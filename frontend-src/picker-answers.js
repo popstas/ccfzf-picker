@@ -230,6 +230,9 @@
     return st;
   }
 
+  /** `Ctrl+Enter` (на маке и `Cmd`): тот же Enter, но после отправки остаться на сессии. */
+  const stayEnter = e => e.key === 'Enter' && !!(e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
+
   /**
    * Событие клавиатуры → имя клавиши для `onKey`, или null — пропустить.
    *
@@ -686,8 +689,10 @@
     if (kind === 'dialog' && target.option !== undefined) return onKey(state, String(target.option));
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
     const at = { ...state, current: target.q, hint: '' };
-    return target.letter ? choose(at, String(target.letter).toLowerCase(), notesFor(notes, state.frame))
-      : { state: { ...at, onSend: false }, handled: true };
+    if (!target.letter) return { state: { ...at, onSend: false }, handled: true };
+    const out = choose(at, String(target.letter).toLowerCase(), notesFor(notes, state.frame));
+    // Ctrl+клик (Стас 27.12): отвечены все — отправить сразу; остаться — дело страницы.
+    return target.stay && !out.send && out.state.onSend ? onKey(out.state, 'Enter', notes) : out;
   }
 
   /**
@@ -1235,12 +1240,12 @@
   // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
   // `t status` — только когда клавиша на этом кадре работает.
   const keysAct = status => `q seen · w close · e window · s snooze · ${status ? 't status · ' : ''}^R refresh`;
-  const keysChoices = act => `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · ${act} · Tab next · Esc close`;
+  const keysChoices = act => `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · Ctrl+Enter send and stay · ${act} · Tab next · Esc close`;
   const keysDialog = act => `digit or click choose · ${act} · Tab next · Esc close`;
   const KEYS_NONE = 'Tab next · Esc close';
   const keysSeen = act => `${act} · Tab next · Esc close`;
-  const keysReview = (act, draft) => `${act} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Esc close`;
-  const KEYS_REPLY = 'Enter send · Shift+Enter new line · Tab next · Esc cancel';
+  const keysReview = (act, draft) => `${act} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Ctrl+Enter send and stay · Esc close`;
+  const KEYS_REPLY = 'Enter send · Ctrl+Enter send and stay · Shift+Enter new line · Tab next · Esc cancel';
   const replyCount = notes => (notes.length ? `${notes.length} comment${notes.length > 1 ? 's' : ''}` : '');
 
   /** Клавиши кадра под иконкой `?` — та же разметка и строка на клавишу, что в окне Ask (Стас 26.12). */
@@ -1368,7 +1373,7 @@
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден. Свои ответы видны в строке `answer:`.
       const comments = replyCount(notes.filter(n => !isOwn(n)));
       const count = comments && ` + ${comments}`;
-      if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send">Send</button>${sending ? `<span class="ans-sending">${waitText}</span>` : ''}</div>`);
+      if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send" title="Ctrl+click: send and stay on this session">Send</button>${sending ? `<span class="ans-sending">${waitText}</span>` : ''}</div>`);
       ask = parts.join('');
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${noteKey} own answer` : ''}` : '';
@@ -1427,5 +1432,5 @@
 
   return { answersArmed, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
-    allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText };
+    allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter };
 });

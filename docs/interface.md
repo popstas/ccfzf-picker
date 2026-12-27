@@ -340,6 +340,15 @@ question would then be pushed off screen). In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
 
+**`Ctrl+Enter`** sends like `Enter` and stays: the window keeps this session,
+whatever `answersAfterSend` says, and its next answer or question appears by
+itself, usually within a second or two. Where `Enter` opens the reply field, so
+does `Ctrl+Enter`. `Ctrl`+click on **Send** does the same; `Ctrl`+click on an
+option picks it and, once every question is answered, sends and stays. With pin
+`off` it becomes `once`, so a click in another window does not hide Answer. In a
+comment field `Ctrl+Enter` does nothing. A plain `Enter` still follows the
+setting.
+
 While Answer is open, the right side of its header refreshes by itself every five
 seconds: the waiting counter, the queue for `Tab` (new questions join it in the
 manager's order; a session you left with `q`, `w` or `s` is offered again only
@@ -348,7 +357,8 @@ of a closed session; typed text stays. The text under the header is not swapped
 while you may be reading it: when the session on screen answers again, the header
 says `new answer · ^R` (`new answer` on the phone, where **Refresh** takes it).
 Only a panel with nothing to lose — `nobody is waiting`, or `the agent is working`
-and other reasons with nothing typed — takes the new text at once. On an older
+and other reasons with nothing typed — takes the new text at once; on those
+panels it is asked for every second. On an older
 answer only the counter and `closed` change. While an answer is being sent or a
 session closed, and on a failed request, the header keeps what it had. The status
 dot, child dots and figures keep their own pace (every 10 seconds with only
@@ -614,7 +624,8 @@ version ignores "only raise" and opens a terminal for that session.
 seen and moves to the next waiting one (on the last one the window closes); `Esc`, `←`, `Backspace`, `← Back` or a click outside returns to the same
 answer. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` closes the window. What
-happens after sending is a setting (`answersAfterSend`). Waiting sessions go
+happens after sending is a setting (`answersAfterSend`; `Ctrl+Enter` stays
+for that one send). Waiting sessions go
 oldest first; those whose questions you have already looked at are included
 unless `answersIncludeSeen` is off. The frame and the typing are done by windows11-manager on this machine; without its http address
 the panel says so.

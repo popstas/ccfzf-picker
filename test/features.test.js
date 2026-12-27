@@ -92,6 +92,8 @@ test('Enter, клик и итог Answer называют фичу из ката
   assert.strictEqual(Features.rowFeature({}), 'list.open');
   assert.strictEqual(Features.answersFeature({ send: { picks: [{ n: 1 }] } }), 'answers.send');
   assert.strictEqual(Features.answersFeature({ send: { picks: [], notes: 'x' } }), 'answers.reply');
+  assert.strictEqual(Features.answersFeature({ send: { picks: [] } }, true), 'answers.stay');
+  assert.strictEqual(Features.answersFeature({ state: {} }, true), '', 'Ctrl+Enter без отправки (открыл поле) — не stay');
   assert.strictEqual(Features.answersFeature({ seen: 'a', go: 'next' }), 'answers.seen');
   assert.strictEqual(Features.answersFeature({ state: {} }), '', 'выбор варианта без отправки не пишется');
 });
