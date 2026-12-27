@@ -160,7 +160,7 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
     answersBody: { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] },
     answersPanel: { querySelector: () => null, scrollTop: 0, style: {} },
     shownQuestions: () => ({ querySelector: () => null }),
-    selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
     lastState: { sessions: [] }, rowsOf: state => state.sessions, answersHeadHtml: () => '', taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml, answersSessionOf: sessionOf,
     syncAgain: () => {}, placeQuoted: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, requestWindowIcons: () => {},
     showNotice: text => notices.push(text),

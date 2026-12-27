@@ -26,7 +26,7 @@ function sourceOf(name) {
 const FUNCTIONS = ['notesNow', 'sendingThis', 'closeDraft', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged',
   'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers', 'answersKeydown', 'replyKeydown', 'guardFieldKeys', 'typeReply', 'answersClick',
   'syncReplyBox', 'goToNeighbour', 'withOpenNote', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'saveUi', 'answersRow',
-  'notesShown', 'renderAnswers', 'renderKeeping', 'hasLog', 'clarifyRefusal',
+  'notesShown', 'renderAnswers', 'headHeight', 'renderKeeping', 'hasLog', 'clarifyRefusal',
   'taskStatusKey', 'taskStatusSource', 'loadTaskStatusList', 'freshTaskStatusMin', 'taskStatusView', 'autoTaskStatus', 'runTaskStatus', 'taskStatusT', 'taskStatusClick', 'closeTask'];
 
 const ids = ['s1', 's2', 's3', 's4', 's5'];
@@ -72,7 +72,7 @@ function page({ config = {}, frames } = {}) {
     answersBody: { innerHTML: '', querySelector: sel => (sel.startsWith('.ans-head ') ? null : rect), querySelectorAll: () => [] },
     answersPanel: { querySelector: () => null, ...rect, scrollTop: 0, clientHeight: 600, style: {} },
     shownQuestions: () => ({ querySelector: () => ({ ...rect, scrollIntoView() {} }) }),
-    selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
     lastState: { sessions: [] }, rowsOf: state => state.sessions,
     answersHeadHtml: () => '', taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml, answersSessionOf: () => null,
     syncAgain: () => {}, placeQuoted: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, showNotice: () => {},

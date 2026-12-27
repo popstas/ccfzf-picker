@@ -242,13 +242,10 @@ test('resumable: метка closed и клавиши без w, s, t', () => {
   assert.match(keysOf(PickerAnswers.render(asking())), /q seen · e reopen · \^R refresh · Tab next · Esc close · r reply/);
 });
 
-test('resumable: на время отправки — reopening the session… у кнопки Send', () => {
+test('resumable: на время отправки — reopening the session…', () => {
   const text = 'reopening the session…';
   assert.strictEqual(PickerAnswers.sendingText(RESUMABLE), text);
   assert.strictEqual(PickerAnswers.sendingText(FRAME), PickerAnswers.SENDING);
-  const html = PickerAnswers.render({ ...asking(), hint: text });
-  assert.match(html, /<span class="ans-sending">reopening the session…<\/span>/);
-  assert.doesNotMatch(html, /ans-hint/);
 });
 
 test('resumable: отказ и unclear на кадре без поля не стирают набранное с экрана', () => {

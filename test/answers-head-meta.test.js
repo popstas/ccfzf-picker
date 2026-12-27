@@ -66,7 +66,7 @@ function page() {
     list: { style: {} },
     message: { style: {} },
     notice: '',
-    selectionSync: { sync: () => {} },
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} },
     answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     notesShown: () => [],
     clarifyRefusal: () => '',

@@ -425,7 +425,7 @@ function hideAndShow(p) {
   const noop = () => {};
   Object.assign(ctx, {
     pin: 'off', answersEnding: false, reloadUi: noop, answersHtml: '', active: 0, selectionReset: false,
-    activePanel: '', hoverProjectCwd: '', projectRows: [], hotkeysTaken: [], fullscreen: false, error: '', rows: [], message: {},
+    activePanel: '', hoverProjectCwd: '', projectRows: [], hotkeysTaken: [], fullscreen: false, error: '', rows: [], message: {}, ansStatus: { textContent: '', hidden: true },
     closeAsk: noop, closeMenu: noop, closeInfo: noop, closeKeys: noop, paintToggles: noop, renderAnswers: noop,
     advanceSnoozeNow: () => false, resendWindowSets: noop, regroup: noop, applyUsage: noop, paintUsage: noop,
     refreshBell: noop, selectionSync: { reset: noop }, transcriptSearch: { reset: noop },
@@ -467,6 +467,17 @@ test('скрытие и новый показ не теряют выборы и 
   await flush();
   assert.strictEqual(p.ctx.answersState.draft, 'черновик');
   assert.deepStrictEqual(plain(p.ctx.answersPicks.get('s1').picks), [{ n: 1, letter: 'b' }]);
+});
+
+test('выход из Answer очищает строку статуса', async () => {
+  const p = page({ s1: choices(), s2: review(), null: choices() });
+  hideAndShow(p);
+  await flush();
+  Object.assign(p.ctx.ansStatus, { textContent: 'sending…', hidden: false });
+  p.ctx.search.value = '';
+  p.ctx.render();
+  assert.strictEqual(p.ctx.answersState, null);
+  assert.deepStrictEqual(plain(p.ctx.ansStatus), { textContent: '', hidden: true });
 });
 
 // ── черновики на диске ──────────────────────────────────────────────────────
@@ -975,13 +986,11 @@ test('выбор пункта диалога не отвязывает ждущ�
 /** Что страница подтянула в окно панели, по порядку. */
 function watchScroll(p) {
   const seen = [];
-  const at = name => ({ scrollIntoView: o => seen.push([name, o.block]) });
-  p.ctx.answersReply.scrollIntoView = at('field').scrollIntoView;
-  p.ctx.answersBody.querySelector = sel => (sel === '.ans-hint' ? at('hint') : null);
+  p.ctx.answersReply.scrollIntoView = o => seen.push(['field', o.block]);
   return seen;
 }
 
-test('отказ при открытом поле подтягивает поле, затем подсказку: она важнее', async () => {
+test('отказ при открытом поле подтягивает поле; причина — в строке статуса', async () => {
   const next = review('s1', 'r2', { history: { id: 'a2' } });
   for (const answer of [
     { error: 'stale', frame: next },
@@ -995,7 +1004,7 @@ test('отказ при открытом поле подтягивает пол�
     p.type('шли');
     const seen = watchScroll(p);
     await send(p, answer);
-    assert.deepStrictEqual(seen, [['field', 'nearest'], ['hint', 'nearest']], JSON.stringify(answer));
+    assert.deepStrictEqual(seen, [['field', 'nearest']], JSON.stringify(answer));
   }
 });
 

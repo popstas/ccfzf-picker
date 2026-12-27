@@ -351,7 +351,7 @@ test('тик с той же разметкой не пишет панель за
     list: { style: {} },
     message: { style: {} },
     notice: '',
-    selectionSync: { sync: () => {} },
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} },
     answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
     clarifyRefusal: () => '',
     syncReplyBox: () => {},
@@ -368,6 +368,21 @@ test('тик с той же разметкой не пишет панель за
   ctx.renderAnswers();
   assert.strictEqual(queue.textContent, '[1 of 2 waiting]');
   assert.strictEqual(writes, 2, 'сменился счётчик — меняется только узел');
+
+  // Строка статуса — мимо сравнения разметки: подсказка без нового html доходит.
+  const status = () => [ctx.ansStatus.textContent, ctx.ansStatus.hidden, ctx.message.style.display];
+  assert.deepStrictEqual(status(), ['', true, 'none']);
+  ctx.answersState = { ...ctx.answersState, hint: 'sending…' };
+  ctx.renderAnswers();
+  assert.deepStrictEqual(status(), ['sending…', false, 'none']);
+  ctx.notice = 'no window';
+  ctx.renderAnswers();
+  assert.deepStrictEqual(status(), ['no window', false, 'none'], 'notice главнее');
+  ctx.notice = '';
+  ctx.answersState = { ...ctx.answersState, hint: '' };
+  ctx.renderAnswers();
+  assert.deepStrictEqual(status(), ['', true, 'none']);
+  assert.strictEqual(writes, 2);
 });
 
 // ── Комментарии на странице ─────────────────────────────────────────────────
@@ -771,7 +786,7 @@ test('renderAnswers переводит путь по строке кадра и 
     list: { style: {} },
     message: { style: {} },
     notice: '',
-    selectionSync: { sync: () => {} },
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} },
     answersAsks: new Map(), answersAllowed: new Map(),
     clarifyRefusal: () => '',
     syncReplyBox: () => {},
@@ -803,7 +818,7 @@ test('renderAnswers: вольт ссылок — по каталогу стро�
     list: { style: {} },
     message: { style: {} },
     notice: '',
-    selectionSync: { sync: () => {} },
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} },
     answersAsks: new Map(), answersAllowed: new Map(),
     clarifyRefusal: () => '',
     syncReplyBox: () => {},
