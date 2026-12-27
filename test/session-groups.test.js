@@ -1325,3 +1325,89 @@ test('без закрытых нет и группы; строка с live: true
     }
   }
 });
+
+// ── FIFO карточек ────────────────────────────────────────────────────────────
+// `fifo` меняет порядок одних живых: история, Closed и Zellij стоят по `sort`.
+const { nestByHead } = require('../frontend-src/session-tree');
+
+const sessionsOf = (groups, key) => (groups.find(g => g.key === key) || { sessions: [] }).sessions;
+const idsIn = list => list.map(r => r.id);
+
+test('fifo: живые идут по дате создания, ноль в конец, равные — по имени', () => {
+  const live = extra => row({ live: true, window: { pid: 1 }, ...extra });
+  const rows = [
+    live({ id: 'none', label: 'none', createdAt: 0, lastActivity: 999 }),
+    live({ id: 'late', label: 'late', createdAt: 300 }),
+    live({ id: 'b', label: 'b', createdAt: 100 }),
+    live({ id: 'a', label: 'a', createdAt: 100 }),
+  ];
+  const groups = groupSessions(rows, 'recent', { fifo: true });
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'live')), ['a', 'b', 'late', 'none']);
+});
+
+test('fifo: Snoozed, без окна и чужие машины тоже по дате создания', () => {
+  const rows = [
+    row({ id: 'w2', label: 'w2', live: true, createdAt: 100 }),
+    row({ id: 'w1', label: 'w1', live: true, createdAt: 200 }),
+    row({ id: 's2', label: 's2', live: true, createdAt: 100 }),
+    row({ id: 's1', label: 's1', live: true, createdAt: 200 }),
+    row({ id: 'r2', label: 'r2', live: true, windowHost: 'other', window: { pid: 1 }, createdAt: 100 }),
+    row({ id: 'r1', label: 'r1', live: true, windowHost: 'other', window: { pid: 2 }, createdAt: 200 }),
+  ];
+  const groups = groupSessions(rows, 'newest', {
+    fifo: true, onlyWindow: true, isSnoozed: r => r.id.startsWith('s'),
+  });
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'nowindow')), ['w2', 'w1']);
+  assert.deepStrictEqual(idsIn(groups.find(g => g.key === 'live').snoozed), ['s2', 's1']);
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'remote:other')), ['r2', 'r1']);
+});
+
+test('fifo не трогает Closed, историю и Zellij', () => {
+  const rows = [
+    row({ id: 'c1', label: 'c1', createdAt: 100, agentStarted: 100 }),
+    row({ id: 'c2', label: 'c2', createdAt: 200, agentStarted: 200 }),
+    row({ id: 'h1', label: 'h1', createdAt: 100, agentStarted: 100 }),
+    row({ id: 'h2', label: 'h2', createdAt: 200, agentStarted: 200 }),
+    row({ id: 'z1', label: 'z1', kind: 'zellij', live: true, createdAt: 100, agentStarted: 100 }),
+    row({ id: 'z2', label: 'z2', kind: 'zellij', live: true, createdAt: 200, agentStarted: 200 }),
+  ];
+  const groups = groupSessions(rows, 'newest', { fifo: true, isClosed: r => r.id.startsWith('c') });
+  assert.deepStrictEqual(idsIn(groups.find(g => g.key === 'live').closed), ['c2', 'c1']);
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'past')), ['h2', 'h1']);
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'zellij')), ['z2', 'z1']);
+});
+
+test('без fifo порядок прежний, а режимы сортировки не менялись', () => {
+  const rows = [
+    row({ id: 'old', label: 'old', live: true, createdAt: 100, lastActivity: 60 }),
+    row({ id: 'fresh', label: 'fresh', live: true, createdAt: 200, lastActivity: 600 }),
+  ];
+  assert.deepStrictEqual(idsIn(sessionsOf(groupSessions(rows, 'recent'), 'live')), ['fresh', 'old']);
+  assert.deepStrictEqual(SORT_MODES, ['cost', 'oldest', 'newest', 'recent', 'name']);
+  assert.strictEqual(cycleSort('name'), 'cost');
+});
+
+test('fifo и nestByHead: дети стоят под родителем, старшие сверху', () => {
+  const live = extra => row({ live: true, ...extra });
+  const rows = [
+    live({ id: 'kid-new', label: 'kid-new', title: 'kid-new', headId: 'head', createdAt: 300 }),
+    live({ id: 'kid-old', label: 'kid-old', title: 'kid-old', headId: 'head', createdAt: 200 }),
+    live({ id: 'head', label: 'head', title: 'head', createdAt: 100 }),
+  ];
+  const groups = groupSessions(rows, 'recent', { fifo: true });
+  assert.deepStrictEqual(idsIn(nestByHead(sessionsOf(groups, 'live'))), ['head', 'kid-old', 'kid-new']);
+});
+
+test('buildSessionsPayload передаёт fifo в группировку', () => {
+  const res = { ...RAW, sessions: [
+    { id: 'b', title: 'b', live: true, createdAt: 200 },
+    { id: 'a', title: 'a', live: true, createdAt: 100 },
+  ] };
+  const groups = buildSessionsPayload(res, 'name', { fifo: false }).groups;
+  assert.deepStrictEqual(idsIn(sessionsOf(groups, 'live')), ['a', 'b']);
+  const byDate = buildSessionsPayload({ ...res, sessions: [
+    { id: 'a', title: 'a', live: true, createdAt: 200 },
+    { id: 'b', title: 'b', live: true, createdAt: 100 },
+  ] }, 'name', { fifo: true }).groups;
+  assert.deepStrictEqual(idsIn(sessionsOf(byDate, 'live')), ['b', 'a']);
+});

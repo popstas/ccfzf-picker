@@ -272,6 +272,23 @@ test('без новых полей строка отдаёт умолчания,
   assert.strictEqual(noAgent.agentMessage, '');
 });
 
+// Дата создания сессии — ключ FIFO в карточках. Старый ccfzf поля не шлёт, и
+// тогда берётся started: порядок приблизительный, но без ошибок.
+test('createdAt: поле сессии, без него agent.started, без обоих ноль', () => {
+  const rows = buildSessionList({
+    sessions: [
+      state({ id: 'new', createdAt: 70, agent: { updated: 500, started: 100 } }),
+      state({ id: 'old', agent: { updated: 500, started: 100 } }),
+      state({ id: 'bare', agent: null }),
+    ],
+    seen: {},
+  });
+  const byId = new Map(rows.map(r => [r.id, r.createdAt]));
+  assert.strictEqual(byId.get('new'), 70);
+  assert.strictEqual(byId.get('old'), 100);
+  assert.strictEqual(byId.get('bare'), 0);
+});
+
 // ── машина чужого окна ──────────────────────────────────────────────────────
 //
 // Пометка ▣ одинакова у своего окна и у окна соседней машины, и по строке было
