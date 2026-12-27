@@ -497,8 +497,9 @@ sessions on the ssh server that have a message to judge.
   text request to close the task, for every agent. With a recent ccfzf the text
   also names the vault's `close-task` rules file, so a session outside the vault
   can follow it. The button is missing when the panel cannot take a reply.
-- With no task signed with the session, or two of them, the status is shown but
-  never written.
+- With no open task signed with the session (a finished one does not count) the
+  line is hidden; `t` judges the message and shows the status, but never writes it.
+- With two tasks signed the status is shown but never written.
 - Until the answer from the session host arrives, the line shows the status the
   session list already has.
 - With **Detect when a message opens** on, the status is determined once per

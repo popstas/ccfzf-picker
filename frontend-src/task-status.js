@@ -93,14 +93,17 @@
    * HTML строки. `reply` — JSON команды, `error` — отказ самого вызова, `can` —
    * кадр позволяет менять статус (`canDetect`), `canClose` — ему можно отправить
    * команду, `list` — открытый список статусов или null, `min` — порог уверенности,
-   * `known` — `taskStatus` строки списка: им строка занята, пока ответ не пришёл.
+   * `known` — `taskStatus` строки списка: им строка занята, пока ответ не пришёл,
+   * `noTask` — в строке списка нет открытой задачи: места до ответа не занимать,
+   * `asked` — ответ получен по `t`. Без него сессия без задачи строки не имеет.
    */
-  function render({ reply, busy, error, min, can, canClose = true, list, known }) {
+  function render({ reply, busy, error, min, can, canClose = true, list, known, noTask, asked }) {
     const view = reply || {};
     const { task, detected: d } = view;
     const title = task?.title;
     const file = task?.status;
     const t = can ? button('t', 't') : '';
+    if (noTask && !reply && !error && busy !== 'detect') return '';
     if (busy === 'detect' || busy === 'auto') return row(null, '<span class="ts-note">detecting…</span>', title);
     const why = error || (view.ok === false && (view.why || view.error));
     if (why) return row(null, `<span class="ts-why" title="${esc(why)}">${esc(why)}</span>`, title, t);
@@ -110,6 +113,7 @@
         ? row(known, `${status(known)}${known.manual ? '' : conf(known.confidence)}`, '')
         : row(null, '', '');
     }
+    if (view.taskWhy === 'none' && !asked) return '';
     if (view.taskWhy) {
       const shown = d ? `${status(d)}${conf(d.confidence)}` : '';
       return row(d, `${shown}<span class="ts-why">${NO_TASK[view.taskWhy] || esc(view.taskWhy)}</span>`, '');

@@ -5457,11 +5457,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Пауза — чтобы быстрые Tab не спрашивали по каждой пройденной сессии.
     if (!memory && !taskStatusBusy.has(key) && !taskStatusTimer) taskStatusTimer = setTimeout(() => autoTaskStatus(key), 300);
     const can = window.TaskStatus.canDetect(frame);
+    const row = answersRow(frame.id);
     const html = window.TaskStatus.render({
       ...memory,
       busy: taskStatusBusy.get(key)?.mode || (memory ? null : 'read'),
       min: taskStatusMin,
-      known: answersRow(frame.id)?.taskStatus,
+      known: row?.taskStatus,
+      noTask: !!row && (!row.task || row.task.done === true),
       can,
       canClose: window.PickerAnswers.takesText(frame) && frame.notesOk === true,
       list: taskStatusMenu === key ? taskStatusList : null,
@@ -5497,11 +5499,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
         source, id: frame.id, mode, write, force, minConfidence: taskStatusMin,
         body: window.TaskStatus.requestBody(frame, mode, name),
       });
-      result = { reply };
+      result = { reply, asked: mode === 'detect' };
       // Записанный статус виден значком в шапке, а он из опроса; чтение опроса не просит.
       if (reply?.written) invoke('poll_now').catch(() => {});
     } catch (e) {
-      result = { reply: before?.reply, error: String(e) };
+      result = { reply: before?.reply, asked: before?.asked, error: String(e) };
     }
     if (taskStatusBusy.get(key) !== token) return;
     taskStatusBusy.delete(key);

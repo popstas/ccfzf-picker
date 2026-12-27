@@ -165,7 +165,8 @@ and a session opens in the terminal of your choice.
   type a task and start a session on the PC and **Picker**, the session list.
   Setup: [docs/web.md](docs/web.md).
 - **Task status** — in Answer, the vault task the session is signed with stands
-  in larger type under the header, and the line below says whose move it is (the `Статус:` line of `tasks.md`).
+  in larger type under the header, and the line below says whose move it is (the `Статус:` line of `tasks.md`; hidden
+  without an open task until you press `t`).
   `t` asks [TypeSafe](https://typesafe.ai) Jev to judge it from the last message
   and writes it; below the confidence threshold it offers the three likely
   statuses instead, and `undo` puts the previous line back. It can also detect on
