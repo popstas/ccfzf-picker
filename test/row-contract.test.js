@@ -4269,3 +4269,57 @@ test('showAge снят в list — возраста нет в строке и н
   const project = JSON.stringify(out);
   assert.match(project, /class=\\"age\\"/);
 });
+
+// Рамка склеенной карточки (`^J`): части — соседи в DOM, поэтому рамку на всю
+// группу ставит код, а не CSS. Узлы здесь — только классы, соседи и «под мышью».
+function cardFrames(spec) {
+  const nodes = spec.map(line => {
+    const set = new Set(line.split(' '));
+    return {
+      set,
+      classList: { contains: c => set.has(c), add: c => set.add(c), remove: c => set.delete(c) },
+    };
+  });
+  nodes.forEach((n, i) => {
+    n.previousElementSibling = nodes[i - 1] || null;
+    n.nextElementSibling = nodes[i + 1] || null;
+  });
+  // `:hover` в макете узла — класс `:hover`; запятая — «или», точки — «и».
+  const matches = (n, selector) => selector.split(',').some(part =>
+    part.trim().split(/(?=[.:])/).every(t => n.set.has(t[0] === '.' ? t.slice(1) : t)));
+  const list = {
+    querySelector: s => nodes.find(n => matches(n, s)) || null,
+    querySelectorAll: s => nodes.filter(n => matches(n, s)),
+  };
+  const ctx = { list };
+  vm.createContext(ctx);
+  vm.runInContext(`${pageFunctions('paintCardFrames()')}\npaintCardFrames();`, ctx);
+  return cls => nodes.map((n, i) => (n.set.has(cls) ? i : -1)).filter(i => i >= 0);
+}
+
+const CARD_GROUPS = [
+  'row card', // 0 — соседняя карточка выше
+  'row card', 'subagent-row card-part', 'row child-strip card-part', // 1–3 — одна карточка
+  'row card', 'subagent-row card-part', // 4–5 — карточка ребёнка
+];
+const withState = (index, state) => CARD_GROUPS.map((line, i) => (i === index ? `${line} ${state}` : line));
+
+test('карточки: выбранная или наведённая часть рамит всю свою карточку и только её', () => {
+  for (const index of [1, 3]) assert.deepStrictEqual(cardFrames(withState(index, 'active'))('card-lit'), [1, 2, 3]);
+  for (const index of [1, 2, 3]) assert.deepStrictEqual(cardFrames(withState(index, ':hover'))('card-over'), [1, 2, 3]);
+  assert.deepStrictEqual(cardFrames(withState(4, 'active'))('card-lit'), [4, 5]);
+  assert.deepStrictEqual(cardFrames(withState(0, 'active'))('card-lit'), [0], 'карточка без частей');
+  // Прошлая разметка снимается, а строка списка (без `card`) не помечается.
+  const flat = cardFrames(['row active card-lit', 'row card-over', 'subagent-row :hover']);
+  assert.deepStrictEqual([...flat('card-lit'), ...flat('card-over')], []);
+});
+
+test('карточки: рамка обновляется из paint и от мыши, кружки выбранного блока — на подложке', () => {
+  assert.match(pageFunctions('paint()'), /paintCardFrames\(\)/);
+  // Субагент выбора не переносит (mousemove смотрит только `.row`), и paint его не увидит.
+  assert.match(SESSIONS_HTML, /\['mouseover', 'mouseleave'\]\) list\.addEventListener\(\w+, paintCardFrames\)/);
+  assert.match(SESSIONS_HTML, /#list\.cards [^{]*\.card-lit \{ border-color: var\(--link\); \}/);
+  assert.match(SESSIONS_HTML, /#list\.cards [^{]*\.card-over \{ border-color: var\(--border\); \}/);
+  assert.match(SESSIONS_HTML, /\.child-strip\.card-part\.active::before \{ background: var\(--row-active\); \}/);
+  assert.match(SESSIONS_HTML, /\.child-strip\.card-part:hover::before \{ background: var\(--row-hover\); \}/);
+});
