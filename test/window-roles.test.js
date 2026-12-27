@@ -317,3 +317,19 @@ test('в списке отказ открытия идёт прежней дор
   assert.deepStrictEqual(p.log.notices, []);
   assert.ok(!p.commands().includes('open_answers'));
 });
+
+test('клик по кружку ребёнка в шапке поднимает его окно, Answer остаётся', async () => {
+  const p = opening({ action: 'focus' });
+  const asked = [];
+  Object.assign(p.ctx, {
+    answersState: { frame: { id: 's1' } }, answersLastOpt: null, answersDraft: null,
+    answersRow: id => { asked.push(id); return { id, kind: 'session', cwd: '/x' }; },
+  });
+  vm.runInContext(sourceOf('answersClick'), p.ctx);
+  const dot = { dataset: { child: '0', id: 'kid' }, classList: { contains: c => c === 'child-dot' } };
+  p.ctx.answersClick({ detail: 1, target: { closest: s => (s.split(', ').includes('.child-dot') ? dot : null) } });
+  await flush();
+  assert.deepStrictEqual(asked, ['kid']);
+  assert.deepStrictEqual(p.commands(), ['set_pin', 'focus_window']);
+  assert.strictEqual(p.log.invoked[1][1].id, 'kid');
+});

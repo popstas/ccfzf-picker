@@ -264,7 +264,8 @@ test('шапка: точка и имя строки списка — тем же
   const ctx = headPage([{ id: 's1', label: 'sign-pdf', state: 'idle' }]);
   assert.strictEqual(
     ctx.answersHeadHtml({ id: 's1' }),
-    '<div class="dot idle"></div><div class="text"><div class="name"><span class="label">sign-pdf</span>[d0]</div></div><div class="meta"></div>',
+    '<div class="dot idle"></div><div class="text"><div class="name"><span class="label">sign-pdf</span>[d0]'
+      + '<span class="ans-kids" hidden><span class="child-dots"></span><span class="child-more"></span></span></div></div><div class="meta"></div>',
   );
 });
 

@@ -38,6 +38,12 @@
         #answers .ans-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--fg-strong); font-weight: 600; }
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
+        #answers .ans-row .text { flex: 1 1 auto; }
+        /* Кружки детей берут только остаток строки (`flex-basis: 0`): имя
+           ужимается позже них. Минимум — под «+N». */
+        #answers .ans-kids { display: flex; flex: 1 1 0; align-items: center; align-self: center; gap: 8px; min-width: 40px; margin-left: 8px; font-size: 11px; font-weight: normal; color: var(--fg-soft); }
+        #answers .ans-kids[hidden] { display: none; }
+        #answers .ans-kids .child-dot { cursor: pointer; }
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
         /* Задача крупно, до двух строк, между строкой сессии и статусом (Стас 27.12, макет A).
            В строке статуса её тогда не видно, но место остаётся: оно держит кнопки справа. */
@@ -648,7 +654,7 @@
         .child-dots { display: flex; gap: 2px; min-width: 0; overflow: hidden; margin-left: -4px; }
         .child-dot { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; min-height: 14px; padding: 0 4px; }
         .child-dot[hidden] { display: none; }
-        .child-strip .child-dot .deploy { margin-left: 0; }
+        .child-dots .child-dot .deploy { margin-left: 0; }
         .child-dot:hover { background: var(--row-active); }
         /* Закрытый ребёнок (история): у строки место под кружок пустует, а
            здесь без контура не по чему было бы щёлкнуть. */
@@ -3096,6 +3102,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
+   * Кружки детей: состояние и метка выкатки, имя в подсказке. Общие у строки
+   * `child-strip` (клик по `data-child`) и шапки Answer (по `data-id`).
+   */
+  function childDotsHtml(children) {
+    return children.map((child, i) =>
+      `<span class="child-dot" data-child="${i}" data-id="${escapeHtml(child.id || '')}" title="${escapeHtml(sessionName(child))}">`
+      + statusDotHtml(child, bellMode) + deployNameHtml(child) + '</span>').join('');
+  }
+
+  /**
    * Дети head одной строкой (режим `minimal`, foldByHead): кружок состояния и
    * метка выкатки на ребёнка. Щелчок по кружку открывает его сессию, по строке
    * и Enter — разворачивает.
@@ -3106,9 +3122,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const depth = (tree ? Number(row.head.treeDepth) || 0 : 0) + 1;
     // Погашенный head гасит и эту строку — как строки субагентов.
     const stale = dimmedAt(nowSec)(row.head) ? ' stale' : '';
-    const dots = row.children.map((child, i) =>
-      `<span class="child-dot" data-child="${i}" title="${escapeHtml(sessionName(child))}">`
-      + statusDotHtml(child, bellMode) + deployNameHtml(child) + '</span>').join('');
+    const dots = childDotsHtml(row.children);
     return {
       key: `cs:${rowKey(row.head)}`,
       // Треугольника нет: состояние и действие говорит подсказка строки.
@@ -3119,9 +3133,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     };
   }
 
-  /** Кружки, не влезшие в строку детей, прячутся под счёт «+N»: переноса нет. */
+  /** Кружки, не влезшие в строку детей или шапку Answer, прячутся под «+N»: переноса нет. */
   function fitChildStrips() {
-    for (const box of list.querySelectorAll('.child-dots')) {
+    for (const box of [list, answersBody].flatMap(root => [...root.querySelectorAll('.child-dots')])) {
       const dots = box.querySelectorAll('.child-dot');
       const more = box.nextElementSibling;
       for (const dot of dots) dot.hidden = false;
@@ -5734,7 +5748,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * и прочие метки, теми же функциями, что строка (`sessionNameHtml`). Сессии
    * нет в списке (в режиме ответов он не строится, сессия может прийти только
    * из `waiting` менеджера) — пусто, и `render` рисует запасную шапку.
-   * `.meta` здесь пустой: величины кладёт `renderAnswers` мимо этой разметки.
+   * `.meta` и место под кружки детей здесь пустые: их наполняет `renderAnswers`
+   * мимо этой разметки.
    */
   function answersHeadHtml(frame) {
     // `label` строке приписывает labelSessions уже над готовым списком, а у
@@ -5745,7 +5760,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
       ? window.SessionGroups.labelSessions(rowsOf(lastState)) : [];
     const row = rows.find(r => r.id === frame.id);
     if (!row) return '';
-    return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${sessionNameHtml(row, 0)}</div></div><div class="meta"></div>`;
+    return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${sessionNameHtml(row, 0)}`
+      + '<span class="ans-kids" hidden><span class="child-dots"></span><span class="child-more"></span></span>'
+      + '</div></div><div class="meta"></div>';
+  }
+
+  /** Кружки живых потомков сессии для шапки; закрытые лежат в истории списка. */
+  function answersKidsHtml(id) {
+    const rows = window.SessionGroups.labelSessions(rowsOf(lastState));
+    return childDotsHtml(window.SessionTree.descendantsOf(rows, id).filter(r => r.live));
   }
 
   /** Нажатие в режиме ответов. true — клавиша съедена режимом. */
@@ -5994,7 +6017,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else answersBox.focus();
       return;
     }
-    const el = e.target.closest('.md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    const el = e.target.closest('.child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     if (!el) return;
     if (el.classList.contains('md-link')) {
       const { url, path, session, note, vault } = el.dataset;
@@ -6021,6 +6044,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Диалог первым кликом отправляет, второй ему не нужен.
     if (second && !(opt && frame.kind === 'choices' && prev && !prev.sent
       && prev.id === frame.id && prev.version === frame.version && prev.key === key)) return;
+    // Кружок ребёнка в шапке: его окно той же дорогой, что `e`, кадр остаётся своим.
+    if (el.classList.contains('child-dot')) {
+      const child = answersRow(el.dataset.id);
+      if (child) {
+        globalThis.used?.('answers.child-dot');
+        openSession(child, { keepShown: true });
+      }
+      return;
+    }
     if (el.classList.contains('ts-btn') || el.classList.contains('ts-name')) {
       if (el.dataset.act) taskStatusClick(el.dataset.act, el.dataset.name);
       return;
@@ -6157,6 +6189,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
         meta.innerHTML = values;
         meta.shown = values;
       }
+    }
+    // Кружки детей — тоже мимо неё: состояние ребёнка не должно стирать набранное.
+    const kids = row && answersBody.querySelector('.ans-head .ans-kids');
+    if (kids) {
+      const dots = answersKidsHtml(row.id);
+      if (kids.shown !== dots) {
+        kids.querySelector('.child-dots').innerHTML = dots;
+        kids.hidden = !dots;
+        kids.shown = dots;
+      }
+      // Каждый раз: ширина строки меняется и от величин справа, и от масштаба.
+      fitChildStrips();
     }
     syncAgain();
     // После перерисовки прежние диапазоны указывают в снятые узлы.

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { nestByHead, rootRowOf, linkNodes, foldByHead } = require('../frontend-src/session-tree');
+const { nestByHead, rootRowOf, linkNodes, foldByHead, descendantsOf } = require('../frontend-src/session-tree');
 
 const ids = rows => rows.map(r => r.id || r.key);
 const depths = rows => rows.map(r => r.treeDepth);
@@ -162,4 +162,26 @@ test('foldByHead: карточки одной сессии — один ребё
   assert.deepStrictEqual(folded[1].children.map(r => r.id), ['c']);
   assert.deepStrictEqual(foldByHead(rows, new Set(['h'])).map(r => r.kind || r.id),
     ['h', 'child-strip', 'c', 'c', 'block-subhead', 'm']);
+});
+
+test('descendantsOf: все потомки по карточке на сессию, в порядке дерева; чужие и без детей — мимо', () => {
+  const rows = [
+    { id: 'h', title: 'head' },
+    { id: 'co', title: 'co', headId: 'h' },
+    { id: 'x', title: 'stranger' },
+    { id: 'xc', title: 'stranger-child', headId: 'x' },
+    { id: 'gc', title: 'grandchild', headId: 'co' },
+    { id: 'co', title: 'co', headId: 'h' },
+    { id: 'c2', title: 'second', head: 'head' },
+  ];
+  assert.deepStrictEqual(ids(descendantsOf(rows, 'h')), ['co', 'gc', 'c2']);
+  assert.deepStrictEqual(descendantsOf(rows, 'c2'), []);
+  assert.deepStrictEqual(descendantsOf(rows, 'nobody'), []);
+  assert.deepStrictEqual(descendantsOf(undefined, 'h'), []);
+});
+
+test('descendantsOf: цикл в данных не зацикливает', () => {
+  const rows = [{ id: 'a', headId: 'b' }, { id: 'b', headId: 'a' }];
+  assert.deepStrictEqual(ids(descendantsOf(rows, 'a')), ['b']);
+  assert.deepStrictEqual(descendantsOf(rows, 'b'), []);
 });

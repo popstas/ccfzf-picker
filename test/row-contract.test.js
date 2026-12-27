@@ -2122,7 +2122,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec)', 'subheadItem(row)',
     'sublistGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
-    'sectionsFor(mode, query)', 'layoutName()', 'childStripItem(row, nowSec)');
+    'sectionsFor(mode, query)', 'layoutName()', 'childDotsHtml(children)', 'childStripItem(row, nowSec)');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
   // Та же подстановка умолчания, что и в renderProjectRows: тест, назвавший
   // только stale.enabled, не должен молча получить погашенную галку.
@@ -4106,5 +4106,5 @@ test('статус задачи: длинное название режется 
 });
 
 test('статус задачи: шапка Answer рисует имя без метки', () => {
-  assert.match(SESSIONS_HTML, /\$\{sessionNameHtml\(row, 0\)\}<\/div>/);
+  assert.match(SESSIONS_HTML, /\$\{sessionNameHtml\(row, 0\)\}`/);
 });

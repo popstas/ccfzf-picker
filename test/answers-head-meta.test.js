@@ -21,8 +21,12 @@ function page() {
   let writes = 0;
   let node = null;
   let filled = 0;
+  let kids = null;
   const ctx = {
-    window: { PickerAnswers, Vendors: require('../frontend-src/vendors.js'), PathMap: { vaultOf: () => '' } },
+    window: {
+      PickerAnswers, Vendors: require('../frontend-src/vendors.js'), PathMap: { vaultOf: () => '' },
+      SessionTree: require('../frontend-src/session-tree.js'), SessionGroups: { labelSessions: rows => rows },
+    },
     answersState: PickerAnswers.initialState({
       kind: 'choices', id: 's1', version: 'v1', waiting: [],
       questions: [{ n: 1, text: 'Да?', options: [{ letter: 'a', text: 'да' }] }],
@@ -34,9 +38,16 @@ function page() {
         node = v.includes('<div class="meta"></div>')
           ? { html: '', set innerHTML(x) { filled++; this.html = x; }, get innerHTML() { return this.html; } }
           : null;
+        const dots = { innerHTML: '' };
+        kids = v.includes('class="meta"') ? { hidden: true, dots, querySelector: () => dots } : null;
       },
-      querySelector: sel => (sel === '.ans-head .meta' ? node : null),
+      querySelector: sel => (sel === '.ans-head .meta' ? node : sel === '.ans-head .ans-kids' ? kids : null),
     },
+    lastState: { sessions: [] },
+    rowsOf: state => state.sessions,
+    fitChildStrips: () => {},
+    statusDotHtml: Glyph.statusDotHtml, deployNameHtml: Glyph.deployNameHtml,
+    sessionName: Glyph.sessionName, escapeHtml: Glyph.escapeHtml, bellMode: 'off',
     row: { id: 's1', agentContextTokens: 91000, agentCacheAt: 0, promptCount: 2, lastActivity: 0 },
     head: '<div class="meta"></div>',
     answersHeadHtml: () => ctx.head,
@@ -63,8 +74,8 @@ function page() {
     requestWindowIcons: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['sizeAgeHtml', 'renderAnswers', 'hasLog'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
-  return { ctx, meta: () => node.html, writes: () => writes, filled: () => filled };
+  vm.runInContext(['sizeAgeHtml', 'renderAnswers', 'hasLog', 'answersKidsHtml', 'childDotsHtml'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  return { ctx, meta: () => node.html, writes: () => writes, filled: () => filled, kids: () => kids };
 }
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -118,4 +129,70 @@ test('галки context, cache и prompts действуют на шапку', 
 
 test('строка списка зовёт ту же sizeAgeHtml', () => {
   assert.ok(sourceOf('sessionItem').includes('sizeAgeHtml(session, nowSec)'));
+});
+
+// Кружки детей в шапке (Стас 27.12): живые потомки, мимо сравниваемой разметки.
+const count = html => html.split('class="child-dot"').length - 1;
+const FAMILY = [
+  { id: 's1', title: 'head', live: true },
+  { id: 'c1', title: 'kid-one', live: true, headId: 's1', agentState: 'active',
+    deploy: [{ target: 'nb:ccfzf-picker', branch: 'feat/x' }] },
+  { id: 'c2', title: 'kid-two', live: true, headId: 'c1' },
+  { id: 'c3', title: 'kid-closed', live: false, headId: 's1' },
+  { id: 'z', title: 'stranger', live: true },
+];
+
+test('в шапке — кружок на каждого живого потомка, закрытых и чужих нет', () => {
+  const p = page();
+  p.ctx.lastState = { sessions: FAMILY };
+  p.ctx.renderAnswers();
+  const { innerHTML } = p.kids().dots;
+  assert.strictEqual(count(innerHTML), 2, innerHTML);
+  assert.match(innerHTML, /data-id="c1" title="kid-one"[\s\S]*class="deploy"[\s\S]*data-id="c2" title="kid-two"/);
+  assert.strictEqual(p.kids().hidden, false);
+});
+
+test('нет живых детей — место под кружки спрятано и пустое', () => {
+  const p = page();
+  p.ctx.lastState = { sessions: [FAMILY[0], FAMILY[3]] };
+  p.ctx.renderAnswers();
+  assert.strictEqual(p.kids().hidden, true);
+  assert.strictEqual(p.kids().dots.innerHTML, '');
+});
+
+test('смена состояния ребёнка меняет кружок и не переписывает панель', () => {
+  const p = page();
+  p.ctx.lastState = { sessions: FAMILY };
+  p.ctx.renderAnswers();
+  const before = p.kids().dots.innerHTML;
+  p.ctx.lastState = { sessions: FAMILY.map(r => (r.id === 'c2' ? { ...r, agentState: 'question' } : r)) };
+  p.ctx.renderAnswers();
+  assert.strictEqual(p.writes(), 1);
+  assert.notStrictEqual(p.kids().dots.innerHTML, before);
+});
+
+test('место под кружки — в строке имени после всех меток', () => {
+  const ctx = {
+    window: { SessionGroups: { labelSessions: rows => rows } },
+    lastState: { sessions: FAMILY }, rowsOf: state => state.sessions,
+    statusDotHtml: () => '', bellMode: 'off', sessionNameHtml: () => '<span class="label">head</span>',
+  };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('answersHeadHtml'), ctx);
+  assert.match(ctx.answersHeadHtml({ id: 's1' }), /<span class="label">head<\/span><span class="ans-kids" hidden><span class="child-dots"><\/span><span class="child-more"><\/span><\/span><\/div>/);
+});
+
+test('не влезшие кружки уходят под «+N» и в шапке, а не только в списке', () => {
+  const dots = [{}, {}, {}, {}];
+  const more = { textContent: '' };
+  const box = {
+    nextElementSibling: more, clientWidth: 100,
+    get scrollWidth() { return 40 * dots.filter(d => !d.hidden).length; },
+    querySelectorAll: () => dots,
+  };
+  const ctx = { list: { querySelectorAll: () => [] }, answersBody: { querySelectorAll: () => [box] } };
+  vm.createContext(ctx);
+  vm.runInContext(sourceOf('fitChildStrips'), ctx);
+  ctx.fitChildStrips();
+  assert.strictEqual(more.textContent, '+2');
 });
