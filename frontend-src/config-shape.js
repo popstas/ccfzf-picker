@@ -181,6 +181,8 @@
     // Модификаторы окна быстрого ввода задачи; разбор и встроенный список —
     // picker-ask.js. `modifiers: null` значит «ключа нет».
     ask: { modifiers: null },
+    // Конверты переписки в списке: сколько минут после последнего письма.
+    letters: { keepMinutes: 60 },
     // Визуальное приглушение старых строк выключено, пока человек сам его не
     // попросил. Пороги остаются в конфиге и при выключенной галке.
     stale: { enabled: false, sessionHours: 2, compactMinutes: 10, projectHours: 24, opacity: 0.5 },
@@ -629,6 +631,7 @@
         keepMinutes: decimalIn(src.view?.keepMinutes, 0.1, 10080, DEFAULTS.view.keepMinutes),
       },
       ask: normalizeAsk(src.ask),
+      letters: { keepMinutes: decimalIn(src.letters?.keepMinutes, 1, 1440, DEFAULTS.letters.keepMinutes) },
       // Модель Ctrl+Enter окна ввода и запасная на случай, когда она совпала с основной.
       projectHotkeyShiftModel: modelName(src.projectHotkeyShiftModel),
       projectHotkeyBackupModel: modelName(src.projectHotkeyBackupModel),

@@ -143,5 +143,5 @@
     };
   }
 
-  return { pairKey, pairsHtml, threadHtml, nextPair, stickToEnd, statusText, sourceOf, requestOf, feed };
+  return { when, pairKey, pairsHtml, threadHtml, nextPair, stickToEnd, statusText, sourceOf, requestOf, feed };
 });

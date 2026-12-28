@@ -147,7 +147,7 @@ test('показ: список начинает с чистой строки, as
       ROLE: role, openTails: new Set(), search: { value: '/a ', focus: noop, select: noop }, rows: [1], error: '',
       active: 5, selectionReset: false, activePanel: 'x', hoverProjectCwd: 'x', message: {},
       document: { body: { classList: { remove: noop } } },
-      invoke: () => Promise.resolve(), applyUsage: noop, paintUsage: noop, closeMenu: noop, closeInfo: noop,
+      invoke: () => Promise.resolve(), applyUsage: noop, paintUsage: noop, closeMenu: noop, closeInfo: noop, lettersFeed: { refresh: noop, stop: noop }, lettersPop: { leave: noop },
       closeKeys: noop, advanceSnoozeNow: () => false, render: noop, refreshBell: noop,
       reloadUi: () => done.push('ui'),
     }, 'beginShow');
@@ -370,7 +370,7 @@ function pressChat({ role = 'picker', os = 'windows', phone = false, event = cha
   const { list, invoke } = calls();
   let prevented = false;
   const ctx = run({
-    ROLE: role, PICKER_OS: os, phoneList: () => phone, invoke, showNotice: () => {},
+    ROLE: role, PICKER_OS: os, onPhone: () => phone, invoke, showNotice: () => {},
     window: { ActionHotkey },
   }, 'chatHere', 'openChat', 'chatShortcut');
   const taken = ctx.chatShortcut({ ...event, preventDefault: () => { prevented = true; } });
@@ -407,7 +407,7 @@ test('кнопка переписки: подсказка с клавишей, �
   const paint = (os, actions = [], phone = false) => {
     const chatButton = {};
     run({
-      PICKER_OS: os, ROLE: 'picker', phoneList: () => phone, chatButton,
+      PICKER_OS: os, ROLE: 'picker', onPhone: () => phone, chatButton,
       CONFIG: { actions, closeSessionKey: 'Control+W' }, window: { ActionHotkey },
     }, 'chatHere', 'paintChatButton').paintChatButton();
     return chatButton;

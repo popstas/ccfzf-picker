@@ -219,3 +219,132 @@ test('страница грузит соседей раньше chat-page и ч�
   const prepare = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'prepare-frontend.js'), 'utf8');
   assert.ok(prepare.includes("'frontend-src/chat-page.js'") && prepare.includes("'chat.html'"));
 });
+
+// ── открытие на паре: конверт или строка письма списка ─────────────────────
+
+const vm = require('node:vm');
+
+/** Настоящий скрипт chat.html на подставных узлах и Tauri. */
+async function chatWindow({ pairInRust = null } = {}) {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'chat.html'), 'utf8');
+  const script = html.match(/<script>\n\(function \(\) \{[\s\S]*?<\/script>/)[0].replace(/^<script>|<\/script>$/g, '');
+  const nodes = {};
+  const scrolled = [];
+  const node = id => (nodes[id] ||= {
+    innerHTML: '', textContent: '', value: '', hidden: false, scrollTop: 0, clientHeight: 100, scrollHeight: 500,
+    children: [], handlers: {},
+    addEventListener(type, fn) { this.handlers[type] = fn; },
+    querySelector(sel) {
+      return sel === '.pair.sel' && this.innerHTML.includes('class="pair sel"')
+        ? { scrollIntoView: () => scrolled.push(this.innerHTML.match(/class="pair sel" data-key="([^"]+)"/)[1]) }
+        : null;
+    },
+    querySelectorAll: () => [], focus() {}, select() {},
+  });
+  const listeners = {};
+  const requests = [];
+  const rust = { pair: pairInRust };
+  const invoke = (cmd, args) => {
+    if (cmd === 'chat_messages') return new Promise(resolve => requests.push({ request: args.request, resolve }));
+    if (cmd === 'chat_current') { const p = rust.pair; rust.pair = null; return Promise.resolve(p); }
+    return Promise.resolve(cmd === 'load_config' ? {} : cmd === 'load_ui' ? {} : null);
+  };
+  const ctx = {
+    document: { getElementById: node, activeElement: null, documentElement: { dataset: {} }, body: { style: { setProperty() {} } } },
+    setTimeout, clearTimeout, navigator: {},
+  };
+  ctx.window = {
+    ChatPage, UiState, PickerAnswers: require('../frontend-src/picker-answers'), ActionHotkey: {},
+    addEventListener() {},
+    __TAURI__: {
+      core: { invoke },
+      webviewWindow: {
+        getCurrentWebviewWindow: () => ({
+          listen: (name, fn) => { listeners[name] = fn; return Promise.resolve(); },
+          isVisible: () => Promise.resolve(true),
+        }),
+      },
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(script, ctx, { filename: 'chat.html' });
+  const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)); };
+  await settle();
+  const pairs = [pair('a', 'b'), pair('c', 'd')];
+  return {
+    nodes, requests, rust, scrolled, settle,
+    async answer(at = requests.length - 1, data) {
+      const asked = requests[at].request.pair;
+      requests[at].resolve(data || { pairs, more: false, messages: asked ? [letter(asked[0], `letters of ${asked.join('|')}`)] : [] });
+      await settle();
+    },
+    async fire(name) { await listeners[name]?.({}); await settle(); },
+    async type(text) {
+      node('query').value = text;
+      node('query').handlers.input();
+      await new Promise(r => setTimeout(r, 450));
+      await settle();
+    },
+  };
+}
+const last = w => JSON.parse(JSON.stringify(w.requests.at(-1).request));
+const selected = w => w.nodes.pairs.innerHTML.match(/class="pair sel" data-key="([^"]+)"/)?.[1];
+
+test('свежее окно берёт пару у Rust и открывает её на последнем письме', async () => {
+  const w = await chatWindow({ pairInRust: 'c|d' });
+  assert.deepStrictEqual(last(w).pair, ['c', 'd']);
+  await w.answer();
+  // Поздние запросы за той же парой отвечают так же.
+  if (w.requests.length > 1) await w.answer();
+  assert.strictEqual(selected(w), 'c|d');
+  assert.match(w.nodes.thread.innerHTML, /letters of c\|d/);
+  assert.strictEqual(w.nodes.thread.scrollTop, w.nodes.thread.scrollHeight);
+  assert.deepStrictEqual(w.scrolled, ['c|d'], 'список пар прокручен к ней один раз');
+  assert.strictEqual(w.rust.pair, null);
+});
+
+test('открытое окно с поиском и на другой паре: поиск пуст, пара нужная, прежний ответ её не сбивает', async () => {
+  const w = await chatWindow();
+  await w.answer();
+  await w.answer();
+  assert.strictEqual(selected(w), 'a|b');
+  await w.type('fence');
+  const stale = w.requests.length - 1;
+  assert.strictEqual(last(w).query, 'fence');
+  w.rust.pair = 'c|d';
+  await w.fire('chat-pair');
+  assert.strictEqual(w.nodes.query.value, '');
+  // Ответ на запрос с поиском приходит после просьбы — он отбрасывается.
+  await w.answer(stale);
+  assert.deepStrictEqual([last(w).query, last(w).pair], ['', ['c', 'd']]);
+  await w.answer();
+  assert.strictEqual(selected(w), 'c|d');
+  assert.match(w.nodes.thread.innerHTML, /letters of c\|d/);
+  assert.doesNotMatch(w.nodes.thread.innerHTML, /letters of a\|b/);
+});
+
+test('открытие без пары (кнопка, Ctrl+Shift+M) оставляет окно на прежней', async () => {
+  const w = await chatWindow();
+  await w.answer();
+  await w.answer();
+  await w.type('fence');
+  await w.answer();
+  const before = w.requests.length;
+  await w.fire('picker-shown');
+  assert.strictEqual(w.nodes.query.value, 'fence');
+  assert.ok(w.requests.length > before);
+  assert.deepStrictEqual([last(w).query, last(w).pair], ['fence', ['a', 'b']]);
+});
+
+test('конверт на паре, которой в окне ещё нет: Loading, а не прежнее Nothing found и не пустота', async () => {
+  const w = await chatWindow();
+  await w.answer();
+  await w.answer();
+  await w.type('fence');
+  await w.answer(undefined, { pairs: [], messages: [], more: false });
+  assert.strictEqual(w.nodes.empty.textContent, 'Nothing found');
+  w.rust.pair = 'c|d';
+  await w.fire('chat-pair');
+  assert.strictEqual(w.nodes.empty.textContent, 'Loading…');
+  assert.strictEqual(w.nodes.empty.hidden, false);
+});

@@ -1740,6 +1740,52 @@ test('сохранение вкладки Columns: autopilotMark — в config.y
   assert.strictEqual(status.textContent, 'saved');
 });
 
+test('колонки letters и last letter: list и answer включены, statusline нет; на маке строк нет', () => {
+  const html = axesHtml();
+  for (const key of ['showLetters', 'showLastLetter']) {
+    const row = rowOf(html, key);
+    assert.match(row, /data-axis="list" data-key="\w+" checked/, key);
+    assert.match(row, /data-axis="answer" data-key="\w+" checked/, key);
+    assert.doesNotMatch(row, /data-axis="statusline" data-key="\w+" checked/, key);
+    assert.ok(!axesHtml('MacIntel').includes(`data-key="${key}"`), `${key} на маке`);
+  }
+});
+
+test('срок переписки — числовое поле вкладки Columns после autopilotMark', () => {
+  const { PAGES } = require('../frontend-src/settings-form');
+  const fields = PAGES.find(p => p.id === 'columns').fields;
+  assert.strictEqual(fields[0].id, 'autopilotMark', 'строку autopilot берут из fields[0]');
+  assert.deepStrictEqual(
+    [fields[1].id, fields[1].label, fields[1].type, fields[1].default],
+    ['letters.keepMinutes', 'Show letters in the list for, minutes', 'number', 60]);
+  assert.match(SETTINGS_HTML, /current === 'columns' \? axesTableHtml\(\) \+ lettersFieldHtml\(\)/);
+});
+
+test('сохранение вкладки Columns: изменённый срок переписки уходит в config.yaml', async () => {
+  const patches = [];
+  const status = { className: '', textContent: '' };
+  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const config = { sshHost: 'box' };
+  const ctx = {
+    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    document: { getElementById: () => status, documentElement: { dataset: {} } },
+    invoke: (cmd, args) => {
+      if (cmd === 'save_config') patches.push(args.patch);
+      return Promise.resolve(cmd === 'load_config' ? config : {});
+    },
+    // Значение поля — строка, как у любого `<input type="number">`.
+    current: 'columns', ui: defaults(), config,
+    fields: { ...configToFields(config), 'letters.keepMinutes': '15' },
+    dirtyAxes: new Map(), dirtyFields: new Set(['letters.keepMinutes']), renderPage: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${sourceOf(/\n {2}const UI_DEFAULTS = \{[\s\S]*?\n {2}\};\n/, 'UI_DEFAULTS')}
+    ${persistCoreSrc()}`, ctx, { filename: 'settings.html' });
+  await vm.runInContext('persist()', ctx);
+  assert.strictEqual(patches.length, 1);
+  assert.strictEqual(patches[0].letters.keepMinutes, 15);
+});
+
 test('заголовок Recommended по-прежнему правит только list', () => {
   const { applyRecommendedToggle } = recommendedLogic();
   const before = allToggles();

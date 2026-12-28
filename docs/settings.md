@@ -35,8 +35,14 @@ a Mac). Tabs on the left, the page on the right.
   Answer window. Space in the status line is limited, and what goes there is
   your call.
   `answer` exists for `id` (off by default), `context`, `cache`, `prompts` (they
-  start with the value `list` had when you upgraded), `last turn age` and
-  `autopilot` (on); it lives in `ui.json` next to `list`.
+  start with the value `list` had when you upgraded), `last turn age`,
+  `autopilot`, `letters` and `last letter` (on); it lives in `ui.json` next to
+  `list`.
+  `letters` and `last letter` (Windows only) are the
+  [envelopes and the last-letter line](interface.md#letters-in-the-list); both
+  are on in `list` and `answer`. Under the table, **Show letters in the list for,
+  minutes** (`letters.keepMinutes` in `config.yaml`, 60, 1–1440) is how long they
+  stay after the last letter.
   `last turn age` is the time since the last turn at the end of the row.
   The `autopilot` row has a choice instead of the `list` checkbox
   (`autopilotMark` in `config.yaml`: `always` — **Always, after the name**, the
@@ -218,6 +224,7 @@ The [Messages window](interface.md#messages-window) has no tab here either.
   window is kept.
 - **All** / **Unrelated only** and the text size are chosen in the window and
   kept in `ui.json` (`chat`).
+- The envelopes in the list have their settings on the **Columns** tab.
 - Its key in the list, `Ctrl+Shift+M`, is not configurable.
 
 ## Task window

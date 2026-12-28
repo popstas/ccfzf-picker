@@ -163,6 +163,9 @@
     // Размер сессии: сколько раз человек в ней писал.
     showPrompts: 'prompts',
     showAge: 'last turn age',
+    // Переписка сессий: конверты у имени и строка последнего письма.
+    showLetters: 'letters',
+    showLastLetter: 'last letter',
     // Колонка строки проекта, а не сессии — единственная такая в списке. В
     // таблице она всё равно наравне с соседями: вкладка распоряжается осями
     // показа, а не тем, каким видам строк колонка достаётся.
@@ -217,6 +220,8 @@
       showWindowHost: { list: true, statusline: false },
       showPrompts: { list: true, statusline: false, answer: 'list' },
       showAge: { list: true, statusline: false, answer: true },
+      showLetters: { list: true, statusline: false, answer: true },
+      showLastLetter: { list: true, statusline: false, answer: true },
       showAutopilot: { list: true, statusline: false, answer: true },
       showTodo: { list: true, statusline: false },
       onlyWindow: { list: false, statusline: false },
@@ -893,6 +898,8 @@
     showTerminalIcon: '⌨',
     showPrompts: '🗨︎',
     showAge: '◷',
+    showLetters: '✉︎',
+    showLastLetter: '✉︎',
     showAutopilot: '⟳',
     // Тот же знак, каким колонку открывает сама строка (todoHtml в
     // session-glyph.js) и каким её печатает статуслайн агента
@@ -911,6 +918,9 @@
   // что рисуется: остальные подписи однозначны без неё.
   const COLUMN_HINTS = {
     showEvent: "The agent's last event, such as stop, fail, or waiting for input",
+    showLetters: 'An envelope per session this one exchanged letters with (SendMessage) lately. '
+      + 'The arrow says who wrote last; click it to open the letters',
+    showLastLetter: 'The latest of those letters as one line under the session',
     showWindow: 'The glyph marking whether a window is open for this session',
     showWindowHost: 'The name of the machine that owns the open window',
     showComment: 'Your own note about the session, three or four words. Shared '
@@ -1118,6 +1128,8 @@
     // правила бы оси, которые ничего не делают. Значение в ui.json при этом
     // остаётся — его возвращает сохранение, строку прячет только таблица.
     const os = window.TerminalPresets.osOf(platform());
+    // На маке окна переписки нет — и конвертов в списке тоже.
+    const here = key => os !== 'macos' || (key !== 'showLetters' && key !== 'showLastLetter');
     const otherKeys = Object.keys(TOGGLE_LABELS).filter(key => !RECOMMENDED_KEYS.includes(key)
       && (key !== 'hideDimmedWindows' || os === 'windows'));
     // Заголовок Recommended несёт свой чекбокс, а не общий `th('list', ...)`:
@@ -1134,7 +1146,7 @@
       + (listHeadCell || th('list', AXIS_HINTS.list)) + th('statusline', AXIS_HINTS.statusline)
       + th('answer', AXIS_HINTS.answer)
       + '</tr>' + keys.map(row).join('') + '</table></div>';
-    return groupTable('Recommended', RECOMMENDED_KEYS, recommendedHead)
+    return groupTable('Recommended', RECOMMENDED_KEYS.filter(here), recommendedHead)
       + groupTable('Other', otherKeys)
       + '<div class="field axes-group"><label>Filters</label><table class="axes">'
       + '<tr><th></th>' + th('statusline', AXIS_HINTS.statusline)
@@ -1418,9 +1430,15 @@
     });
   }
 
+  /** Срок переписки под таблицей колонок; на маке переписки в списке нет. */
+  function lettersFieldHtml() {
+    if (window.TerminalPresets.osOf(platform()) === 'macos') return '';
+    return fieldHtml(PAGES.find(p => p.id === 'columns').fields[1]);
+  }
+
   function renderPage() {
     const def = PAGES.find(p => p.id === current);
-    const body = current === 'columns' ? axesTableHtml()
+    const body = current === 'columns' ? axesTableHtml() + lettersFieldHtml()
       : current === 'panels' ? panelsTableHtml()
       : current === 'log' ? logBodyHtml()
       : current === 'general' ? generalBodyHtml(def.fields)
@@ -1781,11 +1799,12 @@
         if (focused) page.querySelector(`[data-field="${focused}"]`)?.focus();
         document.getElementById('status').textContent = 'saved';
       }
-      // Остальные вкладки пишут config.yaml; Columns — только когда его поле
-      // (autopilotMark) расходится с файлом. По значению, а не по dirtyFields:
-      // пометка очищается до записи, и после отказа повтор молча ничего не писал.
-      if (current !== 'panels' && (current !== 'columns'
-        || fields.autopilotMark !== configToFields(config).autopilotMark)) {
+      // Остальные вкладки пишут config.yaml; Columns — только когда его поля
+      // расходятся с файлом. По значению, а не по dirtyFields: пометка
+      // очищается до записи, и после отказа повтор молча ничего не писал.
+      const saved = current === 'columns' ? configToFields(config) : null;
+      if (current !== 'panels' && (!saved
+        || ['autopilotMark', 'letters.keepMinutes'].some(id => String(fields[id]) !== String(saved[id])))) {
         // Проверка до записи: сохранённый пустой sshHost оставил бы человека
         // с пикером, который не работает и не говорит почему.
         const problems = validate(fields, hotkeyDefaults);

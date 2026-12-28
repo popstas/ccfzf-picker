@@ -1265,3 +1265,13 @@ test('Group active sessions: прежняя галка показана выбо
   assert.deepStrictEqual(patch, { groupSessions: 'machine' });
   assert.strictEqual(configToFields({ ...original, ...patch }).groupSessions, 'machine');
 });
+
+test('срок переписки вне 1–1440 форма не сохраняет молча', () => {
+  for (const value of ['0', '5000', 'abc', '']) {
+    const problems = validate({ ...configToFields({ sshHost: 'h' }), 'letters.keepMinutes': value });
+    assert.ok(problems.some(p => p.startsWith('letters.keepMinutes')), JSON.stringify(value));
+  }
+  for (const value of ['1', '1440', '1,5']) {
+    assert.deepStrictEqual(validate({ ...configToFields({ sshHost: 'h' }), 'letters.keepMinutes': value }), [], value);
+  }
+});

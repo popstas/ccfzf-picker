@@ -145,7 +145,7 @@ test('sectionsFor пропускает секции через foldTails тол�
 test('новый показ окна закрывает многоточие', () => {
   const noop = () => undefined;
   const ctx = load(['beginShow'], {
-    ROLE: 'picker', openTails: new Set([1, 2]), closeMenu: noop, closeInfo: noop, closeKeys: noop,
+    ROLE: 'picker', openTails: new Set([1, 2]), closeMenu: noop, closeInfo: noop, lettersFeed: { refresh: noop, stop: noop }, lettersPop: { leave: noop }, closeKeys: noop,
     invoke: () => Promise.resolve(), applyUsage: noop, paintUsage: noop,
     document: { body: { classList: { remove: noop } } }, search: { focus: noop, select: noop },
     advanceSnoozeNow: () => false, render: () => { assert.strictEqual(ctx.openTails.size, 0); },

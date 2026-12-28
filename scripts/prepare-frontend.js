@@ -72,8 +72,10 @@ const FILES = [
   'frontend-src/picker-panels.js',
   // Только view.html; после picker-answers: тот даёт ему markdown.
   'frontend-src/view-page.js',
-  // Только chat.html; после picker-answers по той же причине.
+  // Окно переписки и конверты списка; после picker-answers по той же причине.
   'frontend-src/chat-page.js',
+  // Конверты списка; после chat-page.
+  'frontend-src/session-letters.js',
 ];
 
 fs.mkdirSync(OUT, { recursive: true });

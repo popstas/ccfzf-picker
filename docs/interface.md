@@ -164,6 +164,35 @@ way in.
   `Update ccfzf on <host>`. The source is `sshHost`, without it this machine.
 - The window only reads: nothing is sent from it. It is created on the first
   open and destroyed after `view.keepMinutes` hidden, like the View window.
+- A click on an [envelope or a last letter](#letters-in-the-list) opens it on
+  that pair: the search is cleared, the pair is selected and its letters stand at
+  the last one. The button and `Ctrl+Shift+M` leave the window where it was.
+
+### Letters in the list
+
+Windows only; not on the phone. Only pairs of unrelated sessions (not a head and
+its child) with a letter in the last `letters.keepMinutes` (60), only on live
+sessions: not on closed ones, search finds or history (a closed peer is still
+named).
+
+- **Envelope** — after the session name and its marks, one per peer, at most
+  three, then `+N`; the freshest first. `↑` — this session wrote the last letter
+  of the pair, `↓` — received it. The colour belongs to the pair, so both sides
+  have the same one.
+- **Last letter** — one line under the row (on a card, under the status line):
+  arrow, peer, time, the start of the text. Compact child rows have only the
+  envelope.
+- **Hover** an envelope: after a quarter of a second a popup shows the names, the
+  peer's task and the last three letters. Both envelopes of the pair light up.
+- **Click** (or middle click) on an envelope or the letter line opens the
+  [Messages window](#messages-window) on the pair; the session itself is not
+  opened.
+- **Answer** — envelopes and the letter in one line under the task status (no
+  status — under the task title). The pinned first line does not change, and a new
+  letter does not disturb what you are typing.
+- The list asks `ccfzf --messages` every 15 seconds while the window is visible.
+  A lost connection keeps the last letters until their time runs out; an older
+  `ccfzf` shows nothing.
 
 ## Search
 

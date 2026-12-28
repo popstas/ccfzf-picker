@@ -88,7 +88,7 @@ pub(crate) struct View {
 
 fn life(app: &tauri::AppHandle, win: Win) -> &Life {
     match win {
-        Win::Chat => &app.state::<chat::Chat>().inner().0,
+        Win::Chat => &app.state::<chat::Chat>().inner().life,
         _ => &app.state::<View>().inner().life,
     }
 }

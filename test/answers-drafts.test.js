@@ -426,7 +426,7 @@ function hideAndShow(p) {
   Object.assign(ctx, {
     pin: 'off', answersEnding: false, reloadUi: noop, answersHtml: '', active: 0, selectionReset: false,
     activePanel: '', hoverProjectCwd: '', projectRows: [], hotkeysTaken: [], fullscreen: false, error: '', rows: [], message: {}, ansStatus: { textContent: '', hidden: true },
-    closeAsk: noop, closeMenu: noop, closeInfo: noop, closeKeys: noop, paintToggles: noop, renderAnswers: noop,
+    closeAsk: noop, closeMenu: noop, closeInfo: noop, lettersFeed: { refresh: noop, stop: noop }, lettersPop: { leave: noop }, closeKeys: noop, paintToggles: noop, renderAnswers: noop,
     advanceSnoozeNow: () => false, resendWindowSets: noop, regroup: noop, applyUsage: noop, paintUsage: noop,
     refreshBell: noop, selectionSync: { reset: noop }, transcriptSearch: { reset: noop },
     search: { value: '/a ', focus: noop, select: noop },
