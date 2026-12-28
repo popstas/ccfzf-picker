@@ -544,6 +544,9 @@ click, `Ctrl`+click on the last unanswered question, the picked option again)
 saves what you have typed and sends it in the same answer. With the `?` field
 open such a click does not send, so the question you are typing is not lost.
 **Send**, `✎`, links and question headers only return the focus to the field.
+Text selected with the mouse stays selected while a comment, own-answer or reply
+field is open, and `Ctrl+C` (`Cmd+C` on a Mac) copies it. The next letter you
+type goes to the field again.
 A comment or `?` on text selected in a question opens its field under that whole
 question, so the options of the question stay uncovered.
 
