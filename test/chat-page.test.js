@@ -115,6 +115,12 @@ test('пусто, ничего не найдено, старый ccfzf, проч
   assert.strictEqual(ChatPage.statusText({ error: 'ssh: no route' }, { query: '', host: 'box' }), 'ssh: no route');
 });
 
+// Первый `ccfzf --messages` на машине идёт до 20 с.
+test('пока ответа нет — Loading, а не пустота и не No messages', () => {
+  assert.strictEqual(ChatPage.statusText(null, { query: '', host: 'box' }), 'Loading…');
+  assert.strictEqual(ChatPage.statusText(null, { query: 'fence', host: 'box' }), 'Loading…');
+});
+
 test('источник — sshHost, без него местный', () => {
   assert.strictEqual(ChatPage.sourceOf({ sshHost: ' user@box ' }), 'user@box');
   assert.strictEqual(ChatPage.sourceOf({ sshHost: '' }), 'local');

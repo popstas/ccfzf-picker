@@ -83,11 +83,13 @@
   const stickToEnd = (scrollTop, clientHeight, scrollHeight) => scrollHeight - scrollTop - clientHeight < 24;
 
   /**
-   * Что сказать вместо списка пар; пусто — говорить нечего. Прежний `ccfzf`
+   * Что сказать вместо списка пар; пусто — говорить нечего, `null` — ответа ещё
+   * нет. Прежний `ccfzf`
    * принимает `--messages` за имя проекта и выходит с кодом 2 — Rust называет это
    * `update ccfzf`.
    */
   function statusText(reply, { query, host }) {
+    if (!reply) return 'Loading…';
     if (reply.error !== undefined) {
       return /update ccfzf|unknown option/i.test(reply.error)
         ? `Update ccfzf on ${host}: it has no --messages`

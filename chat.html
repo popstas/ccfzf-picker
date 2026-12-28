@@ -31,6 +31,7 @@
   #body { flex: 1; min-height: 0; display: flex; }
   #side { flex: none; width: 300px; max-width: 40%; overflow-y: auto; border-right: 1px solid var(--border); }
   #empty, #more { display: block; width: 100%; padding: 10px 12px; font: inherit; color: var(--fg-dim); }
+  .note { padding: 10px 0; color: var(--fg-dim); }
   #more { text-align: center; background: transparent; border: 0; cursor: pointer; }
   #more:hover { color: var(--fg-strong); background: var(--row-hover); }
   .pair { padding: 7px 12px; border-bottom: 1px solid var(--border); cursor: default; user-select: none; }
@@ -128,11 +129,19 @@
     $('more').hidden = !more;
   }
 
-  /** `messages === null` — письма выбранной пары ещё в пути. */
+  const loading = () => chat.statusText(null, {});
+
+  function say(status) {
+    $('empty').textContent = status;
+    $('empty').hidden = !status;
+  }
+
+  /** `messages === null` — письма выбранной пары ещё в пути (первый ответ — до 20 с). */
   function renderThread(messages) {
     const pair = pairs.find(p => chat.pairKey(p) === selected);
     if (!pair || !messages) {
-      thread.textContent = threadShown = threadKey = '';
+      threadShown = threadKey = '';
+      thread.innerHTML = pair ? `<div class="note">${loading()}</div>` : '';
       return;
     }
     const words = query.trim().split(/\s+/);
@@ -155,12 +164,14 @@
     // Отказ: строка об ошибке, прежнее содержимое остаётся.
     errorBar.hidden = reply.error === undefined;
     errorBar.textContent = reply.error === undefined ? '' : status;
-    if (reply.error !== undefined) return;
+    if (reply.error !== undefined) {
+      if (!pairs.length) say('');
+      return;
+    }
     ({ pairs, more } = reply.data);
     const asked = selected;
     selected = chat.nextPair(pairs, selected, 0);
-    $('empty').textContent = status;
-    $('empty').hidden = !status;
+    say(status);
     renderPairs();
     // Письма в ответе — той пары, что спрашивали; сменилась — спросить заново.
     renderThread(selected === asked ? reply.data.messages : null);
@@ -169,6 +180,8 @@
 
   /** Сменился сам вопрос: переключатель или поиск. */
   function ask() {
+    // «No messages» прежнего вопроса на новый не отвечает.
+    if (!pairs.length) say(loading());
     limit = STEP;
     feed.refresh();
   }
@@ -227,9 +240,9 @@
   pairsBox.addEventListener('click', (e) => select(e.target.closest('.pair')?.dataset.key));
 
   thread.addEventListener('click', async (e) => {
-    const name = e.target.closest('[data-session]');
+    const name = e.target.closest('.who[data-session]');
     const fail = (err) => { errorBar.textContent = String(err); errorBar.hidden = false; };
-    if (name && !name.classList.contains('md-link')) {
+    if (name) {
       used('chat.focus', 'mouse');
       invoke('chat_focus', { id: name.dataset.session }).catch(fail);
       return;
@@ -301,6 +314,7 @@
     } catch { /* умолчания */ }
     applyZoom(prefs.zoom);
     paintScope();
+    say(loading());
     await current.listen('picker-shown', shown);
     await current.listen('picker-hidden', () => feed.stop());
     // Свежее окно своё `picker-shown` пропустило.
