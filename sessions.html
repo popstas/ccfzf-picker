@@ -52,9 +52,9 @@
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
         /* Пустая очередь не занимает зазор в шапке. */
         #answers .ans-queue:empty { display: none; }
-        /* Шаги задачи под шапкой: сегменты 20px по долям с названиями, прокручиваются с
-           текстом. Название целиком — в подсказке. Зазор внутри высоты (см. paintAnswersSteps). */
-        #answers .ans-steps { display: flex; gap: 2px; height: 28px; padding-bottom: 8px; font-size: 11px; line-height: 20px; user-select: none; }
+        /* Шаги задачи под шапкой: сегменты по долям с названиями, прокручиваются с
+           текстом. Название целиком — в подсказке. */
+        #answers .ans-steps { display: flex; gap: 2px; height: 20px; margin-bottom: 8px; font-size: 11px; line-height: 20px; user-select: none; }
         #answers .ans-steps[hidden] { display: none; }
         #answers .ans-steps > .step { flex-basis: 0; min-width: 14px; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-style: normal; color: var(--fg-muted); border-radius: 3px; }
         #answers .ans-steps > .step.done { color: var(--fg-strong); background: color-mix(in srgb, var(--link) 38%, var(--bg)); }
@@ -2632,13 +2632,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (box.shown === html) return;
     // Узел уже на экране: строка, появившись или пропав, сдвигает текст, а поле
     // комментария стоит абсолютно и едет следом. Новый узел ставит на место renderKeeping.
-    const was = box.shown === undefined ? null : box.offsetHeight;
+    // Меряется первый видимый блок ниже, а не сама строка: без неё отступы шапки и
+    // вопроса схлопываются, и сдвиг больше её высоты.
+    let next = box.shown === undefined ? null : box.nextElementSibling;
+    while (next && !next.offsetHeight) next = next.nextElementSibling;
+    const was = next?.offsetTop;
     box.innerHTML = html;
     box.hidden = !html;
     box.shown = html;
-    if (was !== null && box.offsetHeight !== was && answersDraft) {
-      answersBox.style.top = `${parseFloat(answersBox.style.top) + box.offsetHeight - was}px`;
-    }
+    const shift = next ? next.offsetTop - was : 0;
+    if (shift && answersDraft) answersBox.style.top = `${parseFloat(answersBox.style.top) + shift}px`;
   }
 
   /**
