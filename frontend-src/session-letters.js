@@ -82,5 +82,95 @@
         + `<span>${esc(l.text)}</span></div>`).join('');
   }
 
-  return { pairColors, lettersOf, envelopesHtml, lastLetterHtml, popHtml };
+  const GAP = 6;
+  const EDGE = 4;
+
+  /**
+   * Место подсказки: под конвертом, не помещается или там второй конверт пары
+   * (`others`) — с другой стороны. Целиком в окне.
+   */
+  function placePop(anchor, size, view, others = []) {
+    const clampX = x => Math.max(EDGE, Math.min(x, view.w - size.w - EDGE));
+    const xs = [anchor.left - 24, ...others.flatMap(o => [o.right + GAP, o.left - size.w - GAP])].map(clampX);
+    const ys = [anchor, ...others].flatMap(r => [r.bottom + GAP, r.top - size.h - GAP]);
+    const covers = (left, top, r) => left < r.right && left + size.w > r.left && top < r.bottom && top + size.h > r.top;
+    // Сначала другая сторона на том же месте по горизонтали, вбок — потом.
+    for (const left of xs) {
+      const top = ys.find(y => y >= EDGE && y + size.h <= view.h - EDGE
+        && ![anchor, ...others].some(r => covers(left, y, r)));
+      if (top !== undefined) return { left, top };
+    }
+    return { left: xs[0], top: Math.max(EDGE, Math.min(anchor.bottom + GAP, view.h - size.h - EDGE)) };
+  }
+
+  /**
+   * Наведение на конверт: подсветка обоих конвертов пары сразу, подсказка — через
+   * `delay`. Строки перерисовываются под мышью, поэтому помнится не узел, а пара
+   * и сессия: `sync` после перерисовки ищет их конверт под указателем, и нет его —
+   * гасит всё.
+   */
+  function popover({ nodes, pop, contentOf, viewport, timers = globalThis, delay = 250 }) {
+    let cur = null;
+    let pointer = { x: 0, y: 0 };
+    let timer = null;
+    let shown = false;
+    let written = null;
+
+    const same = n => n.dataset.pair === cur.pair && n.dataset.session === cur.session;
+    const under = (r) => pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom;
+    const find = () => nodes().find(n => same(n) && under(n.getBoundingClientRect()));
+    const light = () => {
+      for (const n of nodes()) n.classList.toggle('lit', Boolean(cur) && n.dataset.pair === cur.pair);
+    };
+
+    function leave() {
+      if (!cur) return;
+      timers.clearTimeout(timer);
+      cur = null;
+      shown = false;
+      pop.hidden = true;
+      light();
+    }
+
+    function draw(anchor) {
+      const html = contentOf(cur.pair, cur.session);
+      if (!html) { leave(); return; }
+      if (html !== written) pop.innerHTML = written = html;
+      // Размер скрытого элемента — ноль: сначала показать, потом мерить.
+      pop.hidden = false;
+      const others = nodes()
+        .filter(n => n.dataset.pair === cur.pair && n.dataset.session !== cur.session)
+        .map(n => n.getBoundingClientRect())
+        .filter(r => r.right > r.left);
+      const at = placePop(anchor.getBoundingClientRect(), { w: pop.offsetWidth, h: pop.offsetHeight }, viewport(), others);
+      pop.style.left = `${at.left}px`;
+      pop.style.top = `${at.top}px`;
+    }
+
+    return {
+      over(node, x, y) {
+        pointer = { x, y };
+        if (cur && same(node)) return;
+        leave();
+        cur = { pair: node.dataset.pair, session: node.dataset.session };
+        light();
+        timer = timers.setTimeout(() => {
+          const anchor = find();
+          if (!anchor) return;
+          shown = true;
+          draw(anchor);
+        }, delay);
+      },
+      leave,
+      sync() {
+        if (!cur) return;
+        const anchor = find();
+        if (!anchor || !contentOf(cur.pair, cur.session)) { leave(); return; }
+        light();
+        if (shown) draw(anchor);
+      },
+    };
+  }
+
+  return { pairColors, lettersOf, envelopesHtml, lastLetterHtml, popHtml, placePop, popover };
 });

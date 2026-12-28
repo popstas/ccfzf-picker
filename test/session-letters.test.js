@@ -126,3 +126,128 @@ test('имя, задача и текст писем — только экран�
   assert.match(html, /&lt;img/);
   assert.match(html, /&lt;b&gt;/);
 });
+
+/** Узел конверта: то, что подсказка берёт у настоящего. */
+function env(pairKey, session, rect = { left: 100, top: 40, right: 130, bottom: 56 }) {
+  const classes = new Set();
+  return {
+    dataset: { pair: pairKey, session },
+    classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), contains: n => classes.has(n) },
+    getBoundingClientRect: () => rect,
+    lit: () => classes.has('lit'),
+  };
+}
+
+function hoverPage() {
+  let nodes = [env('a|b', 'a'), env('a|b', 'b', { left: 100, top: 200, right: 130, bottom: 216 }),
+    env('a|c', 'a', { left: 140, top: 40, right: 170, bottom: 56 })];
+  let content = 'first';
+  let writes = 0;
+  let timer = null;
+  const pop = {
+    hidden: true, style: {}, offsetWidth: 300, offsetHeight: 80,
+    set innerHTML(v) { writes++; this.html = v; },
+    get innerHTML() { return this.html; },
+  };
+  const hover = Letters.popover({
+    nodes: () => nodes,
+    pop,
+    contentOf: () => content,
+    viewport: () => ({ w: 900, h: 640 }),
+    timers: { setTimeout: (fn, ms) => { timer = { fn, ms }; return timer; }, clearTimeout: (t) => { if (t && t === timer) timer = null; } },
+  });
+  return {
+    hover, pop,
+    nodes: () => nodes,
+    repaint: (next) => { nodes = next; hover.sync(); },
+    fire: () => { const t = timer; timer = null; t?.fn(); },
+    pending: () => timer,
+    writes: () => writes,
+    content: (v) => { content = v; },
+  };
+}
+
+test('наведение сразу подсвечивает оба конверта пары, подсказка — через 250 мс', () => {
+  const p = hoverPage();
+  p.hover.over(p.nodes()[0], 110, 48);
+  assert.deepStrictEqual(p.nodes().map(n => n.lit()), [true, true, false]);
+  assert.strictEqual(p.pop.hidden, true);
+  assert.strictEqual(p.pending().ms, 250);
+  p.fire();
+  assert.strictEqual(p.pop.hidden, false);
+  assert.strictEqual(p.pop.innerHTML, 'first');
+});
+
+test('перерисовка строки под мышью: подсказка не мигает, подсветка переезжает на новые узлы', () => {
+  const p = hoverPage();
+  p.hover.over(p.nodes()[0], 110, 48);
+  p.fire();
+  p.repaint([env('a|b', 'a'), env('a|b', 'b', { left: 100, top: 200, right: 130, bottom: 216 })]);
+  assert.strictEqual(p.pop.hidden, false);
+  assert.deepStrictEqual(p.nodes().map(n => n.lit()), [true, true]);
+  assert.strictEqual(p.writes(), 1, 'то же содержимое заново не пишется');
+  // Браузер шлёт mouseover на новый узел: таймер не заводится заново.
+  p.hover.over(p.nodes()[0], 110, 48);
+  assert.strictEqual(p.pending(), null);
+  assert.strictEqual(p.pop.hidden, false);
+  // Пришло новое письмо — содержимое обновляется на месте.
+  p.content('second');
+  p.repaint(p.nodes());
+  assert.strictEqual(p.pop.innerHTML, 'second');
+});
+
+test('строка ушла из-под мыши — подсказка и подсветка гаснут', () => {
+  const gone = hoverPage();
+  gone.hover.over(gone.nodes()[0], 110, 48);
+  gone.fire();
+  const rest = [env('a|b', 'b', { left: 100, top: 200, right: 130, bottom: 216 })];
+  gone.repaint(rest);
+  assert.strictEqual(gone.pop.hidden, true);
+  assert.strictEqual(rest[0].lit(), false);
+
+  // Строка переехала из-под неподвижного указателя.
+  const moved = hoverPage();
+  moved.hover.over(moved.nodes()[0], 110, 48);
+  moved.repaint([env('a|b', 'a', { left: 100, top: 300, right: 130, bottom: 316 })]);
+  assert.strictEqual(moved.pending(), null, 'таймер снят вместе с наведением');
+  assert.strictEqual(moved.pop.hidden, true);
+});
+
+test('уход с конверта и конец срока переписки гасят всё', () => {
+  const p = hoverPage();
+  p.hover.over(p.nodes()[0], 110, 48);
+  p.fire();
+  p.hover.leave();
+  assert.strictEqual(p.pop.hidden, true);
+  assert.deepStrictEqual(p.nodes().map(n => n.lit()), [false, false, false]);
+
+  p.hover.over(p.nodes()[0], 110, 48);
+  p.content('');
+  p.fire();
+  assert.strictEqual(p.pop.hidden, true, 'писать нечего — подсказки нет');
+});
+
+const view = { w: 900, h: 640 };
+const size = { w: 300, h: 80 };
+const rect = (left, top) => ({ left, top, right: left + 30, bottom: top + 16 });
+const covers = (at, r) => at.left < r.right && at.left + size.w > r.left && at.top < r.bottom && at.top + size.h > r.top;
+
+test('подсказка встаёт под конвертом, а у нижнего края и над вторым конвертом — с другой стороны', () => {
+  const below = Letters.placePop(rect(100, 40), size, view);
+  assert.ok(below.top >= 56, 'под конвертом');
+  const atBottom = Letters.placePop(rect(100, 600), size, view);
+  assert.ok(atBottom.top + size.h <= 600, 'над конвертом');
+  const peer = rect(100, 200);
+  const aside = Letters.placePop(rect(100, 150), size, view, [peer]);
+  assert.ok(!covers(aside, peer), 'второй конверт пары открыт');
+  assert.ok(aside.top + size.h <= 150, 'над конвертом');
+});
+
+test('подсказка не выходит за окно и не закрывает второй конверт, даже когда он под конвертом у самого верха', () => {
+  const right = Letters.placePop(rect(860, 40), size, view);
+  assert.ok(right.left >= 0 && right.left + size.w <= view.w);
+  const peer = rect(100, 80);
+  const at = Letters.placePop(rect(100, 10), size, view, [peer]);
+  assert.ok(!covers(at, peer));
+  assert.ok(at.left >= 0 && at.top >= 0 && at.left + size.w <= view.w && at.top + size.h <= view.h);
+});
