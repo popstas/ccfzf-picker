@@ -250,6 +250,8 @@
             + 'windows11-manager, set them with Type in the ^K menu. By status: whose turn it is. '
             + 'Drag a group header to change the order of the groups.' },
         { id: 'hideOnBlur', label: 'Hide the window when it loses focus', type: 'bool', default: true },
+        { id: 'listPersistent', label: 'Keep the list open after opening a session', type: 'bool', default: false,
+          hint: 'Esc and the hotkey still close it.' },
         { id: 'backgroundRefresh', label: 'Keep polling while the window is closed', type: 'bool',
           default: true,
           hint: 'Keeps the aggregator dump fresh: the openHASP panel lives off it.' },

@@ -74,7 +74,7 @@ fn request(app: &tauri::AppHandle, message: String) -> bool {
                     .is_ok()
         }
         Some(Msg::Answers(Some(id))) => app
-            .run_on_main_thread(move || crate::open_answers(handle, Some(id), Some(true)))
+            .run_on_main_thread(move || crate::open_answers(handle, Some(id), Some(true), None))
             .is_ok(),
         Some(Msg::Answers(None)) => app.run_on_main_thread(move || crate::toggle_answers(&handle)).is_ok(),
         Some(Msg::List) => app.run_on_main_thread(move || crate::toggle_picker(&handle)).is_ok(),

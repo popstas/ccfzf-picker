@@ -4633,7 +4633,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     );
     if (!ok) return;
     for (const row of targets) await openSession(row, { reopen: true, confirmed: true, keepShown: true });
-    invoke('hide_picker');
+    if (!listStays()) invoke('hide_picker');
   }
 
   /*
@@ -5093,11 +5093,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * ждущей (порядок задаёт менеджер). Входы: хоткей (`answers-open`),
    * строка «N sessions waiting», `^R`, пункт `Answer` в
    * `^K`, набранный `/a`. `byHotkey` — только у хоткея: он просит кадр окна,
-   * из которого нажали. У списка режима нет: Answer — своё окно.
+   * из которого нажали. У списка режима нет: Answer — своё окно. `focusOnly` —
+   * у `/a` и `^R`: без сессии открытый Answer получает только фокус.
    */
-  function openAnswers(id, { byHotkey = false } = {}) {
+  function openAnswers(id, { byHotkey = false, focusOnly = false } = {}) {
     if (ROLE === 'picker') {
-      invoke('open_answers', { id: id || null }).catch((err) => { error = String(err); render(); });
+      invoke('open_answers', { id: id || null, ...(focusOnly && !id && { focusOnly }) })
+        .catch((err) => { error = String(err); render(); });
       return;
     }
     // Заглушка до showMode: тот перерисовывает, и render без состояния
@@ -7274,24 +7276,72 @@ const infoBackdrop = document.getElementById('info-backdrop');
     showNotice(text);
   }
 
+  /** `listPersistent`: открытое из списка его не гасит. Прочие окна — как обычно. */
+  function listStays() {
+    return ROLE === 'picker' && CONFIG.listPersistent === true;
+  }
+
   /**
    * Освободить передний план перед просьбой, кончающейся окном: обычно окно
-   * гасится. С `keepShown` оно остаётся, а pin `once` держит его при уходе
-   * фокуса и снимает «поверх всех», иначе поднятое окно сессии осталось бы под
-   * ним. Свою позицию (`once`, `always`) не трогаем. Возвращает, что сделать
-   * при отказе просьбы: назвать причину и снять поставленный здесь pin.
+   * гасится. С `keepShown` и у списка с `listPersistent` оно остаётся, а pin
+   * `once` держит его при уходе фокуса и снимает «поверх всех», иначе поднятое
+   * окно сессии осталось бы под ним. Свою позицию (`once`, `always`) не трогаем.
+   * Возвращает, что сделать при отказе просьбы: назвать причину и снять
+   * поставленный здесь pin.
    */
   async function makeWay(keepShown) {
-    if (!keepShown) {
+    const stays = listStays();
+    if (!keepShown && !stays) {
       await invoke('hide_picker');
       return openFailed;
     }
     const pinned = pin === 'off';
     if (pinned) await invoke('set_pin', { mode: 'once' });
+    if (stays) clearAfterOpen();
     return async (text) => {
       if (pinned) await invoke('set_pin', { mode: 'off' });
-      showNotice(text);
+      // Постоянный список называет отказ той же строкой, что и без галки.
+      (stays ? openFailed : showNotice)(text);
     };
+  }
+
+  /**
+   * Местный запуск, после удачи которого окно гаснет (`spawn_detached`,
+   * редактор, браузер). Список с `listPersistent` не гаснет, и `makeWay` у него
+   * встаёт до запуска: иначе новое окно забрало бы фокус, и список ушёл бы по
+   * blur. `true` — запуск удался.
+   */
+  async function launchThenLeave(launch) {
+    const stays = listStays();
+    const failed = stays ? await makeWay(true) : openFailed;
+    try {
+      await launch();
+    } catch (e) {
+      await failed(String(e));
+      return false;
+    }
+    if (!stays) invoke('hide_picker');
+    return true;
+  }
+
+  /**
+   * Список, оставшийся после открытия из него (`listPersistent`): следующий
+   * запрос не должен дописаться к старому. Поиск пуст, `^K` закрыто, выбрана та
+   * же строка; ушла из списка вместе с запросом — первая. Зовут `makeWay` и Rust
+   * (`picker-kept`: Answer, настройки, хоткеи раскладок и проектов).
+   */
+  function clearAfterOpen() {
+    closeMenu();
+    if (!search.value) return;
+    const keyOf = (row) => (row?.id ? `${row.kind}:${rowKey(row)}` : null);
+    const key = keyOf(rows[active]);
+    search.value = '';
+    onSearchInput();
+    const at = key ? rows.findIndex(row => keyOf(row) === key) : -1;
+    if (at < 0) return;
+    active = at;
+    paint();
+    scrollActiveIntoView();
   }
 
   async function focusSession(row, raiseOnly = false, keepShown = raiseOnly) {
@@ -7379,7 +7429,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     });
     // Тело без `ids` трекер читает как «все открытые окна».
     if (!ids.length) { showNotice(`nothing to ${mode}`); return; }
-    await invoke('hide_picker');
+    const failed = await makeWay();
     try {
       await invoke('place_windows', {
         mode,
@@ -7387,8 +7437,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         http: focusHttp(row),
       });
     } catch (e) {
-      error = String(e);
-      render();
+      await failed(String(e));
       return;
     }
     error = '';
@@ -7415,7 +7464,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const transport = window.OpenTransport.chooseOpenTransport(
       owner, CONFIG.windowHost, managerReachable(),
     );
-    await invoke('hide_picker');
+    const failed = await makeWay();
     if (transport !== 'manager') return restoreLocally(snapshotId, sessionIds);
     try {
       await invoke('restore_snapshot', {
@@ -7423,8 +7472,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         http: (owner || {}).http || '',
       });
     } catch (e) {
-      error = String(e);
-      render();
+      await failed(String(e));
       return;
     }
     error = '';
@@ -7583,8 +7631,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (!ok) return;
     }
     // Пункт трея (`reopen` с `keepShown`) гасит пикер сам, после последней
-    // строки, и pin ему не нужен.
-    const failed = opts.keepShown && !opts.reopen ? await makeWay(true) : openFailed;
+    // строки, и pin ему не нужен. Списку с `listPersistent` pin нужен и там: он
+    // остаётся, а новый терминал забрал бы фокус.
+    const stays = listStays();
+    const failed = stays || (opts.keepShown && !opts.reopen) ? await makeWay(true) : openFailed;
     try {
       await invoke('spawn_detached', { argv: cmd.argv, cwd: cmd.cwd });
     } catch (e) {
@@ -7595,7 +7645,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     await markSeen(row.id, Math.floor(Date.now() / 1000));
     // `keepShown` — у пункта трея, который поднимает несколько строк подряд и
     // гасит пикер сам, после последней, и у Answer (`e`, кружок ребёнка).
-    if (!opts.keepShown) invoke('hide_picker');
+    if (!opts.keepShown && !stays) invoke('hide_picker');
   }
 
   /**
@@ -7743,7 +7793,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // `/a` в списке — не режим, а просьба открыть окно Answer.
     if (ROLE === 'picker' && shown.mode === 'answers') {
       search.value = '';
-      openAnswers(null);
+      openAnswers(null, { focusOnly: true });
       shown = shownModeAndQuery();
     }
     if (shown.mode === 'transcripts' && CONFIG.sshHost) transcriptSearch.input(shown.query);
@@ -8595,18 +8645,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return false;
     }
-    try {
-      await invoke('spawn_detached', { argv });
-    } catch (e) {
-      error = String(e);
-      render();
-      return false;
-    }
+    if (!await launchThenLeave(() => invoke('spawn_detached', { argv }))) return false;
     // Имя запоминается только после удачного запуска: занять его на отказе
     // значило бы отдать следующей сессии `-2` без всякой первой.
     const name = window.OpenStrategy.newSessionName(cwd, taken);
     if (name) issueName(name);
-    invoke('hide_picker');
     return true;
   }
 
@@ -8653,14 +8696,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       render();
       return;
     }
-    try {
-      await invoke('spawn_detached', { argv });
-    } catch (e) {
-      error = String(e);
-      render();
-      return;
-    }
-    invoke('hide_picker');
+    await launchThenLeave(() => invoke('spawn_detached', { argv }));
   }
 
   /**
@@ -8690,7 +8726,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (action !== 'manager') {
       return openTerminalHere(row, cwd => window.OpenStrategy.vendorNewCommand(vendor, cwd));
     }
-    await invoke('hide_picker');
+    const failed = await makeWay();
     try {
       await invoke('vendor_new', {
         vendor, cwd: dir, http: managerHttpHere(),
@@ -8699,10 +8735,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } catch (e) {
       // Менеджер прежней версии маршрута не знает: по http это 404, и
       // подсказка «обновить» тут честнее голого кода.
-      error = /404|unsupported/.test(String(e))
+      await failed(/404|unsupported/.test(String(e))
         ? `The manager cannot open ${window.Vendors.vendorOf(vendor).name} yet — update windows11-manager: ${e}`
-        : String(e);
-      render();
+        : String(e));
       return;
     }
     error = '';
@@ -8749,12 +8784,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (open) return focusSession(open);
       // Пикер гасится до просьбы, как и на соседних ветках, кончающихся чужим
       // окном: окно проводника выходит вперёд само.
-      await invoke('hide_picker');
+      const failed = await makeWay();
       try {
         await invoke('open_folder', { path: row.cwd });
       } catch (e) {
-        error = String(e);
-        render();
+        await failed(String(e));
         return;
       }
       error = '';
@@ -8780,15 +8814,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (action !== 'manager') {
       return openProjectHere(row.cwd, row.source, CONFIG.projectOpenAction);
     }
-    await invoke('hide_picker');
+    const failed = await makeWay();
     try {
       await invoke('open_project', {
         cwd: dir, http: managerHttpHere(),
         noAutoplace: opts.noAutoplace === true,
       });
     } catch (e) {
-      error = String(e);
-      render();
+      await failed(String(e));
       return;
     }
     error = '';
@@ -8836,7 +8869,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Заняв имя заранее, закрываем гонку, а не документируем её как
     // отсутствующую.
     issueName(name);
-    await invoke('hide_picker');
+    const failed = await makeWay();
     try {
       // `prompt` — только у просьбы с промптом: пустой Rust сам прочтёт как
       // обычный `terminal-new`, но ключ без значения врал бы о просьбе.
@@ -8853,10 +8886,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // отвечает отказом с причиной `unsupported action` (её доносит Rust из
       // тела ответа): сказать, где искать. Прочим отказам — таймауту, пределу,
       // шаблону — эта подсказка соврала бы, у них причина своя.
-      error = prompt && /unsupported action/.test(String(e))
+      await failed(prompt && /unsupported action/.test(String(e))
         ? `The manager does not know prompts yet — update windows11-manager: ${e}`
-        : String(e);
-      render();
+        : String(e));
       return false;
     }
     error = '';
@@ -8952,9 +8984,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Терминала здесь нет: настроенные действия открывают папку (Finder,
       // Explorer, редактор), и всплеск опроса гнал бы ssh за то, к сессиям
       // отношения не имеющее.
-      invoke('spawn_detached', { argv, terminal: false })
-        .then(() => invoke('hide_picker'))
-        .catch((e) => { error = String(e); render(); });
+      launchThenLeave(() => invoke('spawn_detached', { argv, terminal: false }));
       return;
     }
     const launcher = window.Vendors.launchers().find(v => id === `${v.id}-new`);
@@ -9004,8 +9034,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Браузер, а не терминал: всплеска опроса тут не за чем. Открывашку
       // системы выбирает Rust (`open_pr` → `url_opener`): прежний argv
       // `['open', url]` работал только на маке, на Windows молчал.
-      invoke('open_pr', { url: row.pr_url }).catch(e => console.error('open_pr', e));
-      invoke('hide_picker');
+      launchThenLeave(() => invoke('open_pr', { url: row.pr_url }).catch(e => console.error('open_pr', e)));
       return;
     }
     if (id === 'auto-compact') {
@@ -9028,9 +9057,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // нужна.
       const target = window.PathMap.editorFolderTarget(row, CONFIG, (editorInfo || {}).id);
       if (target === null) return;
-      invoke('open_in_editor', { editor: CONFIG.editor, path: target })
-        .then(() => invoke('hide_picker'))
-        .catch((e) => { error = String(e); render(); });
+      launchThenLeave(() => invoke('open_in_editor', { editor: CONFIG.editor, path: target }));
       return;
     }
     if (id === 'plan' || id === 'spec') {
@@ -9043,9 +9070,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // редактор, зависит от системы, а страница её не знает и знать не
       // должна. На маке голое имя уходит в `open -a` — CLI редактора там может
       // не быть вовсе, и прямой запуск падает (проверено с cursor).
-      invoke('open_in_editor', { editor: CONFIG.editor, path: full })
-        .then(() => invoke('hide_picker'))
-        .catch((e) => { error = String(e); render(); });
+      launchThenLeave(() => invoke('open_in_editor', { editor: CONFIG.editor, path: full }));
       return;
     }
     if (id === 'unread') {
@@ -10234,7 +10259,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // `Answer` выделенной сессии, без неё — первой ждущей. preventDefault и там,
       // где режима нет: иначе Ctrl+R перезагрузил бы страницу.
       e.preventDefault();
-      if (answersHere()) openAnswers(answerIdOf(rows[active]));
+      if (answersHere()) openAnswers(answerIdOf(rows[active]), { focusOnly: true });
       if (answersHere()) globalThis.used?.('list.answers-key');
       return;
     }
@@ -10267,6 +10292,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const directActionId = CODE_TO_ACTION[e.code];
       if (directActionId) {
         e.preventDefault();
+        if (e.repeat && listStays()) return;
         // ^S и ^B: зажатая клавиша не повторяется, а в режиме ответов `rows[active]` — не
         // показанная сессия (snooze там — `s`).
         if (!['snooze', 'background'].includes(directActionId) || (!e.repeat && !answersState)) {
@@ -10290,6 +10316,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const configured = CONFIG.actions.find(a => matchesHotkey(e, a.parsedHotkey));
     if (configured) {
       e.preventDefault();
+      if (e.repeat && listStays()) return;
       runAction(rows[active], configured.id);
       return;
     }
@@ -10337,6 +10364,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // живёт Ctrl+клик, и второе разошлось бы с первым молча.
     else if (e.key === 'Enter') {
       e.preventDefault();
+      // Постоянный список: автоповтор открыл бы ту же строку ещё раз.
+      if (e.repeat && listStays()) return;
       if (!staleFound()) choose({ noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
     }
     else if (e.key === 'Escape') { e.preventDefault(); onEscape(); }
@@ -10452,7 +10481,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // заодно сворачивало бы секцию, которую только что перенесли.
     if (suppressClick) { suppressClick = false; return; }
     // После клика по `⋯` строки разъезжаются: второй клик двойного нажатия попал бы в чужую.
-    if (e.detail > 1 && tailClicked) return;
+    if (e.detail > 1 && (tailClicked || listStays())) return;
     tailClicked = Boolean(e.target.closest('.tail-row'));
     if (e.target.closest('.waiting-line')) globalThis.used?.('list.waiting-line');
     if (e.target.closest('.waiting-line')) {
@@ -10945,6 +10974,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
     // Fired by Rust every time the window is shown.
     await listen('picker-shown', beginShow);
+
+    // Список остался под открытым из него (`listPersistent`, Rust `leave_picker`).
+    await listen('picker-kept', clearAfterOpen);
 
     // Пара Win проектного хоткея: окно ввода задачи.
     await listen('picker-ask', (event) => onPickerAsk(event.payload));

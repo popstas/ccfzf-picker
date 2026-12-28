@@ -53,6 +53,7 @@ async function enter(row) {
     showNotice: text => seen.notices.push(text),
     focusSession: async () => { seen.focused++; },
     noSources: () => { seen.invoked.push('open'); return true; },
+    listStays: () => false,
   };
   vm.createContext(context);
   vm.runInContext(pageFunction('showGone') + pageFunction('openSession'), context);
@@ -123,6 +124,7 @@ test('New session, Open terminal, Open on <host> и Open in Codex/Antigravity в
       showNotice: () => seen.push('gone'),
       newSessionHere: () => seen.push('new'), openTerminalHere: () => seen.push('terminal'),
       openViaManager: () => seen.push('open-remote'),
+      launchThenLeave: (launch) => launch(),
       vendorNewHere: (r, vendor) => seen.push(`${vendor}-new`),
       invoke: () => { seen.push('configured'); return Promise.resolve(); },
       window: {

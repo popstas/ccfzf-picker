@@ -994,6 +994,7 @@ function focusPage(pin, refuse) {
     inBackground: () => false,
   };
   vm.createContext(ctx);
+  ctx.listStays = () => false;
   vm.runInContext(['openFailed', 'makeWay', 'focusSession'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, log };
 }
@@ -1039,6 +1040,7 @@ test('raiseOnly шлёт только клик по имени: `e` и проч�
     pin: 'off',
   };
   vm.createContext(ctx);
+  ctx.listStays = () => false;
   vm.runInContext(['openFailed', 'makeWay', 'focusSession', 'openFromAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   await ctx.focusSession({ id: 's2' }, true);
   await ctx.focusSession({ id: 's2' });

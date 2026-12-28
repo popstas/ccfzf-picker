@@ -197,6 +197,7 @@ test('placeWindows шлёт адрес машины окон, а не адрес
     CONFIG: { windowHost: 'mac' },
     staleSettings: () => ({ enabled: false }),
     snoozeOptsFor: () => undefined,
+    makeWay: async () => async () => {},
     // Разные значения — чтобы тест ловил именно подмену помощника, а не
     // случайное совпадение адресов.
     focusHttp: () => 'mac:9001',

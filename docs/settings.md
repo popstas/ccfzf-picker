@@ -4,7 +4,10 @@ Opened by the gear on the right of the status line, or with `Ctrl+,` (`Cmd+,` on
 a Mac). Tabs on the left, the page on the right.
 
 - **General** — the session host, the terminal, whether to show only working
-  sessions, whether to hide the windows when the picker loses focus, whether to poll with
+  sessions, whether to hide the windows when the picker loses focus, **Keep the list
+  open after opening a session** (`listPersistent`, off by default: a session,
+  terminal, Answer or the settings opened from the list do not close it; `Esc` and
+  the hotkey do), whether to poll with
   the window closed, dimming of stale sessions and projects, and the name of
   this machine (Enter uses it to decide whether to raise an already-open
   window).

@@ -109,7 +109,7 @@ test('пункт трея Reopen ждёт свежего ответа и отк�
   assert.ok(!/buildOpenCommand/.test(fn[0]), 'своей сборки команды у пункта трея быть не должно');
   // Гасится один раз, после цикла: иначе строки со второй собирались бы в
   // скрытой, то есть усыплённой, странице.
-  assert.match(fn[0], /\n {4}invoke\('hide_picker'\);\n {2}\}\n$/);
+  assert.match(fn[0], /\n {4}if \(!listStays\(\)\) invoke\('hide_picker'\);\n {2}\}\n$/);
   // Ответом считается и `state`, и `tick`: у неизменного списка приходят только они.
   for (const name of ['applyState\\(payload\\)', 'applyTick\\(tick\\)']) {
     const body = html.match(new RegExp(`\\n {2}function ${name} \\{[\\s\\S]*?\\n {2}\\}\\n`))[0];
@@ -121,7 +121,7 @@ test('пункт трея Reopen ждёт свежего ответа и отк�
   assert.match(count, /!targets\.length && Date\.now\(\) < reopenWait\.until/);
   assert.match(html, /reopenWait = \{\s*left: 2,\s*until: Date\.now\(\) \+ REOPEN_WARMUP_MS,/);
   const open = html.match(/\n {2}async function openSession\(row, opts = \{\}\) \{[\s\S]*?\n {2}\}\n/)[0];
-  assert.match(open, /if \(!opts\.keepShown\) invoke\('hide_picker'\);/);
+  assert.match(open, /if \(!opts\.keepShown && !stays\) invoke\('hide_picker'\);/);
 });
 
 test('информация о сессии есть всегда', () => {

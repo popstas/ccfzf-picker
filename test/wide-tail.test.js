@@ -174,7 +174,7 @@ test('второй клик двойного нажатия по ⋯ не поп
     menuOpen: false, suppressClick: false, tailClicked: false, active: 0, CONFIG: {},
     rows: [{ kind: 'tail' }, { kind: 'section' }, { kind: 'session' }],
     window: { OpenTransport: { noAutoplaceWanted: () => false } },
-    openAnswers: () => {}, runAction: () => {}, phoneList: () => false, choose: () => chosen.push(ctx.rows[ctx.active].kind),
+    openAnswers: () => {}, runAction: () => {}, phoneList: () => false, listStays: () => false, choose: () => chosen.push(ctx.rows[ctx.active].kind),
   };
   vm.createContext(ctx);
   vm.runInContext(`var onClick = ${handler[1]};`, ctx, { filename: 'sessions.html' });

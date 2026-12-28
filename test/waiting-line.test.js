@@ -10,7 +10,7 @@ test('^R входит в режим ответов и не перезагруж�
   const branch = SESSIONS_HTML.match(/if \(plainCtrl && e\.code === 'KeyR'\) \{[\s\S]*?\n {4}\}\n/);
   assert.ok(branch, 'ветки ^R нет');
   // preventDefault раньше проверки системы: иначе на маке webview перезагрузился бы.
-  assert.match(branch[0], /e\.preventDefault\(\);[\s\S]*if \(answersHere\(\)\) openAnswers\(answerIdOf\(rows\[active\]\)\);/);
+  assert.match(branch[0], /e\.preventDefault\(\);[\s\S]*if \(answersHere\(\)\) openAnswers\(answerIdOf\(rows\[active\]\), \{ focusOnly: true \}\);/);
   // От панели `waiting` клавиша не зависит: её можно спрятать в настройках.
   assert.doesNotMatch(branch[0], /panel|section|waitingCount/i);
 });

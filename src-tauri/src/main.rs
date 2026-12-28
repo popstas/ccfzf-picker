@@ -159,6 +159,10 @@ fn set_picker_selection(app: tauri::AppHandle, id: Option<String>) {
 /// поставленный обработчик, включение не добавило бы недостающий.
 struct HideOnBlur(AtomicBool);
 
+/// Значение `listPersistent`: список не гаснет от открытого из него
+/// (`leave_picker`). Флаг — по той же причине, что `HideOnBlur`.
+struct ListPersistent(AtomicBool);
+
 /// Позиция pin окна: выключен, до закрытия окна, всегда.
 ///
 /// Включённый pin (`Once` или `Always`) перекрывает два флага конфига сразу:
@@ -350,6 +354,33 @@ fn hide_on_blur_now(app: &tauri::AppHandle) -> bool {
         .unwrap_or(true)
 }
 
+/// `listPersistent` из конфига — ложью по умолчанию, включает только `true`.
+fn list_persistent(config: &serde_json::Value) -> bool {
+    config.get("listPersistent").and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+fn list_persistent_now(app: &tauri::AppHandle) -> bool {
+    app.try_state::<ListPersistent>()
+        .map(|s| s.0.load(Ordering::Relaxed))
+        .unwrap_or(false)
+}
+
+/// Список уступает открытому из него окну или раскладке: гаснет. С
+/// `listPersistent` видимый список остаётся: pin `off` встаёт в `once` той же
+/// дорогой, что `^G` (иначе он ушёл бы по blur и лежал бы поверх открытого), а
+/// странице уходит `picker-kept` — пустой поиск и закрытое `^K`.
+pub(crate) fn leave_picker(app: &tauri::AppHandle) {
+    if !(list_persistent_now(app) && Win::Picker.visible(app)) {
+        hide_window(app, Win::Picker);
+        return;
+    }
+    if pin_now(app) == PinMode::Off {
+        // Слово своё, разбор не откажет.
+        let _ = set_pin(app.clone(), pin_word(PinMode::Once).into());
+    }
+    let _ = app.emit_to(Win::Picker.label(), "picker-kept", ());
+}
+
 /// Потеря фокуса: на Windows blur приходит раньше фокуса соседнего окна
 /// пикера, поэтому решается через 50 мс на главном потоке. Окно, погашенное
 /// нами самими (Esc, Enter, хоткей), остальные не гасит.
@@ -537,15 +568,23 @@ fn toggle_answers(app: &tauri::AppHandle) {
 }
 
 /// `^R`, `^K`, строка ждущих и `/a` из списка: окно ответов на названной
-/// сессии, список закрывается. Порядок обязателен — сперва показать, потом
-/// гасить: иначе пикер теряет право на передний план. `keep_list` — у клика
-/// по трею: список там ни при чём.
+/// сессии, список закрывается (`leave_picker`). Порядок обязателен — сперва
+/// показать, потом гасить: иначе пикер теряет право на передний план.
+/// `keep_list` — у клика по трею: список там ни при чём. `focus_only` — у `/a`
+/// и `^R` без сессии: открытый Answer получает фокус, а кадр, прокрутка,
+/// черновик и пройденные в нём остаются.
 #[tauri::command]
-fn open_answers(app: tauri::AppHandle, id: Option<String>, keep_list: Option<bool>) {
-    show_window(&app, Win::Answers, None, true);
-    emit_answers_open(&app, id, false);
+fn open_answers(app: tauri::AppHandle, id: Option<String>, keep_list: Option<bool>, focus_only: Option<bool>) {
+    if focus_only == Some(true) && id.is_none() && Win::Answers.visible(&app) {
+        if let Some(window) = Win::Answers.window(&app) {
+            let _ = window.set_focus();
+        }
+    } else {
+        show_window(&app, Win::Answers, None, true);
+        emit_answers_open(&app, id, false);
+    }
     if keep_list != Some(true) {
-        hide_window(&app, Win::Picker);
+        leave_picker(&app);
     }
 }
 
@@ -710,8 +749,9 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
     // сменить уже после показа, и тогда `set_picker_size` пересчитает и размер,
     // и подложку сам.
     let fullscreen = current_fullscreen(app);
-    // Размер и место ставятся **до** `show()` и на каждом показе — не только по
-    // отложенной просьбе, как было раньше. Считать по скрытому окну теперь
+    // Размер и место ставятся **до** `show()` и на каждом показе скрытого окна
+    // — не только по отложенной просьбе, как было раньше. Видимые список и
+    // Answer остаются там, где их оставили (`keeps_place`). Считать по скрытому окну теперь
     // можно: монитор называет приложение, а не окно (`target_monitor`), а
     // невозможность спросить экран у невыведенного окна и была единственной
     // причиной откладывать. До показа — потому что переезд на соседний экран
@@ -721,8 +761,10 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
     // Отказ стоит строки в stderr, а не возврата: показ окна дороже размера, и
     // не показать его из-за неудавшейся центровки было бы хуже, чем показать не
     // той ширины.
-    if let Err(e) = apply_picker_size(app, &window, win, fullscreen) {
-        ccfzf_log!("{e}");
+    if !stays_put(&window, win) {
+        if let Err(e) = apply_picker_size(app, &window, win, fullscreen) {
+            ccfzf_log!("{e}");
+        }
     }
     webview_memory::set_low(&window, false);
     // Свежий список — раньше показа и раньше событий, которые на него смотрят.
@@ -1300,6 +1342,20 @@ fn center_axis(want: f64, scale: f64, area_pos: i32, area_len: u32) -> i32 {
     area_pos.saturating_add(free as i32)
 }
 
+/// Видимые список и Answer переход к ним не переставляет: человек держит их на
+/// своих мониторах. Окно, монитор которого не назвался, ставится заново.
+fn keeps_place(win: Win, visible: bool, on_monitor: bool) -> bool {
+    matches!(win, Win::Picker | Win::Answers) && visible && on_monitor
+}
+
+fn stays_put(window: &tauri::WebviewWindow, win: Win) -> bool {
+    keeps_place(
+        win,
+        window.is_visible().unwrap_or(false),
+        window.current_monitor().ok().flatten().is_some(),
+    )
+}
+
 /// Размер и место окна под режим списка.
 ///
 /// Размер меняет Rust, а не страница: у окна нет декораций
@@ -1483,11 +1539,16 @@ impl SizeRequest {
     ///
     /// Запоминается только названное списком: у `ask` и `answers` лежит копия с
     /// прошлого их показа. Им отвечают запомненным.
-    fn asked(&mut self, win: Win, fullscreen: bool, visible: bool) -> Option<bool> {
+    ///
+    /// `kept` — окно стоит на месте (`keeps_place`): его переставляет только
+    /// настоящая смена раскладки списка (`^F`), а не повтор той же просьбы с
+    /// загрузки страницы или `ui-changed`.
+    fn asked(&mut self, win: Win, fullscreen: bool, visible: bool, kept: bool) -> Option<bool> {
+        let changed = win == Win::Picker && self.fullscreen != fullscreen;
         if win == Win::Picker {
             self.fullscreen = fullscreen;
         }
-        visible.then_some(self.fullscreen)
+        (visible && (changed || !kept)).then_some(self.fullscreen)
     }
 }
 
@@ -1731,8 +1792,9 @@ fn set_picker_size(window: tauri::WebviewWindow, fullscreen: bool) -> Result<(),
     // на ближайшем показе, а применённая по скрытому окну не применится
     // никогда.
     let visible = window.is_visible().unwrap_or(false);
+    let kept = stays_put(&window, win);
     let apply = match app.try_state::<PickerSize>() {
-        Some(state) => state.0.lock().unwrap().asked(win, fullscreen, visible),
+        Some(state) => state.0.lock().unwrap().asked(win, fullscreen, visible, kept),
         // Состояния нет только до конца `setup`, а страница до него не
         // загружается; правило при этом то же самое.
         None => visible.then_some(fullscreen),
@@ -2817,6 +2879,9 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
     if let Some(state) = app.try_state::<HideOnBlur>() {
         state.0.store(hide_on_blur(&config), Ordering::Relaxed);
     }
+    if let Some(state) = app.try_state::<ListPersistent>() {
+        state.0.store(list_persistent(&config), Ordering::Relaxed);
+    }
 
     // Размер — тоже без перезапуска, но применяется он не здесь, а на ближайшем
     // показе окна: пикер в этот момент скрыт (он гасит себя перед открытием
@@ -3019,7 +3084,7 @@ fn tracker_signal_status() -> serde_json::Value {
 /// про потерю фокуса, а здесь пикер уходит по своей же команде.
 #[tauri::command]
 async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
-    hide_window(&app, Win::Picker);
+    leave_picker(&app);
     if let Some(window) = app.get_webview_window("settings") {
         // Свёрнутое окно один `show()` с `set_focus()` на Windows не
         // поднимает — надо явно снять минимизацию.
@@ -3919,7 +3984,7 @@ fn answers_hotkey_on(config: &serde_json::Value, windows: bool) -> Option<(Short
 /// берёт его `place_order::tracker_http`.
 fn tile_press(app: &tauri::AppHandle) {
     // Идемпотентно: уже скрытое окно повторно не гасит.
-    hide_window(app, Win::Picker);
+    leave_picker(app);
 
     // Ответ агрегатора берётся у поллера — того же, что кормит страницу. На
     // скрытом окне он отстаёт до восьми минут (бэкофф в `poller.rs`), и это
@@ -4047,6 +4112,7 @@ fn send_place(ctx: PlaceContext, body: String, what: &'static str) {
 /// машины и подсвеченную строку, если окно было открыто.
 ///
 /// Видимость и выбор читаются **до** гашения: `hide_window` выбор забывает.
+/// С `listPersistent` список остаётся (`leave_picker`).
 fn group_press(app: &tauri::AppHandle) {
     let visible = Win::Picker.visible(app);
     let selected = if visible {
@@ -4055,7 +4121,7 @@ fn group_press(app: &tauri::AppHandle) {
     } else {
         None
     };
-    hide_window(app, Win::Picker);
+    leave_picker(app);
 
     // `macos-windows-manager` незнакомый режим отбрасывает молча — без
     // журнала и без уведомления. Клавиша, заданная на маке явно, выглядела бы
@@ -4345,7 +4411,7 @@ fn tray_sessions(app: &tauri::AppHandle) {
         tray_unread::TrayTarget::Answers(id) => {
             *state.0.lock().unwrap() = Some((Instant::now(), id.clone()));
             // Открывают не из списка — закреплённый список остаётся на месте.
-            open_answers(app.clone(), Some(id), Some(true));
+            open_answers(app.clone(), Some(id), Some(true), None);
         }
     }
 }
@@ -4593,6 +4659,7 @@ fn main() {
             //
             // Обработчик ставится всегда, а решает по флагу: см. `HideOnBlur`.
             app.manage(HideOnBlur(AtomicBool::new(hide_on_blur(&config))));
+            app.manage(ListPersistent(AtomicBool::new(list_persistent(&config))));
             // Pin до первой просьбы страницы — выключен: `always` из `ui.json`
             // приезжает со страницы на её загрузке (`set_pin`).
             app.manage(Pin(AtomicU8::new(PinMode::Off as u8)));
@@ -5390,6 +5457,34 @@ mod tests {
     /// Раньше значение читалось только в `setup`, и переключатель в окне
     /// настроек молчал до перезапуска. Теперь его читают дважды, и разойтись
     /// эти чтения не должны: умолчание «гасить», а не «оставить окно висеть».
+    #[test]
+    fn list_persistent_is_on_only_when_true() {
+        assert!(!list_persistent(&serde_json::json!({})));
+        assert!(!list_persistent(&serde_json::json!({"listPersistent": "true"})));
+        assert!(!list_persistent(&serde_json::json!({"listPersistent": false})));
+        assert!(list_persistent(&serde_json::json!({"listPersistent": true})));
+    }
+
+    #[test]
+    fn a_visible_list_and_answer_keep_their_place() {
+        for win in Win::ALL {
+            let ours = matches!(win, Win::Picker | Win::Answers);
+            assert_eq!(keeps_place(win, true, true), ours, "{}", win.label());
+            assert!(!keeps_place(win, false, true), "скрытое ставится заново");
+            assert!(!keeps_place(win, true, false), "монитор не назвался");
+        }
+    }
+
+    /// Повтор той же раскладки видимое окно не переставляет, смена (`^F`) — да.
+    #[test]
+    fn a_kept_window_moves_only_on_a_new_layout() {
+        let mut req = SizeRequest::default();
+        assert_eq!(req.asked(Win::Picker, false, true, true), None);
+        assert_eq!(req.asked(Win::Picker, true, true, true), Some(true));
+        assert_eq!(req.asked(Win::Picker, true, true, true), None);
+        assert_eq!(req.asked(Win::Answers, false, true, true), None);
+    }
+
     #[test]
     fn hide_on_blur_defaults_to_hiding() {
         assert!(hide_on_blur(&serde_json::json!({})));
@@ -6270,7 +6365,7 @@ mod tests {
             .expect("обработчик левого клика пропал — тест сторожит не то")
             .1;
         let (body, _) = body.split_once("\n}\n").expect("обработчик не закрыт");
-        assert!(body.contains("open_answers(app.clone(), Some(id), Some(true))"), "клик по трею гасит список");
+        assert!(body.contains("open_answers(app.clone(), Some(id), Some(true), None)"), "клик по трею гасит список");
     }
 
     /// Проектный хоткей знает оба действия поимённо.
@@ -7241,7 +7336,7 @@ actions:
     #[test]
     fn a_shown_window_gets_the_size_at_once() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(Win::Picker, true, true), Some(true));
+        assert_eq!(req.asked(Win::Picker, true, true, false), Some(true));
     }
 
     /// Скрытому — не ставится вовсе: `set_size` по невыведенному окну на macOS
@@ -7251,7 +7346,7 @@ actions:
     #[test]
     fn a_hidden_window_remembers_the_mode_instead() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(Win::Picker, true, false), None);
+        assert_eq!(req.asked(Win::Picker, true, false, false), None);
         assert_eq!(req.fullscreen, true);
     }
 
@@ -7261,8 +7356,8 @@ actions:
     #[test]
     fn the_last_request_to_a_hidden_window_wins() {
         let mut req = SizeRequest::default();
-        assert_eq!(req.asked(Win::Picker, true, false), None);
-        assert_eq!(req.asked(Win::Picker, false, false), None);
+        assert_eq!(req.asked(Win::Picker, true, false, false), None);
+        assert_eq!(req.asked(Win::Picker, false, false, false), None);
         assert_eq!(req.fullscreen, false);
     }
 
@@ -7272,7 +7367,7 @@ actions:
     #[test]
     fn the_mode_survives_a_show() {
         let mut req = SizeRequest::default();
-        req.asked(Win::Picker, true, false);
+        req.asked(Win::Picker, true, false, false);
         assert_eq!(req.fullscreen, true, "показ режима не съедает");
     }
 
@@ -7281,9 +7376,9 @@ actions:
     #[test]
     fn only_the_list_window_names_the_layout() {
         let mut req = SizeRequest::default();
-        req.asked(Win::Picker, true, false);
-        assert_eq!(req.asked(Win::Ask, false, true), Some(true));
-        assert_eq!(req.asked(Win::Answers, false, false), None);
+        req.asked(Win::Picker, true, false, false);
+        assert_eq!(req.asked(Win::Ask, false, true, false), Some(true));
+        assert_eq!(req.asked(Win::Answers, false, false, false), None);
         assert!(req.fullscreen);
     }
 

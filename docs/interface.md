@@ -89,8 +89,20 @@ messages windows are Windows only.
   closes nothing.
 - **Answer** opened from the list (`^R`, `^K`, the waiting line, `/a`)
   closes the list; an Answer window that is already open switches to the chosen
-  session. The other way round, a click on the session name in the Answer header
-  opens the list on that session and leaves Answer open.
+  session. `/a`, and `^R` with no session to answer selected, only give an open
+  Answer the focus: the question, the scroll, the draft and the sessions you have
+  already passed stay. The other way round, a click on the session name in the
+  Answer header opens the list on that session and leaves Answer open.
+- Going to a list or Answer window that is already open does not move or resize
+  it, so each can stay on its own monitor: a window is placed only when it opens
+  from hidden, when `^F` changes the list's layout and by `Alt`+arrows.
+- With **Keep the list open after opening a session** (`listPersistent`, off by
+  default) the list is not closed by what is opened from it: a session, a
+  terminal, a project, a snapshot or a tile layout, the editor, a pull request,
+  Answer, the settings; the project, tile and group hotkeys leave it on screen
+  too. Without pin it switches to “until closed”, so that the opened window can
+  cover it; the search is cleared, the `^K` menu is closed and the same row stays
+  selected. `Esc` and the list hotkey close it as usual.
 - Without pin, moving the focus to another application hides all the picker's
   windows; switching between the picker's own windows hides none. With pin none
   is hidden; “until closed” lasts until the last window is closed.
@@ -529,7 +541,7 @@ its window, in an [Answer window](#windows) of its own. Open it with **`Alt+Win+
 in, if it has something to answer — it is marked unread first; a working Claude
 Code session is shown too and is not marked — otherwise the first waiting
 session), `^R` in the list (the selected session; with no session selected —
-the first waiting one), the waiting line, `^K` →
+the first waiting one, or the Answer that is already open, as it is), the waiting line, `^K` →
 **Answer** (every session has it, whatever its status), or `/a` in the search line. The panel shows the questions and options in full, with the
 agent's last message below them: a digit (`1`–`9`) or a letter picks an option
 of the current question and moves on, `↑` / `↓` move between questions,

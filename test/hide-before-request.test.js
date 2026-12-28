@@ -80,6 +80,7 @@ function callsOf(name, extra = {}, args = '') {
     managerReachable: () => true,
     render: () => {},
     openFailed: () => {},
+    listStays: () => false,
     error: '',
     row: ROW,
     ...extra,

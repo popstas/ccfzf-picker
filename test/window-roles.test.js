@@ -82,7 +82,7 @@ test('`/a` в поиске списка: окно Answer и пустая стр�
     regroup: () => {},
   }, 'onSearchInput', 'openAnswers');
   ctx.onSearchInput();
-  assert.deepStrictEqual(list, [['open_answers', { id: null }]]);
+  assert.deepStrictEqual(list, [['open_answers', { id: null, focusOnly: true }]]);
   assert.strictEqual(ctx.search.value, '');
 });
 
@@ -225,7 +225,7 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
       if (cmd === fail) throw new Error('boom');
     },
   }, 'openFromAnswers', 'openSession', 'focusSession', 'openViaManager', 'openInDesktopApp', 'showGone',
-  'noSources', 'openFailed', 'makeWay');
+  'noSources', 'openFailed', 'listStays', 'makeWay');
   const commands = () => log.invoked.map(([cmd]) => cmd);
   return { ctx, log, commands, go: async () => { ctx.openFromAnswers('s1'); await flush(); await flush(); } };
 }
