@@ -2,18 +2,19 @@
 //!
 //! Окно создаётся по требованию (первое открытие или наведение на ссылку), после
 //! гашения живёт скрытым `view.keepMinutes` и уничтожается — ради памяти. Гашение,
-//! фокус, pin и подложка достаются ему как четвёртому члену `Win`.
+//! фокус, pin и подложка достаются ему как четвёртому члену `Win`. Тем же отсчётом
+//! живёт окно переписки (`Life`).
 
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Mutex, OnceLock, PoisonError};
+use std::sync::{mpsc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
 use tauri::{Emitter, Manager};
 
-use crate::{local_path, Win};
+use crate::{chat, local_path, Win};
 
 /// Сколько скрытое окно ждёт следующего открытия без `view.keepMinutes`.
 const KEEP_HIDDEN: Duration = Duration::from_secs(600);
@@ -56,10 +57,10 @@ pub(crate) fn expired(hidden_gen: u64, now_gen: u64, visible: bool) -> bool {
     hidden_gen == now_gen && !visible
 }
 
+/// Жизнь окна, строящегося по требованию (View и переписка): скрытым ждёт
+/// `view.keepMinutes` и уничтожается. По одной на окно.
 #[derive(Default)]
-pub(crate) struct View {
-    /// Последний просимый путь: свежая страница своё `view-open` пропустила.
-    path: Mutex<Option<String>>,
+pub(crate) struct Life {
     gen: AtomicU64,
     /// Вокруг «найти окно или построить» (Tauri два одновременных `build` с
     /// одной меткой пропускает) и вокруг уничтожения по таймеру. Главный поток
@@ -69,15 +70,39 @@ pub(crate) struct View {
     timer: OnceLock<mpsc::Sender<u64>>,
 }
 
-/// Окно есть или сейчас будет. Только не с главного потока и под `View::build`:
+impl Life {
+    /// Замок «найти или построить»; идущий отсчёт он отменяет.
+    pub(crate) fn hold(&self) -> MutexGuard<'_, ()> {
+        let held = self.build.lock().unwrap_or_else(PoisonError::into_inner);
+        self.gen.fetch_add(1, Ordering::SeqCst);
+        held
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct View {
+    /// Последний просимый путь: свежая страница своё `view-open` пропустила.
+    path: Mutex<Option<String>>,
+    life: Life,
+}
+
+fn life(app: &tauri::AppHandle, win: Win) -> &Life {
+    match win {
+        Win::Chat => &app.state::<chat::Chat>().inner().0,
+        _ => &app.state::<View>().inner().life,
+    }
+}
+
+/// Окно есть или сейчас будет. Только не с главного потока и под `Life::build`:
 /// на главном webview не дозревает (как у `open_settings`).
-fn ensure(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String> {
-    if let Some(window) = app.get_webview_window(Win::View.label()) {
+pub(crate) fn ensure(app: &tauri::AppHandle, win: Win) -> Result<tauri::WebviewWindow, String> {
+    let label = win.label();
+    if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
-    let window = crate::build_window(app, Win::View)
-        .map_err(|e| format!("cannot create the view window: {e}"))?
-        .ok_or("the view window is not configured")?;
+    let window = crate::build_window(app, win)
+        .map_err(|e| format!("cannot create the {label} window: {e}"))?
+        .ok_or_else(|| format!("the {label} window is not configured"))?;
     // `apply_on_top` это окно не застал.
     let _ = window.set_always_on_top(crate::on_top(crate::pin_now(app)));
     Ok(window)
@@ -86,10 +111,9 @@ fn ensure(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String> {
 /// Показать файл в окне View. Не с главного потока.
 pub(crate) fn open(app: &tauri::AppHandle, path: String) -> Result<(), String> {
     let state = app.state::<View>();
-    let _held = state.build.lock().unwrap_or_else(PoisonError::into_inner);
-    state.gen.fetch_add(1, Ordering::SeqCst);
+    let _held = state.life.hold();
     *state.path.lock().unwrap() = Some(path.clone());
-    ensure(app)?;
+    ensure(app, Win::View)?;
     let _ = app.emit_to(Win::View.label(), "view-open", path);
     crate::show_window(app, Win::View, None, true);
     Ok(())
@@ -109,13 +133,13 @@ pub(crate) fn open_path(app: &tauri::AppHandle, path: &str, how: &str) -> Result
 pub(crate) fn hidden(app: &tauri::AppHandle) {
     let state = app.state::<View>();
     *state.path.lock().unwrap() = None;
-    expire_later(app);
+    expire_later(app, Win::View);
 }
 
 /// Уничтожить окно по истечении `keep_hidden`, если до тех пор его не тронули.
 /// Поток один: наведений за это время бывают десятки.
-fn expire_later(app: &tauri::AppHandle) {
-    let state = app.state::<View>();
+pub(crate) fn expire_later(app: &tauri::AppHandle, win: Win) {
+    let state = life(app, win);
     let gen = state.gen.fetch_add(1, Ordering::SeqCst) + 1;
     let timer = state.timer.get_or_init(|| {
         let (tx, rx) = mpsc::channel();
@@ -124,7 +148,7 @@ fn expire_later(app: &tauri::AppHandle) {
             // Конфиг читается на каждый отсчёт: новый срок берётся без перезапуска.
             let keep = || keep_hidden(&crate::load_config().unwrap_or_default());
             while let Some(gen) = settled(&rx, keep) {
-                destroy_if_expired(&app, gen);
+                destroy_if_expired(&app, win, gen);
             }
         });
         tx
@@ -156,17 +180,17 @@ fn settled(rx: &mpsc::Receiver<u64>, keep: impl Fn() -> Duration) -> Option<u64>
     }
 }
 
-fn destroy_if_expired(app: &tauri::AppHandle, gen: u64) {
+fn destroy_if_expired(app: &tauri::AppHandle, win: Win, gen: u64) {
     let main = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let state = main.state::<View>();
+        let state = life(&main, win);
         // Занят — окно сейчас открывают или готовят, и отсчёт начнут заново.
         let Ok(_held) = state.build.try_lock() else { return };
-        let Some(window) = main.get_webview_window(Win::View.label()) else { return };
+        let Some(window) = main.get_webview_window(win.label()) else { return };
         let visible = window.is_visible().unwrap_or(false);
         if expired(gen, state.gen.load(Ordering::SeqCst), visible) {
             if let Err(e) = window.destroy() {
-                ccfzf_log!("cannot destroy the view window: {e}");
+                ccfzf_log!("cannot destroy the {} window: {e}", win.label());
             }
         }
     });
@@ -182,9 +206,9 @@ pub(crate) async fn view_preload(app: tauri::AppHandle, path: String) -> Result<
             return Ok(());
         }
         let state = app.state::<View>();
-        let _held = state.build.lock().unwrap_or_else(PoisonError::into_inner);
-        if !ensure(&app)?.is_visible().unwrap_or(false) {
-            expire_later(&app);
+        let _held = state.life.build.lock().unwrap_or_else(PoisonError::into_inner);
+        if !ensure(&app, Win::View)?.is_visible().unwrap_or(false) {
+            expire_later(&app, Win::View);
         }
         Ok(())
     })

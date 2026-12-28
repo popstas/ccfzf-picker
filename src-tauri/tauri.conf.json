@@ -57,6 +57,18 @@
       "decorations": false,
       "alwaysOnTop": true,
       "visible": false
+    }, {
+      "label": "chat",
+      "url": "chat.html",
+      "create": false,
+      "title": "claude messages",
+      "width": 900,
+      "height": 640,
+      "center": true,
+      "resizable": true,
+      "decorations": false,
+      "alwaysOnTop": true,
+      "visible": false
     }],
     "security": { "csp": null }
   },

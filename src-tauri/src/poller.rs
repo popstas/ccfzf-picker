@@ -480,11 +480,11 @@ impl serde::Serialize for Stamped<'_> {
 /// Кому уходят события о списке: списку всегда (и скрытая его страница шлёт наборы
 /// трекерам, открывает по проектному хоткею и чистит snooze), окнам Ask и
 /// Answer — только видимым: разбор ответа в скрытых копил бы один мусор.
-fn state_targets(visible: [bool; 4]) -> impl Iterator<Item = crate::Win> {
+fn state_targets(visible: [bool; 5]) -> impl Iterator<Item = crate::Win> {
     crate::Win::ALL
         .into_iter()
         .zip(visible)
-        .filter(|&(win, visible)| win == crate::Win::Picker || (visible && win != crate::Win::View))
+        .filter(|&(win, visible)| win == crate::Win::Picker || (visible && !win.on_demand()))
         .map(|(win, _)| win)
 }
 
@@ -959,12 +959,12 @@ mod tests {
     fn hidden_ask_and_answers_get_no_state() {
         use crate::Win::{Answers, Ask, Picker};
         let targets = |v| state_targets(v).collect::<Vec<_>>();
-        assert_eq!(targets([false, false, false, false]), [Picker]);
-        assert_eq!(targets([true, false, false, false]), [Picker]);
-        assert_eq!(targets([false, true, false, false]), [Picker, Ask]);
-        assert_eq!(targets([false, false, true, false]), [Picker, Answers]);
+        assert_eq!(targets([false, false, false, false, false]), [Picker]);
+        assert_eq!(targets([true, false, false, false, false]), [Picker]);
+        assert_eq!(targets([false, true, false, false, false]), [Picker, Ask]);
+        assert_eq!(targets([false, false, true, false, false]), [Picker, Answers]);
         // Странице View список не нужен вовсе.
-        assert_eq!(targets([true, true, true, true]), [Picker, Ask, Answers]);
+        assert_eq!(targets([true, true, true, true, true]), [Picker, Ask, Answers]);
     }
 
     /// Документ целиком событием не уходит: окнам идёт `full`, а сам он — ответом команды.
