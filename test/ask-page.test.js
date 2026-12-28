@@ -537,6 +537,38 @@ test('двойной щелчок с пустым полем и во время 
   assert.strictEqual(p.calls('new_session').length, 1);
 });
 
+test('пока открыт список проектов, щелчок и двойной щелчок по пресету ничего не делают', async () => {
+  const p = presetPage('кто');
+  const click = presetClick(p);
+  p.ctx.toggleAskMenu();
+  const on = plain(p.ctx.askOn);
+  const focused = p.box.focused;
+  // Выбранный default: второй щелчок по нему отправил бы задачу в прежний проект.
+  click('default');
+  click('default', 2);
+  click('router');
+  click('router', 2);
+  await tick();
+  assert.strictEqual(p.calls('new_session').length, 0);
+  assert.strictEqual(p.ctx.askPreset, 'default');
+  assert.deepStrictEqual(plain(p.ctx.askOn), on);
+  assert.strictEqual(p.box.focused, focused, 'фокус остаётся в списке проектов');
+});
+
+test('двойной щелчок по выбранному пресету сбрасывает кнопки, нажатые руками, а Enter шлёт с ними', async () => {
+  const double = (p, click) => { click('router'); click('router', 2); };
+  const enter = p => p.ctx.askKeydown(key('Enter'));
+  for (const [send, want] of [[double, '/router-sessions кто'], [enter, '/router-sessions кто\n\n/brainstorming']]) {
+    const p = presetPage('кто');
+    const click = presetClick(p);
+    click('router');
+    p.ctx.askKeydown(key('Digit2', { key: '2', altKey: true }));
+    send(p, click);
+    await tick();
+    assert.deepStrictEqual(p.calls('new_session').map(c => c.prompt), [want]);
+  }
+});
+
 test('кнопка после пресета меняет только свой флаг: промпт, модель и effort остаются', async () => {
   const p = presetPage('кто');
   ctrl(p, 'KeyR', 'к');
@@ -641,6 +673,14 @@ test('колонка: имя, модель, effort и клавиша; выбра
   const none = presetPage('дело', { ask: { presets: [] } });
   paint(none);
   assert.strictEqual(none.ctx.askPresetsEl.hidden, true);
+});
+
+test('на телефоне у пресета нет клавиши, модель и effort остаются', () => {
+  const p = presetPage();
+  p.classes.add('phone');
+  paint(p);
+  const meta = [...p.ctx.askPresetsEl.innerHTML.matchAll(/<small>([^<]*)<\/small>/g)].map(m => m[1]);
+  assert.deepStrictEqual(meta, ['', 'opus low', 'sonnet medium', '', '']);
 });
 
 test('высота окна не меньше колонки пресетов; строкой под полем — прибавляется', () => {

@@ -247,9 +247,19 @@ The **Task window** tab sets up the [task window](interface.md#task-window).
   every project). `+ Add preset` adds a row, `×` removes one,
   `Reset to built-in` brings the [built-in list](interface.md#task-window) back.
   Without the key, or with `presets: null`, the built-in list is used; the first
-  edit in the table writes the whole list to the file. While a row is not valid
-  (no name yet, a prompt without `<text>`, a taken key), nothing is saved and
-  the status line names the row.
+  edit in the table writes the whole list to the file. An empty list
+  (`ask.presets: []`) hides the column; `Reset to built-in` brings the built-in
+  presets back.
+
+  The preset named `default` is the one selected when the window opens (unless
+  the draft remembers another one) and after a start. Without it nothing is
+  selected and the toggles take their own defaults. If your own `ask.modifiers`
+  has no `create-task`, remove or edit the `new-task` preset: otherwise the text
+  goes to `sonnet` as an ordinary task.
+
+  While a preset is not valid (no name yet, a prompt without `<text>`, a taken
+  key), nothing is saved on any tab until it is fixed, also when it was written
+  into `config.yaml` by hand; the status line names it.
 
   ```yaml
   ask:

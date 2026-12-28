@@ -198,7 +198,7 @@ test('ask.presets: кривые записи выброшены с причин�
   const bad = [
     [{ key: 'Ctrl+E' }, 'needs a name'],
     ['мусор', 'needs a name'],
-    [{ name: 'ok' }, 'name'],
+    [{ name: 'ok' }, 'already taken'],
     ...['Alt+1', 'Ctrl+1', 'Ctrl+Shift+E', 'Ctrl+A', 'Ctrl+C', 'Ctrl+V', 'ctrl+x', 'Ctrl+Y', 'Ctrl+Z']
       .map(key => [{ name: 'k', key }, 'Ctrl+<letter>']),
     [{ name: 'k', key: 'ctrl+q' }, 'already taken'],

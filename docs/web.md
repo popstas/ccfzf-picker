@@ -112,15 +112,16 @@ While the PC sleeps the page says `the PC is not reachable`.
 ## Ask
 
 The task field takes the top of the screen, under it the project and the
-modifiers, at the bottom **Start**. Enter of the phone keyboard starts a new
-line.
+modifiers, then the row of presets, at the bottom **Start**. Enter of the phone
+keyboard starts a new line.
 
 - It opens on the last project (the first one in the list on the first run); tap
   the project name to change it. The text of each project is kept as a draft,
   also when Android closes the app.
 - `/` suggests the skills of the project and `@` the live sessions; tap to insert.
-- The modifiers are the built-in ones: `ask.modifiers` of the PC's `config.yaml`
-  is not read on the phone.
+- The modifiers and the presets are the built-in ones, and the start is always
+  hidden: `ask.modifiers`, `ask.presets` and `ask.background` of the PC's
+  `config.yaml` are not read on the phone.
 - The session is named after the task (`ccfzf --session-name`, as on the
   desktop), or after the project directory when there is no name.
 - After a start the screen says `Started <name>`; **New task** brings the field

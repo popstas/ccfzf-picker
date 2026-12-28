@@ -68,7 +68,7 @@ body.phone #ask-bar { order: 2; gap: 8px; padding: 0 10px 8px; }
 body.phone #ask-bar :is(.ask-t, .ask-proj) { min-height: 44px; font-size: 14px; }
 body.phone #ask-bar .ask-help { display: none; }
 /* Пресеты — строкой с переносом под панелью. */
-body.phone #ask-presets:not([hidden]) { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-self: stretch; gap: 8px; order: 3; width: auto; max-height: none; padding: 0 10px 8px; }
+body.phone #ask-presets:not([hidden]) { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-self: stretch; gap: 8px; order: 3; width: auto; max-width: none; max-height: none; padding: 0 10px 8px; }
 body.phone .ask-c { width: auto; min-height: 44px; align-items: center; font-size: 14px; border: 1px solid var(--border); border-radius: 3px; }
 /* Как Start: из-под списка проектов запуск ушёл бы в прежний проект. */
 body.phone #ask:has(#ask-menu:not([hidden])) #ask-presets { display: none; }
