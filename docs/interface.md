@@ -617,7 +617,9 @@ session's following messages, until you send or delete them; so does text
 typed on the `the agent is working` panel and not sent. A reply field left open
 by such a refusal is scrolled into view; the reason is in the
 [status line](#status-line). On a panel that
-cannot take them they are listed as lines. Picks stay with their questions. This
+cannot take them they are listed as lines. Picks stay with their questions. A
+refusal can put the reason in place of the questions (a non-empty input box, for
+instance); when they come back, the panel is scrolled to where you were. This
 needs a matching windows11-manager; with an older one the panel takes no reply.
 Any question can also be answered in your own words: press `Alt+Q` (the key from
 Settings) with nothing selected for the current question, or click `✎` at the end
