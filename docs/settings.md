@@ -42,7 +42,9 @@ a Mac). Tabs on the left, the page on the right.
   next to `list`.
   `steps` is the [steps of the task](interface.md#steps-of-the-task): the bar
   under a session (`list`) and the line with their names in Answer (`answer`),
-  both on.
+  both on. `step text` (`showStepText`, `list` only, on) is the
+  [step line](interface.md#steps-of-the-task) under the session name: current
+  step, share done, time and forecast. It does not depend on `steps`.
   `letters` and `last letter` (Windows only) are the
   [envelopes and the last-letter line](interface.md#letters-in-the-list); both
   are on in `list` and `answer`. Under the table, **Show letters in the list for,

@@ -2131,7 +2131,8 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()', 'childDotsHtml(children)', 'childStripItem(row, nowSec)',
     'isCard(session)', 'cardPart(session)', 'cardHtml(session, index, nowSec, depth, compact, markable, stale)',
-    'rowLetters(session, nowSec)', 'lettersFor(id, nowSec)', 'rowSteps(session)');
+    'rowLetters(session, nowSec)', 'lettersFor(id, nowSec)', 'rowSteps(session)',
+    'rowStepLine(session, compact)');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
   // Та же подстановка умолчания, что и в renderProjectRows: тест, назвавший
   // только stale.enabled, не должен молча получить погашенную галку.
@@ -4441,5 +4442,122 @@ test('шагов нет у зелийной строки и в строке те
 test('шаги: стили полосы не меняют высоту строки, у карточки она от края до края', () => {
   assert.match(SESSIONS_HTML, /\.step-strip \{[^}]*position: absolute;[^}]*left: var\(--row-pad\); right: var\(--row-pad\);[^}]*height: 3px;/);
   assert.match(SESSIONS_HTML, /\.row:has\(> \.step-strip\) \{ position: relative; \}/);
-  assert.match(SESSIONS_HTML, /#list\.cards \.row\.card > \.step-strip \{ left: 0; right: 0; bottom: 0; \}/);
+  assert.match(SESSIONS_HTML, /#list\.cards :is\(\.row\.card, \.card-part\) > \.step-strip \{ left: 0; right: 0; bottom: 0; \}/);
+});
+
+// ── полоса блока: по низу последней приклеенной части ─────────────────────
+
+const BAR = /<span class="step-strip">.*<\/span><\/div>$/;
+// `$&` в названии: переносимая полоса не должна разбирать его как подстановку.
+const BLOCK_STEPS = [{ name: 'Cost $& $1', percent: 100, done: false }];
+const withSteps = (state, title = 'lead') => ({ ok: true, sessions: state.sessions.map(s => (s.title === title
+  ? { ...s, steps: BLOCK_STEPS } : s)) });
+const drawBlock = (state, extra = {}, { tree = false, showSteps = true } = {}) => renderSessionRows(
+  state, '', { showPaths: true, showSteps }, null, tree, { childRows: 'minimal', ...extra });
+/** У кого полоса: ключи строк с ней, и сколько полос всего. */
+const barsOf = drawn => ({
+  keys: drawn.items.filter(i => BAR.test(i.html)).map(i => i.key),
+  count: drawn.items.map(i => i.html).join('').split('class="step-strip"').length - 1,
+});
+
+test('полоса: есть строка кружков — под ней, а не в строке head, в списке и карточке', () => {
+  for (const cards of [false, true]) {
+    for (const expandedChildren of [new Set(), new Set([FAMILY.id(1)])]) {
+      for (const tree of [false, true]) {
+        const drawn = drawBlock(withSteps(FAMILY.state), { cards, expandedChildren }, { tree });
+        const strip = stripOf(drawn);
+        assert.deepStrictEqual(barsOf(drawn), { keys: [strip.key], count: 1 }, `cards=${cards} tree=${tree}`);
+        assert.ok(strip.html.includes('title="1. Cost $&amp; $1 · 100% · now"'), strip.html);
+      }
+    }
+  }
+});
+
+test('полоса: у карточки с субагентами — в последней их строке', () => {
+  const state = withSteps(familyWithSubagents(SUBS));
+  const drawn = drawBlock(state, { cards: true, childRows: 'full' });
+  assert.deepStrictEqual(barsOf(drawn), { keys: [`sa:s:${HEAD_ID}:a2`], count: 1 });
+});
+
+test('полоса: субагенты и строка кружков — в строке кружков', () => {
+  for (const cards of [false, true]) {
+    const drawn = drawBlock(withSteps(familyWithSubagents(SUBS)), { cards });
+    assert.deepStrictEqual(barsOf(drawn), { keys: [stripOf(drawn).key], count: 1 }, `cards=${cards}`);
+  }
+});
+
+test('полоса: в обычном списке субагенты без кружков её не забирают', () => {
+  const drawn = drawBlock(withSteps(familyWithSubagents(SUBS)), { childRows: 'full' });
+  assert.deepStrictEqual(barsOf(drawn), { keys: [`s:${HEAD_ID}`], count: 1 });
+});
+
+test('полоса: шаги ребёнка остаются у ребёнка, без шагов и галки строка кружков пустая', () => {
+  const open = drawBlock(withSteps(FAMILY.state, 'coord'), { expandedChildren: new Set([FAMILY.id(1)]) });
+  assert.deepStrictEqual(barsOf(open), { keys: [`s:${FAMILY.id(2)}`], count: 1 });
+  for (const cards of [false, true]) {
+    assert.strictEqual(barsOf(drawBlock(withSteps(FAMILY.state), { cards }, { showSteps: false })).count, 0);
+    assert.strictEqual(barsOf(drawBlock(FAMILY.state, { cards })).count, 0);
+  }
+});
+
+test('полоса: стили строки кружков и приклеенной части, зазор 4px', () => {
+  assert.match(SESSIONS_HTML, /\.step-strip \{[^}]*gap: 4px;/);
+  // Высота строки кружков растёт, чтобы полоса не легла на сами кружки.
+  assert.match(SESSIONS_HTML, /\.row\.child-strip:has\(> \.step-strip\) \{ padding-bottom: 8px; \}/);
+  // Поля — как у строки head: строка кружков стоит уровнем глубже.
+  assert.match(SESSIONS_HTML, /\.row\.child-strip > \.step-strip \{ left: calc\(var\(--row-pad\) - var\(--dot-size\) - var\(--row-gap\)\); \}/);
+  assert.match(SESSIONS_HTML, /#list\.cards :is\(\.row\.card, \.card-part\):has\(> \.step-strip\) \{ position: relative; overflow: hidden; \}/);
+});
+
+// ── строка текущего шага ─────────────────────────────────────────────────
+
+const lineOf = (extra = {}, toggles = {}, session = {}) => stepped(extra, { showStepText: true, ...toggles },
+  { stepsTime: { startedAt: NOW - 600, forecastMin: 20 }, ...session });
+const LINE = '<div class="step-line"><span class="nm">Шаг 2 из 2: Code</span><span class="tm">, 30%, время: '
+  + `<span class="t" data-start="${NOW - 600}" data-forecast="20" data-end="0"></span></span></div>`;
+
+test('строка шага: в списке после проекта и до письма', () => {
+  const html = lineOf({ letters: [letterPair()] }, { showLetters: true, showLastLetter: true });
+  assert.ok(html.includes(`</div>${LINE}<div class="last-letter"`), html);
+  assert.match(html, /<div class="cwd">[^<]*<\/div><div class="step-line">/);
+});
+
+test('строка шага: в карточке последней строкой тела, над полосой', () => {
+  const html = lineOf({ cards: true });
+  assert.ok(html.includes(`</span></div>${LINE}</div><span class="step-strip">`), html);
+});
+
+test('строки шага нет у закрытой, находки, сжатого ребёнка и при снятой галке', () => {
+  for (const cards of [false, true]) {
+    assert.doesNotMatch(lineOf({ cards }, {}, { live: false }), /step-line/);
+    assert.doesNotMatch(lineOf({ cards, found: { snippet: 'x', who: 'user' } }), /step-line/);
+    assert.doesNotMatch(lineOf({ cards, childRows: 'compact' }, {}, { head: 'boss', headId: 'head-uuid' }), /step-line/);
+    assert.doesNotMatch(lineOf({ cards }, { showStepText: false }), /step-line/);
+  }
+});
+
+test('снятая галка steps строку шага не убирает; без stepsTime строка без времени', () => {
+  for (const cards of [false, true]) {
+    assert.ok(lineOf({ cards }, { showSteps: false }).includes(LINE), `cards=${cards}`);
+    assert.ok(lineOf({ cards }, {}, { stepsTime: undefined })
+      .includes('<span class="tm">, 30%</span></div>'), `cards=${cards}`);
+  }
+});
+
+test('строки шага нет у зелийной строки и в строке телефона', () => {
+  const rowStepLine = pageFunctions('rowStepLine(session, compact)');
+  const ctx = { toggles: { showStepText: true }, window: { SessionSteps: require('../frontend-src/session-steps') } };
+  vm.createContext(ctx);
+  vm.runInContext(`${rowStepLine}\nvar draw = rowStepLine;`, ctx, { filename: 'sessions.html' });
+  const steps = ctx.window.SessionSteps.stepsOf(STEPS);
+  assert.match(ctx.draw({ live: true, steps }, false), /step-line/);
+  assert.strictEqual(ctx.draw({ live: true, kind: 'zellij', steps }, false), '');
+  assert.doesNotMatch(pageFunctions('phoneRowHtml(session, index, rowKind, stale, nowSec)'), /rowStepLine/);
+});
+
+test('строка шага: обрезается название, а процент и время нет; просрочено — цветом вопроса', () => {
+  assert.match(SESSIONS_HTML, /\.step-line \{[^}]*display: flex;[^}]*font-size: 12px; color: var\(--fg-muted\);[^}]*font-variant-numeric: tabular-nums;/);
+  assert.match(SESSIONS_HTML, /\.step-line \.nm \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/);
+  assert.match(SESSIONS_HTML, /\.step-line \.tm \{ flex: none; \}/);
+  assert.match(SESSIONS_HTML, /\.step-line \.t\.late \{ color: var\(--warn\); \}/);
 });

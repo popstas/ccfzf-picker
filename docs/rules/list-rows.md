@@ -770,6 +770,16 @@
   классы `turn-c-*` в `theme.css`; ход агента берёт цвет строки (`inherit`), как
   проект. Без поля строка прежняя байт в байт. Сторожа —
   `test/row-contract.test.js`.
+- **Шаги задачи: полоса на блок и строка под именем** (Стас 28.12). Строка
+  `.step-line` (`lineHtml`, `rowStepLine`) времени в разметке не несёт, только
+  `data-*` на пустом `.t`: иначе строка списка менялась бы каждую секунду.
+  Заполняет `paintStepTimes` — раз в секунду и сразу после `syncList`; пишет
+  только `textContent` и класс `late`, `planListSync` сравнивает строки разметки
+  и этих правок не видит. Полосу блока переносит `itemsOfSection` (`sinkSteps`):
+  из строки head — в строку кружков `child-strip`, у карточки — в последнюю
+  приклеенную часть (`card-part`), вырезая из html и приписывая последним узлом.
+  Сторожа — «полоса:…» и «строка шага…» в `test/row-contract.test.js`,
+  `test/step-line-page.test.js`.
 - **Конверты переписки** (`frontend-src/session-letters.js`, Стас 28.12): пары —
   из `ccfzf --messages` с `recent` раз в 15 с, только `related: false`. Конверты
   `sessionItem` и `cardHtml` отдают доводом `mark` в `sessionNameHtml`, а не

@@ -177,6 +177,7 @@
     showLetters: 'letters',
     showLastLetter: 'last letter',
     showSteps: 'steps',
+    showStepText: 'step text',
     // Колонка строки проекта, а не сессии — единственная такая в списке. В
     // таблице она всё равно наравне с соседями: вкладка распоряжается осями
     // показа, а не тем, каким видам строк колонка достаётся.
@@ -234,6 +235,7 @@
       showLetters: { list: true, statusline: false, answer: true },
       showLastLetter: { list: true, statusline: false, answer: true },
       showSteps: { list: true, statusline: false, answer: true },
+      showStepText: { list: true, statusline: false },
       showAutopilot: { list: true, statusline: false, answer: true },
       showTodo: { list: true, statusline: false },
       onlyWindow: { list: false, statusline: false },
@@ -998,6 +1000,7 @@
     showLetters: '✉︎',
     showLastLetter: '✉︎',
     showSteps: '▰',
+    showStepText: '▱',
     showAutopilot: '⟳',
     // Тот же знак, каким колонку открывает сама строка (todoHtml в
     // session-glyph.js) и каким её печатает статуслайн агента
@@ -1021,6 +1024,8 @@
     showLastLetter: 'The latest of those letters as one line under the session',
     showSteps: 'The steps of the task, as declared with claude-wt steps: a bar under the session, '
       + 'and their names in Answer',
+    showStepText: 'The current step as a line under the session name: its number and name, '
+      + 'how much is done, the time spent and the forecast (claude-wt steps)',
     showWindow: 'The glyph marking whether a window is open for this session',
     showWindowHost: 'The name of the machine that owns the open window',
     showComment: 'Your own note about the session, three or four words. Shared '
