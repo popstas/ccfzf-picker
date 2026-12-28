@@ -399,6 +399,17 @@ test('new_session — один session-open с действием terminal-promp
   assert.strictEqual(manager.seen.length, 2);
 });
 
+test('new_session везёт model и effort, пустые — без ключей', async (t) => {
+  const { port, manager } = await setup(t, { managerReply: () => [200, { ok: true }] });
+  const body = () => JSON.parse(manager.seen.at(-1).body);
+  await invoke(port, 'new_session', { ...PROMPT, model: 'opus', effort: 'low' });
+  assert.deepStrictEqual(body(), { action: 'terminal-prompt', ...PROMPT, model: 'opus', effort: 'low' });
+  for (const none of [undefined, null, '', 5]) {
+    await invoke(port, 'new_session', { ...PROMPT, model: none, effort: none });
+    assert.deepStrictEqual(body(), { action: 'terminal-prompt', ...PROMPT });
+  }
+});
+
 test('new_session без cwd, имени или промпта до менеджера не доходит', async (t) => {
   const { port, manager } = await setup(t);
   for (const field of ['cwd', 'name', 'prompt']) {

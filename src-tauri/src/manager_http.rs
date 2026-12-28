@@ -233,17 +233,19 @@ pub fn open_new(
 }
 
 /// Попросить новую сессию в каталоге с первым промптом.
+#[allow(clippy::too_many_arguments)]
 pub fn open_prompt(
     endpoint: &str,
     cwd: &str,
     name: &str,
     prompt: &str,
     model: &str,
+    effort: &str,
     place: Placement,
     background: bool,
 ) -> Result<(), String> {
     post(endpoint, "/claude-wt/session-open",
-        open_prompt_payload(cwd, name, prompt, model, place, background),
+        open_prompt_payload(cwd, name, prompt, model, effort, place, background),
     )
 }
 
@@ -497,7 +499,7 @@ mod tests {
             ("/claude-wt/session-open", open("bad", "id", "cwd", placement)),
             ("/claude-wt/session-open", open_project("bad", "cwd", placement)),
             ("/claude-wt/session-open", open_new("bad", "cwd", "name", "", placement)),
-            ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", "", placement, false)),
+            ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", "", "", placement, false)),
             ("/claude-wt/snapshot-restore", restore("bad", "id", &[])),
             ("/claude-wt/place", place("bad", "tile", &["id".to_string()])),
             ("/claude-wt/cache-warn", cache_warn("bad", "{}")),

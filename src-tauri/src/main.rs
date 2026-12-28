@@ -2339,6 +2339,15 @@ fn session_model(model: Option<String>) -> Result<String, String> {
     Ok(model)
 }
 
+/// Effort из той же просьбы: пусто — без него, чужое слово — отказ, как у модели.
+fn session_effort(effort: Option<String>) -> Result<String, String> {
+    let effort = effort.unwrap_or_default();
+    if !["", "low", "medium", "high", "xhigh", "max"].contains(&effort.as_str()) {
+        return Err(format!("not an effort level: {effort}"));
+    }
+    Ok(effort)
+}
+
 /// Попросить менеджера завести новую сессию в каталоге.
 ///
 /// Отдельная команда, а не флаг у `open_project`: на мосту в webview флаг
@@ -2350,6 +2359,8 @@ fn session_model(model: Option<String>) -> Result<String, String> {
 /// уводит просьбу в действие `terminal-prompt` (`open_prompt`).
 ///
 /// `model` — модель Ctrl+Enter окна ввода (`session_model`), с промптом и без.
+///
+/// `effort` — уровень пресета (`session_effort`), только вместе с промптом.
 #[tauri::command]
 async fn new_session(
     app: tauri::AppHandle,
@@ -2357,6 +2368,7 @@ async fn new_session(
     name: String,
     prompt: Option<String>,
     model: Option<String>,
+    effort: Option<String>,
     http: Option<String>,
     no_autoplace: Option<bool>,
     background: Option<bool>,
@@ -2365,6 +2377,7 @@ async fn new_session(
     first: tauri::State<'_, tray_unread::FirstAnswers>,
 ) -> Result<(), String> {
     let model = session_model(model)?;
+    let effort = session_effort(effort)?;
     allow_any_foreground();
     let raw = load_config()?;
     // Как и у `open_project`: до этой команды доходят только со своей
@@ -2377,7 +2390,7 @@ async fn new_session(
     // Имя уходит в замыкание, а ждать ответа сессии нужно только после удачи.
     let awaited = open_answer.unwrap_or(false).then(|| tray_unread::FirstAnswer::new(&name));
     let result = blocking("new_session", move || match prompt {
-        Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, place, background),
+        Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, &effort, place, background),
         None => manager_http::open_new(&endpoint, &cwd, &name, &model, place),
     }).await;
     if result.is_ok() {
@@ -4906,6 +4919,19 @@ mod tests {
         assert_eq!(super::session_model(Some("opus".into())), Ok("opus".into()));
         for bad in ["opus; rm", "--resume"] {
             assert!(super::session_model(Some(bad.into())).unwrap_err().contains("model"), "{bad}");
+        }
+    }
+
+    /// Effort — одно из пяти слов; пусто и без него — пустая строка.
+    #[test]
+    fn session_effort_refuses_what_is_not_an_effort_level() {
+        assert_eq!(super::session_effort(None), Ok(String::new()));
+        assert_eq!(super::session_effort(Some(String::new())), Ok(String::new()));
+        for good in ["low", "medium", "high", "xhigh", "max"] {
+            assert_eq!(super::session_effort(Some(good.into())), Ok(good.into()));
+        }
+        for bad in ["low; rm", "--resume", "Low"] {
+            assert!(super::session_effort(Some(bad.into())).unwrap_err().contains("effort"), "{bad}");
         }
     }
 
