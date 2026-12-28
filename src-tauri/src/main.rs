@@ -2485,15 +2485,20 @@ fn load_config() -> Result<serde_json::Value, String> {
 /// Проверка рекурсивная именно из-за пароля: страшен не столько `mqtt: null`
 /// на верхнем уровне, сколько `{"mqtt": {"password": null}}` — тот стирает
 /// ровно тот ключ, ради которого всё слияние и написано.
-fn reject_null_values(patch: &serde_json::Value) -> Result<(), String> {
+///
+/// Исключение одно — `ask.presets` (`Reset to built-in` вкладки Task window):
+/// это список, который форма ведёт целиком, и `null` у него значит
+/// «встроенный». `parents` — ключи, под которыми лежит `patch`.
+fn reject_null_values(patch: &serde_json::Value, parents: &[&str]) -> Result<(), String> {
     if let Some(fields) = patch.as_object() {
         for (key, value) in fields {
-            if value.is_null() {
+            let path = [parents, &[key.as_str()]].concat();
+            if value.is_null() && path != ["ask", "presets"] {
                 return Err(format!(
                     "patch cannot null out key {key}: null would replace the whole block and wipe what the form did not send (the password of an old mqtt: block, for one)"
                 ));
             }
-            reject_null_values(value)?;
+            reject_null_values(value, &path)?;
         }
     }
     Ok(())
@@ -2528,7 +2533,7 @@ fn restrict_permissions(_path: &std::path::Path) {}
 /// после неё не восстановить ничем, а класть `.bak` на каждое сохранение
 /// значило бы затирать его же вчерашним состоянием.
 fn write_config(path: &std::path::Path, patch: &serde_json::Value) -> Result<(), String> {
-    reject_null_values(patch)?;
+    reject_null_values(patch, &[])?;
 
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
@@ -5300,6 +5305,47 @@ mod tests {
         assert!(err.contains("password"), "{err}");
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("secret"), "пароль пережил отказ: {text}");
+    }
+
+    /// `Reset to built-in` вкладки Task window шлёт `ask.presets: null`: список
+    /// пресетов форма ведёт целиком, и `null` значит «встроенный». Соседи по
+    /// `ask` при этом переживают.
+    #[test]
+    fn write_config_resets_ask_presets() {
+        let path = temp_config_path("reset-presets");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text = "ask:\n  strongModel: fable\n  modifiers:\n    - name: answer\n      answer: true\n  \
+                    presets:\n    - name: quick\n      toggles: [answer]\n";
+        std::fs::write(&path, text).unwrap();
+        let old: serde_yaml::Value = serde_yaml::from_str(text).unwrap();
+
+        write_config(&path, &serde_json::json!({"ask": {"presets": null}})).unwrap();
+
+        let saved: serde_yaml::Value = serde_yaml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(saved["ask"]["presets"].is_null(), "{saved:?}");
+        assert_eq!(saved["ask"]["strongModel"], "fable");
+        assert_eq!(saved["ask"]["modifiers"], old["ask"]["modifiers"]);
+    }
+
+    /// Кроме `ask.presets`, обнулять нечего: ни сам `ask`, ни соседний ключ, ни
+    /// одноимённый ключ в другом месте — и вместе с разрешённым тоже.
+    #[test]
+    fn write_config_rejects_other_nulls_around_ask_presets() {
+        let path = temp_config_path("reset-presets-only");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text = "ask:\n  strongModel: fable\nmqtt:\n  password: secret\n";
+        std::fs::write(&path, text).unwrap();
+        for patch in [
+            serde_json::json!({"ask": null}),
+            serde_json::json!({"ask": {"modifiers": null}}),
+            serde_json::json!({"presets": null}),
+            serde_json::json!({"mqtt": {"ask": {"presets": null}}}),
+            serde_json::json!({"ask.presets": null}),
+            serde_json::json!({"ask": {"presets": null}, "mqtt": null}),
+        ] {
+            assert!(write_config(&path, &patch).is_err(), "{patch}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "{patch}");
+        }
     }
 
     /// Конфиг и его бэкап читает только владелец: в файле лежит

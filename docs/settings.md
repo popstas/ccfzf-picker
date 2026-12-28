@@ -258,8 +258,8 @@ The **Task window** tab sets up the [task window](interface.md#task-window).
   goes to `sonnet` as an ordinary task.
 
   While a preset is not valid (no name yet, a prompt without `<text>`, a taken
-  key), nothing is saved on any tab until it is fixed, also when it was written
-  into `config.yaml` by hand; the status line names it.
+  key), nothing is saved on any tab that writes `config.yaml` until it is fixed,
+  also when it was written into `config.yaml` by hand; the status line names it.
 
   ```yaml
   ask:
