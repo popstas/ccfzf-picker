@@ -137,6 +137,7 @@
           row('^↑ / ^↓', 'Older / newer answer of the session'),
           row('?', 'Ask for details on the current question or selected text'),
           row('⇧Q', 'False call: mark seen and save the text'),
+          row('⇧ + choice', 'Mark the answer: the agent should have decided it'),
           ...(o.taskStatus ? [row('t', 'Task status: detect or save it')] : []),
         ] : [],
       },

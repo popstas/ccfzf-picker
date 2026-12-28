@@ -528,8 +528,13 @@
     return { state: { ...state, reply: { text: state.draft || '' }, hint: '' }, handled: true };
   }
 
-  /** Выбрать вариант `letter` текущего вопроса; `typed` — что нажато, для подсказки. */
-  function choose(state, letter, notes, typed = letter) {
+  /**
+   * Выбрать вариант `letter` текущего вопроса; `typed` — что нажато, для подсказки.
+   * `mark` — с Shift: метка `auto`, «этот вопрос агент должен был решить сам»
+   * (Стас 28.12). Повторный Shift по помеченному её снимает, и Shift ничего не
+   * отправляет: ответ по нечаянности не уходит.
+   */
+  function choose(state, letter, notes, typed = letter, mark = false) {
     if (state.frame?.readOnly) return { state: { ...state, hint: readOnlyText(state.frame) }, handled: true };
     const qs = questionsOf(state.frame);
     const q = qs.find(x => x.n === state.current);
@@ -538,11 +543,12 @@
     }
     // Повтор последнего выбора, когда отвечено всё, — отправка, как на доске.
     const last = state.picks[state.picks.length - 1];
-    if (last && last.n === q.n && last.letter === letter && allAnswered(qs, state.picks, notes)) {
+    if (!mark && last && last.n === q.n && last.letter === letter && allAnswered(qs, state.picks, notes)) {
       return onKey(state, 'Enter', notes);
     }
-    const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter }]);
-    return { state: { ...state, picks, current: nextOpen(qs, picks, q.n, notes), onSend: allAnswered(qs, picks, notes), hint: '' }, handled: true };
+    const auto = mark && !state.picks.some(p => p.n === q.n && p.letter === letter && p.auto);
+    const picks = state.picks.filter(p => p.n !== q.n).concat([{ n: q.n, letter, ...(auto && { auto }) }]);
+    return { state: { ...state, picks, current: nextOpen(qs, picks, q.n, notes), onSend: allAnswered(qs, picks, notes), hint: '' }, handled: true, ...(mark && { mark }) };
   }
 
   /** Свой ответ на вопрос `n` сохранён: дальше к неотвеченному, как после буквы. */
@@ -671,7 +677,7 @@
     // Цифра — тот же вариант, что и буква: 1–9 это a–i (Стас 09.12).
     if (/^([a-z]|[1-9])$/i.test(key)) {
       const letter = /\d/.test(key) ? 'abcdefghi'[Number(key) - 1] : key.toLowerCase();
-      return choose(state, letter, notes, key.toLowerCase());
+      return choose(state, letter, notes, key.toLowerCase(), shift);
     }
     if (key === 'Backspace') {
       if (!state.picks.length) return same;
@@ -684,7 +690,7 @@
       if (!state.picks.length && !text) return no('choose an answer');
       if (text && annotateRefusal(frame)) return no(annotateRefusal(frame));
       if (text.length > NOTES_LIMIT) return no(`comments are too long (${text.length} of ${NOTES_LIMIT}) - delete some`);
-      const picks = state.picks.slice().sort((a, b) => a.n - b.n).map(p => ({ n: p.n, letter: p.letter }));
+      const picks = state.picks.slice().sort((a, b) => a.n - b.n).map(p => ({ n: p.n, letter: p.letter, ...(p.auto && { auto: true }) }));
       return { ...same, send: { ...sendOf(frame), picks, ...(text && { notes: text }) } };
     }
     return { state, handled: key.length === 1 };
@@ -692,8 +698,8 @@
 
   /**
    * Клик мышью — те же действия, что у клавиш: вариант (`q` + `letter`),
-   * вопрос (`q`), пункт диалога (`option`), кнопка Send (`send`). Своей
-   * отправки у мыши нет. Клик по варианту идёт в `choose`, а не в `onKey`:
+   * вопрос (`q`), пункт диалога (`option`), кнопка Send (`send`); `mark` —
+   * клик с Shift. Своей отправки у мыши нет. Клик по варианту идёт в `choose`, а не в `onKey`:
    * там `q`, `w`, `e`, `r` — действия, а кликнутый вариант всегда выбирается.
    */
   function onClick(state, target, notes = []) {
@@ -703,7 +709,8 @@
     if (kind !== 'choices' || !questionsOf(state.frame).some(q => q.n === target.q)) return { state, handled: false };
     const at = { ...state, current: target.q, hint: '' };
     if (!target.letter) return { state: { ...at, onSend: false }, handled: true };
-    const out = choose(at, String(target.letter).toLowerCase(), notesFor(notes, state.frame));
+    const letter = String(target.letter).toLowerCase();
+    const out = choose(at, letter, notesFor(notes, state.frame), letter, target.mark);
     // Ctrl+клик (Стас 27.12): отвечены все — отправить сразу; остаться — дело страницы.
     return target.stay && !out.send && out.state.onSend ? onKey(out.state, 'Enter', notes) : out;
   }
@@ -1319,7 +1326,7 @@
   // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
   // `t status` — только когда клавиша на этом кадре работает.
   const keysAct = status => `q seen · w close · e window · s snooze · ${status ? 't status · ' : ''}^R refresh`;
-  const keysChoices = act => `1-9 or letter choose · ↑↓ question · Backspace undo · Enter or last choice again send · Ctrl+Enter send and stay · ${act} · Tab next · Esc close`;
+  const keysChoices = act => `1-9 or letter choose · ↑↓ question · Shift+choice mark ! (decide it yourself) · Backspace undo · Enter or last choice again send · Ctrl+Enter send and stay · ${act} · Tab next · Esc close`;
   const keysDialog = act => `digit or click choose · ${act} · Tab next · Esc close`;
   const KEYS_NONE = 'Tab next · Esc close';
   const keysSeen = act => `${act} · Tab next · Esc close`;
@@ -1454,7 +1461,8 @@
         parts.push('</div>');
       }
       const written = new Set(notes.filter(isOwn).map(x => x.q));
-      const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || (written.has(q.n) ? '' : '_')}${written.has(q.n) ? '+' : ''}`).join(' ');
+      const marked = new Set(state.picks.filter(p => p.auto).map(p => p.n));
+      const line = questionsOf(f).map(q => `${q.n}${picked.get(q.n) || (written.has(q.n) ? '' : '_')}${marked.has(q.n) ? '!' : ''}${written.has(q.n) ? '+' : ''}`).join(' ');
       // Счётчик у кнопки: список комментариев ниже длинного текста не виден. Свои ответы видны в строке `answer:`.
       const comments = replyCount(notes.filter(n => !isOwn(n)));
       const count = comments && ` + ${comments}`;

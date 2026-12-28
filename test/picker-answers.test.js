@@ -1401,3 +1401,84 @@ test('клик по варианту со stay отправляет, тольк�
   const closed = A.initialState(choicesFrame({ readOnly: true }));
   assert.strictEqual(A.onClick(closed, { q: 1, letter: 'b', stay: true }).send, undefined);
 });
+
+// Shift — метка «этот вопрос агент должен был решить сам» (Стас 28.12): `1a!`.
+const shifted = key => ({ key, shift: true });
+const answerLine = st => A.render(st).match(/answer: ([^<]*?) </)[1];
+
+test('Shift+буква и Shift+цифра выбирают, помечают и переходят дальше', () => {
+  const first = press(A.initialState(choicesFrame()), shifted('a'));
+  assert.deepStrictEqual(first.state.picks, [{ n: 1, letter: 'a', auto: true }]);
+  assert.strictEqual(first.state.current, 2);
+  assert.strictEqual(first.mark, true);
+  const both = press(first.state, 'b');
+  assert.deepStrictEqual(both.state.picks, [{ n: 1, letter: 'a', auto: true }, { n: 2, letter: 'b' }]);
+  assert.strictEqual(answerLine(both.state), '1a! 2b');
+  assert.deepStrictEqual(press(A.initialState(choicesFrame()), shifted('2')).state.picks, [{ n: 1, letter: 'b', auto: true }]);
+});
+
+test('Shift ничего не отправляет: ни на последнем, ни на единственном вопросе, ни повтором', () => {
+  const single = choicesFrame();
+  single.questions = [single.questions[0]];
+  let out = { state: A.initialState(single) };
+  for (let i = 0; i < 3; i++) {
+    out = A.onKey(out.state, shifted('a'));
+    assert.strictEqual(out.send, undefined);
+  }
+  const last = press(A.initialState(choicesFrame()), 'a', 'b', shifted('b'));
+  assert.strictEqual(last.send, undefined);
+});
+
+test('повторный Shift по помеченному снимает метку, выбор остаётся', () => {
+  const single = choicesFrame();
+  single.questions = [single.questions[0]];
+  const off = press(A.initialState(single), shifted('a'), shifted('a'));
+  assert.deepStrictEqual(off.state.picks, [{ n: 1, letter: 'a' }]);
+  assert.strictEqual(answerLine(off.state), '1a');
+  assert.deepStrictEqual(press(off.state, shifted('a')).state.picks, [{ n: 1, letter: 'a', auto: true }]);
+  // Другой вариант под Shift — метка на нём, а не переключение.
+  assert.deepStrictEqual(press(A.initialState(single), shifted('a'), shifted('b')).state.picks, [{ n: 1, letter: 'b', auto: true }]);
+});
+
+test('повтор без Shift при всех отвеченных отправляет с меткой', () => {
+  const out = press(A.initialState(choicesFrame()), 'a', shifted('b'), 'b');
+  assert.deepStrictEqual(out.send.picks, [{ n: 1, letter: 'a' }, { n: 2, letter: 'b', auto: true }]);
+  assert.deepStrictEqual(press(A.initialState(choicesFrame()), shifted('a'), 'b', 'Enter').send.picks,
+    [{ n: 1, letter: 'a', auto: true }, { n: 2, letter: 'b' }]);
+});
+
+test('тот же вариант без Shift, пока отвечены не все, метку снимает', () => {
+  const out = press(A.initialState(choicesFrame()), shifted('a'), 'ArrowUp', 'a');
+  assert.deepStrictEqual(out.state.picks, [{ n: 1, letter: 'a' }]);
+  assert.strictEqual(out.send, undefined);
+});
+
+test('Shift+клик помечает и не отправляет; Ctrl отправляет и с ним', () => {
+  const single = choicesFrame();
+  single.questions = [single.questions[0]];
+  const st = A.initialState(single);
+  const out = A.onClick(st, { q: 1, letter: 'b', mark: true });
+  assert.deepStrictEqual(out.state.picks, [{ n: 1, letter: 'b', auto: true }]);
+  assert.strictEqual(out.mark, true);
+  assert.strictEqual(out.send, undefined);
+  assert.strictEqual(A.onClick(out.state, { q: 1, letter: 'b', mark: true }).send, undefined);
+  assert.deepStrictEqual(A.onClick(out.state, { q: 1, letter: 'b' }).send.picks, [{ n: 1, letter: 'b', auto: true }]);
+  assert.deepStrictEqual(A.onClick(st, { q: 1, letter: 'b', mark: true, stay: true }).send.picks,
+    [{ n: 1, letter: 'b', auto: true }]);
+});
+
+test('метка переживает восстановление черновика', () => {
+  const st = press(A.initialState(choicesFrame()), shifted('a')).state;
+  const saved = { version: 'v1', questions: st.frame.questions, picks: st.picks, current: st.current, onSend: st.onSend };
+  const back = A.restoreDraft(A.initialState(choicesFrame()), saved);
+  assert.strictEqual(answerLine(back), '1a! 2_');
+});
+
+test('в диалоге Shift отвечает сразу, метки там нет', () => {
+  assert.deepStrictEqual(press(A.initialState(dialogFrame()), shifted('2')).send.picks, [{ option: 2 }]);
+});
+
+test('Shift+цифра в русской раскладке берётся по клавише, Shift+7 остаётся пояснением', () => {
+  assert.strictEqual(A.keyOfEvent({ code: 'Digit2', key: '"', shiftKey: true }), '2');
+  assert.strictEqual(A.keyOfEvent({ code: 'Digit7', key: '?', shiftKey: true }), '?');
+});

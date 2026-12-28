@@ -100,6 +100,7 @@
     f('ask.project', 'Ask: change project'), f('ask.command', 'Ask: / skill suggestion'),
     f('ask.mention', 'Ask: @ session mention'), f('ask.zoom', 'Ask: text size'),
 
+    f('answers.mark', 'Answer: mark a choice (Shift)'),
     f('answers.send', 'Answer: send a choice'), f('answers.stay', 'Answer: send and stay'), f('answers.reply', 'Answer: free reply'),
     f('answers.own', 'Answer: own answer to a question'), f('answers.comment', 'Answer: comment on text'),
     f('answers.comment-edit', 'Answer: edit a comment'), f('answers.comment-delete', 'Answer: delete a comment'),
@@ -168,6 +169,7 @@
     if (out.status) return 'answers.status';
     if (out.write) return 'answers.own';
     if (out.seen) return 'answers.seen';
+    if (out.mark) return 'answers.mark';
     const go = { next: 'answers.next', prev: 'answers.next', back: 'answers.dismiss', open: 'answers.open' };
     return go[out.go] || '';
   }

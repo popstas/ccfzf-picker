@@ -393,6 +393,9 @@ test('черновики ответов: мусор отбрасывается, 
   assert.deepStrictEqual(read([{ key: 'k', picks: { version: 'v1', picks: [null, { n: 'x' }] }, reply: 'r' }]),
     [{ key: 'k', reply: 'r' }]);
   assert.strictEqual(read([{ key: 'k', picks: { ...picks, questions: [null] } }])[0].picks.questions, undefined);
+  // Метка Shift (`1a!`) переживает ui.json.
+  const marked = [{ n: 1, letter: 'b', auto: true }];
+  assert.deepStrictEqual(read([{ key: 'k', picks: { ...picks, picks: marked } }])[0].picks.picks, marked);
   const many = Array.from({ length: 60 }, (_, i) => ({ key: `k${i}`, reply: 'r' }));
   const kept = saveArgs('recent', {}, false, {}, {}, {}, false, 'equal', 100, 'off', {}, 'full', many).answersDrafts;
   assert.deepStrictEqual([kept.length, kept[0].key, kept[49].key], [50, 'k10', 'k59']);

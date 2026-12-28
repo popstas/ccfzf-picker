@@ -1212,3 +1212,21 @@ test('вопрос под номером сменился: Alt+Q пишет но
   assert.deepStrictEqual(Array.from(ctx.notesNow(), n => [n.quote, n.q, n.comment]),
     [['вопрос 121', undefined, 'правка'], ['', 121, 'свежий']]);
 });
+
+test('Shift+клик по варианту помечает без отправки, выделенное на странице не мешает', () => {
+  const { ctx, sent } = page(CHOICES, 'выделенное раньше');
+  const e = { ...click('ans-opt', { q: '1', letter: 'b' }), shiftKey: true };
+  ctx.answersClick(e);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.answersState.picks)), [{ n: 1, letter: 'b', auto: true }]);
+  assert.deepStrictEqual(sent, []);
+});
+
+test('Shift+mousedown по варианту не тянет выделение', () => {
+  const { ctx } = page(CHOICES);
+  let prevented = 0;
+  const down = shiftKey => ctx.answersMouseDown({ shiftKey, detail: 1, preventDefault: () => { prevented++; }, target: { closest: sel => (sel.split(', ').includes('.ans-opt[data-letter]') ? {} : null) } });
+  down(false);
+  assert.strictEqual(prevented, 0);
+  down(true);
+  assert.strictEqual(prevented, 1);
+});
