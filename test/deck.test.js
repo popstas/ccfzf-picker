@@ -59,6 +59,13 @@ test('вид: sessionClosed — только у кадра закрытой и �
   assert.ok(!('sessionClosed' in Deck.viewOf(A.initialState(CHOICES), {})));
 });
 
+test('вид: readOnly — только у кадра, на котором отвечать нельзя', () => {
+  const view = Deck.viewOf(A.initialState({ ...CHOICES, readOnly: true }), {});
+  assert.strictEqual(view.readOnly, true);
+  assert.ok(!('sessionClosed' in view));
+  assert.ok(!('readOnly' in Deck.viewOf(A.initialState(CHOICES), {})));
+});
+
 test('pick q выбирает вариант q, а не «просмотрено»', () => {
   const s = state(CHOICES, 'a');
   const out = Deck.step(s, { do: 'pick', arg: 'q' });

@@ -712,7 +712,8 @@ does; holding an option picks it and opens your own answer to that question,
 sending nothing. While a field is open only Enter, Esc, next and previous get
 through; while a screen such as Snooze is open, only Enter and Esc. On a closed
 session the picker marks what it tells the manager, so that a matching
-windows11-manager leaves off the keys Answer refuses there. The picker
+windows11-manager leaves off the keys Answer refuses there; a past answer is
+marked the same way, for the task status key. The picker
 tells the manager of its own machine what is on screen — the session, the
 option letters, whether a field is open — never the text of questions, answers
 or comments. The deck can also open Answer and the list. With an older manager
