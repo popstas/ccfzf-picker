@@ -101,6 +101,14 @@ The picker fetches the JSON once a minute; data older than about five minutes
 or a failed fetch turns the whole block grey, keeping the last known values,
 and the failure is written to the Log tab. Empty — no block.
 
+## Letters between sessions
+
+`letters.keepMinutes` (60, from 1 to 1440) is how long the
+[envelopes and the last letter](interface.md#letters-in-the-list) stay in the
+list after a pair's last letter. It is the field under the table on the
+**Columns** tab; the `letters` and `last letter` checkboxes there are kept in
+`ui.json`. With all four of them off the picker does not ask for letters.
+
 ## Feature usage log
 
 The picker notes which of its features you use, to tell which ones are never

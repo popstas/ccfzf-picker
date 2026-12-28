@@ -193,6 +193,14 @@ and a session opens in the terminal of your choice.
   an **Unrelated only** switch that hides head–child pairs. A click on the name
   of a live session brings its window forward. It only reads; needs a `ccfzf`
   with `--messages`.
+- **Envelopes in the list** (Windows) — a session that wrote to an unrelated
+  session in the last hour, or got a letter from it, carries an envelope per
+  peer after its name: `↑` it wrote last, `↓` it received. Both sides of a pair
+  share the colour, hovering one envelope lights up the other and shows the last
+  three letters. The latest letter stands as a line under the row, in cards and
+  in Answer under the task status. A click opens the Messages window on that
+  pair. Two columns, `letters` and `last letter`, and the hour are in Settings →
+  **Columns**.
 - **From a phone** — a small web service on the machine with the sessions serves
   three installable apps: **Answer** to reply to a waiting session, **Ask** to
   type a task and start a session on the PC and **Picker**, the session list.
