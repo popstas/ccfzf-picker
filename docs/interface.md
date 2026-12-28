@@ -263,6 +263,27 @@ of whoever is responsible for the status — by default amber is your move, the
 project's grey the agent's, purple someone else's, cyan nobody's, dim grey
 unclear; a finished task is green.
 
+### Steps of the task
+
+A session can declare the steps of what it is doing with `claude-wt steps`
+(name and share of the whole task, done or not); the picker only draws them and
+needs a `ccfzf` whose `--state` carries them.
+
+- **Bar in the list** — 3 px along the bottom of a row, and of a card from edge
+  to edge. A segment per step, as wide as its share: a done step is blue, the one
+  in progress (the first not done) is pale blue, the rest are grey. Hovering a
+  segment shows its number, name, share and state. A finished list stays full
+  until a new one is declared. The row keeps its height. Compact child rows have
+  the bar too.
+- **No bar** on closed sessions, search hits, zellij rows, the row of child
+  circles, subagent rows and on the phone.
+- **Answer** — the same segments with their names in a line under the pinned
+  first line; it scrolls with the text. A name that does not fit ends with `…`
+  and is whole on hover. Shown on the phone too. Marking a step done does not
+  disturb what you are typing.
+- The `steps` checkboxes `list` and `answer` of Settings → **Columns** turn each
+  of the two off.
+
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. A session is not dimmed
 by age or by an old compaction while another one down its head tree is working —

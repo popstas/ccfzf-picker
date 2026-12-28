@@ -1751,6 +1751,17 @@ test('колонки letters и last letter: list и answer включены, st
   }
 });
 
+test('колонка steps после last letter: list и answer включены, statusline нет, на маке тоже', () => {
+  for (const platform of [undefined, 'MacIntel']) {
+    const html = axesHtml(platform);
+    assert.ok(html.indexOf('data-key="showSteps"') > 0, 'строка есть');
+    const row = rowOf(html, 'showSteps');
+    assert.match(row, /data-axis="list" data-key="\w+" checked/);
+    assert.match(row, /data-axis="answer" data-key="\w+" checked/);
+    assert.doesNotMatch(row, /data-axis="statusline" data-key="\w+" checked/);
+  }
+});
+
 test('срок переписки — числовое поле вкладки Columns после autopilotMark', () => {
   const { PAGES } = require('../frontend-src/settings-form');
   const fields = PAGES.find(p => p.id === 'columns').fields;

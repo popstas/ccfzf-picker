@@ -69,6 +69,7 @@ function page({ config = {}, frames } = {}) {
     ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false, cards: false,
     wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
     answersBox: box(), answersReply: box(),
+    paintAnswersSteps: () => {},
     paintAnswersLetters: () => {},
     answersBody: { innerHTML: '', querySelector: sel => (sel.startsWith('.ans-head ') ? null : rect), querySelectorAll: () => [] },
     answersPanel: { querySelector: () => null, ...rect, scrollTop: 0, clientHeight: 600, style: {} },
