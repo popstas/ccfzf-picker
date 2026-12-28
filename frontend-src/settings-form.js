@@ -11,6 +11,9 @@
   const vendorsApi = typeof module === 'object' && module.exports
     ? require('./vendors')
     : globalThis.Vendors;
+  const askApi = typeof module === 'object' && module.exports
+    ? require('./picker-ask')
+    : globalThis.PickerAsk;
 
   /** «A», «A and B», «A, B and C». */
   function joinNames(names) {
@@ -516,6 +519,21 @@
           hint: 'Space between paragraphs in em, from 0 to 4. Headings get twice as much above.' },
       ],
     },
+    {
+      id: 'ask',
+      title: 'Task window',
+      fields: [
+        { id: 'ask.background', label: 'Start sessions in the background', type: 'bool', default: true,
+          hint: 'A session started with a prompt from the task window does not take the front. '
+            + 'A prompt that calls /head-session also gets the word background.' },
+        // Значение — список записей или `null`, то есть встроенный список.
+        { id: 'ask.presets', label: 'Presets', type: 'presets',
+          hint: 'Key: Ctrl+<letter>, not A, C, V, X, Y or Z. Toggles: names from ask.modifiers, '
+            + 'comma-separated, or default. Prompt: empty, or a template with <text> where the task goes. '
+            + 'Empty model and effort are the defaults of the session host. Projects: folder names or '
+            + 'full paths, comma-separated; empty shows the preset everywhere.' },
+      ],
+    },
     // Окно View: картинки и markdown вместо PowerToys Peek. Только Windows.
     {
       id: 'view',
@@ -669,6 +687,7 @@
     // показать то самое действие, которое Rust и сделает. Пустая строка не
     // отметила бы ни одного пункта, и список врал бы про умолчание.
     if (field.type === 'choice') return field.default;
+    if (field.type === 'presets') return null;
     return '';
   }
 
@@ -683,6 +702,8 @@
       return Boolean(value);
     }
     if (field.type === 'lines') return (Array.isArray(value) ? value : []).join('\n');
+    // Не список пикер заменяет встроенным — то же показывает и таблица.
+    if (field.type === 'presets') return Array.isArray(value) ? value : null;
     // Число, а не строка: значение из конфига сравнивается с тем, что отдаёт
     // радиокнопка или числовое поле пикселей (оба всегда строка), и оба конца
     // приводит `fromField` — но показанный выбор ищется по этому значению, и
@@ -698,8 +719,31 @@
     return String(value ?? '').replace(',', '.');
   }
 
+  /**
+   * Строка таблицы пресетов в запись config.yaml: набранное в Toggles и
+   * Projects через запятую — списком, `default` у Toggles — словом, пустые
+   * ключи не пишутся.
+   */
+  function presetRecord(row) {
+    const record = {};
+    for (const [key, raw] of Object.entries(row && typeof row === 'object' ? row : {})) {
+      let value = typeof raw === 'string' ? raw.trim() : raw;
+      const listed = key === 'projects' || (key === 'toggles' && value !== 'default');
+      if (listed && typeof value === 'string') value = value.split(',').map(s => s.trim()).filter(Boolean);
+      const empty = value === undefined || value === null || value === ''
+        || (Array.isArray(value) && !value.length);
+      if (!empty) record[key] = value;
+    }
+    return record;
+  }
+
   /** Значение поля формы в том виде, в каком оно ложится в конфиг. */
   function fromField(field, value) {
+    if (field.type === 'presets') {
+      // `null` — это Reset: ключ в файле становится пустым, список — встроенным.
+      if (value === undefined) return undefined;
+      return Array.isArray(value) ? value.map(presetRecord) : null;
+    }
     if (field.type === 'lines') {
       return String(value == null ? '' : value)
         .split('\n')
@@ -843,6 +887,11 @@
       const model = String(fields[key] == null ? '' : fields[key]).trim();
       if (model && !MODEL_PATTERN.test(model)) problems.push(`${key} is not a model name: ${model}`);
     }
+    // Пресеты проверяет тот же разбор, что читает их в пикере, — своих проверок нет.
+    problems.push(...askApi.normalizePresets(
+      fromField({ type: 'presets' }, fields['ask.presets']),
+      model => typeof model === 'string' && MODEL_PATTERN.test(model),
+    ).problems);
     if (!String(fields.sshHost || '').trim() && !fields.localSource) {
       // Текст дословно тот же, что и в poller.rs и sessions.html, —
       // намеренно: разная формулировка одной и той же беды читалась бы как

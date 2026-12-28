@@ -31,7 +31,8 @@ function sourceOf(name) {
 const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
-  'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'applyAskPreset', 'askKeydown', 'altModel',
+  'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'askPresets', 'restoreAskToggles', 'applyAskPreset',
+  'askKeydown', 'altModel',
   'issueName', 'loadSkills', 'loadAskSkills', 'suggestField', 'suggestTyped', 'suggestFor', 'paintSuggest', 'paintAskSkills',
   'insertSuggest', 'suggestKeydown', 'askLiveRows', 'rowsOf', 'requestWindowIcons', 'onPhone',
 ];
@@ -68,6 +69,9 @@ function page({ invoke, http = 'manager:9722', action = 'manager', os = 'windows
     askOpen: false,
     askCwd: '',
     askOn: {},
+    askPreset: '',
+    askPresetsEl: { hidden: true, innerHTML: '' },
+    askPresetsHtml: '',
     askError: '',
     askSending: false,
     askMenu: false,
@@ -344,7 +348,6 @@ test('Alt+цифра и Alt+P работают в русской расклад�
   assert.strictEqual(p.ctx.askKeydown(two), true);
   assert.strictEqual(two.prevented, true);
   assert.strictEqual(p.ctx.askOn.brainstorming, true);
-  assert.strictEqual(p.ctx.askOn.background, true);
   const sw = key('KeyP', { key: 'з', altKey: true });
   p.ctx.askKeydown(sw);
   assert.strictEqual(sw.prevented, true);
@@ -370,49 +373,58 @@ test('answer нет на маке и телефоне, черновик с не�
   for (const [os, phone] of [['macos', false], ['windows', true]]) {
     const p = page({ os });
     if (phone) p.classes.add('phone');
-    p.ctx.askUi.drafts = { [PICKER]: { text: 'дело', on: { answer: true, background: false } } };
+    p.ctx.askUi.drafts = { [PICKER]: { text: 'дело', on: { answer: true } } };
     p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
     assert.ok(!p.ctx.askModifiers().some(m => m.name === 'answer'));
     // Не Enter: на телефоне он переносит строку, задачу шлёт кнопка.
     await p.ctx.submitAsk();
     const [sent] = p.calls('new_session');
     assert.strictEqual(sent.openAnswer, false);
-    assert.strictEqual(sent.background, false);
   }
 });
 
 const enabled = p => Object.keys(p.ctx.askOn).filter(name => p.ctx.askOn[name]);
-const ALL = ['create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'];
-const BUTTONS = [...ALL, 'answer'];
+const DEFAULT_ON = ['create-task', 'autopilot', 'autoclose'];
 
-test('Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B ставят пресет и в русской раскладке, черновик его помнит', () => {
+test('Ctrl+O, R, N, F и D выбирают пресет и в русской раскладке, черновик его помнит', () => {
   const p = page();
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(p.ctx.askPreset, 'default');
   p.type('дело');
-  for (const [code, ru, want] of [
-    ['KeyN', 'т', ['create-task']],
-    ['KeyF', 'а', ALL],
-    ['KeyD', 'в', ['create-task', 'autopilot', 'autoclose', 'background']],
-    ['KeyO', 'щ', ['autoclose', 'background', 'answer']],
+  for (const [code, ru, name, want] of [
+    ['KeyN', 'т', 'new-task', ['create-task', 'autoclose']],
+    ['KeyF', 'а', 'full', ['create-task', 'brainstorming', 'autopilot', 'autoclose']],
+    ['KeyD', 'в', 'default', DEFAULT_ON],
+    ['KeyR', 'к', 'router', ['answer']],
+    ['KeyO', 'щ', 'quick', ['autoclose', 'answer']],
     // Повторное нажатие ничего не меняет.
-    ['KeyO', 'щ', ['autoclose', 'background', 'answer']],
-    // `true` от askKeydown: до «To background» списка Ctrl+B не доходит.
-    ['KeyB', 'и', ['background', 'answer']],
-    ['KeyB', 'и', ['background', 'answer']],
+    ['KeyO', 'щ', 'quick', ['autoclose', 'answer']],
   ]) {
     const e = key(code, { key: ru, ctrlKey: true });
     assert.strictEqual(p.ctx.askKeydown(e), true);
     assert.strictEqual(e.prevented, true, code);
+    assert.strictEqual(p.ctx.askPreset, name, code);
     assert.deepStrictEqual(enabled(p), want, code);
     p.ctx.timer();
     assert.deepStrictEqual(plain(p.ctx.askUi.drafts[HOME].on), plain(p.ctx.askOn), code);
+    assert.strictEqual(p.ctx.askUi.drafts[HOME].preset, name, code);
   }
+});
+
+test('Ctrl+B в окне ввода ничего не меняет, но до списка и webview не доходит', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  const before = plain([p.ctx.askPreset, p.ctx.askOn]);
+  const e = key('KeyB', { key: 'и', ctrlKey: true });
+  assert.strictEqual(p.ctx.askKeydown(e), true);
+  assert.strictEqual(e.prevented, true);
+  assert.deepStrictEqual(plain([p.ctx.askPreset, p.ctx.askOn]), before);
 });
 
 test('пресет молчит с лишним модификатором, в списке проектов и пока задача отправляется', () => {
   const p = page();
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
-  const before = plain(p.ctx.askOn);
+  const before = plain([p.ctx.askPreset, p.ctx.askOn]);
   const press = extra => p.ctx.askKeydown(key('KeyN', { ctrlKey: true, ...extra }));
   for (const extra of [{ shiftKey: true }, { altKey: true }, { metaKey: true }, { ctrlKey: false, metaKey: true }]) {
     press(extra);
@@ -422,7 +434,270 @@ test('пресет молчит с лишним модификатором, в �
   p.ctx.toggleAskMenu();
   p.ctx.askSending = true;
   press();
+  assert.deepStrictEqual(plain([p.ctx.askPreset, p.ctx.askOn]), before);
+});
+
+// ── Пресеты: промпт, модель, effort ─────────────────────────────────────
+
+/** Окно home с набранной задачей; `config` — поверх обычного. */
+function presetPage(text = 'дело', config = {}, options) {
+  const p = page(options);
+  p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', ...config });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type(text);
+  return p;
+}
+
+const ctrl = (p, code, ru) => p.ctx.askKeydown(key(code, { key: ru, ctrlKey: true }));
+
+test('Ctrl+R и Enter шлют одну просьбу с промптом, моделью и effort пресета router', async () => {
+  const p = presetPage('кто');
+  ctrl(p, 'KeyR', 'к');
+  p.ctx.askKeydown(key('Enter'));
+  await tick();
+  assert.deepStrictEqual(p.calls('new_session'), [{
+    cwd: HOME, name: 'home', http: 'manager:9722', noAutoplace: false,
+    prompt: '/router-sessions кто', background: true, openAnswer: true, model: 'opus', effort: 'low',
+  }]);
+});
+
+test('Ctrl+Enter и Ctrl+Shift+Enter главнее модели пресета, effort остаётся', async () => {
+  for (const [shiftKey, model] of [[false, 'opus'], [true, 'fable']]) {
+    const p = presetPage('дело', { projectHotkeyShiftModel: 'opus', ask: { strongModel: 'fable' } });
+    ctrl(p, 'KeyN', 'т');
+    p.ctx.askKeydown(key('Enter', { ctrlKey: true, shiftKey }));
+    await tick();
+    const [sent] = p.calls('new_session');
+    assert.strictEqual(sent.model, model);
+    assert.strictEqual(sent.effort, 'medium');
+  }
+});
+
+test('quick и default ключей model и effort не шлют', async () => {
+  for (const [code, ru] of [['KeyO', 'щ'], ['KeyD', 'в']]) {
+    const p = presetPage();
+    ctrl(p, code, ru);
+    p.ctx.askKeydown(key('Enter'));
+    await tick();
+    const [sent] = p.calls('new_session');
+    assert.ok(!('model' in sent) && !('effort' in sent), code);
+  }
+});
+
+/** Обработчик щелчка по колонке пресетов — как он стоит на странице. */
+function presetClick(p) {
+  const found = SESSIONS_HTML.match(/\n {2}askPresetsEl\.addEventListener\('click', [\s\S]*?\n {2}\}\);\n/);
+  assert.ok(found, 'обработчик щелчка #ask-presets не найден в sessions.html');
+  let handler;
+  p.ctx.askPresetsEl.addEventListener = (name, fn) => { handler = fn; };
+  vm.runInContext(found[0], p.ctx);
+  return (preset, detail = 1) => handler({ detail, target: { closest: () => ({ dataset: { preset } }) } });
+}
+
+test('щелчок по пресету только выбирает, двойной отправляет один раз', async () => {
+  const p = presetPage('кто');
+  const click = presetClick(p);
+  click('router');
+  await tick();
+  assert.strictEqual(p.ctx.askPreset, 'router');
+  assert.deepStrictEqual(enabled(p), ['answer']);
+  assert.strictEqual(p.calls('new_session').length, 0);
+  // Второй щелчок по другому пресету — не двойной: только выбор.
+  click('quick', 2);
+  await tick();
+  assert.strictEqual(p.ctx.askPreset, 'quick');
+  assert.strictEqual(p.calls('new_session').length, 0);
+  click('router');
+  const focused = p.box.focused;
+  click('router', 2);
+  click('router', 3);
+  await tick();
+  assert.strictEqual(p.calls('new_session').length, 1);
+  assert.strictEqual(p.calls('new_session')[0].model, 'opus');
+  assert.ok(p.box.focused > focused, 'фокус возвращается в поле');
+});
+
+test('двойной щелчок с пустым полем и во время отправки ничего не шлёт', async () => {
+  // Шаблон router делает из пустого поля непустой промпт: проверяется набранное.
+  const empty = presetPage('  ');
+  const click = presetClick(empty);
+  click('router');
+  click('router', 2);
+  await tick();
+  assert.strictEqual(empty.calls('new_session').length, 0);
+
+  const p = presetPage('дело', {}, { invoke: cmd => cmd === 'new_session' ? new Promise(() => {}) : Promise.resolve() });
+  const again = presetClick(p);
+  p.ctx.askKeydown(key('Enter'));
+  await tick();
+  again('router');
+  again('router', 2);
+  await tick();
+  assert.strictEqual(p.ctx.askPreset, 'default', 'пока отправляется, пресет не меняется');
+  assert.strictEqual(p.calls('new_session').length, 1);
+});
+
+test('пока открыт список проектов, щелчок и двойной щелчок по пресету ничего не делают', async () => {
+  const p = presetPage('кто');
+  const click = presetClick(p);
+  p.ctx.toggleAskMenu();
+  const on = plain(p.ctx.askOn);
+  const focused = p.box.focused;
+  // Выбранный default: второй щелчок по нему отправил бы задачу в прежний проект.
+  click('default');
+  click('default', 2);
+  click('router');
+  click('router', 2);
+  await tick();
+  assert.strictEqual(p.calls('new_session').length, 0);
+  assert.strictEqual(p.ctx.askPreset, 'default');
+  assert.deepStrictEqual(plain(p.ctx.askOn), on);
+  assert.strictEqual(p.box.focused, focused, 'фокус остаётся в списке проектов');
+});
+
+test('двойной щелчок по выбранному пресету сбрасывает кнопки, нажатые руками, а Enter шлёт с ними', async () => {
+  const double = (p, click) => { click('router'); click('router', 2); };
+  const enter = p => p.ctx.askKeydown(key('Enter'));
+  for (const [send, want] of [[double, '/router-sessions кто'], [enter, '/router-sessions кто\n\n/brainstorming']]) {
+    const p = presetPage('кто');
+    const click = presetClick(p);
+    click('router');
+    p.ctx.askKeydown(key('Digit2', { key: '2', altKey: true }));
+    send(p, click);
+    await tick();
+    assert.deepStrictEqual(p.calls('new_session').map(c => c.prompt), [want]);
+  }
+});
+
+test('кнопка после пресета меняет только свой флаг: промпт, модель и effort остаются', async () => {
+  const p = presetPage('кто');
+  ctrl(p, 'KeyR', 'к');
+  p.ctx.askKeydown(key('Digit2', { key: '2', altKey: true }));
+  assert.strictEqual(p.ctx.askPreset, 'router');
+  assert.deepStrictEqual(enabled(p), ['brainstorming', 'answer']);
+  p.ctx.askKeydown(key('Enter'));
+  await tick();
+  const [sent] = p.calls('new_session');
+  assert.deepStrictEqual([sent.prompt, sent.model, sent.effort],
+    ['/router-sessions кто\n\n/brainstorming', 'opus', 'low']);
+});
+
+test('черновик с пресетом открывается с ним, после запуска — default', async () => {
+  const p = page();
+  p.ctx.askUi.drafts = { [HOME]: { text: 'кто', on: { brainstorming: true }, preset: 'router' } };
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(p.ctx.askPreset, 'router');
+  assert.deepStrictEqual(enabled(p), ['brainstorming', 'answer']);
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.ctx.askUi.pending[0].preset, 'router');
+  assert.strictEqual(p.ctx.askPreset, 'default');
+  assert.deepStrictEqual(enabled(p), DEFAULT_ON);
+});
+
+test('потерянная задача возвращается со своим пресетом', () => {
+  const p = page();
+  p.ctx.askUi.pending = [{ name: 'home', cwd: HOME, text: 'кто', on: { answer: true }, preset: 'router', at: Date.now() - 61000 }];
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(p.box.value, 'кто');
+  assert.strictEqual(p.ctx.askPreset, 'router');
+  assert.strictEqual(p.ctx.askUi.drafts[HOME].preset, 'router');
+});
+
+test('пресет не из этого проекта — default: ни модели, ни кнопок того пресета', async () => {
+  const p = presetPage();
+  ctrl(p, 'KeyN', 'т');
+  p.ctx.switchAsk(PICKER);
+  assert.strictEqual(p.box.value, 'дело');
+  assert.strictEqual(p.ctx.askPreset, 'default');
+  assert.strictEqual(p.ctx.askOn.autopilot, true, 'кнопки new-task с черновиком не приехали');
+  const before = plain(p.ctx.askOn);
+  ctrl(p, 'KeyN', 'т');
+  assert.strictEqual(p.ctx.askPreset, 'default');
   assert.deepStrictEqual(plain(p.ctx.askOn), before);
+  await p.ctx.submitAsk();
+  const [sent] = p.calls('new_session');
+  assert.ok(!('model' in sent) && !('effort' in sent));
+});
+
+test('пресета default в конфиге нет — ничего не выбрано, кнопки по умолчанию', async () => {
+  const p = presetPage('дело', { ask: { presets: [{ name: 'only', key: 'Ctrl+O', toggles: [], model: 'haiku' }] } });
+  assert.strictEqual(p.ctx.askPreset, '');
+  assert.deepStrictEqual(enabled(p), DEFAULT_ON);
+  await p.ctx.submitAsk();
+  assert.ok(!('model' in p.calls('new_session')[0]));
+  assert.strictEqual(p.ctx.askPreset, '');
+  assert.deepStrictEqual(enabled(p), DEFAULT_ON);
+});
+
+test('ask.background: false — сессия открывается видимой и без слова background', async () => {
+  const p = presetPage('дело', { ask: { background: false } });
+  p.ctx.askKeydown(key('Enter'));
+  await tick();
+  const [sent] = p.calls('new_session');
+  assert.strictEqual(sent.background, false);
+  assert.strictEqual(sent.prompt, 'дело\n\n/create-task\n/head-session autopilot autoclose');
+});
+
+/** Настоящий paintAsk на стенде: что уходит в панель и в колонку. */
+function paint(p) {
+  Object.assign(p.ctx, {
+    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '',
+    windowIcons: {}, windowIconHtml: () => '', fitAsk: () => {}, requestWindowIcons: () => {},
+  });
+  vm.runInContext(sourceOf('paintAsk'), p.ctx);
+  p.ctx.paintAsk();
+}
+
+test('колонка: имя, модель, effort и клавиша; выбранный отмечен; значения из конфига экранированы', () => {
+  const p = presetPage();
+  ctrl(p, 'KeyN', 'т');
+  paint(p);
+  const html = p.ctx.askPresetsEl.innerHTML;
+  assert.strictEqual(p.ctx.askPresetsEl.hidden, false);
+  const rows = [...html.matchAll(/data-preset="([^"]*)" aria-pressed="(\w+)"><span>[^<]*<\/span><small>([^<]*)<\/small>/g)]
+    .map(m => m.slice(1));
+  assert.deepStrictEqual(rows, [
+    ['quick', 'false', '^O'], ['router', 'false', 'opus low · ^R'], ['new-task', 'true', 'sonnet medium · ^N'],
+    ['full', 'false', '^F'], ['default', 'false', '^D'],
+  ]);
+
+  const raw = presetPage();
+  // Мимо normalizePresets: страница не должна надеяться на его проверки.
+  raw.ctx.CONFIG = { ...raw.ctx.CONFIG, ask: { ...raw.ctx.CONFIG.ask, presets: [
+    { name: '<b>"n"', key: '', toggles: [], prompt: '', model: '<m>', effort: '<e>', projects: null },
+  ] } };
+  paint(raw);
+  assert.doesNotMatch(raw.ctx.askPresetsEl.innerHTML, /<b>|<m>|<e>/);
+  assert.match(raw.ctx.askPresetsEl.innerHTML, /&#60;m&#62; &#60;e&#62;/);
+
+  const none = presetPage('дело', { ask: { presets: [] } });
+  paint(none);
+  assert.strictEqual(none.ctx.askPresetsEl.hidden, true);
+});
+
+test('на телефоне у пресета нет клавиши, модель и effort остаются', () => {
+  const p = presetPage();
+  p.classes.add('phone');
+  paint(p);
+  const meta = [...p.ctx.askPresetsEl.innerHTML.matchAll(/<small>([^<]*)<\/small>/g)].map(m => m[1]);
+  assert.deepStrictEqual(meta, ['', 'opus low', 'sonnet medium', '', '']);
+});
+
+test('высота окна не меньше колонки пресетов; строкой под полем — прибавляется', () => {
+  for (const [flexDirection, column, want] of [['row', 200, 202], ['row', 40, 82], ['column', 60, 142]]) {
+    const p = page();
+    p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+    Object.assign(p.ctx, {
+      askErr: { hidden: true }, askBar: { hidden: false, offsetHeight: 36 }, askMenuEl: { hidden: true },
+      askSkillsEl: { hidden: true },
+      askPresetsEl: { hidden: false, offsetHeight: column, scrollHeight: column },
+      getComputedStyle: () => ({ marginBottom: '0px', flexDirection }),
+    });
+    Object.assign(p.box, { style: {}, scrollHeight: 44 });
+    vm.runInContext(sourceOf('fitAsk'), p.ctx);
+    p.ctx.fitAsk();
+    assert.deepStrictEqual(p.calls('set_ask_height'), [{ height: want }], `${flexDirection} ${column}`);
+  }
 });
 
 test('Shift+Enter — новая строка; Esc закрывает сначала список, потом окно', () => {
@@ -645,7 +920,7 @@ test('отказ зовёт повторить ту же клавишу и пр�
 function shownModels(p) {
   let reference;
   Object.assign(p.ctx, {
-    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {},
+    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '',
     windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
     trackerIsHere: () => false, answersHere: () => true, chatHere: () => false, hotkeysTaken: [], search: { blur() {} },
     keysRows: {}, keysBackdrop: { classList: { add() {} }, setAttribute() {} },
@@ -679,12 +954,7 @@ test('альтернативная совпала с основной — Ctrl+E
 
 /** Подсказка знака «?» построчно и весь HTML панели. */
 function help(p) {
-  Object.assign(p.ctx, {
-    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {},
-    windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
-  });
-  vm.runInContext(sourceOf('paintAsk'), p.ctx);
-  p.ctx.paintAsk();
+  paint(p);
   const html = p.ctx.askBar.innerHTML;
   const [, title, label] = html.match(/class="ask-help" role="img" title="([^"]*)" aria-label="([^"]*)">\?</) || [];
   assert.strictEqual(label, title, html);
@@ -701,19 +971,19 @@ test('клавиши окна названы подсказкой знака «?
       '/ — Suggest a skill of the project (Tab or Enter inserts)', '@ — Mention a live session (Tab or Enter inserts)',
     'Esc — Close the open list, then hide (the text is kept)',
       'Alt+P — Change the project',
-      ...BUTTONS.map((name, i) => `Alt+${i + 1} — ${name}`),
-      'Ctrl+N — Only create-task',
-      'Ctrl+B — Only background and answer',
-      'Ctrl+F — All toggles except answer',
-      'Ctrl+D — Default toggles',
-      'Ctrl+O — Only autoclose, background and answer',
+      'Alt+1 — create-task', 'Alt+2 — brainstorming', 'Alt+3 — autopilot', 'Alt+4 — autoclose', 'Alt+6 — answer',
+      'Ctrl+O — Preset quick', 'Ctrl+R — Preset router', 'Ctrl+N — Preset new-task', 'Ctrl+F — Preset full',
+      'Ctrl+D — Preset default',
+      'Double click — Start with the preset',
     ]);
     assert.doesNotMatch(html, /ask-keys|ask-n\b|\(Alt\+P\)/);
     assert.match(html, /title="Change project"/);
   }
   const p = page();
   p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
-  assert.ok(!help(p).lines.includes('Alt+1 — create-task'), 'скрытый в проекте модификатор не назван');
+  const lines = help(p).lines;
+  assert.ok(!lines.includes('Alt+1 — create-task'), 'скрытый в проекте модификатор не назван');
+  assert.ok(!lines.includes('Ctrl+N — Preset new-task'), 'и скрытый пресет тоже');
 });
 
 test('подсказка и справочник называют Ctrl+Shift+Enter только при заданной модели', () => {

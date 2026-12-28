@@ -17,7 +17,7 @@ test('страницы перечисляют поля без повторов',
   const ids = PAGES.flatMap(p => p.fields.map(f => f.id));
   assert.deepStrictEqual([...new Set(ids)], ids);
   assert.deepStrictEqual(PAGES.map(p => p.id),
-    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'view', 'taskStatus', 'paths', 'log']);
+    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'ask', 'view', 'taskStatus', 'paths', 'log']);
 });
 
 test('windowHost живёт на General, pathMap — на своей вкладке', () => {
@@ -1274,4 +1274,117 @@ test('срок переписки вне 1–1440 форма не сохраня
   for (const value of ['1', '1440', '1,5']) {
     assert.deepStrictEqual(validate({ ...configToFields({ sshHost: 'h' }), 'letters.keepMinutes': value }), [], value);
   }
+});
+
+// ── вкладка Task window: ask.background и ask.presets ────────────────────────
+
+const { DEFAULT_PRESETS } = require('../frontend-src/picker-ask');
+
+/** Строки таблицы, какими их держит страница после первой правки: копия списка. */
+const presetRows = () => DEFAULT_PRESETS.map(p => ({ ...p }));
+
+test('вкладка Task window: галка скрытого старта и таблица пресетов', () => {
+  const page = PAGES.find(p => p.id === 'ask');
+  assert.strictEqual(page.title, 'Task window');
+  assert.deepStrictEqual(page.fields.map(f => [f.id, f.type]),
+    [['ask.background', 'bool'], ['ask.presets', 'presets']]);
+});
+
+test('без ключа пресеты — null (встроенные), скрытый старт включён, патч пуст', () => {
+  const config = { sshHost: 'host', ...NO_PICKER_SIZE };
+  const fields = configToFields(config);
+  assert.strictEqual(fields['ask.presets'], null);
+  assert.strictEqual(fields['ask.background'], true);
+  assert.deepStrictEqual(fieldsToPatch(fields, config), {});
+});
+
+test('список из файла без правок в патч не попадает', () => {
+  const config = {
+    sshHost: 'host',
+    ...NO_PICKER_SIZE,
+    // Ключи по алфавиту — так их отдаёт Rust.
+    ask: { presets: [{ key: 'Ctrl+O', name: 'quick', toggles: ['autoclose', 'answer'] }] },
+  };
+  assert.deepStrictEqual(fieldsToPatch(configToFields(config), config), {});
+});
+
+test('снятая галка скрытого старта пишет false', () => {
+  const config = { sshHost: 'host', ...NO_PICKER_SIZE };
+  const fields = { ...configToFields(config), 'ask.background': false };
+  assert.deepStrictEqual(fieldsToPatch(fields, config), { ask: { background: false } });
+});
+
+test('правка одной ячейки пишет весь список без пустых ключей, соседей по ask не трогает', () => {
+  const config = {
+    sshHost: 'host',
+    ...NO_PICKER_SIZE,
+    ask: { strongModel: 'fable', modifiers: [{ name: 'answer', answer: true }] },
+  };
+  const rows = presetRows();
+  rows[1].model = ' sonnet ';
+  const patch = fieldsToPatch({ ...configToFields(config), 'ask.presets': rows }, config);
+  assert.deepStrictEqual(patch, {
+    ask: {
+      presets: [
+        { name: 'quick', key: 'Ctrl+O', toggles: ['autoclose', 'answer'] },
+        { name: 'router', key: 'Ctrl+R', toggles: ['answer'], prompt: '/router-sessions <text>', model: 'sonnet', effort: 'low' },
+        {
+          name: 'new-task', key: 'Ctrl+N', toggles: ['create-task', 'autoclose'],
+          model: 'sonnet', effort: 'medium', projects: ['home', 'ExpertizeMe'],
+        },
+        { name: 'full', key: 'Ctrl+F', toggles: ['create-task', 'brainstorming', 'autopilot', 'autoclose'] },
+        { name: 'default', key: 'Ctrl+D', toggles: 'default' },
+      ],
+    },
+  });
+});
+
+test('набранное в Toggles и Projects через запятую ложится списком, default — словом', () => {
+  const config = { sshHost: 'host', ...NO_PICKER_SIZE };
+  const rows = [
+    { name: 'mine', key: '', toggles: ' autoclose, answer, ', prompt: '', projects: 'home , /srv/x' },
+    { name: 'plain', toggles: ' default ', projects: '' },
+  ];
+  const patch = fieldsToPatch({ ...configToFields(config), 'ask.presets': rows }, config);
+  assert.deepStrictEqual(patch.ask.presets, [
+    { name: 'mine', toggles: ['autoclose', 'answer'], projects: ['home', '/srv/x'] },
+    { name: 'plain', toggles: 'default' },
+  ]);
+});
+
+test('Reset to built-in пишет presets: null', () => {
+  const config = {
+    sshHost: 'host',
+    ...NO_PICKER_SIZE,
+    ask: { presets: [{ name: 'quick', toggles: ['answer'] }] },
+  };
+  const patch = fieldsToPatch({ ...configToFields(config), 'ask.presets': null }, config);
+  assert.deepStrictEqual(patch, { ask: { presets: null } });
+});
+
+test('validate называет пресет с негодным effort, промптом без <text> и негодной моделью', () => {
+  const config = { sshHost: 'host' };
+  const check = (change) => {
+    const rows = presetRows();
+    Object.assign(rows[1], change);
+    return validate({ ...configToFields(config), 'ask.presets': rows });
+  };
+  assert.deepStrictEqual(check({}), []);
+  assert.match(check({ effort: 'lowest' }).join(';'), /ask\.presets router: effort must be one of/);
+  assert.match(check({ prompt: '/router-sessions' }).join(';'), /ask\.presets router: prompt must contain <text>/);
+  assert.match(check({ model: 'opus 4' }).join(';'), /ask\.presets router: opus 4 is not a model name/);
+  assert.match(check({ key: 'Ctrl+' }).join(';'), /ask\.presets router: key Ctrl\+ must be/);
+});
+
+test('validate не жалуется на набранное через запятую и на встроенный список', () => {
+  const config = { sshHost: 'host' };
+  const rows = [{ name: 'mine', toggles: 'autoclose, answer', projects: 'home' }];
+  assert.deepStrictEqual(validate({ ...configToFields(config), 'ask.presets': rows }), []);
+  assert.deepStrictEqual(validate(configToFields(config)), []);
+});
+
+test('пустая новая строка не даёт сохранить и названа номером', () => {
+  const rows = [...presetRows(), {}];
+  const problems = validate({ ...configToFields({ sshHost: 'host' }), 'ask.presets': rows });
+  assert.deepStrictEqual(problems, ['ask.presets #6: needs a name']);
 });

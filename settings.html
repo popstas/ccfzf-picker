@@ -66,6 +66,16 @@
   .range-row { display: flex; align-items: center; gap: 10px; }
   .range-row input[type=range] { flex: 1; }
   .range-current { white-space: nowrap; color: var(--fg-muted); }
+  /* Пресеты окна ввода: восемь столбцов в ~600px, поэтому ширины заданы, а
+     длинные значения переносятся в textarea. */
+  table.presets { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+  table.presets th { padding: 0 2px 3px; text-align: left; font-weight: normal; color: var(--fg-dim); }
+  table.presets td { padding: 1px 2px; vertical-align: top; }
+  .field table.presets :is(input, textarea, select) { padding: 3px 3px; }
+  /* Высота по содержимому; где `field-sizing` нет (WebKit), остаётся `rows`. */
+  .field table.presets textarea { display: block; resize: vertical; field-sizing: content; overflow-wrap: anywhere; }
+  table.presets button { padding: 2px 5px; }
+  .presets-actions { display: flex; gap: 8px; margin-top: 6px; }
   /* Нижний отступ страницы — у панели: с отступом у `#page` она липла на 18px выше края, и строки были видны под ней. */
   #bar { position: sticky; bottom: 0; padding: 12px 0 18px; background: var(--bg); }
   /* Лог прокручивается сам, а не страницей: строк в буфере тысяча, и уедь они
@@ -710,9 +720,94 @@
       platform());
   }
 
+  /** Строки таблицы пресетов: свои или, пока поле `null`, встроенные. */
+  function presetRows() {
+    return fields['ask.presets'] || window.PickerAsk.DEFAULT_PRESETS;
+  }
+
+  function setPresets(rows) {
+    fields['ask.presets'] = rows;
+    dirtyFields.add('ask.presets');
+  }
+
+  /** Таблица пресетов вкладки Task window: строка на пресет. */
+  function presetsFieldHtml(field) {
+    const { EFFORTS } = window.PickerAsk;
+    const columns = [['name', 'Preset', 12], ['key', 'Key', 10], ['toggles', 'Toggles', 19],
+      ['prompt', 'Prompt', 19], ['model', 'Model', 10], ['effort', 'Effort', 14], ['projects', 'Projects', 16]];
+    const rows = presetRows().map((item, i) => {
+      const row = item || {};
+      const cells = columns.map(([col, label]) => {
+        const value = Array.isArray(row[col]) ? row[col].join(', ') : String(row[col] ?? '');
+        const attrs = `data-preset-row="${i}" data-preset-col="${col}" aria-label="${label}"`;
+        if (col === 'effort') {
+          // Незнакомое значение из файла показывается: иначе список молча
+          // стоял бы на default, а сохранение отказывало бы из-за него.
+          const unknown = value && !EFFORTS.includes(value) ? [value] : [];
+          const options = ['', ...EFFORTS, ...unknown]
+            .map(e => `<option value="${esc(e)}"${e === value ? ' selected' : ''}>${esc(e || 'default')}</option>`)
+            .join('');
+          return `<td><select ${attrs}>${options}</select></td>`;
+        }
+        // textarea — там, где значение длинное: списки и шаблон промпта.
+        return ['toggles', 'prompt', 'projects'].includes(col)
+          ? `<td><textarea rows="3" ${attrs} spellcheck="false">${esc(value)}</textarea></td>`
+          : `<td><input type="text" ${attrs} value="${esc(value)}" spellcheck="false"></td>`;
+      }).join('');
+      return `<tr>${cells}<td><button type="button" data-preset-remove="${i}" `
+        + 'aria-label="Remove preset" title="Remove preset">\u00d7</button></td></tr>';
+    }).join('');
+    const head = columns.map(([, label, width]) => `<th style="width: ${width}%">${label}</th>`).join('');
+    return `<div class="field"><label>${esc(field.label)}</label>`
+      + `<table class="presets"><thead><tr>${head}<th style="width: 26px"></th></tr></thead><tbody>${rows}</tbody></table>`
+      + '<div class="presets-actions"><button type="button" data-preset-add>+ Add preset</button>'
+      + '<button type="button" data-preset-reset>Reset to built-in</button></div>'
+      + `<div class="hint">${esc(field.hint)}</div></div>`;
+  }
+
+  /**
+   * Ввод в таблице пресетов и её кнопки. Перерисовка — только по кнопкам: на
+   * вводе она увела бы курсор.
+   */
+  function wirePresetsTable() {
+    for (const input of page.querySelectorAll('[data-preset-col]')) {
+      input.addEventListener('input', () => {
+        const rows = [...presetRows()];
+        const i = Number(input.dataset.presetRow);
+        rows[i] = { ...rows[i], [input.dataset.presetCol]: input.value };
+        setPresets(rows);
+        scheduleAutosave();
+      });
+    }
+    const redraw = (rows) => {
+      setPresets(rows);
+      renderPage();
+    };
+    for (const button of page.querySelectorAll('[data-preset-remove]')) {
+      button.addEventListener('click', () => {
+        redraw(presetRows().filter((_, i) => i !== Number(button.dataset.presetRemove)));
+        scheduleAutosave();
+      });
+    }
+    for (const button of page.querySelectorAll('[data-preset-add]')) {
+      // Без autosave: пустую строку сохранять нечем, он ответил бы отказом.
+      button.addEventListener('click', () => {
+        redraw([...presetRows(), {}]);
+        page.querySelector(`[data-preset-row="${presetRows().length - 1}"]`)?.focus();
+      });
+    }
+    for (const button of page.querySelectorAll('[data-preset-reset]')) {
+      button.addEventListener('click', () => {
+        redraw(null);
+        scheduleAutosave();
+      });
+    }
+  }
+
   function fieldHtml(field) {
     const value = fields[field.id];
     const hint = field.hint ? `<div class="hint">${esc(field.hint)}</div>` : '';
+    if (field.type === 'presets') return presetsFieldHtml(field);
     if (field.type === 'editorPreset') {
       // Тот же помощник, что пресет терминала: выбор считается по значению
       // `editor`, а не хранится рядом. У «Auto» в подписи — то, что нашёл
@@ -1484,6 +1579,7 @@
         });
       }
     }
+    wirePresetsTable();
     for (const button of page.querySelectorAll('[data-hotkey]')) {
       wireHotkeyCapture(button);
     }

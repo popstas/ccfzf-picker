@@ -6,6 +6,9 @@ const { normalizeUiState, uiStateToSave } = require('../frontend-src/ui-state');
 
 const DEFAULTS = A.DEFAULT_MODIFIERS;
 const on = (...names) => Object.fromEntries(DEFAULTS.map(m => [m.name, names.includes(m.name)]));
+const preset = name => A.DEFAULT_PRESETS.find(p => p.name === name);
+// Свой модификатор, прячущий сессию: встроенного такого, кроме answer, нет.
+const HIDE = { name: 'hide', text: '/head-session background', background: true, alone: '' };
 
 test('умолчания модификаторов — таблица дизайна', () => {
   assert.deepStrictEqual(DEFAULTS.map(m => [m.name, m.text, m.key, m.on]), [
@@ -13,37 +16,61 @@ test('умолчания модификаторов — таблица диза�
     ['brainstorming', '/brainstorming', 'Alt+2', false],
     ['autopilot', '/head-session autopilot', 'Alt+3', true],
     ['autoclose', '/head-session autoclose', 'Alt+4', true],
-    ['background', '/head-session background', 'Alt+5', true],
     ['answer', '', 'Alt+6', false],
   ]);
   assert.deepStrictEqual(DEFAULTS[0].projects, ['home', 'ExpertizeMe']);
   assert.ok(DEFAULTS.every(m => !m.turnsOff.length), 'умолчания друг друга не выключают');
-  assert.deepStrictEqual(DEFAULTS.filter(m => m.background).map(m => m.name), ['background', 'answer']);
+  assert.deepStrictEqual(DEFAULTS.filter(m => m.background).map(m => m.name), ['answer']);
   assert.ok(DEFAULTS.every(m => A.ICONS[m.icon]), 'у каждого умолчания своя иконка');
 });
 
 test('промпт: текст первым, команды строками, одинаковая команда склеена', () => {
   assert.strictEqual(
     A.buildPrompt('  сделай "x"; $HOME 🙂\nвторая  ', DEFAULTS,
-      on('create-task', 'autopilot', 'autoclose', 'background')),
+      on('create-task', 'autopilot', 'autoclose'), { background: true }),
     'сделай "x"; $HOME 🙂\nвторая\n\n/create-task\n/head-session autopilot autoclose background');
   assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('brainstorming')), 'x\n\n/brainstorming');
   assert.strictEqual(A.buildPrompt('x', DEFAULTS, on()), 'x');
   assert.strictEqual(A.buildPrompt('/x "y"', DEFAULTS, on()), '/x "y"');
 });
 
-test('autoclose и background без autopilot head-session не зовут', () => {
-  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('autoclose', 'background', 'answer')), 'x\n\n/session-close autoclose');
+test('autoclose и скрытый старт без autopilot head-session не зовут', () => {
+  const bg = { background: true };
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('autoclose', 'answer'), bg), 'x\n\n/session-close autoclose');
   assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('autoclose')), 'x\n\n/session-close autoclose');
-  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('background')), 'x');
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on(), bg), 'x');
   for (const own of ['/head-session coord\nx', 'x\n/head-session']) {
-    assert.strictEqual(A.buildPrompt(own, DEFAULTS, on('autoclose', 'background')),
+    assert.strictEqual(A.buildPrompt(own, DEFAULTS, on('autoclose'), bg),
       `${own}\n\n/head-session autoclose background`);
   }
   for (const other of ['/head-session-x', 'дело про /head-session']) {
-    assert.strictEqual(A.buildPrompt(other, DEFAULTS, on('autoclose', 'background')),
+    assert.strictEqual(A.buildPrompt(other, DEFAULTS, on('autoclose'), bg),
       `${other}\n\n/session-close autoclose`);
   }
+});
+
+test('скрытый старт дописывает background только к /head-session и один раз', () => {
+  const bg = { background: true };
+  assert.strictEqual(A.buildPrompt('t', DEFAULTS, on('autopilot', 'autoclose'), bg),
+    't\n\n/head-session autopilot autoclose background');
+  assert.strictEqual(A.buildPrompt('t', DEFAULTS, on('autopilot', 'autoclose')),
+    't\n\n/head-session autopilot autoclose');
+  // Свой модификатор background из старого конфига слово не задваивает.
+  const { modifiers } = A.normalizeModifiers([{ name: 'a', text: '/head-session autopilot' }, HIDE]);
+  assert.strictEqual(A.buildPrompt('t', modifiers, { a: true, hide: true }, bg),
+    't\n\n/head-session autopilot background');
+});
+
+test('шаблон пресета: текст вместо <text>, команды модификаторов под ним', () => {
+  const opts = { prompt: '/router-sessions <text>' };
+  assert.strictEqual(A.buildPrompt(' кто держит стенд ', DEFAULTS, on('answer'), opts),
+    '/router-sessions кто держит стенд');
+  assert.strictEqual(A.buildPrompt('a $& <text>', DEFAULTS, on(), opts), '/router-sessions a $& <text>');
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('autoclose'), opts),
+    '/router-sessions x\n\n/session-close autoclose');
+  // Команда из шаблона тоже зовёт head-session.
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on(), { prompt: '/head-session <text>', background: true }),
+    '/head-session x\n\n/head-session background');
 });
 
 test('alone своего модификатора: строка и пустая принимаются, другой тип — запись вон', () => {
@@ -74,7 +101,7 @@ test('answer: сама прячет сессию и в промпт ничего
   assert.strictEqual(A.buildPrompt('дело', DEFAULTS, on('brainstorming', 'answer')), 'дело\n\n/brainstorming');
   assert.strictEqual(A.isBackground(DEFAULTS, on('answer')), true);
   assert.strictEqual(A.opensAnswer(DEFAULTS, on('answer')), true);
-  assert.strictEqual(A.opensAnswer(DEFAULTS, on('background')), false);
+  assert.strictEqual(A.opensAnswer(DEFAULTS, on('autopilot')), false);
   const { modifiers, problems } = A.normalizeModifiers([{ name: 'a', answer: true, background: true }]);
   assert.deepStrictEqual(problems, []);
   assert.strictEqual(modifiers[0].text, '');
@@ -82,7 +109,7 @@ test('answer: сама прячет сессию и в промпт ничего
 });
 
 test('background читается по включённым', () => {
-  assert.strictEqual(A.isBackground(DEFAULTS, on('background')), true);
+  assert.strictEqual(A.isBackground(A.normalizeModifiers([HIDE]).modifiers, { hide: true }), true);
   assert.strictEqual(A.isBackground(DEFAULTS, on('autopilot')), false);
   assert.strictEqual(A.isBackground(A.visibleModifiers(DEFAULTS, '/p/home'), on()), false);
 });
@@ -99,36 +126,115 @@ test('turnsOff своего модификатора выключает сосе
   // Выключение ничего соседнего не трогает.
   assert.strictEqual(A.toggle(modifiers, back, 'a').b, true);
   // Пресет turnsOff не слушает.
-  assert.deepStrictEqual(A.preset(modifiers, 'KeyF'), { a: true, b: true });
+  assert.deepStrictEqual(A.presetOn(modifiers, { toggles: ['a', 'b'] }), { a: true, b: true });
 });
 
-test('пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O и Ctrl+B', () => {
+test('встроенные пресеты — таблица спеки', () => {
+  assert.deepStrictEqual(
+    A.DEFAULT_PRESETS.map(p => [p.name, p.key, p.toggles, p.prompt, p.model, p.effort, p.projects]),
+    [
+      ['quick', 'Ctrl+O', ['autoclose', 'answer'], '', '', '', null],
+      ['router', 'Ctrl+R', ['answer'], '/router-sessions <text>', 'opus', 'low', null],
+      ['new-task', 'Ctrl+N', ['create-task', 'autoclose'], '', 'sonnet', 'medium', ['home', 'ExpertizeMe']],
+      ['full', 'Ctrl+F', ['create-task', 'brainstorming', 'autopilot', 'autoclose'], '', '', '', null],
+      ['default', 'Ctrl+D', 'default', '', '', '', null],
+    ]);
+  assert.deepStrictEqual(A.EFFORTS, ['low', 'medium', 'high', 'xhigh', 'max']);
+});
+
+test('presetOn: кнопки пресета, default — по on, чужих флагов нет', () => {
   const all = A.visibleModifiers(DEFAULTS, '/p/obsidian/home');
-  assert.deepStrictEqual(A.preset(all, 'KeyN'), on('create-task'));
-  assert.deepStrictEqual(A.preset(all, 'KeyF'),
-    on('create-task', 'brainstorming', 'autopilot', 'autoclose', 'background'), 'answer пресет «всё» выключает');
-  assert.deepStrictEqual(A.preset(all, 'KeyD'), A.defaultsOn(all));
-  assert.deepStrictEqual(A.preset(all, 'KeyO'), on('autoclose', 'background', 'answer'));
-  assert.deepStrictEqual(A.preset(all, 'KeyB'), on('background', 'answer'));
+  assert.deepStrictEqual(A.presetOn(all, preset('quick')), on('autoclose', 'answer'));
+  assert.deepStrictEqual(A.presetOn(all, preset('full')),
+    on('create-task', 'brainstorming', 'autopilot', 'autoclose'));
+  assert.deepStrictEqual(A.presetOn(all, preset('default')), A.defaultsOn(all));
   const repo = A.visibleModifiers(DEFAULTS, '/p/js/ccfzf-picker');
-  assert.deepStrictEqual(A.preset(repo, 'KeyN'),
-    { brainstorming: false, autopilot: false, autoclose: false, background: false, answer: false }, 'create-task не виден');
-  assert.deepStrictEqual(A.preset(repo, 'KeyB'),
-    { brainstorming: false, autopilot: false, autoclose: false, background: true, answer: true });
-  assert.deepStrictEqual(A.preset(repo, 'KeyO'),
-    { brainstorming: false, autopilot: false, autoclose: true, background: true, answer: true });
-  assert.strictEqual(A.preset(all, 'KeyA'), null);
+  assert.deepStrictEqual(A.presetOn(repo, preset('new-task')),
+    { brainstorming: false, autopilot: false, autoclose: true, answer: false }, 'create-task не виден');
+});
+
+test('пресет с projects виден только в своих каталогах', () => {
+  const names = cwd => A.visiblePresets(A.DEFAULT_PRESETS, cwd).map(p => p.name);
+  assert.deepStrictEqual(names('/p/js/ccfzf-picker'), ['quick', 'router', 'full', 'default']);
+  assert.ok(names('/p/obsidian/home/').includes('new-task'));
+  assert.ok(names('/p/ExpertizeMe').includes('new-task'));
+});
+
+test('клавиша пресета ищется по коду', () => {
+  assert.strictEqual(A.presetByCode(A.DEFAULT_PRESETS, 'KeyR').name, 'router');
+  assert.strictEqual(A.presetByCode(A.DEFAULT_PRESETS, 'KeyB'), null);
+  assert.strictEqual(A.presetByCode([{ name: 'n', key: '' }], ''), null);
+  const { presets } = A.normalizePresets([{ name: 'a', key: 'ctrl+w' }], () => true);
+  assert.strictEqual(A.presetByCode(presets, 'KeyW').name, 'a');
+});
+
+const validModel = v => v === 'opus' || v === ' opus ';
+
+test('ask.presets: нет ключа — встроенные, пустой список — пусто, не список — problem', () => {
+  for (const raw of [undefined, null]) {
+    assert.deepStrictEqual(A.normalizePresets(raw, validModel), { presets: A.DEFAULT_PRESETS, problems: [] });
+  }
+  assert.deepStrictEqual(A.normalizePresets([], validModel), { presets: [], problems: [] });
+  const wrong = A.normalizePresets('quick', validModel);
+  assert.deepStrictEqual(wrong.presets, A.DEFAULT_PRESETS);
+  assert.deepStrictEqual(wrong.problems, ['ask.presets is not a list, using the built-in one']);
+});
+
+test('ask.presets: запись целиком и запись из одного имени', () => {
+  const { presets, problems } = A.normalizePresets([
+    { name: ' a ', key: ' Ctrl+R ', toggles: [' answer '], prompt: ' /x <text> ', model: ' opus ', effort: 'xhigh', projects: [' home '] },
+    { name: 'b' },
+    { name: 'c', toggles: 'default', key: null, prompt: '', model: '', effort: null, projects: null },
+  ], validModel);
+  assert.deepStrictEqual(problems, []);
+  assert.deepStrictEqual(presets, [
+    { name: 'a', key: 'Ctrl+R', toggles: ['answer'], prompt: '/x <text>', model: 'opus', effort: 'xhigh', projects: ['home'] },
+    { name: 'b', key: '', toggles: [], prompt: '', model: '', effort: '', projects: null },
+    { name: 'c', key: '', toggles: 'default', prompt: '', model: '', effort: '', projects: null },
+  ]);
+});
+
+test('ask.presets: кривые записи выброшены с причиной, соседи остаются', () => {
+  const bad = [
+    [{ key: 'Ctrl+E' }, 'needs a name'],
+    ['мусор', 'needs a name'],
+    [{ name: 'ok' }, 'already taken'],
+    ...['Alt+1', 'Ctrl+1', 'Ctrl+Shift+E', 'Ctrl+A', 'Ctrl+C', 'Ctrl+V', 'ctrl+x', 'Ctrl+Y', 'Ctrl+Z']
+      .map(key => [{ name: 'k', key }, 'Ctrl+<letter>']),
+    [{ name: 'k', key: 'ctrl+q' }, 'already taken'],
+    [{ name: 'k', toggles: 'all' }, 'toggles'],
+    [{ name: 'k', toggles: [1] }, 'toggles'],
+    [{ name: 'k', prompt: '/router-sessions' }, '<text>'],
+    [{ name: 'k', prompt: 7 }, '<text>'],
+    [{ name: 'k', model: 'opus; rm' }, 'model'],
+    [{ name: 'k', effort: 'ultra' }, 'effort'],
+    [{ name: 'k', projects: 'home' }, 'projects'],
+  ];
+  for (const [item, why] of bad) {
+    const { presets, problems } = A.normalizePresets(
+      [{ name: 'ok', key: 'Ctrl+Q' }, item, { name: 'last', key: 'Ctrl+W' }], validModel);
+    const label = JSON.stringify(item);
+    assert.deepStrictEqual(presets.map(p => p.name), ['ok', 'last'], label);
+    assert.strictEqual(problems.length, 1, label);
+    assert.ok(problems[0].startsWith('ask.presets ') && problems[0].includes(why), `${label}: ${problems[0]}`);
+  }
+});
+
+test('выброшенная запись не занимает ни имя, ни клавишу', () => {
+  const { presets } = A.normalizePresets(
+    [{ name: 'a', key: 'Ctrl+E', effort: 'нет' }, { name: 'a', key: 'Ctrl+E' }], validModel);
+  assert.deepStrictEqual(presets.map(p => [p.name, p.key]), [['a', 'Ctrl+E']]);
 });
 
 test('умолчания включённости', () => {
   assert.deepStrictEqual(A.defaultsOn(DEFAULTS),
-    on('create-task', 'autopilot', 'autoclose', 'background'));
+    on('create-task', 'autopilot', 'autoclose'));
 });
 
 test('модификатор с projects виден только в своих каталогах', () => {
   const names = cwd => A.visibleModifiers(DEFAULTS, cwd).map(m => m.name);
   assert.deepStrictEqual(names('/p/js/ccfzf-picker'),
-    ['brainstorming', 'autopilot', 'autoclose', 'background', 'answer']);
+    ['brainstorming', 'autopilot', 'autoclose', 'answer']);
   assert.ok(names('/p/obsidian/home/').includes('create-task'), 'по последней части пути');
   assert.ok(names('/p/ExpertizeMe').includes('create-task'));
   const { modifiers } = A.normalizeModifiers([{ name: 'a', text: '/a', projects: ['/p/one'] }]);
@@ -178,6 +284,24 @@ test('config.yaml: ask.modifiers и pickerSize.ask', () => {
     .pickerSize.ask, { width: 900, minWidth: 0, maxWidth: 80 });
 });
 
+test('config.yaml: ask.background выключает только явный false', () => {
+  assert.strictEqual(normalizeConfig({}).ask.background, true);
+  assert.strictEqual(normalizeConfig({ ask: { background: false } }).ask.background, false);
+  assert.strictEqual(normalizeConfig({ ask: { background: 'no' } }).ask.background, true);
+});
+
+test('config.yaml: ask.presets, модель проверяется, причины — в ask.problems', () => {
+  assert.deepStrictEqual(normalizeConfig({}).ask.presets, A.DEFAULT_PRESETS);
+  const { ask } = normalizeConfig({ ask: {
+    modifiers: 'x',
+    presets: [{ name: 'a', model: ' fable ' }, { name: 'b', model: '--resume' }, { name: 'c', model: 7 }],
+    strongModel: 7,
+  } });
+  assert.deepStrictEqual(ask.presets.map(p => [p.name, p.model]), [['a', 'fable']]);
+  assert.strictEqual(ask.problems.length, 4, ask.problems.join('; '));
+  assert.strictEqual(ask.problems.filter(p => p.startsWith('ask.presets ')).length, 2);
+});
+
 test('клавиша модификатора ищется по коду', () => {
   assert.strictEqual(A.modifierByCode(DEFAULTS, 'Digit2').name, 'brainstorming');
   const { modifiers } = A.normalizeModifiers([{ name: 'q', text: '/q', key: 'Alt+Q' }]);
@@ -212,6 +336,24 @@ test('черновики из файла: мусор выброшен', () => {
   assert.deepStrictEqual(A.normalizeDrafts(null), {});
 });
 
+test('черновик и запущенное помнят пресет, пустой и чужой тип — без ключа', () => {
+  const drafts = A.setDraft({}, '/a', { text: 'раз', on: {}, preset: 'router' });
+  assert.deepStrictEqual(drafts['/a'], { text: 'раз', on: {}, preset: 'router' });
+  assert.deepStrictEqual(A.setDraft({}, '/a', { text: 'раз', on: {}, preset: '' })['/a'], { text: 'раз', on: {} });
+  assert.deepStrictEqual(A.normalizeDrafts({
+    '/a': { text: 'x', on: {}, preset: 'router' },
+    '/b': { text: 'y', on: {}, preset: 7 },
+  }), { '/a': { text: 'x', on: {}, preset: 'router' }, '/b': { text: 'y', on: {} } });
+  const pending = A.normalizePending([
+    { name: 'n', cwd: '/a', text: 'x', on: {}, preset: 'quick', at: 0 },
+    { name: 'm', cwd: '/b', text: 'y', on: {}, preset: '', at: 0 },
+  ]);
+  assert.deepStrictEqual(pending.map(p => p.preset), ['quick', undefined]);
+  assert.ok(!('preset' in pending[1]));
+  assert.deepStrictEqual(A.takePending(pending, [], 61000).returned,
+    { cwd: '/a', text: 'x', on: {}, preset: 'quick' });
+});
+
 test('запущенный текст: имя в списке — забыт, через минуту без имени — вернулся', () => {
   const pending = [
     { name: 'seen', cwd: '/a', text: 'a', on: {}, at: 0 },
@@ -229,8 +371,8 @@ test('запущенный текст: имя в списке — забыт, ч
 test('ui.json: черновики, запущенное и масштаб переживают сохранение', () => {
   const ask = {
     zoom: 120,
-    drafts: { '/a': { text: 'раз\nдва', on: { background: false } } },
-    pending: [{ name: 'home-2', cwd: '/h', text: 't', on: {}, at: 5 }],
+    drafts: { '/a': { text: 'раз\nдва', on: { answer: false }, preset: 'router' } },
+    pending: [{ name: 'home-2', cwd: '/h', text: 't', on: {}, preset: 'quick', at: 5 }],
   };
   const saved = uiStateToSave({ sort: 'recent', ask });
   assert.deepStrictEqual(saved.ask, ask);

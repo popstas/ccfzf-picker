@@ -156,9 +156,11 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
       return { taskStatusShow: false, windowHost };
     },
 
-    async new_session({ cwd, name, prompt, background }) {
+    async new_session({ cwd, name, prompt, background, model, effort }) {
       if (![cwd, name, prompt].every(v => typeof v === 'string' && v.trim())) throw new Error('cwd, name and prompt are required');
-      await ask(OPEN_ROUTE, { action: 'terminal-prompt', cwd, name, prompt, ...(background === true && { background }) }, openTimeoutMs);
+      // model и effort — непустые строки, годность проверяет менеджер.
+      const named = Object.entries({ model, effort }).filter(([, v]) => typeof v === 'string' && v);
+      await ask(OPEN_ROUTE, { action: 'terminal-prompt', cwd, name, prompt, ...Object.fromEntries(named), ...(background === true && { background }) }, openTimeoutMs);
     },
 
     async suggest_session_name({ text, head }) {

@@ -29,6 +29,8 @@ a Mac). Tabs on the left, the page on the right.
   shows the new value. The share is counted without the taskbar (on a Mac, the
   menu bar and the Dock), so the window never goes under it. Also here: dimming the desktop behind the picker, with a separate checkbox per
   layout.
+- **Task window** — whether its sessions start in the background, and its
+  [presets](#task-window).
 - **Columns** — up to three checkboxes per column: `list` — whether to draw the
   column in the row and on the card, `statusline` — whether to put its checkbox
   in the line at the bottom, `answer` — whether to show it in the header of the
@@ -229,8 +231,59 @@ The [Messages window](interface.md#messages-window) has no tab here either.
 
 ## Task window
 
-The [task window](interface.md#task-window) has no tab here; three `config.yaml`
-keys shape it, and saving from this window keeps them.
+The **Task window** tab sets up the [task window](interface.md#task-window).
+
+- **Start sessions in the background** (`ask.background`, on by default) — a
+  session started with a prompt from the task window does not take the front,
+  and a prompt that calls `/head-session` gets the word `background`. When off,
+  only toggles with `background: true` (the built-in `answer`) still hide the new
+  window. An empty new session (`^N`, a project hotkey) is not affected.
+- **Presets** (`ask.presets`) — one row per preset: **Preset** (the name),
+  **Key** (`Ctrl+<letter>`, not `A`, `C`, `V`, `X`, `Y` or `Z`; empty — mouse
+  only), **Toggles** (names from `ask.modifiers`, comma-separated, or
+  `default`), **Prompt** (empty, or a template with `<text>` where the task
+  goes), **Model**, **Effort** (`default`, `low`, `medium`, `high`, `xhigh`,
+  `max`) and **Projects** (folder names or full paths, comma-separated; empty —
+  every project). `+ Add preset` adds a row, `×` removes one,
+  `Reset to built-in` brings the [built-in list](interface.md#task-window) back.
+  Without the key, or with `presets: null`, the built-in list is used; the first
+  edit in the table writes the whole list to the file. An empty list
+  (`ask.presets: []`) hides the column; `Reset to built-in` brings the built-in
+  presets back.
+
+  The preset named `default` is the one selected when the window opens (unless
+  the draft remembers another one) and after a start. Without it nothing is
+  selected and the toggles take their own defaults. If your own `ask.modifiers`
+  has no `create-task`, remove or edit the `new-task` preset: otherwise the text
+  goes to `sonnet` as an ordinary task.
+
+  While a preset is not valid (no name yet, a prompt without `<text>`, a taken
+  key), nothing is saved on any tab that writes `config.yaml` until it is fixed,
+  also when it was written into `config.yaml` by hand; the status line names it.
+
+  ```yaml
+  ask:
+    background: true
+    presets:
+      - name: router
+        key: Ctrl+R
+        toggles: [answer]
+        prompt: /router-sessions <text>
+        model: opus
+        effort: low
+      - name: new-task
+        key: Ctrl+N
+        toggles: [create-task, autoclose]
+        model: sonnet
+        effort: medium
+        projects: [home]
+      - name: default
+        key: Ctrl+D
+        toggles: default
+  ```
+
+Three more `config.yaml` keys shape the window. They have no controls here, and
+saving from this window keeps them.
 
 - `pickerSize.ask` — `width`, `minWidth`, `maxWidth`, like
   `pickerSize.answers`; `0` is the default, 1080 px. There is no height: it
@@ -240,12 +293,9 @@ keys shape it, and saving from this window keeps them.
   full one. Without the key the combination does nothing; a value that is not a
   model name is ignored and named in the Log tab.
 - `ask.modifiers` — the toggles under the field. Without the key the built-in
-  list is used; with it the list is replaced whole. The
-  [`Ctrl+N` preset](interface.md#task-window) looks for the name `create-task`,
-  `Ctrl+B` for `background` and for entries with `answer: true`, `Ctrl+O` for
-  `autoclose`, `background` and entries with `answer: true`: without such an
-  entry the preset turns every toggle off. `Ctrl+F` skips entries with
-  `answer: true`. A list of your own has no `answer` toggle until you add it.
+  list is used; with it the list is replaced whole. Presets turn toggles on by
+  their names; a name the list does not have is skipped. A list of your own has
+  no `answer` toggle until you add it.
 
   ```yaml
   ask:
@@ -264,15 +314,9 @@ keys shape it, and saving from this window keeps them.
         alone: /session-close autoclose   # sent instead of text, see below
         key: Alt+4
         on: true
-      - name: background
-        text: /head-session background
-        alone: ''                # empty: add nothing
-        key: Alt+5
-        on: true
-        background: true         # do not bring the new window to the front
       - name: answer
         key: Alt+6
-        background: true
+        background: true         # do not bring the new window to the front
         answer: true             # open Answer on the first reply (Windows); text is optional here
   ```
 
@@ -284,11 +328,11 @@ keys shape it, and saving from this window keeps them.
   its command (the first word of `text`): no other toggle that is on uses the
   command without an `alone` of its own, and no line of your task starts with it.
   An empty string adds nothing; without the key `text` is always used. The
-  built-in `autoclose` and `background` set it, so only `autopilot` starts
-  `/head-session`. A list of your own needs `alone` written out for that.
+  built-in `autoclose` sets it, so only `autopilot` starts `/head-session`. A
+  list of your own needs `alone` written out for that.
 
   Modifiers with the same command are glued into one line
-  (`/head-session autopilot autoclose background`). A broken entry is dropped
+  (`/head-session autopilot autoclose`). A broken entry is dropped
   and named in the Log tab.
 
 ## Saving

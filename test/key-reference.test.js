@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { buildKeyReference } = require('../frontend-src/key-reference');
+const { buildKeyReference, askKeys } = require('../frontend-src/key-reference');
+const { DEFAULT_MODIFIERS, DEFAULT_PRESETS } = require('../frontend-src/picker-ask');
 const { BUILTIN_SHORTCUTS } = require('../frontend-src/action-hotkey');
 
 /** Развернуть секции в плоский список строк — так их удобнее искать. */
@@ -177,12 +178,9 @@ test('окно ввода задачи — своим разделом и тол
   assert.match(text, /Win\+project hotkey — Open the task window/);
   assert.match(text, /Alt\+P — Change the project/);
   assert.match(text, /Alt\+2 — brainstorming/);
-  assert.match(text, /Ctrl\+N — Only create-task\nCtrl\+B — Only background\nCtrl\+F — All toggles\nCtrl\+D — Default toggles\nCtrl\+O — Only autoclose and background/);
+  // Без пресетов строк про них нет.
+  assert.doesNotMatch(text, /Ctrl\+|Double click/);
   assert.doesNotMatch(text, /quiet/);
-  const withAnswer = buildKeyReference({ answersHere: true, askModifiers: [{ name: 'answer', key: 'Alt+6', answer: true }] })
-    .find(s => s.title === 'Task window').rows.map(r => r.label);
-  assert.ok(withAnswer.includes('Only background and answer') && withAnswer.includes('All toggles except answer'));
-  assert.ok(withAnswer.includes('Only autoclose, background and answer'));
   assert.ok(!buildKeyReference({ askModifiers: modifiers }).some(s => s.title === 'Task window'));
 });
 
@@ -262,4 +260,20 @@ test('окно переписки — своей секцией, там, где 
   assert.deepStrictEqual(keys, ['^⇧M', '↑ / ↓', '^F', '^= / ^- / ^wheel', '^0', 'Alt+arrows', 'Esc']);
   // Комбинацию занял свой хоткей — открыть ею нельзя, и справочник её не называет.
   assert.ok(!section({ chatHere: true, chatKeyFree: false }).rows.some(r => r.key === '^⇧M'));
+});
+
+test('окно ввода называет пресеты их клавишами и двойной щелчок', () => {
+  const rows = askKeys('', DEFAULT_MODIFIERS, '', DEFAULT_PRESETS).map(r => `${r.key} — ${r.label}`);
+  assert.deepStrictEqual(rows.filter(r => /^(Ctrl\+|Double)/.test(r)), [
+    'Ctrl+O — Preset quick', 'Ctrl+R — Preset router', 'Ctrl+N — Preset new-task', 'Ctrl+F — Preset full',
+    'Ctrl+D — Preset default', 'Double click — Start with the preset',
+  ]);
+  // Пресет без клавиши строки не даёт, без пресетов нет и строки щелчка.
+  const bare = askKeys('', [], '', [{ name: 'x', key: '' }]).map(r => r.key);
+  assert.ok(bare.includes('Double click') && !bare.includes(''));
+  assert.ok(!askKeys('', [], '', []).some(r => r.key === 'Double click'));
+  // Справочник берёт пресеты из `askPresets`.
+  const shown = buildKeyReference({ answersHere: true, askPresets: DEFAULT_PRESETS })
+    .find(s => s.title === 'Task window').rows;
+  assert.ok(shown.some(r => r.key === 'Ctrl+R' && r.label === 'Preset router'));
 });

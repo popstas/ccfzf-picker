@@ -826,7 +826,7 @@ test('вкладки называются по спеке и Integrations нет
   assert.deepStrictEqual(PAGES.map(p => p.title), [
     'General', 'Dim stale sessions', 'Context highlight', 'Auto-compact', 'Statusline', 'Window popup',
     'Columns', 'Layout panels',
-    'Hotkeys', 'Answers', 'View', 'Task status', 'Paths', 'Log',
+    'Hotkeys', 'Answers', 'Task window', 'View', 'Task status', 'Paths', 'Log',
   ]);
 });
 
@@ -1821,4 +1821,156 @@ test('autopilotMark: запись не удалась — повторный Sav
   assert.strictEqual(patches.length, 2, 'повтор обязан дойти до save_config');
   assert.strictEqual(patches[1].autopilotMark, 'never');
   assert.strictEqual(status.textContent, 'saved');
+});
+
+// ── вкладка Task window: таблица пресетов ───────────────────────────────────
+
+const PickerAsk = require('../frontend-src/picker-ask');
+
+const escHtml = (s) => String(s).replace(/[&<>"]/g, c => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/** Разметка поля `ask.presets` через настоящий fieldHtml. */
+function presetsHtml(value) {
+  const src = sourceOf(/\n {2}function fieldHtml\(field\) \{[\s\S]*?\n {2}\}\n/, 'fieldHtml')
+    + sourceOf(/\n {2}function presetsFieldHtml\(field\) \{[\s\S]*?\n {2}\}\n/, 'presetsFieldHtml')
+    + sourceOf(/\n {2}function presetRows\(\) \{[\s\S]*?\n {2}\}\n/, 'presetRows');
+  const field = FORM_PAGES.find(p => p.id === 'ask').fields[1];
+  const ctx = { fields: { 'ask.presets': value }, esc: escHtml, window: { PickerAsk } };
+  vm.createContext(ctx);
+  return vm.runInContext(`${src}\nfieldHtml(${JSON.stringify(field)});`, ctx, { filename: 'settings.html' });
+}
+
+/** Значения ячеек строки `i`, как они стоят в разметке. */
+function presetCells(html, i) {
+  const out = {};
+  for (const m of html.matchAll(new RegExp(`<input[^>]*data-preset-row="${i}" data-preset-col="(\\w+)"[^>]*value="([^"]*)"`, 'g'))) {
+    out[m[1]] = m[2];
+  }
+  for (const m of html.matchAll(new RegExp(`<textarea[^>]*data-preset-row="${i}" data-preset-col="(\\w+)"[^>]*>([^<]*)</textarea>`, 'g'))) {
+    out[m[1]] = m[2];
+  }
+  const select = html.match(new RegExp(`<select[^>]*data-preset-row="${i}"[^>]*>([\\s\\S]*?)</select>`));
+  if (select) out.effort = (select[1].match(/<option value="([^"]*)" selected>/) || [])[1];
+  return out;
+}
+
+test('таблица пресетов без ключа рисует встроенный список, по строке на пресет', () => {
+  const html = presetsHtml(null);
+  assert.deepStrictEqual([...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map(m => m[1]).filter(Boolean),
+    ['Preset', 'Key', 'Toggles', 'Prompt', 'Model', 'Effort', 'Projects']);
+  assert.strictEqual((html.match(/data-preset-remove=/g) || []).length, PickerAsk.DEFAULT_PRESETS.length);
+  assert.deepStrictEqual(presetCells(html, 2), {
+    name: 'new-task', key: 'Ctrl+N', toggles: 'create-task, autoclose', prompt: '',
+    model: 'sonnet', effort: 'medium', projects: 'home, ExpertizeMe',
+  });
+  assert.strictEqual(presetCells(html, 1).prompt, '/router-sessions &lt;text&gt;');
+  assert.strictEqual(presetCells(html, 4).toggles, 'default');
+  assert.ok(html.includes('+ Add preset'));
+  assert.ok(html.includes('Reset to built-in'));
+});
+
+test('Effort — список из default и EFFORTS; незнакомое значение из файла видно', () => {
+  const options = html => [...html.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)]
+    .map(m => [m[1], m[2]]);
+  assert.deepStrictEqual(options(presetsHtml([{ name: 'a' }])),
+    [['', 'default'], ...PickerAsk.EFFORTS.map(e => [e, e])]);
+  const html = presetsHtml([{ name: 'a', effort: 'lowest' }]);
+  assert.strictEqual(presetCells(html, 0).effort, 'lowest');
+});
+
+test('значения из конфига в таблице экранированы', () => {
+  const html = presetsHtml([{
+    name: '"><img>', key: '<k>', toggles: ['<t>'], prompt: '</textarea><b> <text>',
+    model: '"m', effort: '"><i>', projects: ['&p'],
+  }]);
+  assert.doesNotMatch(html, /<img>|<k>|<t>|<b>|<i>/);
+  assert.strictEqual((html.match(/<\/textarea>/g) || []).length, 3);
+});
+
+/**
+ * Настоящая проводка таблицы на поддельном DOM: что пишется в fields, когда
+ * правят ячейку и жмут кнопки, и перерисовывается ли страница.
+ */
+function presetsWiring(value) {
+  const src = sourceOf(/\n {2}function presetRows\(\) \{[\s\S]*?\n {2}\}\n/, 'presetRows')
+    + sourceOf(/\n {2}function setPresets\(rows\) \{[\s\S]*?\n {2}\}\n/, 'setPresets')
+    + sourceOf(/\n {2}function wirePresetsTable\(\) \{[\s\S]*?\n {2}\}\n/, 'wirePresetsTable');
+  const node = dataset => ({
+    dataset, value: '', listeners: {}, focused: false,
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+    focus() { this.focused = true; },
+  });
+  const nodes = {
+    '[data-preset-col]': [node({ presetRow: '1', presetCol: 'model' })],
+    '[data-preset-remove]': [node({ presetRemove: '0' })],
+    '[data-preset-add]': [node({})],
+    '[data-preset-reset]': [node({})],
+  };
+  const calls = { renders: 0, saves: 0 };
+  const added = node({});
+  const ctx = {
+    window: { PickerAsk },
+    fields: { 'ask.presets': value },
+    dirtyFields: new Set(),
+    page: {
+      querySelectorAll: selector => nodes[selector] || [],
+      querySelector: () => added,
+    },
+    renderPage: () => { calls.renders += 1; },
+    scheduleAutosave: () => { calls.saves += 1; },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${src}\nwirePresetsTable();`, ctx, { filename: 'settings.html' });
+  const fire = (selector, type, text) => {
+    const target = nodes[selector][0];
+    if (text !== undefined) target.value = text;
+    target.listeners[type]();
+  };
+  return { ctx, calls, fire, added, rows: () => ctx.fields['ask.presets'] };
+}
+
+test('правка ячейки превращает null в полный список и не перерисовывает таблицу', () => {
+  const before = JSON.stringify(PickerAsk.DEFAULT_PRESETS);
+  const t = presetsWiring(null);
+  t.fire('[data-preset-col]', 'input', 'son');
+  assert.strictEqual(t.rows().length, PickerAsk.DEFAULT_PRESETS.length);
+  assert.strictEqual(t.rows()[1].model, 'son');
+  assert.ok(t.ctx.dirtyFields.has('ask.presets'));
+  assert.deepStrictEqual(t.calls, { renders: 0, saves: 1 }, 'перерисовка на вводе увела бы курсор');
+  assert.strictEqual(JSON.stringify(PickerAsk.DEFAULT_PRESETS), before, 'встроенный список не правится');
+});
+
+test('Add, удаление строки и Reset перерисовывают таблицу', () => {
+  const add = presetsWiring(null);
+  add.fire('[data-preset-add]', 'click');
+  assert.strictEqual(add.rows().length, PickerAsk.DEFAULT_PRESETS.length + 1);
+  assert.strictEqual(JSON.stringify(add.rows().at(-1)), '{}');
+  // Пустую строку сохранять нечем: автосохранение дало бы отказ на ровном месте.
+  assert.deepStrictEqual(add.calls, { renders: 1, saves: 0 });
+  assert.ok(add.added.focused, 'курсор встаёт в имя новой строки');
+
+  const remove = presetsWiring(null);
+  remove.fire('[data-preset-remove]', 'click');
+  assert.strictEqual(remove.rows()[0].name, 'router');
+  assert.deepStrictEqual(remove.calls, { renders: 1, saves: 1 });
+
+  const reset = presetsWiring([{ name: 'mine' }]);
+  reset.fire('[data-preset-reset]', 'click');
+  assert.strictEqual(reset.rows(), null);
+  assert.ok(reset.ctx.dirtyFields.has('ask.presets'));
+  assert.deepStrictEqual(reset.calls, { renders: 1, saves: 1 });
+});
+
+test('renderPage подключает таблицу пресетов', () => {
+  const render = SETTINGS_HTML.split('function renderPage() {')[1];
+  assert.match(render, /wirePresetsTable\(\);/);
+});
+
+test('негодный пресет под автосохранением не пишется', async () => {
+  const config = { sshHost: 'host' };
+  const fields = { ...configToFields(config), 'ask.presets': [{ name: 'mine', effort: 'lowest' }] };
+  const { calls, status } = await persistGeneralTab({ fields, config });
+  assert.ok(!calls.some(c => c.cmd === 'save_config'), 'save_config не должен был позваться');
+  assert.match(status.textContent, /ask\.presets mine: effort/);
 });
