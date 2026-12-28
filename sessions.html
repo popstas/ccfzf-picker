@@ -231,7 +231,7 @@
         body.ask { border-radius: 4px; }
         body.ask > :is(#search, #list, #answers, #message, #statusline) { display: none !important; }
         /* Окно Answer списка не показывает — и кнопки про список в нём мертвы. */
-        body.answers-window :is(#sort-control, #status-checks, #wide-button, #tree-button, #child-rows-button, #cards-button, #usage-block) { display: none !important; }
+        body.answers-window :is(#sort-control, #status-checks, #wide-button, #tree-button, #child-rows-button, #chat-button, #cards-button, #usage-block) { display: none !important; }
         #ask { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; font-size: 14px; line-height: 1.45; }
         #ask[hidden], #ask-err[hidden], #ask-menu[hidden] { display: none; }
         #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
@@ -558,7 +558,7 @@
         #wide-button.on, #tree-button.on, #child-rows-button.on, #bell-button.on, #pin-button.on, #cards-button.on { color: var(--fg-strong); }
         /* Рисунок в ряду знаков: опускается к базовой линии соседних глифов,
            иначе стоял бы выше `⛶` и `⚙`. */
-        #tree-button svg, #child-rows-button svg, #bell-button svg, #pin-button svg, #cards-button svg { vertical-align: -2px; }
+        #tree-button svg, #child-rows-button svg, #bell-button svg, #pin-button svg, #cards-button svg, #chat-button svg { vertical-align: -2px; }
         /* Кнопка вида: в списке — карточки, в карточках — строки. Сортировка в
            карточках по дате создания, переключатель прячется. */
         #cards-button .cv-list, #cards-button.on .cv-cards { display: none; }
@@ -1470,6 +1470,8 @@
   <!-- Строки детей head: full → compact → minimal по кругу. Знак — тот же
        мотив, что `↳` у строк субагентов; вид и подпись ставит paintToggles. -->
   <span id="child-rows-button" class="icon-button"><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 1.5v5h9M9.5 4L12 6.5 9.5 9"/><path class="cr-full" d="M4 11h9M4 14h9"/><path class="cr-compact" d="M4 12.5h9"/><g class="cr-minimal" fill="currentColor" stroke="none"><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="8.5" cy="12.5" r="1.6"/><circle cx="12.5" cy="12.5" r="1.6"/></g></svg></span>
+  <!-- Окно переписки сессий. Подпись и видимость ставит paintChatButton. -->
+  <span id="chat-button" class="icon-button" hidden><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="10" rx="1.4"/><path d="M2.5 4l5.5 4.6L13.5 4"/></svg></span>
   <!-- Список карточками (`^J`). Подпись и подсветку ставит paintToggles. -->
   <span id="cards-button" class="icon-button"><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="cv-cards"><rect x="2" y="2" width="12" height="5" rx="1.4"/><rect x="2" y="9" width="12" height="5" rx="1.4"/></g><path class="cv-list" d="M2 4h12M2 8h12M2 12h12"/></svg></span>
   <!-- Справа и последним: это не часть ряда галок, а выход в другое окно. -->
@@ -2327,6 +2329,7 @@ let commentRow = null;
   const pinButton = document.getElementById('pin-button');
   const treeButton = document.getElementById('tree-button');
   const cardsButton = document.getElementById('cards-button');
+  const chatButton = document.getElementById('chat-button');
   const childRowsButton = document.getElementById('child-rows-button');
   const bellButton = document.getElementById('bell-button');
   const menuHint = document.getElementById('menu-hint');
@@ -2464,6 +2467,46 @@ const infoBackdrop = document.getElementById('info-backdrop');
     toggleCards();
   });
 
+  chatButton.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openChat();
+  });
+
+  /** Есть ли здесь окно переписки: на маке и телефоне — нет. */
+  function chatHere() {
+    return PICKER_OS !== 'macos' && !phoneList();
+  }
+
+  function openChat() {
+    invoke('chat_open').catch(err => showNotice(String(err)));
+  }
+
+  /** `CHAT_KEY` в списке. Зовётся после настроенных действий: свой хоткей на этой комбинации важнее. */
+  function chatShortcut(e) {
+    const { CHAT_KEY, parseHotkey, matchesHotkey } = window.ActionHotkey;
+    if (ROLE !== 'picker' || !chatHere() || !matchesHotkey(e, parseHotkey(CHAT_KEY))) return false;
+    e.preventDefault();
+    if (!e.repeat) {
+      openChat();
+      globalThis.used?.('chat.open');
+    }
+    return true;
+  }
+
+  /** Кнопка окна переписки; подсказка не обещает комбинацию, занятую своим хоткеем. */
+  function paintChatButton() {
+    const { CHAT_KEY, chatKeyFree } = window.ActionHotkey;
+    chatButton.hidden = !chatHere();
+    chatButton.title = chatKeyFree(CONFIG.actions, CONFIG.closeSessionKey) ? `Messages (${CHAT_KEY})` : 'Messages';
+  }
+
+  /** Имя сессии в тексте Answer и в окне переписки: только поднять. */
+  function raiseNamed(id) {
+    // Не `openSession`: по устаревшей ссылке он открыл бы терминал.
+    const row = askLiveRows().find(r => r.id === id && rowCanFocus(r));
+    focusSession(row || { id }, true);
+  }
+
   // Через regroup, а не render: в карточках у живых другой порядок (fifo).
   function toggleCards() {
     cards = !cards;
@@ -2584,6 +2627,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function applyStatusline() {
     sortControl.hidden = !CONFIG.statusline.sortControl;
     menuHint.hidden = !CONFIG.statusline.menuHint;
+    paintChatButton();
     paintUsage();
   }
 
@@ -2632,11 +2676,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // uiToggles, не toggles: тот плоский и не помнит ось statusline — запись
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
-    // `view` — поле окна View: `ownedUi` его отсюда не шлёт.
+    // `view` и `chat` — поля окон View и переписки: `ownedUi` их отсюда не шлёт.
     invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave({
       sort: sortMode, toggles: uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, cards,
       answersZoom, pin, ask: askUi, childRows, answersDrafts,
-      view: null,
+      view: null, chat: null,
     })) })
       .catch((e) => {
         error = String(e);
@@ -6579,10 +6623,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if ((!url && !path && !session && !note) || second || (!((path || note) && e.shiftKey) && String(window.getSelection()))) return;
       globalThis.used?.('answers.link');
       if (session) {
-        // Не `openSession` и только поднять: по устаревшей ссылке оба открыли бы
-        // терминал. Answer при этом остаётся открытым (см. `focusSession`).
-        const row = askLiveRows().find(r => r.id === session && rowCanFocus(r));
-        focusSession(row || { id: session }, true);
+        // Answer при этом остаётся открытым (см. `focusSession`).
+        raiseNamed(session);
         return;
       }
       const opened = note ? invoke('open_note', { vault, note })
@@ -7936,6 +7978,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       askStrongModel: CONFIG.ask.strongModel,
       annotateKey: CONFIG.annotateKey,
       closeSessionKey: CONFIG.closeSessionKey,
+      chatHere: chatHere(),
+      chatKeyFree: window.ActionHotkey.chatKeyFree(CONFIG.actions, CONFIG.closeSessionKey),
       projects: projectRows,
       hotkeysTaken,
     });
@@ -9862,6 +9906,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       runAction(rows[active], configured.id);
       return;
     }
+    if (chatShortcut(e)) return;
     // Tab — назвать проект в строке поиска под промпт (`tabToProject`).
     // preventDefault всегда, и на строке сессии тоже: иначе webview увёл бы
     // фокус из поиска, и набор после этого проваливался бы в никуда — тот же
@@ -10390,6 +10435,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
     // Клик по имени сессии в Answer; приходит после `picker-shown`.
     await listen('picker-select', (event) => selectSession(event.payload));
+
+    // Клик по имени в окне переписки (`chat_focus`); список при этом не показывается.
+    await listen('chat-focus', (event) => raiseNamed(event.payload));
 
     // Окно Answer: хоткей ответов и входы из списка. Кадр спрашивается заново
     // на каждый раз, прошлый мог устареть, пока окно было скрыто.

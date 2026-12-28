@@ -359,6 +359,7 @@ function makeKeydownPage(overrides = {}) {
     menuOpen: false,
     answersState: null,
     askKeydown: () => false,
+    chatShortcut: () => false,
     answersKeydown: () => false,
     isKeysHotkey: () => false,
     runAction: (row, id) => log.actions.push({ row, id }),

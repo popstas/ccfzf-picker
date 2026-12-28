@@ -41,6 +41,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     childRows: 'full',
     view: { zoom: 100 },
     cards: false,
+    chat: { related: false, zoom: 100 },
   });
   assert.deepStrictEqual(normalizeUiState(null, DEFAULTS), normalizeUiState({}, DEFAULTS));
   assert.deepStrictEqual(normalizeUiState('мусор', DEFAULTS), normalizeUiState({}, DEFAULTS));
@@ -67,6 +68,7 @@ test('сохранённый вид возвращается как был', () 
     childRows: 'minimal',
     view: { zoom: 120 },
     cards: true,
+    chat: { related: true, zoom: 110 },
   };
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
 });
@@ -171,7 +173,7 @@ test('в файл уходит ровно то, что читается обра
       order: { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
       hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off',
       ask: { zoom: 100, drafts: {}, pending: [] }, childRows: 'full', answersDrafts: [],
-      view: { zoom: 100 }, cards: false });
+      view: { zoom: 100 }, cards: false, chat: { related: false, zoom: 100 } });
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.
@@ -406,12 +408,13 @@ test('черновик ответов: изменённый уходит в ко
 
 test('окна пишут в ui.json только своё, а вместе — всё', () => {
   const all = Object.keys(saveArgs('name', {}, false));
-  const parts = ['picker', 'ask', 'answers', 'view'].map((r) => Object.keys(ownedUi(r, saveArgs('name', {}, false))));
+  const parts = ['picker', 'ask', 'answers', 'view', 'chat'].map((r) => Object.keys(ownedUi(r, saveArgs('name', {}, false))));
   assert.deepStrictEqual(parts.flat().sort(), all.slice().sort());
   assert.strictEqual(new Set(parts.flat()).size, parts.flat().length, 'ключ у двух окон сразу');
   assert.deepStrictEqual(parts[1], ['ask']);
   assert.deepStrictEqual(parts[2].sort(), ['answersDrafts', 'answersZoom']);
   assert.deepStrictEqual(parts[3], ['view']);
+  assert.deepStrictEqual(parts[4], ['chat']);
 });
 
 test('окно настроек чужих черновиков и pin не пишет', () => {

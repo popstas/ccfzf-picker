@@ -74,6 +74,15 @@ test('каждый id, записанный страницей буквальн�
   assertKnown(calls.flatMap(c => all(c, /'((?:[a-z]+\.[a-z-]+))'/g)), 'вызовы used');
 });
 
+test('окно переписки: кнопка, клавиша и вызовы страницы есть в каталоге', () => {
+  const ids = all(read('chat.html'), /used\('((?:[a-z]+\.[a-z-]+))'/g);
+  assert.deepStrictEqual([...new Set(ids)].sort(), ['chat.focus', 'chat.related', 'chat.search']);
+  assertKnown(ids, 'вызовы used окна переписки');
+  assert.strictEqual(Features.STATUS_BUTTONS['chat-button'], 'chat.open');
+  assert.match(SESSIONS_HTML, /used\?\.\('chat\.open'\)/);
+  assertKnown(['chat.open'], 'открытие');
+});
+
 test('имена действий и типов пользователя в id не попадают', () => {
   const configured = [{ id: 'editor' }, { id: 'open-my-project' }];
   assert.strictEqual(Features.featureOf('open-my-project', configured), 'custom-action');

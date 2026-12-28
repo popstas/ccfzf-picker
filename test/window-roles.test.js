@@ -361,3 +361,78 @@ test('на телефоне кружок ребёнка только показ�
   await flush();
   assert.deepStrictEqual(p.commands(), []);
 });
+
+const ActionHotkey = require('../frontend-src/action-hotkey');
+const chatPress = { code: 'KeyM', ctrlKey: true, shiftKey: true, altKey: false, metaKey: false };
+
+/** Прогнать `chatShortcut` страницы: что ушло в Rust и погашено ли событие. */
+function pressChat({ role = 'picker', os = 'windows', phone = false, event = chatPress } = {}) {
+  const { list, invoke } = calls();
+  let prevented = false;
+  const ctx = run({
+    ROLE: role, PICKER_OS: os, phoneList: () => phone, invoke, showNotice: () => {},
+    window: { ActionHotkey },
+  }, 'chatHere', 'openChat', 'chatShortcut');
+  const taken = ctx.chatShortcut({ ...event, preventDefault: () => { prevented = true; } });
+  return { list, taken, prevented };
+}
+
+test('клавиша окна переписки названа один раз', () => {
+  assert.strictEqual(ActionHotkey.CHAT_KEY, 'Ctrl+Shift+M');
+  assert.ok(!SESSIONS_HTML.includes("'Ctrl+Shift+M'"), 'страница берёт клавишу из CHAT_KEY');
+});
+
+test('клавиша открывает окно переписки только из списка на компьютере, где оно есть', () => {
+  const open = [['chat_open', undefined]];
+  assert.deepStrictEqual(pressChat(), { list: open, taken: true, prevented: true });
+  assert.deepStrictEqual(pressChat({ os: 'linux' }).list, open);
+  for (const off of [{ role: 'answers' }, { role: 'ask' }, { os: 'macos' }, { phone: true }, { event: { ...chatPress, shiftKey: false } }]) {
+    assert.deepStrictEqual(pressChat(off), { list: [], taken: false, prevented: false }, JSON.stringify(off));
+  }
+  assert.deepStrictEqual(pressChat({ event: { ...chatPress, repeat: true } }).list, [], 'автоповтор');
+});
+
+test('свой хоткей человека на той же комбинации важнее клавиши переписки', () => {
+  const at = text => { const i = SESSIONS_HTML.indexOf(text); assert.ok(i > 0, text); return i; };
+  const chat = at('if (chatShortcut(e)) return;');
+  assert.ok(at('CONFIG.actions.find(a => matchesHotkey(e, a.parsedHotkey))') < chat);
+  assert.ok(at('if (closeKey && matchesHotkey(e, closeKey))') < chat);
+  // Занятая комбинация не обещается ни подсказкой кнопки, ни справочником.
+  assert.strictEqual(ActionHotkey.chatKeyFree([], 'Control+W'), true);
+  assert.strictEqual(ActionHotkey.chatKeyFree([{ hotkey: 'Shift+Ctrl+M' }], 'Control+W'), false);
+  assert.strictEqual(ActionHotkey.chatKeyFree([], 'Control+Shift+M'), false);
+});
+
+test('кнопка переписки: подсказка с клавишей, на маке и телефоне её нет', () => {
+  const paint = (os, actions = [], phone = false) => {
+    const chatButton = {};
+    run({
+      PICKER_OS: os, ROLE: 'picker', phoneList: () => phone, chatButton,
+      CONFIG: { actions, closeSessionKey: 'Control+W' }, window: { ActionHotkey },
+    }, 'chatHere', 'paintChatButton').paintChatButton();
+    return chatButton;
+  };
+  assert.deepStrictEqual(paint('windows'), { hidden: false, title: 'Messages (Ctrl+Shift+M)' });
+  assert.deepStrictEqual(paint('windows', [{ hotkey: 'Ctrl+Shift+M' }]), { hidden: false, title: 'Messages' });
+  assert.strictEqual(paint('macos').hidden, true);
+  assert.strictEqual(paint('windows', [], true).hidden, true);
+  assert.match(SESSIONS_HTML, /chatButton\.addEventListener\('click'[\s\S]{0,120}?openChat\(\)/);
+  const [button, cards] = ['<span id="chat-button"', '<span id="cards-button"'].map(t => SESSIONS_HTML.indexOf(t));
+  assert.ok(button > 0 && button < cards, 'кнопка стоит слева от карточек');
+  assert.strictEqual(SESSIONS_HTML.slice(button, cards).match(/<span id="/g).length, 1);
+  assert.match(SESSIONS_HTML, /body\.answers-window :is\([^)]*#chat-button[^)]*\)/);
+});
+
+test('клик по имени в переписке поднимает окно тем же кодом, что имя в Answer', () => {
+  const raised = [];
+  const ctx = run({
+    askLiveRows: () => [{ id: 's1', far: true }, { id: 's1', here: true }],
+    rowCanFocus: row => Boolean(row.here),
+    focusSession: (row, raiseOnly) => raised.push([{ ...row }, raiseOnly]),
+  }, 'raiseNamed');
+  ctx.raiseNamed('s1');
+  ctx.raiseNamed('s2');
+  assert.deepStrictEqual(raised, [[{ id: 's1', here: true }, true], [{ id: 's2' }, true]]);
+  assert.match(SESSIONS_HTML, /listen\('chat-focus', \(event\) => raiseNamed\(event\.payload\)\)/);
+  assert.match(SESSIONS_HTML, /if \(session\) \{[\s\S]{0,300}?raiseNamed\(session\);/);
+});

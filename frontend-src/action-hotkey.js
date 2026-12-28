@@ -153,6 +153,19 @@
     ...BUILTIN_MODE_KEYS,
   ];
 
+  /**
+   * Клавиша окна переписки — названа здесь одна: по ней и ветка списка, и
+   * подсказка кнопки, и справочник. Не в `BUILTIN_SHORTCUTS`: та форма — «один
+   * Ctrl или Cmd», а настроенный человеком хоткей на этой комбинации выигрывает.
+   */
+  const CHAT_KEY = 'Ctrl+Shift+M';
+
+  /** Не занята ли `CHAT_KEY` своим действием или клавишей закрытия сессии. */
+  function chatKeyFree(actions, closeSessionKey) {
+    const chat = comboKey(CHAT_KEY);
+    return ![...(actions || []).map(a => a.hotkey), closeSessionKey].some(h => comboKey(h) === chat);
+  }
+
   /** Буквы, занятые окном пикера при одном Ctrl или Cmd. */
   const RESERVED_CODES = BUILTIN_SHORTCUTS.map(s => s.code);
 
@@ -426,7 +439,7 @@
   const DEFAULT_CLOSE_SESSION_KEY = 'Control+W';
 
   return {
-    BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES, DEFAULT_ANNOTATE_KEY, DEFAULT_CLOSE_SESSION_KEY, comboKey,
+    BUILTIN_ACTION_KEYS, BUILTIN_SHORTCUTS, RESERVED_CODES, DEFAULT_ANNOTATE_KEY, DEFAULT_CLOSE_SESSION_KEY, CHAT_KEY, chatKeyFree, comboKey,
     parseHotkey, parseAnnotateKey, parseCloseSessionKey, formatHotkey, builtinGlyph, isReserved, matchesHotkey, menuKeys,
     comboFromEvent, heldModifiers, resizeOfEvent,
   };
