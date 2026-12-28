@@ -207,6 +207,19 @@ a Mac). Tabs on the left, the page on the right.
   remote one. Folder-opening actions are shown, but are edited only in
   `config.yaml`.
 
+## Messages window
+
+The [Messages window](interface.md#messages-window) has no tab here either.
+
+- `pickerSize.chat` — `width`, `height` of the window, like
+  `pickerSize.view`; `0` is the default, 70% of the screen wide and 85% high.
+  `Alt`+arrows in the window write them.
+- `view.keepMinutes` (**View** tab) also says how long the hidden Messages
+  window is kept.
+- **All** / **Unrelated only** and the text size are chosen in the window and
+  kept in `ui.json` (`chat`).
+- Its key in the list, `Ctrl+Shift+M`, is not configurable.
+
 ## Task window
 
 The [task window](interface.md#task-window) has no tab here; three `config.yaml`
