@@ -944,27 +944,46 @@ reaches such a project.
   A project that has no text of its own takes over what is typed.
 - The buttons under the field are **modifiers**: each adds its command after the
   text (`/create-task`, `/brainstorming`, `/head-session …`), one toggle per
-  `Alt+digit`. `background` also asks the manager not to bring the new window to
-  the front. Only `autopilot` starts `/head-session`: when it is off (and your
+  `Alt+digit`. Only `autopilot` starts `/head-session`: when it is off (and your
   text has no line of its own starting with `/head-session`), `autoclose` adds
-  `/session-close autoclose` instead and `background` adds nothing. `answer` adds nothing to the text: it starts the session in the
-  background and [opens Answer on its first reply](#answer-opens-by-itself). They return to their defaults after a start. The list is set by
+  `/session-close autoclose` instead. `answer` adds nothing to the text: it
+  starts the session in the background and
+  [opens Answer on its first reply](#answer-opens-by-itself). They return to
+  their defaults after a start. The list is set by
   [`ask.modifiers`](settings.md#task-window) in `config.yaml`.
-- **Presets** for the toggles: **`Ctrl+N`** leaves only `create-task` on (all off
-  in a project that does not show it), **`Ctrl+B`** leaves only `background` and
-  `answer` on, **`Ctrl+F`** turns on every toggle of the project but `answer`,
-  `brainstorming` and `background` together, **`Ctrl+D`** brings the defaults
-  back, **`Ctrl+O`** leaves only `autoclose`, `background` and `answer` on: a
-  quiet task that closes its session when done. Pressing a preset again changes
-  nothing.
+- A session started from this window **does not take the front**
+  ([`ask.background`](settings.md#task-window), on by default). A prompt that
+  calls `/head-session` also gets the word `background`, so the head hides its
+  child sessions too.
+- **Presets** are the column on the right: a set of toggles, a prompt template, a
+  model and an effort in one click. The built-in ones:
+
+  | Preset | Key | Toggles | Prompt | Model | Effort | Projects |
+  |---|---|---|---|---|---|---|
+  | `quick` | `Ctrl+O` | `autoclose`, `answer` | | | | all |
+  | `router` | `Ctrl+R` | `answer` | `/router-sessions <text>` | `opus` | `low` | all |
+  | `new-task` | `Ctrl+N` | `create-task`, `autoclose` | | `sonnet` | `medium` | `home`, `ExpertizeMe` |
+  | `full` | `Ctrl+F` | `create-task`, `brainstorming`, `autopilot`, `autoclose` | | | | all |
+  | `default` | `Ctrl+D` | the defaults | | | | all |
+
+  An empty model or effort means the default of the session host (an older
+  windows11-manager ignores the effort). A click or the key picks a preset; a
+  **double click** picks it and starts the task (an empty field starts nothing).
+  A toggle the preset names but the project does not have stays out. A toggle you press after the preset changes only that toggle: the
+  preset's prompt, model and effort stay. `Ctrl+Enter` and `Ctrl+Shift+Enter`
+  win over the preset's model, its effort stays. The draft remembers the preset;
+  after a start the window goes back to `default`. In a window up to 640 px wide
+  the presets are a wrapping row under the field. The list is edited on the
+  [Task window tab](settings.md#task-window).
 - The keys are not written on the window: hover the **`?`** in its bottom right
   corner to see them all.
 - **The text is never lost by hiding**: each project keeps its own draft. It is
   cleared only when the manager confirms the start; a refusal or a timeout
   leaves it in place and names the reason. If the session does not show up in
   the list within a minute, the next opening brings the text back with a note.
-- The height follows the text, up to 70% of the screen; `Alt+←/→` changes the
-  width, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` the text size. A task is at most 8 KB.
+- The height follows the text, up to 70% of the screen, and is not less than the
+  preset column; `Alt+←/→` changes the width, `Ctrl+=` / `Ctrl+-` / `Ctrl+0`
+  the text size. A task is at most 8 KB.
 
 It needs windows11-manager with an http address for this machine: without one
 the window says so and keeps the text.

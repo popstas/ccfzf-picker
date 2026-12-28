@@ -286,7 +286,7 @@ letters:
 #     - { name: create-task, text: /create-task, key: Alt+1, on: true, projects: [home, ExpertizeMe], icon: create-task }
 #     - { name: brainstorming, text: /brainstorming, key: Alt+2, icon: brainstorming }
 #     - { name: autopilot, text: /head-session autopilot, key: Alt+3, on: true, icon: autopilot }
-#     - { name: autoclose, text: /head-session autoclose, key: Alt+4, on: true, icon: autoclose }
+#     - { name: autoclose, text: /head-session autoclose, alone: /session-close autoclose, key: Alt+4, on: true, icon: autoclose }
 #     - { name: answer, key: Alt+6, background: true, answer: true, icon: answer }
 #   presets:
 #     - { name: quick, key: Ctrl+O, toggles: [autoclose, answer] }

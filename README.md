@@ -271,14 +271,14 @@ and a session opens in the terminal of your choice.
   model in `ask.strongModel`, e.g. `fable`, with no backup; without the key it
   does nothing.
   Toggles under the field (`Alt+1`…) append commands such as `/create-task` or
-  `/brainstorming` and can start the session in the background. Only `autopilot`
-  starts `/head-session`: without it `autoclose` appends
-  `/session-close autoclose` and `background` appends nothing. `answer`
-  (`Alt+6`) also starts it in the background, and its first reply opens the
-  Answer window by itself, without taking the keyboard. `Ctrl+N` leaves only
-  `/create-task` on, `Ctrl+B` only `background` and `answer`, `Ctrl+F` turns on
-  all but `answer`, `Ctrl+D` brings the defaults back, `Ctrl+O` leaves only
-  `autoclose`, `background` and `answer`. `Alt+P`
+  `/brainstorming`. Only `autopilot` starts `/head-session`: without it
+  `autoclose` appends `/session-close autoclose`. `answer` (`Alt+6`) makes the
+  first reply open the Answer window by itself, without taking the keyboard.
+  Presets on the right set the toggles, a prompt template, the model and the
+  effort at once — `quick` (`Ctrl+O`), `router` (`Ctrl+R`), `new-task`
+  (`Ctrl+N`), `full` (`Ctrl+F`), `default` (`Ctrl+D`) — and a double click on
+  one starts the task; edit them on the **Task window** settings tab. The new
+  session does not take the front (`ask.background`, on by default). `Alt+P`
   changes the project, and hovering
   the `?` in the corner lists every key of the window. A combination the picker's
   own hotkey already uses stays with the picker — reach that project through
@@ -455,7 +455,7 @@ sent anywhere - see
 
 The gear in the status line (or `Ctrl+,` / `Cmd+,`) opens a settings window with
 tabs for General, Auto-compact, Statusline, Window popup, Columns, Layout
-panels, Hotkeys, Answers, Task status and Paths.
+panels, Hotkeys, Answers, Task window, Task status and Paths.
 Edits save themselves and apply at once, hotkeys included — no restart.
 
 Note that saving rewrites `config.yaml` in full and **does not preserve its
