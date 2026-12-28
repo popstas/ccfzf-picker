@@ -550,6 +550,38 @@ test('протяжка по варианту и клик, пока ответ у
   assert.deepStrictEqual([drag.ctx.answersState.picks.length, busy.ctx.answersState.picks.length], [0, 0]);
 });
 
+test('выделенное мышью при открытом поле остаётся: фокус в поле не уходит', () => {
+  for (const [cls, detail] of [['ans-opt', 1], ['ans-q', 1], ['ans-q', 2], ['', 1]]) {
+    const { ctx, sent, focused } = typing();
+    ctx.window.getSelection = () => 'выделено';
+    ctx.answersClick(click(cls, { q: '1', letter: 'b' }, detail));
+    assert.deepStrictEqual([sent, focused, ctx.answersState.picks.length], [[], [], 0], `${cls} ${detail}`);
+    assert.deepStrictEqual(sameDraft(ctx), ['s1', 'second'], cls);
+  }
+});
+
+test('Ctrl+C при открытом поле копирует выделенное на странице, прочее возвращает фокус в поле', () => {
+  const press = (selected, code, mods, active) => {
+    const { ctx, focused } = typing();
+    ctx.window.getSelection = () => selected;
+    if (active) ctx.document.activeElement = ctx.answersBox;
+    const e = key(code, 'c', mods);
+    assert.strictEqual(ctx.answersKeydown(e), true);
+    assert.strictEqual(e.prevented, false, code);
+    return focused.length;
+  };
+  const ctrl = { ctrlKey: true };
+  assert.strictEqual(press('выделено', 'KeyC', ctrl), 0);
+  assert.strictEqual(press('выделено', 'Insert', ctrl), 0);
+  assert.strictEqual(press('выделено', 'KeyC', { metaKey: true }), 0);
+  // Без выделения, вставка и просто буква — полю.
+  assert.strictEqual(press('', 'KeyC', ctrl), 1);
+  assert.strictEqual(press('выделено', 'KeyV', ctrl), 1);
+  assert.strictEqual(press('выделено', 'KeyC', {}), 1);
+  // Фокус уже в поле: копирует само поле.
+  assert.strictEqual(press('выделено', 'KeyC', ctrl, true), 0);
+});
+
 test('выделенное в самом поле клик по варианту не глушит', () => {
   // Chrome при фокусе в textarea отдаёт её выделение через window.getSelection().
   const { ctx } = typing();

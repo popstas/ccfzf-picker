@@ -6435,6 +6435,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Правка текста — полю; `^P` и `^R` иначе ушли бы в печать и перезагрузку.
       e.preventDefault();
     } else if (document.activeElement !== box) {
+      // Копируют выделенное на странице: фокус в поле сбросил бы его до копирования.
+      if ((e.ctrlKey || e.metaKey) && /^(KeyC|Insert)$/.test(e.code) && String(window.getSelection())) return;
       box.focus();
     }
   }
@@ -6826,9 +6828,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       const pick = el?.classList.contains('ans-opt') && answersState.frame?.kind === 'choices';
       // До focus: у поля своё выделение, и Chrome отдал бы его как выделение страницы.
-      const drag = !second && !mark && String(window.getSelection());
+      const selected = String(window.getSelection());
+      const drag = !second && !mark && selected;
+      // Выделенное мышью фокус поля сбросил бы, и `^C` копировал бы пустоту.
+      if (pick ? drag : selected && !e.target.closest('button')) return;
       answersBox.focus(pick ? { preventScroll: true } : undefined);
-      if (!pick || drag || sendingThis()) return;
+      if (!pick || sendingThis()) return;
     }
     if (!el) return;
     if (el.classList.contains('md-link')) {
