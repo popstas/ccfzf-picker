@@ -206,8 +206,13 @@ and a session opens in the terminal of your choice.
 - **Steps of the task** — a session that declared its steps with `claude-wt
   steps` shows them as a thin bar under its row or card: done, in progress and
   ahead, each as wide as its share of the task; in Answer the same segments carry
-  their names. The `steps` column in Settings → **Columns** turns them off.
-  Needs a `ccfzf` that reports steps.
+  their names. A line under the name says where it is and how long it took —
+  `Шаг 3 из 5: Пикер, 50%, время: 12:34 из 20:00`: the current step, the share
+  done, the time since the start and the forecast. The time ticks every second
+  and turns amber past the forecast. Under a head with its child circles the bar
+  runs along the bottom of the whole block. The `steps` and `step text` columns
+  in Settings → **Columns** turn the bar and the line off. Needs a `ccfzf` that
+  reports steps and their time.
 - **From a phone** — a small web service on the machine with the sessions serves
   three installable apps: **Answer** to reply to a waiting session, **Ask** to
   type a task and start a session on the PC and **Picker**, the session list.

@@ -1103,3 +1103,11 @@ test('поле steps доезжает до строки разобранным, 
   assert.deepStrictEqual(of(undefined), []);
   assert.deepStrictEqual(of('broken'), []);
 });
+
+test('поле stepsTime доезжает до строки разобранным, негодное — null', () => {
+  const of = stepsTime => buildSessionList({ sessions: [state({ live: true, stepsTime })], seen: {} })[0].stepsTime;
+  assert.deepStrictEqual(of({ startedAt: 1798494000, forecastMin: 40 }),
+    { startedAt: 1798494000, forecastMin: 40, finishedAt: 0 });
+  assert.strictEqual(of(undefined), null);
+  assert.strictEqual(of({ forecastMin: 40 }), null);
+});

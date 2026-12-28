@@ -267,7 +267,8 @@ unclear; a finished task is green.
 
 A session can declare the steps of what it is doing with `claude-wt steps`
 (name and share of the whole task, done or not); the picker only draws them and
-needs a `ccfzf` whose `--state` carries them.
+needs a `ccfzf` whose `--state` carries them (`steps`, and `stepsTime` for the
+time).
 
 - **Bar in the list** — 3 px along the bottom of a row, and of a card from edge
   to edge. A segment per step, as wide as its share: a done step is blue, the one
@@ -275,14 +276,29 @@ needs a `ccfzf` whose `--state` carries them.
   segment shows its number, name, share and state. A finished list stays full
   until a new one is declared. The row keeps its height. Compact child rows have
   the bar too.
-- **No bar** on closed sessions, search hits, zellij rows, the row of child
-  circles, subagent rows and on the phone.
+- **One bar per block** — when a head's row of child circles follows it, the bar
+  stands under the circles (that row is a little taller then). On a card the bar
+  is at the bottom of the whole block: under the circles or the subagent rows
+  glued to the card. In the plain list subagent rows leave it on the head row.
+- **No bar** on closed sessions, search hits, zellij rows and on the phone.
+- **Step line** — a line under the session name (in a card, the last line above
+  the bar): `Шаг 3 из 5: Пикер, 50%, время: 12:34 из 20:00`. The step is the
+  first one not done, the percentage is the sum of the shares of the done steps;
+  a finished list reads `Готово 5 из 5, 100%`. The time runs from the first
+  declaration of the list; `из` is the forecast and is left out when there is
+  none. It ticks every second, turns amber past the forecast and stops when the
+  last step is done; from an hour it reads `1:12:34`. A long name is cut with
+  `…`, the percentage and the time are not; in a narrow row (the line under
+  260 px) only the word `время:` is left out. Without `stepsTime` the line ends at
+  the percentage. No line on closed sessions, search hits, zellij rows, compact
+  child rows and on the phone.
 - **Answer** — the same segments with their names in a line under the pinned
   first line; it scrolls with the text. A name that does not fit ends with `…`
   and is whole on hover. Shown on the phone too. Marking a step done does not
   disturb what you are typing.
-- The `steps` checkboxes `list` and `answer` of Settings → **Columns** turn each
-  of the two off.
+- The `steps` checkboxes `list` and `answer` of Settings → **Columns** turn the
+  bar and the Answer line off; `step text` turns the step line off. They are
+  independent.
 
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. A session is not dimmed

@@ -1762,6 +1762,18 @@ test('колонка steps после last letter: list и answer включен
   }
 });
 
+test('колонка step text после steps: list включена, statusline выключена, оси answer нет', () => {
+  for (const platform of [undefined, 'MacIntel']) {
+    const html = axesHtml(platform);
+    assert.ok(html.indexOf('data-key="showStepText"') > html.indexOf('data-key="showSteps"'), 'строка после steps');
+    const row = rowOf(html, 'showStepText');
+    assert.match(row, />step text</);
+    assert.match(row, /data-axis="list" data-key="\w+" checked/);
+    assert.doesNotMatch(row, /data-axis="statusline" data-key="\w+" checked/);
+    assert.doesNotMatch(row, /data-axis="answer"/);
+  }
+});
+
 test('срок переписки — числовое поле вкладки Columns после autopilotMark', () => {
   const { PAGES } = require('../frontend-src/settings-form');
   const fields = PAGES.find(p => p.id === 'columns').fields;

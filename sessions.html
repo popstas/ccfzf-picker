@@ -670,12 +670,24 @@
         .row:has(> .step-strip) { position: relative; }
         .step-strip {
             position: absolute; left: var(--row-pad); right: var(--row-pad); bottom: 2px;
-            display: flex; gap: 2px; height: 3px;
+            display: flex; gap: 4px; height: 3px;
         }
         .step-strip > .step { flex-basis: 0; min-width: 2px; border-radius: 1px; }
         .step { --step-off: color-mix(in srgb, var(--fg-dim) 28%, transparent); background: var(--step-off); }
         .step-strip > .step.done { background: var(--link); }
         .step-strip > .step.now { background: color-mix(in srgb, var(--link) 42%, var(--step-off)); }
+        /* Полоса под строкой кружков детей head: сама строка растёт, иначе полоса легла бы
+           на кружки, а поля — как у строки head, стоящей уровнем левее. */
+        .row.child-strip:has(> .step-strip) { padding-bottom: 8px; }
+        .row.child-strip > .step-strip { left: calc(var(--row-pad) - var(--dot-size) - var(--row-gap)); }
+        /* Строка текущего шага под именем. Режется название, процент и время — нет;
+           в узкой строке пропадает только слово «время: ». */
+        .step-line { container: step-line / inline-size; display: flex; overflow: hidden; font-size: 12px; color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .step-line .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        .step-line .tm { flex: none; }
+        .step-line .t.late { color: var(--warn); }
+        @container step-line (max-width: 260px) { .step-line .word { display: none; } }
+        .row.card .step-line { margin-top: 3px; }
         .row.stale { opacity: var(--stale-opacity, 0.5); }
         /* Снимает затемнение только наведение. Выбор его снимал тоже — и делал самой
            яркой строкой списка первую попавшуюся: `active` ставится на неё при каждом
@@ -853,11 +865,11 @@
         /* Рамка — вокруг всей склеенной карточки: классы на части ставит paintCardFrames. */
         #list.cards :is(.row, .subagent-row).card-over { border-color: var(--border); }
         #list.cards :is(.row, .subagent-row).card-lit { border-color: var(--link); }
-        /* Полоса шагов — от края до края по низу; углы режет сама карточка. С приклеенными
-           кружками детей низ карточки прямой, и полоса стоит над ними. */
-        #list.cards .row.card:has(> .step-strip) { overflow: hidden; }
-        #list.cards .row.card > .step-strip { left: 0; right: 0; bottom: 0; }
-        #list.cards .row.card > .step-strip > .step { border-radius: 0; }
+        /* Полоса шагов — от края до края по низу блока; углы режет нижняя часть: сама
+           карточка или последняя приклеенная к ней (кружки детей, субагенты). */
+        #list.cards :is(.row.card, .card-part):has(> .step-strip) { position: relative; overflow: hidden; }
+        #list.cards :is(.row.card, .card-part) > .step-strip { left: 0; right: 0; bottom: 0; }
+        #list.cards :is(.row.card, .card-part) > .step-strip > .step { border-radius: 0; }
         #list.cards .row.card .dot { margin-top: 6px; }
         #list.cards .row.card .text { flex: 1 1 0; min-width: 0; }
         #list.cards .row.card .name { font-size: 14px; white-space: nowrap; }
@@ -2005,6 +2017,8 @@
     { key: 'showLastLetter', label: 'last letter', side: 'left' },
     // Шаги задачи сессии: полоса по низу строки и строка с названиями в Answer.
     { key: 'showSteps', label: 'steps', side: 'left' },
+    // Текущий шаг и время строкой под именем; от `steps` не зависит.
+    { key: 'showStepText', label: 'step text', side: 'left' },
     { key: 'showEvent', label: 'events', side: 'right' },
     { key: 'showCost', label: 'cost', side: 'right' },
     { key: 'showContext', label: 'context', side: 'right' },
@@ -2078,6 +2092,7 @@
     showLetters: { list: true, statusline: false, answer: true },
     showLastLetter: { list: true, statusline: false, answer: true },
     showSteps: { list: true, statusline: false, answer: true },
+    showStepText: { list: true, statusline: false },
     showHotkey: { list: true, statusline: false },
     showEvent: { list: false, statusline: false },
     showId: { list: false, statusline: true, answer: false },
@@ -2624,6 +2639,29 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function rowSteps(session) {
     if (!toggles.showSteps || !session.live || session.found || session.kind === 'zellij') return '';
     return window.SessionSteps.stripHtml(session.steps);
+  }
+
+  /** Строка текущего шага: там же, где полоса, но не у сжатой строки ребёнка head. */
+  function rowStepLine(session, compact) {
+    if (compact || !toggles.showStepText || !session.live || session.found || session.kind === 'zellij') return '';
+    return window.SessionSteps.lineHtml(session.steps, session.stepsTime);
+  }
+
+  /**
+   * Время в строках шагов — раз в секунду и сразу после отрисовки списка. Меняет
+   * только текст и класс `late`: строка списка не перерисовывается, выбор и
+   * наведение на месте. Скрытое окно не тикает.
+   */
+  function paintStepTimes() {
+    if (document.visibilityState === 'hidden') return;
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (const el of list.querySelectorAll('.step-line .t')) {
+      const { start, forecast, end } = el.dataset;
+      const { text, late } = window.SessionSteps.timeText(
+        { startedAt: Number(start), forecastMin: Number(forecast), finishedAt: Number(end) }, nowSec);
+      if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle('late', late);
+    }
   }
 
   /** Шаги задачи под шапкой Answer: у живой сессии, по галке answer. `shown` — на узле. */
@@ -3231,7 +3269,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       costHtml(session, toggles.showCost) +
       modelNameHtml(session, toggles.showModel) +
       sessionIdHtml(session, toggles.showId) +
-      `</span></div></div>` + rowSteps(session) + `</div>`;
+      `</span></div>` + rowStepLine(session, compact) + `</div>` + rowSteps(session) + `</div>`;
   }
 
   function sessionItem(session, nowSec) {
@@ -3316,6 +3354,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const body = found ? window.TranscriptSearch.lineHtml(found) :
       (subInMeta ? '' : sub) +
       (projectAndStatus && !compact && !title ? `<div class="cwd">${projectAndStatus}</div>` : '') +
+      // Текущий шаг и время — под проектом.
+      rowStepLine(session, compact) +
       // Последнее письмо переписки — под проектом; у сжатой строки только конверт.
       (compact ? '' : letters.line) +
       // Две строки под карточкой: что спросили и чем ответили. Пустой div
@@ -3662,6 +3702,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Карточек у сессии по одной на окно, а субагенты одни: их строки идут
       // после последней карточки секции.
       const lastCard = new Map(section.rows.map(row => [row.id, row]));
+      // Полоса шагов на блок одна и стоит по низу последней приклеенной части
+      // (строка кружков детей; у карточки ещё и субагенты), а не строки head.
+      let head = null;
+      const sinkSteps = (part) => {
+        const bar = rowSteps(head.row);
+        if (!bar || !head.holds.html.includes(bar)) return;
+        head.holds.html = head.holds.html.replace(bar, '');
+        // Функцией: `$&` в названии шага не подстановка.
+        part.html = part.html.replace(/<\/div>$/, () => `${bar}</div>`);
+        head.holds = part;
+      };
       for (const row of section.rows) {
         if (row.kind === 'block-subhead') {
           items.push(subheadItem(row));
@@ -3672,12 +3723,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
           continue;
         }
         if (row.kind === 'child-strip') {
-          items.push(childStripItem(row, nowSec));
+          const strip = childStripItem(row, nowSec);
+          items.push(strip);
+          if (head) sinkSteps(strip);
           continue;
         }
-        items.push(sessionItem(row, nowSec));
+        const item = sessionItem(row, nowSec);
+        items.push(item);
+        head = { row, holds: item };
         if (lastCard.get(row.id) !== row) continue;
-        items.push(...subagentItems(row, rows.length - 1, tree ? Number(row.treeDepth) || 0 : 0, nowSec));
+        const subs = subagentItems(row, rows.length - 1, tree ? Number(row.treeDepth) || 0 : 0, nowSec);
+        items.push(...subs);
+        if (subs.length && isCard(row)) sinkSteps(subs[subs.length - 1]);
       }
     }
     // Панель — на каждой строке, которую добавила эта секция, и в обеих
@@ -3948,6 +4005,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       renderNarrow(sections, nowSec, items);
       syncList(items);
     }
+    paintStepTimes();
     // Отказ показывается и поверх непустого списка: строки в нём с прошлого
     // удачного опроса, и молчать о том, что свежих больше не приходит, нельзя.
     if (notice) {
@@ -10837,6 +10895,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       error = String(e);
     }
     setInterval(paintUsage, 60 * 1000);
+    setInterval(paintStepTimes, 1000);
+    document.addEventListener('visibilitychange', paintStepTimes);
     if (ROLE === 'answers') {
       setInterval(quietBeat, 1000);
       await listen('deck-do', (event) => onDeck(event.payload));
