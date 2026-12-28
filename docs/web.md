@@ -118,7 +118,8 @@ keyboard starts a new line.
 - It opens on the last project (the first one in the list on the first run); tap
   the project name to change it. The text of each project is kept as a draft,
   also when Android closes the app.
-- `/` suggests the skills of the project and `@` the live sessions; tap to insert.
+- `/` suggests the skills of the project and `@` the live sessions (after a command
+  with its own list, such as a Telegram skill, its usernames); tap to insert.
 - The modifiers and the presets are the built-in ones, and the start is always
   hidden: `ask.modifiers`, `ask.presets` and `ask.background` of the PC's
   `config.yaml` are not read on the phone.

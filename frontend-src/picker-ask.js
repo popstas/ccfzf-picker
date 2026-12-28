@@ -344,18 +344,40 @@
   const filterApi = () => (typeof module === 'object' && module.exports
     ? require('./picker-filter') : globalThis.PickerFilter);
 
-  /** Набранное целиком, потом имена с этого начала, потом с вхождением; внутри групп — порядок ccfzf. */
-  function matchCommands(skills, query) {
+  /** Набранное целиком, потом имена с этого начала, потом с вхождением, потом совпал только `textOf`; внутри групп — порядок на входе. */
+  function matchByName(items, query, textOf = () => '') {
     const { swapLayout } = filterApi();
     const q = query.toLowerCase();
     const queries = [q, swapLayout(q)].filter((v, i) => i === 0 || v);
-    const rank = ({ name }) => {
-      const low = name.toLowerCase();
+    const rank = item => {
+      const low = item.name.toLowerCase();
       if (queries.includes(low)) return 0;
       if (queries.some(v => low.startsWith(v))) return 1;
-      return queries.some(v => low.includes(v)) ? 2 : 3;
+      if (queries.some(v => low.includes(v))) return 2;
+      const text = textOf(item).toLowerCase();
+      return queries.some(v => text.includes(v)) ? 3 : 4;
     };
-    return skills.filter(s => rank(s) < 3).sort((a, b) => rank(a) - rank(b));
+    return items.filter(i => rank(i) < 4).sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** Команды под `/`: по имени, порядок ccfzf. */
+  const matchCommands = (skills, query) => matchByName(skills, query);
+
+  /** Логины под `@`: по логину и имени человека, порядок файла. */
+  const matchNames = (items, query) => matchByName(items, query, i => i.description || '');
+
+  /**
+   * Списки логинов для `@`: по последней `/команде` перед `start`. Команда —
+   * имя из `skills` в начале строки или после пробела, так что `/tmp` не она.
+   */
+  function mentionItems(mentions, skills, text, start) {
+    const known = new Set((skills || []).map(s => s.name));
+    const command = [...text.slice(0, start).matchAll(/(?:^|\s)\/([^\s/]+)(?=\s|$)/g)]
+      .map(m => m[1]).filter(name => known.has(name)).pop();
+    // Повтор логина в двух записях дал бы две строки с одним ключом, и стрелки застревали бы.
+    const seen = new Set();
+    return (mentions || []).filter(m => m.after.includes(command)).flatMap(m => m.items)
+      .filter(({ name }) => !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()));
   }
 
   /**
@@ -393,7 +415,7 @@
   }
 
   return {
-    commandAt, mentionAt, matchCommands, matchMentions, insertCommand,
+    commandAt, mentionAt, matchCommands, matchMentions, mentionItems, matchNames, insertCommand,
     AUTOPILOT_SHAPE, ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, buildPrompt,
     EFFORTS, DEFAULT_PRESETS, normalizePresets, visiblePresets, presetOn, presetByCode,
     isBackground, opensAnswer, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
