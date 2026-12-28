@@ -105,6 +105,7 @@ test('Enter, клик и итог Answer называют фичу из ката
   assert.strictEqual(Features.answersFeature({ state: {} }, true), '', 'Ctrl+Enter без отправки (открыл поле) — не stay');
   assert.strictEqual(Features.answersFeature({ seen: 'a', go: 'next' }), 'answers.seen');
   assert.strictEqual(Features.answersFeature({ state: {} }), '', 'выбор варианта без отправки не пишется');
+  assert.strictEqual(Features.answersFeature({ state: {}, mark: true }), 'answers.mark', 'метка Shift пишется');
 });
 
 test('действие через runAction пишется один раз, неприменимое — ни разу', () => {

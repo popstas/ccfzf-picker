@@ -116,7 +116,9 @@ and a session opens in the terminal of your choice.
   `Alt+Win+F10` shows that session first — a waiting one that was seen is marked
   unread, a working one is not; if it has nothing to answer (already answered), the order is
   the usual one. Pick options with digits, letters or the mouse (`↑↓` moves
-  between questions); Enter or **Send** types the answer into its WezTerm
+  between questions); `Shift` with a digit, letter or click marks that pick as a
+  question the agent should have decided itself (`1a!`) and never sends by
+  itself; Enter or **Send** types the answer into its WezTerm
   window. `Ctrl+Enter` (or `Ctrl`+click on **Send** or on the last option) sends
   and stays on the session, and its next answer appears by itself. Answered questions fade except the current one, so the ones left stand
   out (**Dim answered questions** on the Answers settings tab, on by default);

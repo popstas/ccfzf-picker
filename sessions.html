@@ -6715,12 +6715,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Двойное нажатие по варианту слово под курсором не выделяет: выделение
    * нужно только для комментария, а двойной клик здесь — выбор и отправка.
    * Одиночное нажатие и протяжка не трогаются, текст вопроса и `message` — тоже.
-   * Shift по пути и заметке — это «открыть», а не продление выделения.
+   * Shift по пути и заметке — это «открыть», а по варианту — метка `!`, а не
+   * продление выделения.
    */
   function answersMouseDown(e) {
     if (e.target.closest('.ans-copy') || e.target.closest('.ans-compact')
       || (e.detail > 1 && e.target.closest('.ans-opt'))
-      || (e.shiftKey && e.target.closest('.md-link[data-path], .md-link[data-note]'))) e.preventDefault();
+      || (e.shiftKey && e.target.closest('.ans-opt[data-letter], .md-link[data-path], .md-link[data-note]'))) e.preventDefault();
   }
 
   /** Галочка ставится классом на живом узле: разметка `render()` та же, панель не переписывается. */
@@ -6758,6 +6759,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     const el = e.target.closest('.ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    // Shift по варианту с буквой — метка (в диалоге букв нет, там всё по-прежнему).
+    // Выделения он не тянет (mousedown погашен), и прежнее выделенное клику не помеха.
+    const mark = e.shiftKey && !!el?.classList.contains('ans-opt') && !!el.dataset.letter;
     // При открытом поле мышь только выбирает вариант: Send ушёл бы без набираемого,
     // прочее возвращает фокус в поле. `?` того же вопроса у поля уточнения отправляет,
     // как Enter (Стас 26.12).
@@ -6769,7 +6773,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       const pick = el?.classList.contains('ans-opt') && answersState.frame?.kind === 'choices';
       // До focus: у поля своё выделение, и Chrome отдал бы его как выделение страницы.
-      const drag = !second && String(window.getSelection());
+      const drag = !second && !mark && String(window.getSelection());
       answersBox.focus(pick ? { preventScroll: true } : undefined);
       if (!pick || drag || sendingThis()) return;
     }
@@ -6855,11 +6859,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Протяжка по тексту — выделение, а не выбор. Кнопки это не касается: клик
     // по ней выделения не снимает, и выделенный комментарий глушил бы Send.
     // Второй клик двойного слово выделил бы сам, если бы mousedown не погасил.
-    if (!send && !second && !answersDraft && String(window.getSelection())) return;
+    if (!send && !second && !mark && !answersDraft && String(window.getSelection())) return;
     const num = v => (v === undefined ? undefined : Number(v));
     const stay = !!(e.ctrlKey || e.metaKey);
     const target = {
       send,
+      mark,
       // С полем уточнения ответ не уходит — Ctrl+клику остаётся выбор.
       stay: stay && !answersDraft?.clarify,
       q: num(el.dataset.q),

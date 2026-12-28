@@ -504,6 +504,19 @@ question would then be pushed off screen). In an AskUserQuestion dialog a
 digit or a click picks the option at once. `Ctrl+R` refreshes the open
 answer in place: picks and scroll stay if the questions have not changed.
 
+**`Shift` marks a pick** as a question the agent should have decided by itself:
+`Shift` with a digit, a letter or a click picks the option, marks it and moves
+on, and the answer line reads `1a! 2b`. `Shift` by itself never sends — not on
+the last question, not on the only one, not on a repeat: `Shift` on a marked
+option takes the mark off and keeps the pick. Once every question is answered,
+the last picked option pressed again without `Shift` sends as usual, mark
+included; any other press of a marked option without `Shift` drops the mark. The
+mark travels with the answer and windows11-manager types it as `1a!` (an older
+one types `1a`). There is no mark in an AskUserQuestion dialog (a digit or a
+click still sends at once there), on your own answer to a question, on the phone
+or from the deck. `Shift+7` in a Russian layout stays `?`; pick the seventh
+option by its letter or a click there.
+
 Options stay clickable while a comment or own-answer field is open: the click
 picks, and the field keeps its text and focus. A click that sends (a double
 click, `Ctrl`+click on the last unanswered question, the picked option again)
