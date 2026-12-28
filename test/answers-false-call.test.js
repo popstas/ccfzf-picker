@@ -140,7 +140,7 @@ function page({ frame = review(), rows = [], reply = () => Promise.resolve({ ok:
     shownModeAndQuery: () => ({ mode: 'answers' }),
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'answersRow', 'seenFromAnswers', 'reportFalseCall', 'goToNeighbour',
+  vm.runInContext(['notesNow', 'sendingThis', 'answersRow', 'seenFromAnswers', 'reportFalseCall', 'goToNeighbour', 'lastInQueue',
     'applyAnswers', 'answersKeydown', 'answersClick', 'openAnswers'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, key, mods = {}) => ctx.answersKeydown({ code, key, preventDefault() {}, ...mods });

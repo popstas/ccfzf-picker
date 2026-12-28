@@ -500,6 +500,10 @@
             + 'Default keeps the height of the list.' },
         { id: 'answersAfterSend', label: 'After an answer is sent', type: 'choice',
           default: 'next', options: ANSWERS_AFTER_SEND },
+        { id: 'answersPersistent', label: 'Keep the window open when nobody is waiting', type: 'bool',
+          default: false,
+          hint: 'Answers mode stays on a “nobody is waiting” panel and shows a new question by itself; '
+            + 'Esc closes it. “Close the window” after sending still closes.' },
         { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
           default: true,
           hint: 'Answers mode also offers sessions whose questions you have already looked at.' },

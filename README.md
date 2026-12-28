@@ -227,7 +227,9 @@ and a session opens in the terminal of your choice.
 - **Review finished sessions in one place** (Windows) — a session that finished
   a turn without questions shows up in answers mode with the full text of its last
   reply. `q` marks the session seen (everywhere in this mode) and moves to the next
-  one — on the last one it closes the window; Tab only browses and leaves it unseen.
+  one — on the last one it closes the window (or, with **Keep the window open when
+  nobody is waiting** on the Answers settings tab, stays on a `nobody is waiting` panel
+  where the next question shows up by itself); Tab only browses and leaves it unseen.
   `w` ends a session that is not working (`claude-wt session end` on the aggregator
   machine) and moves on the same way; `e` brings the session's window forward and leaves the panel open;
   `s` snoozes the session for a chosen time, marks it seen and moves on.

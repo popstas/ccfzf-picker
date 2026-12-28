@@ -167,7 +167,7 @@ function page(frame, { rows = [{ id: 's1', label: 'row one', cwd: '/p' }], seenF
   vm.createContext(ctx);
   assert.ok(KEYDOWN, 'обработчик keydown не найден в sessions.html');
   assert.ok(CODE_TO_ACTION, 'CODE_TO_ACTION не найден в sessions.html');
-  vm.runInContext(CODE_TO_ACTION[0] + ['markSeen', 'markSeenNow', 'sendMark', 'actionIconHtml', 'showMenu', 'menuBack', 'runAction', 'notesNow', 'sendingThis', 'answersRow', 'goToNeighbour', 'applyAnswers', 'answersKeydown',
+  vm.runInContext(CODE_TO_ACTION[0] + ['markSeen', 'markSeenNow', 'sendMark', 'actionIconHtml', 'showMenu', 'menuBack', 'runAction', 'notesNow', 'sendingThis', 'answersRow', 'goToNeighbour', 'lastInQueue', 'applyAnswers', 'answersKeydown',
     'snoozeRow', 'closeMenu', 'renderSnoozeMenu', 'openAnswersSnooze', 'snoozeFromMenu', 'nextAfterSnooze',
     'openSnoozeCustom', 'runMenuAction', 'moveMenu'].map(sourceOf).join('\n') + KEYDOWN[0], ctx, { filename: 'sessions.html' });
   const press = (code, k = code, mods = {}) => {
