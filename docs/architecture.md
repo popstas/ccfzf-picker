@@ -5,6 +5,7 @@
   `sessions.html` is part of the contract: a module takes its neighbour from
   `globalThis` at load time. `test/frontend-load.test.js` guards this.
 - `view.html` — the page of the fourth window (`view`): a picture or markdown.
+- `chat.html` — the page of the fifth window (`chat`): letters between sessions.
 - `sessions.html` — the page of three windows: list (`picker`),
   task (`ask`) and answers (`answers`). Markup, styles and all writing to the
   DOM; the role is the window label. A page listens with

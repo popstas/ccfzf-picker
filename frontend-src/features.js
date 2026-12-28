@@ -32,6 +32,7 @@
     'sort-control': 'status.sort', 'tree-button': 'status.tree', 'wide-button': 'status.wide',
     'pin-button': 'status.pin', 'child-rows-button': 'status.child-rows', 'bell-button': 'status.bell',
     'settings-button': 'status.settings', 'keys-button': 'status.keys', 'cards-button': 'status.cards',
+    'chat-button': 'chat.open',
   };
 
   /** Галки `TOGGLE_CHECKS` страницы: ключ и подпись. */
@@ -115,6 +116,8 @@
     f('answers.child-dot', 'Answer: child dot click'), f('answers.name', 'Answer: show in the list'),
 
     f('view.open', 'View: open a file'), f('view.zoom', 'View: zoom'),
+    f('chat.open', 'Messages: open the window'), f('chat.related', 'Messages: all or unrelated only'),
+    f('chat.search', 'Messages: search'), f('chat.focus', 'Messages: go to the window'),
 
     // Трей: `tray.<id пункта>` пишет Rust (`usage::tray`).
     f('tray.click', 'Tray: left click'), f('tray.middle-click', 'Tray: middle click'),

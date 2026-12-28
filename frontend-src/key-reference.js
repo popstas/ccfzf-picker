@@ -10,7 +10,7 @@
     ? require('./action-hotkey')
     : globalThis.ActionHotkey;
 
-  const { BUILTIN_SHORTCUTS, builtinGlyph, formatHotkey } = hotkeyApi;
+  const { BUILTIN_SHORTCUTS, CHAT_KEY, builtinGlyph, formatHotkey } = hotkeyApi;
 
   /**
    * Клавиши, которых нет и не может быть в `RESERVED_CODES`.
@@ -148,6 +148,19 @@
           row('^0', 'Default zoom'),
           row('Alt+arrows', 'Resize the window'),
           row('Esc', 'Close'),
+        ] : [],
+      },
+      {
+        // Переписка сессий: на маке и телефоне окна нет.
+        title: 'Messages window',
+        rows: o.chatHere === true ? [
+          ...(o.chatKeyFree ? [row(formatHotkey(CHAT_KEY), 'Open (from the list)')] : []),
+          row('↑ / ↓', 'Previous / next pair'),
+          row('^F', 'Search'),
+          row('^= / ^- / ^wheel', 'Text size'),
+          row('^0', 'Default text size'),
+          row('Alt+arrows', 'Resize the window'),
+          row('Esc', 'Clear search, then close'),
         ] : [],
       },
       {

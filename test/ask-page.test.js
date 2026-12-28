@@ -647,7 +647,7 @@ function shownModels(p) {
   Object.assign(p.ctx, {
     askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {},
     windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
-    trackerIsHere: () => false, answersHere: () => true, hotkeysTaken: [], search: { blur() {} },
+    trackerIsHere: () => false, answersHere: () => true, chatHere: () => false, hotkeysTaken: [], search: { blur() {} },
     keysRows: {}, keysBackdrop: { classList: { add() {} }, setAttribute() {} },
   });
   p.ctx.window.KeyReference = { ...KeyReference, buildKeyReference: o => { reference = o.askModel; return []; } };
@@ -726,7 +726,7 @@ test('подсказка и справочник называют Ctrl+Shift+Ent
   let asked;
   p.ctx.window.KeyReference = { ...KeyReference, buildKeyReference: o => { asked = o.askStrongModel; return []; } };
   Object.assign(p.ctx, {
-    answersHere: () => true, trackerIsHere: () => false, hotkeysTaken: [], search: { blur() {} },
+    answersHere: () => true, chatHere: () => false, trackerIsHere: () => false, hotkeysTaken: [], search: { blur() {} },
     keysRows: {}, keysBackdrop: { classList: { add() {} }, setAttribute() {} },
   });
   vm.runInContext(sourceOf('openKeys'), p.ctx);

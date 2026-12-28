@@ -44,10 +44,11 @@ separate there.
 
 ## Windows
 
-The picker has up to four windows, and all of them can be open at once: the
+The picker has up to five windows, and all of them can be open at once: the
 **list**, the [task window](#task-window) (Ask), the Answer window
-([answers mode](#search)) and the [View window](#view-window) for pictures and
-markdown. Task, answer and view windows are Windows only.
+([answers mode](#search)), the [View window](#view-window) for pictures and
+markdown and the [Messages window](#messages-window). Task, answer, view and
+messages windows are Windows only.
 
 - The picker's hotkey always opens the list and leaves Ask and Answer as they
   are. Every window hotkey works the same way on its own window: hidden — show;
@@ -132,6 +133,37 @@ and `Shift`+click (Obsidian) work as before.
   within 10 s or could not open the file (not found, not an absolute path) — the
   caller then opens Peek itself. The exe has no console: a script waits for the
   code with `start /wait` or AutoHotkey's `RunWait`.
+
+## Messages window
+
+What Claude Code sessions wrote to each other with `SendMessage`; Codex and agy
+sessions (the `claude-wt msg` bus) are not included. It opens with the envelope
+before the card button in the list, or with **`Ctrl+Shift+M`** there; an open
+one is brought forward. If one of your own hotkeys in `config.yaml` or
+`closeSessionKey` is the same combination, yours works and the envelope stays the
+way in.
+
+- On the left are pairs of sessions, the latest letter on top: both names, their
+  tasks (a shared one is named once), the start of the last letter and the number
+  of letters. **Unrelated only** hides pairs of a head and its child, **All**
+  shows them; the choice is remembered. The list is paged by 200 pairs — **Show
+  more** reads further.
+- On the right are the letters of the chosen pair (the last 500), oldest on top,
+  with the time and a line at every new day. The text is drawn like the agent's
+  text in Answer; `http(s)` links open in the browser.
+- **Search** (`Ctrl+F`) looks for all the words in the letters' text, leaves the
+  pairs that have a match and highlights the words. `Esc` clears it, a second
+  `Esc` closes the window.
+- A click on the name of a live session brings its window forward and leaves the
+  Messages window open.
+- `↑` / `↓` choose a pair, `Ctrl`+wheel and `Ctrl =` / `-` / `0` change the text
+  size, `Alt`+arrows the window size (`pickerSize.chat`).
+- The letters are read from `ccfzf --messages` every five seconds while the
+  window is visible. The first read on a machine takes up to 20 seconds —
+  `Loading…` stands until it answers. With an older `ccfzf` the window says
+  `Update ccfzf on <host>`. The source is `sshHost`, without it this machine.
+- The window only reads: nothing is sent from it. It is created on the first
+  open and destroyed after `view.keepMinutes` hidden, like the View window.
 
 ## Search
 
@@ -420,6 +452,8 @@ works exactly as in the narrow list; the mode is remembered in `ui.json` and
 survives a restart.
 
 **`Ctrl+J`** switches between rows and [cards](#card-view).
+
+**`Ctrl+Shift+M`** (Windows) opens the [Messages window](#messages-window).
 
 **`/s`** opens snapshot mode, when the window manager is reachable — see
 [Configuration](configuration.md#layout-snapshots).

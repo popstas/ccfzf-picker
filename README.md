@@ -186,6 +186,13 @@ and a session opens in the terminal of your choice.
   `ccfzf-picker.exe --view <absolute path>` hands a picture or markdown to the
   running picker; it exits with 1 when nothing opened it, so a script can fall
   back to Peek. Settings → **View** switches pictures or markdown back to Peek.
+- **Messages between sessions** (Windows) — the envelope next to the settings
+  gear, or `Ctrl+Shift+M` in the list, opens a window with what your Claude Code
+  sessions wrote to each other: pairs of sessions with their tasks on the left, the
+  letters of the chosen pair with times on the right, search over their text and
+  an **Unrelated only** switch that hides head–child pairs. A click on the name
+  of a live session brings its window forward. It only reads; needs a `ccfzf`
+  with `--messages`.
 - **From a phone** — a small web service on the machine with the sessions serves
   three installable apps: **Answer** to reply to a waiting session, **Ask** to
   type a task and start a session on the PC and **Picker**, the session list.

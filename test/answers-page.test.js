@@ -58,7 +58,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     setTimeout: () => 0, clearTimeout: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'copyCode', 'answersClick', 'answersMouseDown'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'copyCode', 'answersClick', 'answersMouseDown', 'raiseNamed'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, sent, invoked, notices };
 }
 

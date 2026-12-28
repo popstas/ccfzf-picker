@@ -300,11 +300,12 @@ fn answers_args(source: &Source, id: &str) -> Vec<String> {
     ccfzf_args(source, &["--answers", id])
 }
 
-/// Ошибка — любой ненулевой код и не JSON. Код 2 при проверенном id значит, что
-/// ccfzf прежней версии принял `--answers` за имя проекта и ушёл в fzf без tty.
-fn answers_outcome(code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> Result<serde_json::Value, String> {
+/// Ответ `--answers` и `--messages`. Ошибка — любой ненулевой код и не JSON. Код 2
+/// при проверенных аргументах значит, что ccfzf прежней версии принял флаг за имя
+/// проекта и ушёл в fzf без tty.
+fn json_outcome(flag: &str, code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> Result<serde_json::Value, String> {
     match code {
-        Some(0) => serde_json::from_slice(stdout).map_err(|e| format!("bad json from ccfzf --answers: {e}")),
+        Some(0) => serde_json::from_slice(stdout).map_err(|e| format!("bad json from ccfzf {flag}: {e}")),
         Some(2) => Err("update ccfzf".to_string()),
         _ => {
             let err = String::from_utf8_lossy(stderr);
@@ -323,7 +324,18 @@ pub fn session_answers(source: &Source, id: &str) -> Result<serde_json::Value, S
         .args(answers_args(source, id))
         .output()
         .map_err(|e| format!("failed to start: {e}"))?;
-    answers_outcome(out.status.code(), &out.stdout, &out.stderr)
+    json_outcome("--answers", out.status.code(), &out.stdout, &out.stderr)
+}
+
+fn messages_args(source: &Source) -> Vec<String> {
+    ccfzf_args(source, &["--messages"])
+}
+
+/// Переписка сессий (`ccfzf --messages`). В запросе слова поиска, поэтому он
+/// едет через stdin.
+pub fn messages(source: &Source, request: &str) -> Result<serde_json::Value, String> {
+    let out = output_with_stdin(source, messages_args(source), request)?;
+    json_outcome("--messages", out.status.code(), &out.stdout, &out.stderr)
 }
 
 fn skills_args(source: &Source) -> Vec<String> {
@@ -702,7 +714,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, answers_args, answers_outcome, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
+        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, answers_args, json_outcome, messages_args, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
         task_jev_key, task_jev_key_remote, task_status, task_status_remote, task_statuses, task_statuses_remote,
     };
@@ -1066,6 +1078,14 @@ mod tests {
     }
 
     #[test]
+    fn messages_args_differ_by_transport() {
+        assert_eq!(messages_args(&Source::Ssh("remote-host".into())), vec!["ccfzf", "--messages"]);
+        assert_eq!(messages_args(&Source::Local), vec!["--messages"]);
+        let bad = json_outcome("--messages", Some(0), b"usage: ccfzf", b"").unwrap_err();
+        assert!(bad.starts_with("bad json from ccfzf --messages"), "{bad}");
+    }
+
+    #[test]
     fn answers_args_differ_by_transport() {
         let id = "b5a54ce3-a022-4c9a-aa91-e306d75bdc76";
         assert_eq!(answers_args(&Source::Ssh("remote-host".into()), id), vec!["ccfzf", "--answers", id]);
@@ -1074,13 +1094,13 @@ mod tests {
 
     #[test]
     fn answers_outcome_oshibka_na_lyuboy_kod_i_ne_json() {
-        assert_eq!(answers_outcome(Some(0), b"{\"items\":[]}", b"").unwrap()["items"], serde_json::json!([]));
+        assert_eq!(json_outcome("--answers", Some(0), b"{\"items\":[]}", b"").unwrap()["items"], serde_json::json!([]));
         // Id проверен заранее: код 2 — старый ccfzf (`--answers` для него имя проекта, fzf без tty).
-        assert_eq!(answers_outcome(Some(2), b"", b"/dev/tty: No such device"), Err("update ccfzf".to_string()));
-        let gone = answers_outcome(Some(1), b"", b"ccfzf: session x has no transcript\n").unwrap_err();
+        assert_eq!(json_outcome("--answers", Some(2), b"", b"/dev/tty: No such device"), Err("update ccfzf".to_string()));
+        let gone = json_outcome("--answers", Some(1), b"", b"ccfzf: session x has no transcript\n").unwrap_err();
         assert!(gone.ends_with("ccfzf: session x has no transcript"), "{gone}");
-        assert!(answers_outcome(None, b"", b"").is_err());
-        assert!(answers_outcome(Some(0), b"usage: ccfzf", b"").unwrap_err().starts_with("bad json"));
+        assert!(json_outcome("--answers", None, b"", b"").is_err());
+        assert!(json_outcome("--answers", Some(0), b"usage: ccfzf", b"").unwrap_err().starts_with("bad json"));
     }
 
     #[test]

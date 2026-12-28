@@ -254,3 +254,12 @@ test('t статуса задачи в справке - только когда 
   assert.ok(keys({ answersHere: true, taskStatus: true }).includes('t'));
   assert.ok(!keys({ answersHere: true }).includes('t'));
 });
+
+test('окно переписки — своей секцией, там, где оно есть', () => {
+  const section = opts => buildKeyReference(opts).find(s => s.title === 'Messages window');
+  assert.strictEqual(section({}), undefined);
+  const keys = section({ chatHere: true, chatKeyFree: true }).rows.map(r => r.key);
+  assert.deepStrictEqual(keys, ['^⇧M', '↑ / ↓', '^F', '^= / ^- / ^wheel', '^0', 'Alt+arrows', 'Esc']);
+  // Комбинацию занял свой хоткей — открыть ею нельзя, и справочник её не называет.
+  assert.ok(!section({ chatHere: true, chatKeyFree: false }).rows.some(r => r.key === '^⇧M'));
+});

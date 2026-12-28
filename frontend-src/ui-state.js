@@ -362,6 +362,8 @@
       view: { zoom: normalizeZoom(src.view?.zoom) },
       // Пятнадцатое: список карточками (`^J`), пишет окно списка.
       cards: src.cards === true,
+      // Шестнадцатое: окно переписки — «All / Unrelated only» и размер шрифта.
+      chat: { related: src.chat?.related === true, zoom: normalizeZoom(src.chat?.zoom) },
     };
   }
 
@@ -375,7 +377,7 @@
   }
 
   /**
-   * Ключи ui.json по окнам. `ui.json` пишут пять страниц, а Rust сливает по
+   * Ключи ui.json по окнам. `ui.json` пишут шесть страниц, а Rust сливает по
    * ключам верхнего уровня (`merge_ui`), поэтому каждая шлёт только своё —
    * иначе одна затирала бы черновики другой своим старым снимком. `picker` —
    * всё, чего нет у `ask` и `answers`.
@@ -384,11 +386,12 @@
     ask: ['ask'],
     answers: ['answersZoom', 'answersDrafts'],
     view: ['view'],
+    chat: ['chat'],
     settings: ['toggles', 'collapsed', 'order', 'hidden', 'wideSplit'],
   };
 
   function ownedUi(role, ui) {
-    const others = [...OWNED_UI.ask, ...OWNED_UI.answers, ...OWNED_UI.view];
+    const others = [...OWNED_UI.ask, ...OWNED_UI.answers, ...OWNED_UI.view, ...OWNED_UI.chat];
     const keys = role === 'picker' ? Object.keys(ui).filter(k => !others.includes(k)) : OWNED_UI[role];
     return Object.fromEntries(keys.map(k => [k, ui[k]]));
   }

@@ -70,7 +70,7 @@ test('color-scheme объявлен во всех трёх блоках', () => 
 // тёмной он будет верен, а увидеть его на светлой можно только глазами и
 // только на той машине, где пикер стоит.
 test('в стилях страниц нет сырых цветов', () => {
-  for (const [name, html] of [['sessions.html', SESSIONS_HTML], ['settings.html', SETTINGS_HTML]]) {
+  for (const [name, html] of [['sessions.html', SESSIONS_HTML], ['settings.html', SETTINGS_HTML], ['chat.html', read('chat.html')]]) {
     const style = html.split('<style>')[1].split('</style>')[0];
     const raw = [...style.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g)].map(m => m[0]);
     assert.deepStrictEqual(raw, [], `${name}: цвет мимо палитры — светлая тема его не увидит`);

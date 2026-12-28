@@ -13,6 +13,8 @@ const FILES = [
   // Палитра обеих страниц. Не скрипт, но копируется тем же списком: забудь
   // его здесь — и окна поедут без единого цвета, молча.
   'frontend-src/theme.css',
+  // Разметка markdown окон View и переписки.
+  'frontend-src/md.css',
   // Перед state-shape: тот берёт Vendors из globalThis на загрузке.
   'frontend-src/vendors.js',
   'frontend-src/state-shape.js',
@@ -70,13 +72,16 @@ const FILES = [
   'frontend-src/picker-panels.js',
   // Только view.html; после picker-answers: тот даёт ему markdown.
   'frontend-src/view-page.js',
+  // Только chat.html; после picker-answers по той же причине.
+  'frontend-src/chat-page.js',
 ];
 
 fs.mkdirSync(OUT, { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'sessions.html'), path.join(OUT, 'index.html'));
 fs.copyFileSync(path.join(ROOT, 'settings.html'), path.join(OUT, 'settings.html'));
 fs.copyFileSync(path.join(ROOT, 'view.html'), path.join(OUT, 'view.html'));
+fs.copyFileSync(path.join(ROOT, 'chat.html'), path.join(OUT, 'chat.html'));
 for (const src of FILES) {
   fs.copyFileSync(path.join(ROOT, src), path.join(OUT, path.basename(src)));
 }
-console.log(`prepared ${FILES.length + 3} files`);
+console.log(`prepared ${FILES.length + 4} files`);
