@@ -770,7 +770,9 @@
       // перечитает страница), а прежнее сообщение стоит, пока читается.
       return { state: { ...state, frame: { ...next, ...(was.last !== undefined && { last: was.last }) } }, took: idle && was.version !== next.version };
     }
-    if (idle) return take();
+    // Вернулось то, с чего был отказ: это не новый ответ, а набранное идёт за сессией.
+    const back = was.kind === 'none' && !state.reply && next.kind !== 'none' && state.failed?.content === contentOf(next);
+    if (idle || back) return take();
     const latest = isLatest(was);
     if (latest && next.kind !== 'none' && contentOf(was) !== contentOf(next)) frame.newer = true;
     if (shut(next) || shut(was)) {

@@ -72,6 +72,14 @@ test('новые вопросы с теми же буквами — новый s
   assert.deepStrictEqual(p.views().map(v => v.seq), [1, 2]);
 });
 
+test('тихий кадр, сменивший closed, перепосылает вид', () => {
+  const p = page();
+  const next = { ...CHOICES, resumable: true, latest: true };
+  p.ctx.answersState = PickerAnswers.mergeQuiet(p.ctx.answersState, next).state;
+  p.ctx.deckReport();
+  assert.deepStrictEqual(p.views().map(v => [v.seq, v.sessionClosed]), [[1, undefined], [2, true]]);
+});
+
 test('закрытие шлёт id null один раз и тактом не повторяется', () => {
   const p = page();
   p.ctx.answersState = null;

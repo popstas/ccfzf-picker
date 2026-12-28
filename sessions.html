@@ -156,6 +156,8 @@
         #answers .ans-msg .md-h { margin: calc(2 * var(--ans-par-space)) 0 4px; color: var(--fg-strong); font-weight: 600; }
         #answers .ans-msg strong { color: var(--fg); }
         #answers .ans-msg .md-li { display: flex; gap: 6px; margin: 2px 0; }
+        /* Маркер списка не сжимается: иначе «1.» ломается по знаку на строку. */
+        #answers .ans-msg .md-m { flex-shrink: 0; }
         #answers .ans-msg .md-d1 { margin-left: 16px; }
         #answers .ans-msg .md-d2 { margin-left: 32px; }
         #answers .ans-msg .md-d3 { margin-left: 48px; }
@@ -5230,7 +5232,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     window.PickerAnswers.forgetDone(answersDone, answersState.frame.waiting);
     render();
     if (!out.took) return;
-    answersPanel.scrollTop = 0;
+    // Вернулись вопросы, с которых был отказ, — туда же, где их читали.
+    answersPanel.scrollTop = (answersState.frame.kind !== 'none' && answersState.failed?.top) || 0;
     await showLast();
   }
 
@@ -5523,6 +5526,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (was.last && got?.id === was.id && window.AnswersLog.wantsLast(got)) got = { ...got, last: was.last };
       answersState = withDrafts({ ...out.state, frame: answersPaged(got) });
       stayed = !out.go;
+      // Кадр отказа бывает `none`: панель коротка, и прокрутка прижмётся. Где читали, помнит `failed`.
+      if (answersState.failed) answersState.failed.top = answersPanel.scrollTop;
       // Телефон: вопросы внизу, и прокрутка стоит на них — новый кадр читается с начала.
       const now = answersState.frame || {};
       if (globalThis.document?.body?.classList?.contains('phone') && (now.id !== was.id || now.version !== was.version)) {

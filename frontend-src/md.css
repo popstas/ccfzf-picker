@@ -7,6 +7,8 @@
 .md .md-h3 { font-size: 1.15em; }
 .md strong { color: var(--fg-strong); }
 .md .md-li { display: flex; gap: 6px; margin: 3px 0; }
+/* Маркер списка не сжимается: иначе «1.» ломается по знаку на строку. */
+.md .md-m { flex-shrink: 0; }
 .md .md-d1 { margin-left: 18px; }
 .md .md-d2 { margin-left: 36px; }
 .md .md-d3 { margin-left: 54px; }

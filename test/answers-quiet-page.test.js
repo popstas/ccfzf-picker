@@ -41,11 +41,12 @@ function page(frame = frameOf()) {
     },
     render: () => {}, keepDraft: () => {},
     lastShown: 0,
+    showNotice: () => {}, revealReply: () => {},
   };
   ctx.showLast = () => { ctx.lastShown++; };
   vm.createContext(ctx);
   vm.runInContext(['carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'refreshAnswers',
-    'quietBlocked', 'quietAnswers', 'followDrafts'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+    'quietBlocked', 'quietAnswers', 'followDrafts', 'sendAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, calls, pending };
 }
 
@@ -265,4 +266,42 @@ test('каждый пятый такт обычный и не теряется �
   ctx.quietBeat();
   ctx.quietBeat();
   assert.deepStrictEqual(fast.slice(4), [false, false, true]);
+});
+
+// Отказ с последнего кадра приходит с кадром `none`: панель коротка, браузер прижимает
+// прокрутку к началу, а вопросы через такт возвращает тихий кадр.
+const BUSY_BOX = { kind: 'none', id: 's1', version: 'n1', waiting: [{ id: 's1' }], reason: 'поле ввода не пустое' };
+
+async function refused(p, frame = BUSY_BOX) {
+  const run = p.ctx.sendAnswers({ id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }] });
+  p.pending.at(-1).resolve({ result: 'refused', reason: frame.reason, frame });
+  await run;
+  p.ctx.answersPanel.scrollTop = 0;
+}
+
+test('после отказа вернувшиеся вопросы стоят на прежнем месте', async () => {
+  const p = page();
+  await refused(p);
+  await tick(p, frameOf({ version: 'v2' }));
+  assert.strictEqual(p.ctx.answersState.frame.kind, 'choices');
+  assert.strictEqual(p.ctx.answersPanel.scrollTop, 250);
+  assert.strictEqual(p.ctx.answersState.hint, 'the input box is not empty');
+});
+
+test('после отказа с комментарием те же вопросы тоже возвращаются на место', async () => {
+  const p = page();
+  p.ctx.answersNotes.set('s1', [{ quote: '', comment: 'c', at: 0 }]);
+  await refused(p);
+  await tick(p, frameOf({ version: 'v2' }));
+  assert.strictEqual(p.ctx.answersState.frame.kind, 'choices');
+  assert.ok(!p.ctx.answersState.frame.newer, 'тот же ответ — не новый');
+  assert.strictEqual(p.ctx.answersPanel.scrollTop, 250);
+  assert.strictEqual(p.ctx.answersNotes.get('s1').length, 1);
+});
+
+test('новый ответ после отказа читается с начала', async () => {
+  const p = page();
+  await refused(p);
+  await tick(p, frameOf({ version: 'v3', message: 'other' }));
+  assert.strictEqual(p.ctx.answersPanel.scrollTop, 0);
 });

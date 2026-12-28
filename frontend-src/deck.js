@@ -17,6 +17,10 @@
     if (!f?.id) return CLOSED;
     const view = !f.readOnly && (f.kind === 'choices' || f.kind === 'dialog') ? f.kind : 'none';
     const out = { ...CLOSED, id: f.id, view, field };
+    // Клавиши, которые `onKey` у закрытой отклоняет, менеджер с доски убирает.
+    if (f.closed || f.resumable) out.sessionClosed = true;
+    // Прошлый ответ: статус задачи (`t`) там отклоняется.
+    if (f.readOnly) out.readOnly = true;
     if (view === 'dialog') out.letters = (f.dialog?.options || []).map(o => String(o.n));
     if (view === 'choices') {
       const questions = f.questions || [];

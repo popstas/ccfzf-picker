@@ -52,6 +52,20 @@ test('вид: закрытый Answer и кадр без сессии — id nul
   }
 });
 
+test('вид: sessionClosed — только у кадра закрытой и поднимаемой сессии', () => {
+  for (const f of [{ ...CHOICES, resumable: true }, { kind: 'review', id: 's1', closed: true, readOnly: true }]) {
+    assert.strictEqual(Deck.viewOf(A.initialState(f), {}).sessionClosed, true);
+  }
+  assert.ok(!('sessionClosed' in Deck.viewOf(A.initialState(CHOICES), {})));
+});
+
+test('вид: readOnly — только у кадра, на котором отвечать нельзя', () => {
+  const view = Deck.viewOf(A.initialState({ ...CHOICES, readOnly: true }), {});
+  assert.strictEqual(view.readOnly, true);
+  assert.ok(!('sessionClosed' in view));
+  assert.ok(!('readOnly' in Deck.viewOf(A.initialState(CHOICES), {})));
+});
+
 test('pick q выбирает вариант q, а не «просмотрено»', () => {
   const s = state(CHOICES, 'a');
   const out = Deck.step(s, { do: 'pick', arg: 'q' });

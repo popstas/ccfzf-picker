@@ -617,7 +617,9 @@ session's following messages, until you send or delete them; so does text
 typed on the `the agent is working` panel and not sent. A reply field left open
 by such a refusal is scrolled into view; the reason is in the
 [status line](#status-line). On a panel that
-cannot take them they are listed as lines. Picks stay with their questions. This
+cannot take them they are listed as lines. Picks stay with their questions. A
+refusal can put the reason in place of the questions (a non-empty input box, for
+instance); when they come back, the panel is scrolled to where you were. This
 needs a matching windows11-manager; with an older one the panel takes no reply.
 Any question can also be answered in your own words: press `Alt+Q` (the key from
 Settings) with nothing selected for the current question, or click `✎` at the end
@@ -708,7 +710,10 @@ answered, and actions on the session — mark seen, close, next and previous,
 show its window, snooze, task status. A press does what the key or the click
 does; holding an option picks it and opens your own answer to that question,
 sending nothing. While a field is open only Enter, Esc, next and previous get
-through; while a screen such as Snooze is open, only Enter and Esc. The picker
+through; while a screen such as Snooze is open, only Enter and Esc. On a closed
+session the picker marks what it tells the manager, so that a matching
+windows11-manager leaves off the keys Answer refuses there; a past answer is
+marked the same way, for the task status key. The picker
 tells the manager of its own machine what is on screen — the session, the
 option letters, whether a field is open — never the text of questions, answers
 or comments. The deck can also open Answer and the list. With an older manager
