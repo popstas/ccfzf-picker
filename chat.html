@@ -109,6 +109,7 @@
   let pairsShown = '';   // нарисованная разметка: ту же заново не ставим
   let threadShown = '';
   let threadKey = '';    // чья переписка на экране и по какому поиску
+  let reveal = false;    // прокрутить список пар к выбранной, когда она придёт
 
   const feed = chat.feed(
     () => invoke('chat_messages', {
@@ -167,6 +168,10 @@
     selected = chat.nextPair(pairs, selected, 0);
     say(status);
     renderPairs();
+    if (reveal) {
+      reveal = false;
+      pairsBox.querySelector('.pair.sel')?.scrollIntoView({ block: 'nearest' });
+    }
     // Письма в ответе — той пары, что спрашивали; сменилась — спросить заново.
     renderThread(selected === asked ? reply.data.messages : null);
     if (selected && selected !== asked) feed.refresh();
@@ -187,6 +192,24 @@
     pairsBox.querySelector('.pair.sel')?.scrollIntoView({ block: 'nearest' });
     renderThread(null);
     feed.refresh();
+  }
+
+  /**
+   * Пара от конверта списка: поиск долой, выбрать её и открыть на последнем
+   * письме. Без просьбы (кнопка, `Ctrl+Shift+M`) `chat_current` пуст.
+   */
+  async function takePair() {
+    const key = await invoke('chat_current').catch(() => null);
+    if (!key) return false;
+    clearTimeout(typing);
+    search.value = query = '';
+    limit = STEP;
+    selected = key;
+    reveal = true;
+    renderPairs();
+    renderThread(null);
+    feed.refresh();
+    return true;
   }
 
   function paintScope() {
@@ -299,7 +322,7 @@
     if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
     if (document.activeElement !== search) thread.focus({ preventScroll: true });
-    feed.refresh();
+    if (!await takePair()) feed.refresh();
   }
 
   (async function start() {
@@ -311,6 +334,8 @@
     say(loading());
     await current.listen('picker-shown', shown);
     await current.listen('picker-hidden', () => feed.stop());
+    // Открытому окну; свежее своё событие пропустило и берёт пару в `shown`.
+    await current.listen('chat-pair', takePair);
     // Свежее окно своё `picker-shown` пропустило.
     if (await current.isVisible()) await shown();
   })();
