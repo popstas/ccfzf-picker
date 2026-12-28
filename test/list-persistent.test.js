@@ -157,7 +157,7 @@ test('дороги открытия не гасят список мимо makeWa
 });
 
 test('после открытия поиск пуст, ^K закрыто, выбрана та же строка', () => {
-  const { ctx, log } = page(['clearAfterOpen'], {
+  const { ctx, log } = page(['selectionKey', 'clearAfterOpen'], {
     search: { value: 'ab' }, active: 0, selectionReset: false,
     rows: [{ id: 'b' }], rowKey: (r) => r.id, scrollActiveIntoView: () => {},
     closeMenu: () => { log.push('closeMenu'); }, paint: () => {},
@@ -215,4 +215,54 @@ test('с галкой зажатая клавиша и двойной клик �
   assert.match(SESSIONS_HTML, /if \(e\.repeat && listStays\(\)\) return;\n {6}runAction\(rows\[active\], configured\.id\);/);
   assert.match(SESSIONS_HTML, /if \(e\.repeat && listStays\(\)\) return;\n {8}\/\/ \^S и \^B/);
   assert.match(SESSIONS_HTML, /e\.detail > 1 && \(tailClicked \|\| listStays\(\)\)/);
+});
+
+/** Перерисовка: ключ взят до пересборки строк, `after` — строки после неё. */
+function redraw(before, after, { active = 1, stays = true, selectionReset = false } = {}) {
+  const { ctx } = page(['listStays', 'selectionKey', 'followSelection'], {
+    CONFIG: { listPersistent: stays }, rows: before, active, selectionReset,
+    rowKey: (r) => r.id,
+  });
+  const follow = ctx.followSelection();
+  ctx.rows = after;
+  follow();
+  return ctx.active;
+}
+
+const session = (id) => ({ kind: 'session', id });
+const A = session('a');
+const B = session('b');
+const C = session('c');
+const HEADER = { kind: 'section', sectionKey: 'live' };
+
+test('с галкой выбор идёт за строкой при пересортировке', () => {
+  assert.strictEqual(redraw([A, B, C], [B, A, C]), 0);
+  assert.strictEqual(redraw([A, B, C], [C, session('new'), A, B]), 3);
+});
+
+test('без галки выбор остаётся на том же номере', () => {
+  assert.strictEqual(redraw([A, B, C], [B, A, C], { stays: false }), 1);
+});
+
+test('строка исчезла или это заголовок — выбор остаётся на номере', () => {
+  assert.strictEqual(redraw([A, B, C], [A, C]), 1);
+  assert.strictEqual(redraw([A, HEADER], [HEADER, A]), 1);
+  assert.strictEqual(redraw([A, B], [B, A], { active: -1 }), -1);
+});
+
+test('набор в поиске и показ окна выбор не держат', () => {
+  assert.strictEqual(redraw([A, B, C], [B, A, C], { selectionReset: true }), 1);
+});
+
+test('строка, стоящая дважды, не уводит выбор на первое вхождение', () => {
+  assert.strictEqual(redraw([B, B], [B, B]), 1);
+});
+
+test('render берёт ключ до пересборки строк и применяет его до зажима номера', () => {
+  const render = sourceOf('render');
+  const took = render.indexOf('const follow = followSelection();');
+  const applied = render.indexOf('follow();');
+  assert.ok(took > 0 && took < render.indexOf('rows = [];'), 'ключ берётся до rows = []');
+  assert.ok(applied > render.indexOf('selectionReset = false;'), 'после сброса выбора');
+  assert.ok(applied < render.indexOf('if (active >= rows.length)'), 'до зажима');
 });

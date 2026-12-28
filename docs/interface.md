@@ -103,7 +103,9 @@ messages windows are Windows only.
   Answer, the settings; the project, tile and group hotkeys leave it on screen
   too. Without pin it switches to “until closed”, so that the opened window can
   cover it; the search is cleared, the `^K` menu is closed and the same row stays
-  selected. `Esc` and the list hotkey close it as usual.
+  selected. The selection then follows that row when the list is refreshed or
+  re-sorted (without the setting it stays at the same position). `Esc` and the
+  list hotkey close it as usual.
 - Without pin, moving the focus to another application hides all the picker's
   windows; switching between the picker's own windows hides none. With pin none
   is hidden; “until closed” lasts until the last window is closed.

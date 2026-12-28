@@ -432,7 +432,7 @@ function hideAndShow(p) {
     search: { value: '/a ', focus: noop, select: noop },
     shownModeAndQuery: () => ({ mode: ctx.search.value.startsWith('/a') ? 'answers' : 'sessions' }),
     showMode: () => { ctx.search.value = '/a '; ctx.render(); },
-    onSearchInput: () => ctx.render(), focusSearch: noop,
+    onSearchInput: () => ctx.render(), focusSearch: noop, followSelection: () => noop,
   });
   ctx.window.ProjectList = { markHotkeysTaken: noop };
   ctx.window.PickerMode = { stripPrefix: v => v.replace(/^\/a\s*/, '') };

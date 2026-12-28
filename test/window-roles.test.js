@@ -130,7 +130,7 @@ test('pin-changed красит кнопку в каждом окне, файл �
 test('в окнах ask и answers render список не рисует', () => {
   const ctx = run({
     ROLE: 'ask', window: { ProjectList: { markHotkeysTaken() {} } }, rows: [], projectRows: [], hotkeysTaken: [],
-    CONFIG: {}, transcriptSearch: { reset() {} }, answersState: null, notice: '', error: 'boom',
+    CONFIG: {}, transcriptSearch: { reset() {} }, answersState: null, notice: '', error: 'boom', followSelection: () => () => {},
     shownModeAndQuery: () => ({ mode: 'sessions', query: '' }),
     answersPanel: { style: {} }, list: { style: {} }, message: { style: {} },
   }, 'render');

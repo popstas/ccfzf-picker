@@ -3948,8 +3948,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
+  // Ключ строки для выбора; заголовки и хвост без id его не имеют.
+  function selectionKey(row) {
+    return row?.id ? `${row.kind}:${rowKey(row)}` : null;
+  }
+
+  // Постоянно открытый список (`listPersistent`) переезжает под выбором — опрос,
+  // сортировка, — и Enter или ^W достались бы соседней сессии. Зовётся до
+  // пересборки строк, возвращённое — после неё. Строки не стало — остаётся номер.
+  function followSelection() {
+    const key = listStays() && !selectionReset ? selectionKey(rows[active]) : null;
+    return () => {
+      if (!key || selectionKey(rows[active]) === key) return;
+      const at = rows.findIndex(row => selectionKey(row) === key);
+      if (at >= 0) active = at;
+    };
+  }
+
   function render() {
     const nowSec = Math.floor(Date.now() / 1000);
+    const follow = followSelection();
     rows = [];
     const items = [];
     // Признак ставится здесь, а не в buildProjectList: тот про ответ
@@ -4070,6 +4088,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       selectionReset = false;
       active = window.PickerSections.firstRowInPanel(rows, activePanel, HEADER_KINDS);
     }
+    follow();
     if (active >= rows.length) active = Math.max(0, rows.length - 1);
     paint();
     fitChildStrips();
@@ -7333,11 +7352,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function clearAfterOpen() {
     closeMenu();
     if (!search.value) return;
-    const keyOf = (row) => (row?.id ? `${row.kind}:${rowKey(row)}` : null);
-    const key = keyOf(rows[active]);
+    const key = selectionKey(rows[active]);
     search.value = '';
     onSearchInput();
-    const at = key ? rows.findIndex(row => keyOf(row) === key) : -1;
+    const at = key ? rows.findIndex(row => selectionKey(row) === key) : -1;
     if (at < 0) return;
     active = at;
     paint();
