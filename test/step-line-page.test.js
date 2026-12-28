@@ -73,5 +73,7 @@ test('скрытое окно не тикает', () => {
 
 test('тик идёт раз в секунду и сразу после отрисовки списка', () => {
   assert.match(PAGE, /setInterval\(paintStepTimes, 1000\);/);
+  // Отрисовка у скрытого окна время пропускает: показ заполняет его сразу.
+  assert.match(PAGE, /document\.addEventListener\('visibilitychange', paintStepTimes\);/);
   assert.match(body('render()'), /syncList\(items\);\n {4}\}\n {4}paintStepTimes\(\);/);
 });

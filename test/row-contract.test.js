@@ -4560,4 +4560,7 @@ test('строка шага: обрезается название, а проц�
   assert.match(SESSIONS_HTML, /\.step-line \.nm \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/);
   assert.match(SESSIONS_HTML, /\.step-line \.tm \{ flex: none; \}/);
   assert.match(SESSIONS_HTML, /\.step-line \.t\.late \{ color: var\(--warn\); \}/);
+  // Не влезли и процент со временем (узкое окно, лишние колонки) — обрезаются,
+  // а не ложатся поверх правых колонок.
+  assert.match(SESSIONS_HTML, /\.step-line \{[^}]*overflow: hidden;/);
 });

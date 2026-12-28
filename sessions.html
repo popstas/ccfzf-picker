@@ -681,7 +681,7 @@
         .row.child-strip:has(> .step-strip) { padding-bottom: 8px; }
         .row.child-strip > .step-strip { left: calc(var(--row-pad) - var(--dot-size) - var(--row-gap)); }
         /* Строка текущего шага под именем. Режется название, процент и время — нет. */
-        .step-line { display: flex; font-size: 12px; color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .step-line { display: flex; overflow: hidden; font-size: 12px; color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
         .step-line .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         .step-line .tm { flex: none; }
         .step-line .t.late { color: var(--warn); }
@@ -10894,6 +10894,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     setInterval(paintUsage, 60 * 1000);
     setInterval(paintStepTimes, 1000);
+    document.addEventListener('visibilitychange', paintStepTimes);
     if (ROLE === 'answers') {
       setInterval(quietBeat, 1000);
       await listen('deck-do', (event) => onDeck(event.payload));
