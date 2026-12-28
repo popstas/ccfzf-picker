@@ -577,6 +577,7 @@ fn toggle_answers(app: &tauri::AppHandle) {
 fn open_answers(app: tauri::AppHandle, id: Option<String>, keep_list: Option<bool>, focus_only: Option<bool>) {
     if focus_only == Some(true) && id.is_none() && Win::Answers.visible(&app) {
         if let Some(window) = Win::Answers.window(&app) {
+            let _ = window.unminimize();
             let _ = window.set_focus();
         }
     } else {
@@ -723,6 +724,7 @@ fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
         Toggle::Raise => match mode {
             Some(_) if !is_quiet(app, win) => show_window(app, win, mode, true),
             _ => {
+                let _ = window.unminimize();
                 let _ = window.set_focus();
             }
         },
@@ -784,6 +786,9 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
     // которой геометрия считается выше по монитору приложения.
     apply_scrim(app, fullscreen);
     if focus {
+        // Свёрнутое (Win+D, менеджер окон) остаётся видимым, а `set_focus` в tao
+        // свёрнутое не поднимает. `unminimize` возвращает прежние место и размер.
+        let _ = window.unminimize();
         let _ = window.set_focus();
     } else {
         // Под pin окна не topmost (`apply_on_top`), и тихий показ оставил бы
@@ -5451,12 +5456,6 @@ mod tests {
         assert!(!picker_toggle(true, true));
     }
 
-    /// `hideOnBlur` читается одной функцией — той же на старте и в
-    /// `apply_config`.
-    ///
-    /// Раньше значение читалось только в `setup`, и переключатель в окне
-    /// настроек молчал до перезапуска. Теперь его читают дважды, и разойтись
-    /// эти чтения не должны: умолчание «гасить», а не «оставить окно висеть».
     #[test]
     fn list_persistent_is_on_only_when_true() {
         assert!(!list_persistent(&serde_json::json!({})));
@@ -5485,6 +5484,12 @@ mod tests {
         assert_eq!(req.asked(Win::Answers, false, true, true), None);
     }
 
+    /// `hideOnBlur` читается одной функцией — той же на старте и в
+    /// `apply_config`.
+    ///
+    /// Раньше значение читалось только в `setup`, и переключатель в окне
+    /// настроек молчал до перезапуска. Теперь его читают дважды, и разойтись
+    /// эти чтения не должны: умолчание «гасить», а не «оставить окно висеть».
     #[test]
     fn hide_on_blur_defaults_to_hiding() {
         assert!(hide_on_blur(&serde_json::json!({})));
@@ -5536,6 +5541,18 @@ mod tests {
         let up = quiet.find("set_always_on_top(true)").expect("окно не поднимается");
         let back = quiet.find("set_always_on_top(on_top(pin_now(app)))").expect("pin не возвращён");
         assert!(up < back);
+    }
+
+    /// Свёрнутое окно (Win+D, менеджер окон) остаётся видимым, а `set_focus` в
+    /// tao свёрнутое не поднимает: каждая дорога подъёма сперва разворачивает.
+    #[test]
+    fn every_raise_unminimizes_first() {
+        let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
+        for head in ["fn toggle_window(", "fn show_window(", "fn open_answers("] {
+            let body = src.split_once(head).unwrap().1.split_once("\n}").unwrap().0;
+            let up = body.find("window.unminimize()").unwrap_or_else(|| panic!("{head}: нет unminimize"));
+            assert!(body[up..].contains("window.set_focus()"), "{head}");
+        }
     }
 
     /// Скрытое окно отдаёт память (`webview_memory`), видимое на Low не остаётся:

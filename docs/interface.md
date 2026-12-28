@@ -95,7 +95,8 @@ messages windows are Windows only.
   Answer header opens the list on that session and leaves Answer open.
 - Going to a list or Answer window that is already open does not move or resize
   it, so each can stay on its own monitor: a window is placed only when it opens
-  from hidden, when `^F` changes the list's layout and by `Alt`+arrows.
+  from hidden, when `^F` changes the list's layout and by `Alt`+arrows. A
+  minimized window (`Win+D`) is restored where it was.
 - With **Keep the list open after opening a session** (`listPersistent`, off by
   default) the list is not closed by what is opened from it: a session, a
   terminal, a project, a snapshot or a tile layout, the editor, a pull request,
