@@ -1095,3 +1095,11 @@ test('autopilot доезжает до строки только булевым',
   const got = Object.fromEntries(rows.map(r => [r.id, r.autopilot]));
   assert.deepStrictEqual(got, { a: true, b: false, c: null, d: null });
 });
+
+test('поле steps доезжает до строки разобранным, негодное — пустым списком', () => {
+  const of = steps => buildSessionList({ sessions: [state({ live: true, steps })], seen: {} })[0].steps;
+  assert.deepStrictEqual(of([{ name: 'A', percent: 100, done: false }]),
+    [{ name: 'A', percent: 100, done: false, state: 'now' }]);
+  assert.deepStrictEqual(of(undefined), []);
+  assert.deepStrictEqual(of('broken'), []);
+});

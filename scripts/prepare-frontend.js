@@ -76,6 +76,7 @@ const FILES = [
   'frontend-src/chat-page.js',
   // Конверты списка; после chat-page.
   'frontend-src/session-letters.js',
+  'frontend-src/session-steps.js',
 ];
 
 fs.mkdirSync(OUT, { recursive: true });

@@ -658,6 +658,17 @@
            порядок — иначе наведение на выбранную строку гасило бы выбор. */
         .row:hover { background: var(--row-hover); }
         .row.active { background: var(--row-active); }
+        /* Шаги задачи сессии (`claude-wt steps`): полоса по нижнему краю строки, высоту
+           не меняет. Сделанный закрашен, идущий бледный, остальные серые. */
+        .row:has(> .step-strip) { position: relative; }
+        .step-strip {
+            position: absolute; left: var(--row-pad); right: var(--row-pad); bottom: 2px;
+            display: flex; gap: 2px; height: 3px;
+        }
+        .step-strip > .step { flex-basis: 0; min-width: 2px; border-radius: 1px; }
+        .step { --step-off: color-mix(in srgb, var(--fg-dim) 28%, transparent); background: var(--step-off); }
+        .step-strip > .step.done { background: var(--link); }
+        .step-strip > .step.now { background: color-mix(in srgb, var(--link) 42%, var(--step-off)); }
         .row.stale { opacity: var(--stale-opacity, 0.5); }
         /* Снимает затемнение только наведение. Выбор его снимал тоже — и делал самой
            яркой строкой списка первую попавшуюся: `active` ставится на неё при каждом
@@ -835,6 +846,11 @@
         /* Рамка — вокруг всей склеенной карточки: классы на части ставит paintCardFrames. */
         #list.cards :is(.row, .subagent-row).card-over { border-color: var(--border); }
         #list.cards :is(.row, .subagent-row).card-lit { border-color: var(--link); }
+        /* Полоса шагов — от края до края по низу; углы режет сама карточка. С приклеенными
+           кружками детей низ карточки прямой, и полоса стоит над ними. */
+        #list.cards .row.card:has(> .step-strip) { overflow: hidden; }
+        #list.cards .row.card > .step-strip { left: 0; right: 0; bottom: 0; }
+        #list.cards .row.card > .step-strip > .step { border-radius: 0; }
         #list.cards .row.card .dot { margin-top: 6px; }
         #list.cards .row.card .text { flex: 1 1 0; min-width: 0; }
         #list.cards .row.card .name { font-size: 14px; white-space: nowrap; }
@@ -1590,6 +1606,8 @@
 <script src="stale-items.js"></script>
 <script src="session-windows.js"></script>
 <script src="cache-warn.js"></script>
+<!-- session-steps до session-list: тот берёт его из globalThis при загрузке. -->
+<script src="session-steps.js"></script>
 <script src="session-list.js"></script>
 <script src="zellij-list.js"></script>
 <script src="open-transport.js"></script>
@@ -1978,6 +1996,8 @@
     // Переписка сессий: конверты в строке имени и последнее письмо под ней.
     { key: 'showLetters', label: 'letters', side: 'left' },
     { key: 'showLastLetter', label: 'last letter', side: 'left' },
+    // Шаги задачи сессии: полоса по низу строки и строка с названиями в Answer.
+    { key: 'showSteps', label: 'steps', side: 'left' },
     { key: 'showEvent', label: 'events', side: 'right' },
     { key: 'showCost', label: 'cost', side: 'right' },
     { key: 'showContext', label: 'context', side: 'right' },
@@ -2050,6 +2070,7 @@
     showTaskTitle: { list: false, statusline: false },
     showLetters: { list: true, statusline: false, answer: true },
     showLastLetter: { list: true, statusline: false, answer: true },
+    showSteps: { list: true, statusline: false, answer: true },
     showHotkey: { list: true, statusline: false },
     showEvent: { list: false, statusline: false },
     showId: { list: false, statusline: true, answer: false },
@@ -2589,6 +2610,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       env: toggles.showLetters ? window.SessionLetters.envelopesHtml(items) : '',
       line: toggles.showLastLetter ? window.SessionLetters.lastLetterHtml(items, nowSec) : '',
     };
+  }
+
+  /** Полоса шагов строки и карточки: у живой сессии, не у находки и не у zellij. */
+  function rowSteps(session) {
+    if (!toggles.showSteps || !session.live || session.found || session.kind === 'zellij') return '';
+    return window.SessionSteps.stripHtml(session.steps);
   }
 
   /**
@@ -3177,7 +3204,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       costHtml(session, toggles.showCost) +
       modelNameHtml(session, toggles.showModel) +
       sessionIdHtml(session, toggles.showId) +
-      `</span></div></div></div>`;
+      `</span></div></div>` + rowSteps(session) + `</div>`;
   }
 
   function sessionItem(session, nowSec) {
@@ -3331,7 +3358,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Значок автопилота после времени — см. `.meta > .apname`.
       (CONFIG.autopilotMark === 'hoverTime' ? autopilotNameHtml(session) : '') +
       (subInMeta ? sub : '') +
-      `</div></div>`;
+      `</div>` + rowSteps(session) + `</div>`;
     return { key: rowKey(session), html };
   }
 

@@ -10,6 +10,9 @@
   const windowApi = typeof module === 'object' && module.exports
     ? require('./session-windows')
     : globalThis.SessionWindows;
+  const stepsApi = typeof module === 'object' && module.exports
+    ? require('./session-steps')
+    : globalThis.SessionSteps;
 
   /**
    * Строки списка из ответа агрегатора.
@@ -625,6 +628,8 @@
           agentAnswer: agentApi.sessionDescription(agent && { ...agent, question: '' }),
           // Чего ждёт сессия (`claude-wt wait set`) — вторая строка карточки.
           waitAsk: typeof s.wait?.ask === 'string' ? s.wait.ask.trim() : '',
+          // Шаги задачи (`claude-wt steps`): полоса в строке и строка в Answer.
+          steps: stepsApi.stepsOf(s.steps),
           agentPrompt: (agent || {}).prompt || '',
           agentCostUsd: (agent || {}).costUsd || 0,
           // Сумма по дереву head (treeCostOf) — поле самой строки `--state`,

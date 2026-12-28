@@ -2131,7 +2131,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()', 'childDotsHtml(children)', 'childStripItem(row, nowSec)',
     'isCard(session)', 'cardPart(session)', 'cardHtml(session, index, nowSec, depth, compact, markable, stale)',
-    'rowLetters(session, nowSec)', 'lettersFor(id, nowSec)');
+    'rowLetters(session, nowSec)', 'lettersFor(id, nowSec)', 'rowSteps(session)');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
   // Та же подстановка умолчания, что и в renderProjectRows: тест, назвавший
   // только stale.enabled, не должен молча получить погашенную галку.
@@ -2153,6 +2153,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       SessionSnooze,
       StatusGroups: require('../frontend-src/status-groups'),
       SessionLetters: require('../frontend-src/session-letters'),
+      SessionSteps: require('../frontend-src/session-steps'),
       // sectionsFor спрашивает activeFilters, прятать ли погашенные проекты.
       SessionGroups: Groups,
     },
@@ -4386,4 +4387,59 @@ test('переписки нет у закрытой сессии, у наход�
   assert.doesNotMatch(lettered({ found: { snippet: 'x', who: 'user' } }), /class="env |last-letter/);
   assert.doesNotMatch(lettered({ letters: undefined }), /class="env |last-letter/);
   assert.doesNotMatch(lettered({ letters: [letterPair(61 * 60)] }), /class="env |last-letter/);
+});
+
+// ── полоса шагов в списке и карточке ─────────────────────────────────────
+
+const STEPS = [{ name: 'Design', percent: 30, done: true }, { name: 'Code', percent: 70, done: false }];
+const stepped = (extra = {}, toggles = {}, session = {}) => renderSessionRows(
+  { ok: true, sessions: [aggregatorSession({ title: 'price-import', steps: STEPS, ...session })] }, '',
+  { showPaths: true, showSteps: true, ...toggles }, undefined, false, extra,
+).items.filter(i => i.key.startsWith('s:')).map(i => i.html).join('');
+
+test('шаги: полоса последним узлом живой строки и карточки', () => {
+  for (const cards of [false, true]) {
+    const html = stepped({ cards });
+    assert.match(html, /<span class="step-strip"><i class="step done"[^>]*><\/i><i class="step now"[^>]*><\/i><\/span><\/div>$/, `cards=${cards}`);
+  }
+});
+
+test('шаги: полоса и у сжатой строки ребёнка head', () => {
+  for (const cards of [false, true]) {
+    const html = stepped({ childRows: 'compact', cards }, {}, { head: 'boss', headId: 'head-uuid' });
+    assert.match(html, /class="step-strip"/, `cards=${cards}`);
+  }
+});
+
+test('шагов нет у закрытой, у находки поиска и при снятой галке list', () => {
+  for (const cards of [false, true]) {
+    assert.doesNotMatch(stepped({ cards }, {}, { live: false }), /step-strip/);
+    assert.doesNotMatch(stepped({ cards, found: { snippet: 'x', who: 'user' } }), /step-strip/);
+    assert.doesNotMatch(stepped({ cards }, { showSteps: false }), /step-strip/);
+  }
+});
+
+test('без поля steps и с негодным полем разметка строки прежняя', () => {
+  for (const cards of [false, true]) {
+    const bare = stepped({ cards }, { showSteps: false });
+    assert.strictEqual(stepped({ cards }, {}, { steps: undefined }), bare);
+    assert.strictEqual(stepped({ cards }, {}, { steps: 'broken' }), bare);
+  }
+});
+
+test('шагов нет у зелийной строки и в строке телефона', () => {
+  const rowSteps = pageFunctions('rowSteps(session)');
+  const ctx = { toggles: { showSteps: true }, window: { SessionSteps: require('../frontend-src/session-steps') } };
+  vm.createContext(ctx);
+  vm.runInContext(`${rowSteps}\nvar draw = rowSteps;`, ctx, { filename: 'sessions.html' });
+  const steps = ctx.window.SessionSteps.stepsOf(STEPS);
+  assert.match(ctx.draw({ live: true, steps }), /step-strip/);
+  assert.strictEqual(ctx.draw({ live: true, kind: 'zellij', steps }), '');
+  assert.doesNotMatch(pageFunctions('phoneRowHtml(session, index, rowKind, stale, nowSec)'), /rowSteps/);
+});
+
+test('шаги: стили полосы не меняют высоту строки, у карточки она от края до края', () => {
+  assert.match(SESSIONS_HTML, /\.step-strip \{[^}]*position: absolute;[^}]*left: var\(--row-pad\); right: var\(--row-pad\);[^}]*height: 3px;/);
+  assert.match(SESSIONS_HTML, /\.row:has\(> \.step-strip\) \{ position: relative; \}/);
+  assert.match(SESSIONS_HTML, /#list\.cards \.row\.card > \.step-strip \{ left: 0; right: 0; bottom: 0; \}/);
 });
