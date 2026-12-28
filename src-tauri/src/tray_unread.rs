@@ -3,6 +3,7 @@
 //! Иконку и подсказку ставит одно место — `TrayLook`: что рисовать, ему
 //! сообщают опрос менеджера и настройки.
 
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -13,6 +14,22 @@ use tauri::{Emitter, Manager};
 
 /// Такт опроса менеджера.
 const EVERY: Duration = Duration::from_secs(5);
+
+/// Будильник опроса: после отправки ответа число на значке не ждёт такта.
+/// Буфер в один сигнал — пришедший, пока поток в запросе, не теряется, а
+/// несколько подряд дают один такт.
+pub struct Wake(SyncSender<()>);
+
+impl Wake {
+    pub fn ring(&self) {
+        let _ = self.0.try_send(());
+    }
+}
+
+fn alarm() -> (Wake, Receiver<()>) {
+    let (tx, rx) = sync_channel(1);
+    (Wake(tx), rx)
+}
 
 const ORANGE: [u8; 4] = [0xFF, 0x98, 0x00, 0xFF];
 const INK: [u8; 4] = [0x20, 0x14, 0x00, 0xFF];
@@ -392,6 +409,8 @@ pub fn target(just_opened: bool, picker_active: bool, answers_active: bool, olde
 /// считаются, что бы ни стояло в `answersIncludeSeen`. Отказ — это ноль, а не
 /// прежнее число.
 pub fn spawn(app: tauri::AppHandle) {
+    let (wake, rang) = alarm();
+    app.manage(wake);
     std::thread::spawn(move || {
         let mut shown = 0;
         let mut answering = true;
@@ -433,7 +452,7 @@ pub fn spawn(app: tauri::AppHandle) {
                     app.state::<TrayLook>().set_count(count);
                 }
             }
-            std::thread::sleep(EVERY);
+            let _ = rang.recv_timeout(EVERY);
         }
     });
 }
@@ -441,6 +460,7 @@ pub fn spawn(app: tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::mpsc::RecvTimeoutError;
 
     const ORANGE: [u8; 4] = [0xFF, 0x98, 0x00, 0xFF];
     const INK: [u8; 4] = [0x20, 0x14, 0x00, 0xFF];
@@ -670,6 +690,33 @@ mod tests {
         assert_eq!(p.len(), 1);
         forget_shown(&mut p, &serde_json::json!({ "id": null, "kind": "none" }));
         assert_eq!(p.len(), 1);
+    }
+
+    #[test]
+    fn a_ring_wakes_before_the_tick() {
+        let (wake, rang) = alarm();
+        let bell = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            wake.ring();
+        });
+        assert_eq!(rang.recv_timeout(Duration::from_secs(30)), Ok(()));
+        bell.join().unwrap();
+    }
+
+    /// Сигнал, пришедший, пока поток в запросе, ждёт его; несколько — один такт.
+    #[test]
+    fn rings_before_the_wait_make_one_early_tick() {
+        let (wake, rang) = alarm();
+        wake.ring();
+        wake.ring();
+        assert_eq!(rang.recv_timeout(Duration::ZERO), Ok(()));
+        assert_eq!(rang.recv_timeout(Duration::from_millis(20)), Err(RecvTimeoutError::Timeout));
+    }
+
+    #[test]
+    fn no_ring_waits_out_the_tick() {
+        let (_wake, rang) = alarm();
+        assert_eq!(rang.recv_timeout(Duration::from_millis(20)), Err(RecvTimeoutError::Timeout));
     }
 
     #[test]
