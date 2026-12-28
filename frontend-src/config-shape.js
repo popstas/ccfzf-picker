@@ -110,6 +110,10 @@
     // здесь оно описано затем же, зачем и остальные: чтобы форма конфига была
     // в одном месте и проверялась одним тестом.
     hideOnBlur: true,
+    // Открытое из списка его не гасит: ни Enter и прочие открытия (решает
+    // страница), ни Answer, настройки и хоткеи раскладок и проектов (Rust,
+    // `leave_picker`). Esc и свой хоткей закрывают как обычно.
+    listPersistent: false,
     // Опрос продолжается при закрытом окне. Он не только держит список тёплым
     // к следующему открытию: `ccfzf --state` переписывает свой дамп, а с того
     // дампа живёт экспорт в Home Assistant и панель openHASP. Закрытый пикер,
@@ -622,6 +626,7 @@
       groupSessions: choice(src.groupSessions, GROUP_SESSIONS,
         src.groupByProjectType === true ? 'projectType' : DEFAULTS.groupSessions),
       hideOnBlur: typeof src.hideOnBlur === 'boolean' ? src.hideOnBlur : DEFAULTS.hideOnBlur,
+      listPersistent: src.listPersistent === true,
       backgroundRefresh: typeof src.backgroundRefresh === 'boolean'
         ? src.backgroundRefresh
         : DEFAULTS.backgroundRefresh,

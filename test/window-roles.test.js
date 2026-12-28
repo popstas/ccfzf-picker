@@ -82,7 +82,7 @@ test('`/a` в поиске списка: окно Answer и пустая стр�
     regroup: () => {},
   }, 'onSearchInput', 'openAnswers');
   ctx.onSearchInput();
-  assert.deepStrictEqual(list, [['open_answers', { id: null }]]);
+  assert.deepStrictEqual(list, [['open_answers', { id: null, focusOnly: true }]]);
   assert.strictEqual(ctx.search.value, '');
 });
 
@@ -130,7 +130,7 @@ test('pin-changed красит кнопку в каждом окне, файл �
 test('в окнах ask и answers render список не рисует', () => {
   const ctx = run({
     ROLE: 'ask', window: { ProjectList: { markHotkeysTaken() {} } }, rows: [], projectRows: [], hotkeysTaken: [],
-    CONFIG: {}, transcriptSearch: { reset() {} }, answersState: null, notice: '', error: 'boom',
+    CONFIG: {}, transcriptSearch: { reset() {} }, answersState: null, notice: '', error: 'boom', followSelection: () => () => {},
     shownModeAndQuery: () => ({ mode: 'sessions', query: '' }),
     answersPanel: { style: {} }, list: { style: {} }, message: { style: {} },
   }, 'render');
@@ -225,7 +225,7 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
       if (cmd === fail) throw new Error('boom');
     },
   }, 'openFromAnswers', 'openSession', 'focusSession', 'openViaManager', 'openInDesktopApp', 'showGone',
-  'noSources', 'openFailed', 'makeWay');
+  'noSources', 'openFailed', 'listStays', 'makeWay');
   const commands = () => log.invoked.map(([cmd]) => cmd);
   return { ctx, log, commands, go: async () => { ctx.openFromAnswers('s1'); await flush(); await flush(); } };
 }

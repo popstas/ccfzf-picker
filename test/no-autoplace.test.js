@@ -56,6 +56,7 @@ function bodyOf(name, opts, args = '') {
     managerReachable: () => true,
     render: () => {},
     openFailed: () => {},
+    listStays: () => false,
     error: '',
     row: ROW,
     opts,

@@ -49,7 +49,7 @@
 
   /** Булевы ключи `config.yaml`, о которых говорит отчёт. Прочее из конфига не печатается. */
   const CONFIG_FLAGS = [
-    'localSource', 'onlyLive', 'hideOnBlur', 'backgroundRefresh', 'editorSshRemote',
+    'localSource', 'onlyLive', 'hideOnBlur', 'listPersistent', 'backgroundRefresh', 'editorSshRemote',
     'answersPersistent', 'answersIncludeSeen', 'answersDimAnswered', 'answersAllowCommands', 'taskStatusShow', 'taskStatusAuto',
     'autoCompact.enabled', 'autoCompact.extend', 'autoCompact.extendParents', 'statusline.sortControl', 'statusline.menuHint',
     'scrim.narrow', 'scrim.wide',

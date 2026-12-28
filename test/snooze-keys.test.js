@@ -89,6 +89,7 @@ function page(frame, { rows = [{ id: 's1', label: 'row one', cwd: '/p' }], seenF
   const node = () => ({ classList: { add: () => {}, remove: () => {} }, setAttribute: () => {} });
   const ctx = {
     phoneList: () => false,
+    listStays: () => false,
     window: {
       PickerAnswers: A, ActionHotkey, SessionSnooze, SessionWindows, Vendors,
       ActionIcons: { actionIcon: () => ({ kind: 'glyph', text: 'z' }) },

@@ -125,6 +125,7 @@ test('отказ менеджера в новом агенте называет 
       managerBase: () => 'windows/pc-win',
       managerHttpHere: () => '',
       render: () => {},
+      makeWay: async () => async (text) => { ctx.error = text; },
       error: '',
       row: { cwd: '/p' },
     };

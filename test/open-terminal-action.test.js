@@ -42,6 +42,8 @@ function run(row, extra = {}, managerReply = null) {
     // значило бы сторожить заглушку.
     window: { OpenStrategy: strategy, TerminalPresets: presets },
     noSources: () => false,
+    listStays: () => false,
+    openFailed: (text) => { ctx.error = text; },
     helperPath: () => Promise.resolve('/home/user/.config/ccfzf-picker/open-terminal.sh'),
     helperError: '',
     render: () => {},
@@ -51,7 +53,7 @@ function run(row, extra = {}, managerReply = null) {
   };
   vm.createContext(ctx);
   vm.runInContext(
-    `${sourceOf('currentTerminal')}\n${sourceOf('openTerminalHere')}\nresult = openTerminalHere(row);`,
+    `${['makeWay', 'launchThenLeave', 'currentTerminal', 'openTerminalHere'].map(sourceOf).join('\n')}\nresult = openTerminalHere(row);`,
     ctx, { filename: 'sessions.html' });
   return ctx.result.then(() => ({ calls, ctx }));
 }

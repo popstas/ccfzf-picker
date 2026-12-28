@@ -54,6 +54,11 @@ and a session opens in the terminal of your choice.
   how far you run ahead of an even pace in the five-hour window and the week,
   red when the five-hour lead passes 15 minutes, grey when the data is stale.
   Set `claudeUsageUrl` to a JSON with the limits.
+- **Keep the list on a second monitor** — with **Keep the list open after opening
+  a session** (General settings, off by default) the list stays when you open a
+  session, a terminal, Answer or the settings from it; `Esc` and the hotkey still
+  close it. Going to a list or Answer window that is already open never moves or
+  resizes it.
 - **Enter opens the session** — in a terminal, or back inside Claude Desktop for
   the sessions that came from it.
 - **Codex sessions** — codex agents that joined the claude-wt bus on the ssh

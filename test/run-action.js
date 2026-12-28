@@ -12,7 +12,12 @@ function runActionCalls(row, id, extra = {}) {
   const source = SESSIONS_HTML.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(source, 'runAction не найден');
   const calls = [];
+  // Местный запуск идёт настоящей launchThenLeave; без галки `launch` зовётся сразу.
+  const launch = SESSIONS_HTML.match(/\n {2}async function launchThenLeave\([\s\S]*?\n {2}\}\n/);
+  assert.ok(launch, 'launchThenLeave не найдена');
   const ctx = {
+    listStays: () => false,
+    openFailed: () => {},
     actionsFor: () => [{ id }],
     CONFIG: { actions: [] },
     window: { Vendors },
@@ -26,7 +31,7 @@ function runActionCalls(row, id, extra = {}) {
   };
   ctx.window.PathMap ||= { buildActionArgv: () => ['x'], mapRowPath: () => '' };
   vm.createContext(ctx);
-  vm.runInContext(`${source[0]}\nrunAction(row, ${JSON.stringify(id)});`, ctx, { filename: 'sessions.html' });
+  vm.runInContext(`${launch[0]}\n${source[0]}\nrunAction(row, ${JSON.stringify(id)});`, ctx, { filename: 'sessions.html' });
   // Массивы из vm-контекста несут чужие прототипы, а deepStrictEqual их сверяет.
   return JSON.parse(JSON.stringify(calls));
 }

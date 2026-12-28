@@ -127,6 +127,7 @@ function openProjectRow(projectOpenAction) {
     // projectOpenAction.
     managerReachable: () => true,
     render: () => {},
+    makeWay: async () => { calls.push('hide_picker'); return async () => {}; },
     error: '',
     row: { kind: 'project', cwd: '/home/user/projects/x' },
   };
