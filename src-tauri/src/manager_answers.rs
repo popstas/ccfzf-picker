@@ -278,14 +278,21 @@ pub async fn answers_frame(
 /// повторяется — второй раз напечатал бы ответ дважды.
 #[tauri::command]
 pub async fn answers_press(
+    app: tauri::AppHandle,
     poller: tauri::State<'_, crate::poller::Poller>,
     body: serde_json::Value,
     resumable: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     let http = endpoint_now(&poller)?;
-    tauri::async_runtime::spawn_blocking(move || press(&http, &body, resumable == Some(true)))
+    let reply = tauri::async_runtime::spawn_blocking(move || press(&http, &body, resumable == Some(true)))
         .await
-        .map_err(|e| format!("answers_press task failed: {e}"))?
+        .map_err(|e| format!("answers_press task failed: {e}"))?;
+    // Отвеченную сессию менеджер из `waiting` уже убрал, а после отказа число
+    // прежнее — лишний опрос ничего не портит. Вне Windows будильника нет.
+    if let Some(wake) = app.try_state::<crate::tray_unread::Wake>() {
+        wake.ring();
+    }
+    reply
 }
 
 #[cfg(test)]

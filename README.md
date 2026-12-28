@@ -247,8 +247,8 @@ and a session opens in the terminal of your choice.
   windows11-manager recent enough to report closed sessions.
 - **Unread sessions on the tray icon** (Windows) — an orange disc in the lower
   right corner of the icon counts the sessions that wait in answers mode and that
-  you have not seen yet (`9+` from ten on), refreshed every five seconds; the
-  tooltip names the number. While there are any, a left click opens Answer on the
+  you have not seen yet (`9+` from ten on), refreshed every five seconds and at
+  once after you send an answer; the tooltip names the number. While there are any, a left click opens Answer on the
   longest-waiting one, and a click again closes it; with none it shows the list.
   Needs windows11-manager on the same machine.
 - **Tray icon colour** — black on a light Windows taskbar and white on a dark

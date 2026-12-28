@@ -62,7 +62,7 @@ messages windows are Windows only.
   mode and have not been seen, whatever **Include already seen sessions** says.
   The orange disc sits in the lower right corner (`9+` from ten on), the tooltip
   names the number, and the manager of this machine is asked every five seconds
-  (not while you are away). While there are any, a left click on the icon set to
+  (not while you are away) and at once after you send an answer. While there are any, a left click on the icon set to
   show the list opens Answer on the longest-waiting one and leaves a pinned list
   where it is; a click while the list or Answer is open and focused closes it.
   Sessions that closed themselves and still have an [unread summary](#closed-sessions)
