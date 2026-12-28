@@ -428,9 +428,13 @@ test('пока выбирают проект, Start на телефоне не �
 });
 
 // `overflow-wrap: anywhere` текста хода даёт flex сжать маркер до знака: «1» и точка на разных строках.
-test('номер пункта списка на телефоне не сжимается', () => {
-  const css = fs.readFileSync(path.join(ROOT, 'web', 'phone.css'), 'utf8');
-  assert.match(css, /^body\.phone #answers \.ans-msg \.md-m \{ flex-shrink: 0; \}$/m);
+// Правило общее: Answer (и телефон — это та же страница) берёт его из sessions.html, View и переписка — из md.css.
+test('номер пункта списка не сжимается ни в Answer, ни в View и переписке', () => {
+  const read = name => fs.readFileSync(path.join(ROOT, name), 'utf8');
+  assert.match(read('sessions.html'), /^ *#answers \.ans-msg \.md-m \{ flex-shrink: 0; \}$/m);
+  assert.match(read('frontend-src/md.css'), /^\.md \.md-m \{ flex-shrink: 0; \}$/m);
+  for (const page of ['view.html', 'chat.html']) assert.match(read(page), /href="md\.css"/);
+  assert.doesNotMatch(read('web/phone.css'), /\.md-m\b/);
 });
 
 // ── Picker и ссылки между приложениями ──────────────────────────────────

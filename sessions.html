@@ -156,6 +156,8 @@
         #answers .ans-msg .md-h { margin: calc(2 * var(--ans-par-space)) 0 4px; color: var(--fg-strong); font-weight: 600; }
         #answers .ans-msg strong { color: var(--fg); }
         #answers .ans-msg .md-li { display: flex; gap: 6px; margin: 2px 0; }
+        /* Маркер списка не сжимается: иначе «1.» ломается по знаку на строку. */
+        #answers .ans-msg .md-m { flex-shrink: 0; }
         #answers .ans-msg .md-d1 { margin-left: 16px; }
         #answers .ans-msg .md-d2 { margin-left: 32px; }
         #answers .ans-msg .md-d3 { margin-left: 48px; }
