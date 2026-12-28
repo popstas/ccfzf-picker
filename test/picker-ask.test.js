@@ -436,3 +436,44 @@ test('matchMentions: целиком → с начала → в имени → в
   assert.deepStrictEqual(ids(''),
     ['task-head', 'mid-head', 'start-head', 'mid-plain', 'start-plain', 'mid-kid', 'start-kid', 'exact']);
 });
+
+const MENTION_SKILLS = [{ name: 'telegram-connect' }, { name: 'create-task' }, { name: 'telegram-delegate' }];
+const LOGINS = [{ name: 'ivan_test', description: 'Иван Тестов' }, { name: 'petr_demo', description: 'Пётр Иванов' }];
+
+test('mentionItems: списки последней команды перед курсором, путь — не команда', () => {
+  const mentions = [{ after: ['telegram-connect'], items: LOGINS }];
+  const at = text => A.mentionItems(mentions, MENTION_SKILLS, text, text.length);
+  assert.deepStrictEqual(at('/telegram-connect '), LOGINS);
+  assert.deepStrictEqual(at('/telegram-connect текст /tmp '), LOGINS);
+  assert.deepStrictEqual(at('/telegram-connect /create-task/x '), LOGINS);
+  assert.deepStrictEqual(at('/telegram-connect смотри src/create-task '), LOGINS);
+  assert.deepStrictEqual(at('/telegram-connect @a\n/create-task '), []);
+  assert.deepStrictEqual(at('привет '), []);
+  // Считается только то, что перед курсором.
+  assert.deepStrictEqual(A.mentionItems(mentions, MENTION_SKILLS, '@ /telegram-connect', 0), []);
+  // Старый ccfzf поля не присылает.
+  assert.deepStrictEqual(A.mentionItems(undefined, MENTION_SKILLS, '/telegram-connect ', 18), []);
+});
+
+test('mentionItems: несколько записей на одну команду склеиваются по порядку', () => {
+  const mentions = [
+    { after: ['telegram-connect'], items: [LOGINS[1]] },
+    { after: ['telegram-delegate'], items: [{ name: 'other', description: '' }] },
+    { after: ['telegram-connect'], items: [LOGINS[0], { name: 'Petr_Demo', description: 'повтор' }] },
+  ];
+  assert.deepStrictEqual(A.mentionItems(mentions, MENTION_SKILLS, '/telegram-connect ', 18).map(i => i.name),
+    ['petr_demo', 'ivan_test']);
+});
+
+test('matchNames: логин целиком, с начала, вхождение, потом имя; любая раскладка', () => {
+  const names = (items, query) => A.matchNames(items, query).map(i => i.name);
+  assert.deepStrictEqual(names(LOGINS, 'иван'), ['ivan_test', 'petr_demo']);
+  assert.deepStrictEqual(names(LOGINS, 'шмфт'), ['ivan_test']);
+  assert.deepStrictEqual(names(LOGINS, 'IVAN'), ['ivan_test']);
+  assert.deepStrictEqual(names(LOGINS, 'нет'), []);
+  assert.deepStrictEqual(names(LOGINS, ''), ['ivan_test', 'petr_demo']);
+  const items = [
+    { name: 'by_name', description: 'Ann' }, { name: 'joann' }, { name: 'anna' }, { name: 'ann', description: '' },
+  ];
+  assert.deepStrictEqual(names(items, 'ann'), ['ann', 'anna', 'joann', 'by_name']);
+});

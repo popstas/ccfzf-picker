@@ -467,3 +467,61 @@ test('разметка и стили: список под каждым поле�
   assert.match(SESSIONS_HTML, /#ans-box-skills \{[^}]*position-anchor: --ans-box;[^}]*top: anchor\(bottom\);/);
   assert.match(SESSIONS_HTML, /addEventListener\('selectionchange', paintAnswersSuggest\)/);
 });
+
+const LOGINS = [{ name: 'ivan_test', description: 'Иван Тестов' }, { name: 'petr_demo', description: '<b>"x"&' }];
+const TELEGRAM = {
+  skills: [{ name: 'telegram-connect', description: '' }, { name: 'create-task', description: '' }],
+  mentions: [{ after: ['telegram-connect'], items: LOGINS }],
+};
+const withLogins = { skills: () => Promise.resolve(TELEGRAM) };
+
+test('@ после telegram-команды: логины вместо сессий, Tab вставляет, в обоих полях', async () => {
+  for (const which of FIELDS) {
+    const p = await opened(which, withLogins);
+    const logged = [];
+    p.ctx.used = id => logged.push(id);
+    p.type(which, '/telegram-connect @');
+    assert.deepStrictEqual(p.names(which), ['ivan_test', 'petr_demo'], which);
+    const html = p.el(which).innerHTML;
+    assert.match(html, /<span>@ivan_test<\/span><span>Иван Тестов<\/span>/);
+    assert.ok(html.includes('&#60;b&#62;&#34;x&#34;&#38;') && !html.includes('<b>'), html);
+    assert.ok(p.press('Tab').prevented);
+    assert.strictEqual(p.box(which).value, '/telegram-connect @ivan_test ');
+    assert.deepStrictEqual(logged, ['answers.login']);
+  }
+});
+
+test('@ без telegram-команды, без совпадений среди логинов и без mentions — сессии', async () => {
+  for (const which of FIELDS) {
+    const p = await opened(which, withLogins);
+    p.type(which, 'see @');
+    assert.deepStrictEqual(p.names(which), ['s2', 's1', 'x1', 'k1'], which);
+    p.type(which, '/telegram-connect @lead');
+    assert.deepStrictEqual(p.names(which), ['s2'], which);
+    p.type(which, '/telegram-connect /create-task @');
+    assert.deepStrictEqual(p.names(which), ['s2', 's1', 'x1', 'k1'], which);
+
+    // Старый ccfzf: поля `mentions` в ответе нет.
+    const old = await opened(which, { skills: () => Promise.resolve({ skills: TELEGRAM.skills }) });
+    old.type(which, '/telegram-connect @');
+    assert.deepStrictEqual(old.names(which), ['s2', 's1', 'x1', 'k1'], which);
+  }
+});
+
+test('@ логины: выбор стрелкой переживает опрос раз в секунду', async () => {
+  for (const which of FIELDS) {
+    const p = await opened(which, withLogins);
+    p.type(which, '/telegram-connect @');
+    p.press('ArrowDown');
+    p.ctx.lastState = { ...p.ctx.lastState, sessions: [...SESSIONS, { id: 'h0', title: 'a-new', live: true, source: 'host' }] };
+    p.ctx.render();
+    assert.strictEqual(p.current(which), 'petr_demo', which);
+  }
+});
+
+test('codex в Answer: логинов нет, сессии под `@` есть', async () => {
+  const p = page({ ...withLogins, frames: { first: review('x1'), x1: review('x1') } });
+  await p.open('reply');
+  p.type('reply', '/telegram-connect @lea');
+  assert.deepStrictEqual(p.names('reply'), ['s2']);
+});

@@ -726,14 +726,15 @@ Picks, comments and reply text are kept until sent: closing the window or
 restarting it does not lose them (the 50 most recently edited messages; the
 `answersDrafts` key of `ui.json`).
 The reply field and the comment field (comments, own answers, details) suggest
-`/` commands and `@` sessions as the [task window](#task-window) does: the same
-list under the field, the same order, search and keys. While the list is open the
+`/` commands and `@` sessions or usernames as the [task window](#task-window)
+does: the same list under the field, the same order, search and keys. While the list is open the
 arrows, `Tab`, `Enter` and `Esc` belong to it: `Enter` inserts instead of sending
 or saving, `Esc` closes the list and keeps the field; with a name typed in full
 and the arrows not used, `Enter` does what the field does, and `Shift+Enter` is
 still a new line. Commands are those of the project of the session you answer,
-for Claude Code sessions only (codex and agy take none); without its row in the
-list, with an older `ccfzf` or no connection there are none.
+for Claude Code sessions only (codex and agy take none, so `@` offers them
+sessions only); without its row in the list, with an older `ccfzf` or no
+connection there are none.
 A reply that starts with `/` or `!`, with no option picked, is refused, because
 Claude Code would run it. **Allow replies starting with /** on the Answers
 settings tab (`answersAllowCommands`) lets the `/` ones through as commands;
@@ -975,6 +976,19 @@ reaches such a project.
   with the same name are told apart in the list (`name · host`), but the bare
   name is inserted. When nothing matches (`@src/file.js`, `a@b`), there is no
   list and `Enter` starts the task.
+- After a command that has a list of its own — such as a Telegram skill —
+  **`@`** suggests that list instead: `@username` and the person's name. Which
+  command reads which file is set on the session host
+  (`~/.config/claude-wt-suggest.json`, sent by `ccfzf --skills`; see the `ccfzf`
+  README). The last `/command` before the cursor counts, and only one that the
+  `/` list of the project has: `/telegram-download-chat today @` works, a path
+  like `/tmp` is not a command, and after a following `/create-task` `@` offers
+  sessions again. The search matches the username and the name, ignoring case and
+  a forgotten keyboard layout: the username typed in full, then usernames starting
+  with the text, then containing it, then matching names, each group in the order
+  of the file. Keys and mouse are the same; `@username ` is inserted. When nothing
+  in the list matches, the sessions are suggested as usual. Without that file of
+  settings, with an older `ccfzf` or no connection, `@` suggests sessions.
 - **`Ctrl+Enter`** starts the same task on the model named in
   [`projectHotkeyShiftModel`](settings.md), and the `?` tooltip names it
   (`Start it on opus`). A failed start of this kind is retried with `Ctrl+Enter`

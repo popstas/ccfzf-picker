@@ -1196,6 +1196,47 @@ test('@: имя, набранное целиком, первым; поиск п�
   assert.deepStrictEqual(names(withSessions('see @дщпшт')), ['k1']);
 });
 
+const LOGINS = [{ name: 'ivan_test', description: 'Иван Тестов' }, { name: 'petr_demo', description: '<b>"x"&' }];
+const TELEGRAM = {
+  skills: [...SKILLS, { name: 'telegram-connect', description: '' }],
+  mentions: [{ after: ['telegram-connect'], items: LOGINS }],
+};
+
+/** Окно с приехавшими списками и живыми сессиями, набрано `text`. */
+async function withLogins(text, reply = TELEGRAM) {
+  const p = await withSkills(() => Promise.resolve(reply));
+  p.ctx.lastState = { generated: Date.now() / 1000, sessions: SESSIONS };
+  p.type(text);
+  p.ctx.paintAskSkills();
+  return p;
+}
+
+test('@ после telegram-команды: логины с именем, выбор переживает опрос, Tab вставляет', async () => {
+  const p = await withLogins('/telegram-connect @');
+  const logged = [];
+  p.ctx.used = id => logged.push(id);
+  assert.deepStrictEqual(names(p), ['ivan_test', 'petr_demo']);
+  const html = p.ctx.askSkillsEl.innerHTML;
+  assert.match(html, /<span>@ivan_test<\/span><span>Иван Тестов<\/span>/);
+  assert.ok(html.includes('&#60;b&#62;&#34;x&#34;&#38;') && !html.includes('<b>'), html);
+  press(p, 'ArrowDown');
+  p.ctx.lastState = { generated: Date.now() / 1000, sessions: SESSIONS };
+  p.ctx.paintAskSkills();
+  assert.strictEqual(current(p), 'petr_demo');
+  press(p, 'ArrowUp');
+  assert.strictEqual(press(p, 'Tab').prevented, true);
+  assert.strictEqual(p.ctx.askBox.value, '/telegram-connect @ivan_test ');
+  assert.deepStrictEqual(logged, ['ask.login']);
+});
+
+test('@ без telegram-команды, без совпадений среди логинов и без mentions — сессии', async () => {
+  const sessions = ['h1', 'p1', 's1', 'k1'];
+  assert.deepStrictEqual(names(await withLogins('привет @')), sessions);
+  assert.deepStrictEqual(names(await withLogins('/telegram-connect @login')), ['k1']);
+  assert.deepStrictEqual(names(await withLogins('/telegram-connect /do @')), sessions);
+  assert.deepStrictEqual(names(await withLogins('/telegram-connect @', { skills: TELEGRAM.skills })), sessions);
+});
+
 test('в Ask и Answer список не группируют: под `@` те же живые в том же порядке', () => {
   for (const role of ['ask', 'answers']) {
     const p = withSessions();
@@ -1407,7 +1448,7 @@ function phonePage(options) {
 
 test('на телефоне Enter клавиатуры — перенос строки, а не запуск и не выбор подсказки', async () => {
   const p = phonePage();
-  p.ctx.askSkills.set(HOME, [{ name: 'brainstorming' }]);
+  p.ctx.askSkills.set(HOME, { skills: [{ name: 'brainstorming' }] });
   p.type('дело /bra');
   p.box.setSelectionRange(9, 9);
   const enter = key('Enter');
@@ -1491,7 +1532,7 @@ test('на телефоне список подсказок не прячет с
     const p = page();
     if (phone) p.classes.add('phone');
     p.ctx.onPickerAsk({ cwd: HOME });
-    p.ctx.askSkills.set(HOME, [{ name: 'brainstorming' }]);
+    p.ctx.askSkills.set(HOME, { skills: [{ name: 'brainstorming' }] });
     Object.assign(p.box, { scrollTop: 0, scrollHeight: 500 });
     p.box.value = caret === 'end' ? 'дело /bra' : '/bra дело';
     if (caret === 'start') p.box.setSelectionRange(4, 4);

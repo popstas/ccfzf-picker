@@ -2204,8 +2204,9 @@
   let askBarHtml = '';
   let askMenuHtml = '';
   let askPresetsHtml = '';
-  // Подсказка `/` команд и `@` сессий: скиллы по проектам (ask) и по каталогу
-  // сессии (Answer). Выбор и прочее — у каждого поля своё, см. `suggestField`.
+  // Подсказка `/` команд и `@` сессий и логинов: ответ `list_skills`
+  // (`{skills, mentions}`) по проектам (ask) и по каталогу сессии (Answer).
+  // Выбор и прочее — у каждого поля своё, см. `suggestField`.
   const askSkills = new Map();
   let askLive = { state: null, rows: [] };
   // Pin окна: 'off' | 'once' | 'always' (`PIN_MODES`). Десятое поле ui.json —
@@ -9250,11 +9251,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     loadAskSkills(cwd);
   }
 
-  /** Скиллы каталога `dir` машины `source` — под `key`; прошлый список живёт, пока не приехал новый. */
+  /** Скиллы и списки `@` каталога `dir` машины `source` — под `key`; прошлые живут, пока не приехали новые. */
   async function loadSkills(key, source, dir) {
     try {
       const reply = await invoke('list_skills', { source, cwd: dir });
-      askSkills.set(key, Array.isArray(reply?.skills) ? reply.skills : []);
+      askSkills.set(key, {
+        skills: Array.isArray(reply?.skills) ? reply.skills : [],
+        // Старый ccfzf поля не присылает.
+        mentions: Array.isArray(reply?.mentions) ? reply.mentions : [],
+      });
       return true;
     } catch (e) {
       // Старый ccfzf или нет связи: поле работает без подсказки.
@@ -9271,7 +9276,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * Подсказка одного поля: что открыто, выбрано и закрыто Esc. `hooks`: `open` —
-   * можно ли подсказывать, `skills` — команды или пусто, `inserted` — что сделать
+   * можно ли подсказывать, `lists` — ответ `loadSkills` или пусто, `inserted` — что сделать
    * после вставки, `escaped` и `reveal` — после Esc и после переезда выбора.
    */
   function suggestField(box, el, hooks) {
@@ -9295,7 +9300,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   const askField = suggestField(askBox, askSkillsEl, {
     open: () => askOpen && !askMenu && !askSending,
-    skills: () => askSkills.get(askCwd),
+    lists: () => askSkills.get(askCwd),
     inserted: () => { fitAsk(); saveAskDraftSoon(); },
     escaped: () => fitAsk(),
     // Телефон: список забрал место у поля — строка с курсором в конце задачи остаётся видна.
@@ -9305,14 +9310,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
   const replyField = suggestField(answersReply, answersReplySkills, {
     // Поле комментария открыто поверх — клавиши его, и список тоже.
     open: () => !!answersState?.reply && !answersDraft && !sendingThis(),
-    skills: () => askSkills.get(answersSkillsAt()?.key),
+    lists: () => askSkills.get(answersSkillsAt()?.key),
     inserted: () => typeReply(),
     reveal: () => answersReplySkills.scrollIntoView({ block: 'nearest' }),
   });
 
   const noteField = suggestField(answersBox, answersBoxSkills, {
     open: () => !!answersDraft,
-    skills: () => askSkills.get(answersSkillsAt()?.key),
+    lists: () => askSkills.get(answersSkillsAt()?.key),
     inserted: () => typeNote(),
     reveal: () => answersBoxSkills.scrollIntoView({ block: 'nearest' }),
   });
@@ -9390,15 +9395,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (at.start !== f.typed || at.start === f.dismissed) return null;
     // `name` — то, что вставится. У сессии это `title`, а не `label`: по нему её
     // находит `claude-wt session find`, пометка близнеца туда не входит.
-    const list = command
-      ? window.PickerAsk.matchCommands(f.skills() || [], at.query)
-        .map(row => ({ key: row.name, name: row.name, row }))
-      : window.PickerAsk.matchMentions(askLiveRows(), at.query)
+    const { skills, mentions } = f.lists() || {};
+    const byName = row => ({ key: row.name, name: row.name, row });
+    let list = command
+      ? window.PickerAsk.matchCommands(skills || [], at.query).map(byName)
+      : window.PickerAsk.matchNames(window.PickerAsk.mentionItems(mentions, skills, value, at.start), at.query)
+        .map(byName);
+    // Под `@` после telegram-команды — логины; ни один не подошёл — сессии.
+    const logins = !command && list.length > 0;
+    if (!command && !logins) {
+      list = window.PickerAsk.matchMentions(askLiveRows(), at.query)
         .map(row => ({ key: row.id, name: row.title, row }));
+    }
     if (!list.length) return null;
     const active = Math.max(list.findIndex(s => s.key === f.pick), 0);
     f.pick = list[active].key;
-    return { ...at, sign, list, active };
+    return { ...at, sign, list, active, logins };
   }
 
   function paintSuggest(f) {
@@ -9409,8 +9421,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     const items = found.list.map(({ key, name, row }, i) => {
-      const cells = found.sign === '/'
-        ? `<span>/${escapeHtml(name)}</span><span>${escapeHtml(row.description || '')}</span>`
+      const cells = found.sign === '/' || found.logins
+        ? `<span>${found.sign}${escapeHtml(name)}</span><span>${escapeHtml(row.description || '')}</span>`
         : `<span class="ask-ico">${windowIconHtml(row, windowIcons)}</span><span>@${escapeHtml(row.label)}</span>`
           + `<span>${taskNameHtml(row)}</span>`;
       return `<div data-key="${escapeHtml(key)}"${i === found.active ? ' class="cur"' : ''}>${cells}</div>`;
@@ -9433,7 +9445,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   function insertSuggest(f, found, name) {
-    globalThis.used?.(`${ROLE === 'ask' ? 'ask' : 'answers'}.${found.sign === '/' ? 'command' : 'mention'}`);
+    const kind = found.sign === '/' ? 'command' : found.logins ? 'login' : 'mention';
+    globalThis.used?.(`${ROLE === 'ask' ? 'ask' : 'answers'}.${kind}`);
     // Имя с пробелом — в кавычках: иначе не видно, где оно кончается.
     const word = /\s/.test(name) ? `"${name}"` : name;
     const next = window.PickerAsk.insertCommand(f.box.value, f.box.selectionStart, found.start, word, found.sign);
