@@ -98,7 +98,7 @@ test('строка письма: стрелка, имя собеседника, 
   ];
   const html = Letters.lastLetterHtml(of(pairs, A.id), NOW);
   assert.match(html, /class="last-letter" data-pair="aaaa\|cccc"/);
-  assert.match(html, /↓.*gamma.*\d\d:\d\d.*самое свежее/);
+  assert.match(html, /↓.*gamma.*[0-9]{2}:[0-9]{2}.*самое свежее/);
   assert.doesNotMatch(html, /поближе|давнее|раньше/);
   assert.strictEqual(Letters.lastLetterHtml([], NOW), '');
 });

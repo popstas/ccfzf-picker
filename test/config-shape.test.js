@@ -756,3 +756,10 @@ test('groupSessions: три значения, прежний groupByProjectType 
   assert.strictEqual(of({ groupSessions: 'machine', groupByProjectType: true }), 'machine');
   assert.strictEqual(of({ groupSessions: 'мусор', groupByProjectType: true }), 'projectType');
 });
+
+test('letters.keepMinutes: 60 по умолчанию, от 1 до 1440, строка из формы читается', () => {
+  const keep = value => normalizeConfig({ letters: { keepMinutes: value } }).letters.keepMinutes;
+  assert.strictEqual(normalizeConfig({}).letters.keepMinutes, 60);
+  assert.deepStrictEqual([keep(1), keep(1440), keep('15')], [1, 1440, 15]);
+  for (const bad of [0, 1441, -5, 'x', null]) assert.strictEqual(keep(bad), 60, String(bad));
+});

@@ -39,6 +39,7 @@
   const TOGGLES = {
     showId: 'id', showModel: 'model', showHotkey: 'hotkeys', showPrompt: 'prompt', showAnswer: 'answer',
     showPaths: 'project', showComment: 'comment', showTask: 'task', showTaskTitle: 'task title',
+    showLetters: 'letters', showLastLetter: 'last letter',
     showEvent: 'events', showCost: 'cost', showContext: 'context', showCache: 'cache', showPrompts: 'prompts', showAge: 'last turn age',
     showWindow: 'window', showWindowHost: 'window host', showTodo: 'todo', onlyWindow: 'only windowed',
     showAll: 'show all', showDesktop: 'claude desktop', hideStale: 'hide dimmed',
@@ -116,7 +117,7 @@
     f('answers.child-dot', 'Answer: child dot click'), f('answers.name', 'Answer: show in the list'),
 
     f('view.open', 'View: open a file'), f('view.zoom', 'View: zoom'),
-    f('chat.open', 'Messages: open the window'), f('chat.related', 'Messages: all or unrelated only'),
+    f('chat.open', 'Messages: open the window'), f('letters.open', 'Messages: open from the list'), f('chat.related', 'Messages: all or unrelated only'),
     f('chat.search', 'Messages: search'), f('chat.focus', 'Messages: go to the window'),
 
     // Трей: `tray.<id пункта>` пишет Rust (`usage::tray`).

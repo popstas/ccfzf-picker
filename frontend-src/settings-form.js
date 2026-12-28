@@ -402,6 +402,9 @@
       // Рисует его строка autopilot таблицы (axesTableHtml), а не fieldHtml.
       { id: 'autopilotMark', label: 'Autopilot mark in the list', type: 'choice',
         default: 'always', options: AUTOPILOT_MARKS },
+      // Под таблицей. Вторым: первое поле берёт строка autopilot.
+      { id: 'letters.keepMinutes', label: 'Show letters in the list for, minutes', type: 'number', default: 60,
+        hint: 'How long envelopes and the last letter stay after a session wrote or got a letter. 1 to 1440.' },
     ] },
     // Полей у неё нет по той же причине, что и у `columns`: правит она
     // ui.json, а не config.yaml, и рисуется своим кодом в settings.html —

@@ -1917,6 +1917,9 @@
     // комментарием: оба говорят, чем сессия занята, словами человека.
     { key: 'showTask', label: 'task', side: 'left' },
     { key: 'showTaskTitle', label: 'task title', side: 'left' },
+    // Переписка сессий: конверты в строке имени и последнее письмо под ней.
+    { key: 'showLetters', label: 'letters', side: 'left' },
+    { key: 'showLastLetter', label: 'last letter', side: 'left' },
     { key: 'showEvent', label: 'events', side: 'right' },
     { key: 'showCost', label: 'cost', side: 'right' },
     { key: 'showContext', label: 'context', side: 'right' },
@@ -1987,6 +1990,8 @@
     // живые сессии с закрытой. В статуслайн не вынесена — место внизу кончилось.
     showTask: { list: true, statusline: false },
     showTaskTitle: { list: false, statusline: false },
+    showLetters: { list: true, statusline: false, answer: true },
+    showLastLetter: { list: true, statusline: false, answer: true },
     showHotkey: { list: true, statusline: false },
     showEvent: { list: false, statusline: false },
     showId: { list: false, statusline: true, answer: false },
