@@ -2512,7 +2512,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Есть ли здесь окно переписки: на маке и телефоне — нет. */
   function chatHere() {
-    return PICKER_OS !== 'macos' && !phoneList();
+    return PICKER_OS !== 'macos' && !onPhone();
   }
 
   function openChat() {

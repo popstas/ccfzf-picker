@@ -142,3 +142,12 @@ test('перерисовка списка и Answer сверяет подска�
   assert.match(SESSIONS_HTML, /new MutationObserver\(\(\) => lettersPop\.sync\(\)\)/);
   assert.match(SESSIONS_HTML, /\[list, answersPanel\][\s\S]{0,80}childList: true, subtree: true/);
 });
+
+test('с телефона chat_messages не зовётся ни из списка, ни из Answer', async () => {
+  for (const ROLE of ['picker', 'answers']) {
+    const p = page({ ROLE, PICKER_OS: 'windows', document: { body: { classList: { contains: c => c === 'phone' } } } });
+    vm.runInContext(['onPhone', 'phoneList', 'chatHere'].map(sourceOf).join('\n'), p.ctx);
+    await p.ctx.loadLetters();
+    assert.strictEqual(p.calls.length, 0, ROLE);
+  }
+});

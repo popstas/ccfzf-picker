@@ -208,6 +208,8 @@
     reveal = true;
     renderPairs();
     renderThread(null);
+    // Пары в нынешнем списке может не быть: «Nothing found» про неё не скажет.
+    if (!pairs.some(p => chat.pairKey(p) === key)) say(loading());
     feed.refresh();
     return true;
   }

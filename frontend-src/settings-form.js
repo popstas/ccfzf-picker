@@ -906,6 +906,8 @@
         problems.push(`${id} must be a whole number`);
       }
     };
+    validNumber('letters.keepMinutes', 1, 1440, 'must be from 1 to 1440',
+      decimal(fields['letters.keepMinutes']));
     validNumber('stale.sessionHours', Number.MIN_VALUE, Infinity, 'must be greater than 0');
     validNumber('stale.compactMinutes', Number.MIN_VALUE, Infinity, 'must be greater than 0');
     validNumber('stale.projectHours', Number.MIN_VALUE, Infinity, 'must be greater than 0');

@@ -273,9 +273,9 @@ async function chatWindow({ pairInRust = null } = {}) {
   const pairs = [pair('a', 'b'), pair('c', 'd')];
   return {
     nodes, requests, rust, scrolled, settle,
-    async answer(at = requests.length - 1) {
+    async answer(at = requests.length - 1, data) {
       const asked = requests[at].request.pair;
-      requests[at].resolve({ pairs, more: false, messages: asked ? [letter(asked[0], `letters of ${asked.join('|')}`)] : [] });
+      requests[at].resolve(data || { pairs, more: false, messages: asked ? [letter(asked[0], `letters of ${asked.join('|')}`)] : [] });
       await settle();
     },
     async fire(name) { await listeners[name]?.({}); await settle(); },
@@ -334,4 +334,17 @@ test('открытие без пары (кнопка, Ctrl+Shift+M) оставл
   assert.strictEqual(w.nodes.query.value, 'fence');
   assert.ok(w.requests.length > before);
   assert.deepStrictEqual([last(w).query, last(w).pair], ['fence', ['a', 'b']]);
+});
+
+test('конверт на паре, которой в окне ещё нет: Loading, а не прежнее Nothing found и не пустота', async () => {
+  const w = await chatWindow();
+  await w.answer();
+  await w.answer();
+  await w.type('fence');
+  await w.answer(undefined, { pairs: [], messages: [], more: false });
+  assert.strictEqual(w.nodes.empty.textContent, 'Nothing found');
+  w.rust.pair = 'c|d';
+  await w.fire('chat-pair');
+  assert.strictEqual(w.nodes.empty.textContent, 'Loading…');
+  assert.strictEqual(w.nodes.empty.hidden, false);
 });
