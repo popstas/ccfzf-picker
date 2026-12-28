@@ -708,7 +708,9 @@ answered, and actions on the session — mark seen, close, next and previous,
 show its window, snooze, task status. A press does what the key or the click
 does; holding an option picks it and opens your own answer to that question,
 sending nothing. While a field is open only Enter, Esc, next and previous get
-through; while a screen such as Snooze is open, only Enter and Esc. The picker
+through; while a screen such as Snooze is open, only Enter and Esc. On a closed
+session the picker marks what it tells the manager, so that a matching
+windows11-manager leaves off the keys Answer refuses there. The picker
 tells the manager of its own machine what is on screen — the session, the
 option letters, whether a field is open — never the text of questions, answers
 or comments. The deck can also open Answer and the list. With an older manager
