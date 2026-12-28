@@ -628,8 +628,10 @@
           agentAnswer: agentApi.sessionDescription(agent && { ...agent, question: '' }),
           // Чего ждёт сессия (`claude-wt wait set`) — вторая строка карточки.
           waitAsk: typeof s.wait?.ask === 'string' ? s.wait.ask.trim() : '',
-          // Шаги задачи (`claude-wt steps`): полоса в строке и строка в Answer.
+          // Шаги задачи (`claude-wt steps`): полоса и строка шага в списке, названия
+          // в Answer; `stepsTime` — начало и прогноз для времени в той строке.
           steps: stepsApi.stepsOf(s.steps),
+          stepsTime: stepsApi.timeOf(s.stepsTime),
           agentPrompt: (agent || {}).prompt || '',
           agentCostUsd: (agent || {}).costUsd || 0,
           // Сумма по дереву head (treeCostOf) — поле самой строки `--state`,

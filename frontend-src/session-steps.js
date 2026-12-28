@@ -4,8 +4,8 @@
   else root.SessionSteps = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   /**
-   * Шаги задачи сессии (`claude-wt steps`): поле `steps` из `ccfzf --state`,
-   * полоса в списке и строка с названиями в Answer. Названия писали агенты —
+   * Шаги задачи сессии (`claude-wt steps`): поля `steps` и `stepsTime` из
+   * `ccfzf --state`, полоса и строка текущего шага в списке, названия в Answer. Названия писали агенты —
    * в разметку они идут только экранированными.
    */
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -38,5 +38,51 @@
   /** Сегменты с названиями — содержимое `.ans-steps` в Answer. */
   const barHtml = steps => (steps?.length ? segments(steps, true) : '');
 
-  return { stepsOf, stripHtml, barHtml };
+  const seconds = v => (Number.isInteger(v) && v > 0 ? v : 0);
+
+  /** Время списка шагов (`stepsTime`): без годного `startedAt` — `null`. */
+  function timeOf(raw) {
+    const startedAt = seconds(raw?.startedAt);
+    if (!startedAt) return null;
+    return { startedAt, forecastMin: seconds(raw.forecastMin), finishedAt: seconds(raw.finishedAt) };
+  }
+
+  /** `0:07`, `12:34`, `1:12:34`; меньше нуля (часы пикера отстают) — `0:00`. */
+  function clock(sec) {
+    const all = Math.max(0, Math.floor(sec));
+    const two = n => String(n).padStart(2, '0');
+    const h = Math.floor(all / 3600);
+    const m = Math.floor(all / 60) % 60;
+    return `${h ? `${h}:${two(m)}` : m}:${two(all % 60)}`;
+  }
+
+  /** Прошедшее и прогноз; `late` — прошло больше прогноза. `finishedAt` останавливает счёт. */
+  function timeText({ startedAt, forecastMin, finishedAt }, nowSec) {
+    const passed = (finishedAt || nowSec) - startedAt;
+    return {
+      text: clock(passed) + (forecastMin ? ` из ${clock(forecastMin * 60)}` : ''),
+      late: Boolean(forecastMin) && passed > forecastMin * 60,
+    };
+  }
+
+  /**
+   * Строка текущего шага под именем сессии. Самого времени в ней нет — только
+   * пустое место с тремя числами, которое раз в секунду заполняет страница:
+   * иначе разметка строки менялась бы каждую секунду.
+   */
+  function lineHtml(steps, time) {
+    if (!steps?.length) return '';
+    const now = steps.findIndex(s => !s.done);
+    const all = steps.length;
+    const label = now < 0 ? `Готово ${all} из ${all}` : `Шаг ${now + 1} из ${all}: ${esc(steps[now].name)}`;
+    // Доли ccfzf приводит к сотне, но округлением: всё сделано — ровно 100.
+    const percent = now < 0 ? 100 : Math.round(steps.reduce((sum, s) => sum + (s.done ? s.percent : 0), 0));
+    const span = time
+      ? `, время: <span class="t" data-start="${time.startedAt}" data-forecast="${time.forecastMin}"`
+        + ` data-end="${time.finishedAt}"></span>`
+      : '';
+    return `<div class="step-line"><span class="nm">${label}</span><span class="tm">, ${percent}%${span}</span></div>`;
+  }
+
+  return { stepsOf, stripHtml, barHtml, timeOf, clock, timeText, lineHtml };
 });

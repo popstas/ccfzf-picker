@@ -2,7 +2,7 @@
 // Все названия выдуманы.
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { stepsOf, stripHtml, barHtml } = require('../frontend-src/session-steps.js');
+const { stepsOf, stripHtml, barHtml, timeOf, clock, timeText, lineHtml } = require('../frontend-src/session-steps.js');
 
 const raw = (...done) => done.map((d, i) => ({ name: `Step ${i + 1}`, percent: [30, 45, 25][i], done: d }));
 const states = list => stepsOf(list).map(s => s.state);
@@ -55,4 +55,79 @@ test('название с <, " и & видно текстом и не ломае
 test('пустой список — пустая строка', () => {
   assert.strictEqual(stripHtml([]), '');
   assert.strictEqual(barHtml([]), '');
+});
+
+test('timeOf: startedAt обязателен, негодные forecastMin и finishedAt — 0', () => {
+  assert.deepStrictEqual(timeOf({ startedAt: 1000, forecastMin: 40, finishedAt: 2000 }),
+    { startedAt: 1000, forecastMin: 40, finishedAt: 2000 });
+  assert.deepStrictEqual(timeOf({ startedAt: 1000 }), { startedAt: 1000, forecastMin: 0, finishedAt: 0 });
+  for (const bad of ['40', 0, -1, 1.5, true, NaN, null]) {
+    assert.deepStrictEqual(timeOf({ startedAt: 1000, forecastMin: bad, finishedAt: bad }),
+      { startedAt: 1000, forecastMin: 0, finishedAt: 0 }, JSON.stringify(bad));
+    assert.strictEqual(timeOf({ startedAt: bad, forecastMin: 40 }), null, JSON.stringify(bad));
+  }
+  for (const bad of [undefined, null, 'x', 7, [], {}]) assert.strictEqual(timeOf(bad), null, JSON.stringify(bad));
+});
+
+test('clock: минуты и секунды, от часа — часы, меньше нуля — 0:00', () => {
+  assert.strictEqual(clock(0), '0:00');
+  assert.strictEqual(clock(7), '0:07');
+  assert.strictEqual(clock(754), '12:34');
+  assert.strictEqual(clock(3599), '59:59');
+  assert.strictEqual(clock(3600), '1:00:00');
+  assert.strictEqual(clock(4354), '1:12:34');
+  assert.strictEqual(clock(-5), '0:00');
+});
+
+test('timeText: прошло и прогноз, late только сверх прогноза', () => {
+  const t = { startedAt: 1000, forecastMin: 20, finishedAt: 0 };
+  assert.deepStrictEqual(timeText(t, 1754), { text: '12:34 из 20:00', late: false });
+  assert.deepStrictEqual(timeText(t, 2200), { text: '20:00 из 20:00', late: false });
+  assert.deepStrictEqual(timeText(t, 2201), { text: '20:01 из 20:00', late: true });
+  // Часы пикера отстают от машины агента: прошедшее не отрицательно.
+  assert.deepStrictEqual(timeText(t, 990), { text: '0:00 из 20:00', late: false });
+});
+
+test('timeText: без прогноза только прошедшее, finishedAt останавливает счёт', () => {
+  assert.deepStrictEqual(timeText({ startedAt: 1000, forecastMin: 0, finishedAt: 0 }, 1131),
+    { text: '2:11', late: false });
+  const done = { startedAt: 1000, forecastMin: 90, finishedAt: 5925 };
+  assert.deepStrictEqual(timeText(done, 99999), { text: '1:22:05 из 1:30:00', late: false });
+});
+
+const five = (...done) => stepsOf(done.map((d, i) => ({
+  name: ['Модель', 'ccfzf', 'Пикер', 'Ревью', 'Выкатка'][i], percent: [20, 30, 25, 15, 10][i], done: d,
+})));
+const TIME = { startedAt: 1000, forecastMin: 20, finishedAt: 0 };
+const SPAN = '<span class="t" data-start="1000" data-forecast="20" data-end="0"></span>';
+
+test('lineHtml: идущий шаг, процент сделанного и пустое место под время', () => {
+  assert.strictEqual(lineHtml(five(true, true, false, false, false), TIME),
+    '<div class="step-line"><span class="nm">Шаг 3 из 5: Пикер</span>'
+    + `<span class="tm">, 50%, время: ${SPAN}</span></div>`);
+});
+
+test('lineHtml: сделан второй, а первый нет — идёт первый', () => {
+  const html = lineHtml(five(false, true, false, false, false), TIME);
+  assert.match(html, /<span class="nm">Шаг 1 из 5: Модель<\/span><span class="tm">, 30%, /);
+});
+
+test('lineHtml: всё сделано — Готово и 100%', () => {
+  const steps = stepsOf([{ name: 'A', percent: 33, done: true }, { name: 'B', percent: 33, done: true },
+    { name: 'C', percent: 33, done: true }]);
+  assert.match(lineHtml(steps, TIME),
+    /<span class="nm">Готово 3 из 3<\/span><span class="tm">, 100%, время: /);
+});
+
+test('lineHtml: без времени — без хвоста «время», пустой список — пустая строка', () => {
+  assert.strictEqual(lineHtml(five(false, false, false, false, false), null),
+    '<div class="step-line"><span class="nm">Шаг 1 из 5: Модель</span><span class="tm">, 0%</span></div>');
+  assert.strictEqual(lineHtml([], TIME), '');
+  assert.strictEqual(lineHtml(undefined, TIME), '');
+});
+
+test('lineHtml: название шага экранировано', () => {
+  const html = lineHtml(stepsOf([{ name: '<img x="1"> & co', percent: 100, done: false }]), null);
+  assert.ok(html.includes('Шаг 1 из 1: &lt;img x=&quot;1&quot;&gt; &amp; co</span>'), html);
+  assert.doesNotMatch(html, /<img/);
 });
