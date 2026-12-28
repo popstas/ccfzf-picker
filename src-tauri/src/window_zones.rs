@@ -49,12 +49,13 @@ fn wanted(config: &Value) -> [Option<Zone>; 2] {
     [one("listZoneOpen", "listZone", (1, 1)), one("answersZoneOpen", "answersZone", (1, 2))]
 }
 
-fn rect_of(code: u16, body: &str) -> Result<Rect, String> {
+fn rect_of(code: u16, body: &str) -> Result<Rect, Refusal> {
     if code != 200 {
-        return Err(match crate::manager_http::reason_of(body) {
+        let reason = match crate::manager_http::reason_of(body) {
             Some(reason) => format!("status {code}: {reason}"),
             None => format!("status {code}"),
-        });
+        };
+        return Err(Refusal { reason, forget: (400..500).contains(&code) });
     }
     let reply: Value = serde_json::from_str(body).unwrap_or_default();
     let number = |key: &str| reply["rect"][key].as_f64().map(f64::round);
@@ -62,7 +63,7 @@ fn rect_of(code: u16, body: &str) -> Result<Rect, String> {
         (Some(x), Some(y), Some(width), Some(height)) if reply["ok"] == true && width >= 1.0 && height >= 1.0 => {
             Ok(Rect { x: x as i32, y: y as i32, width: width as u32, height: height as u32 })
         }
-        _ => Err(format!("manager sent an unreadable zone rect: {body}")),
+        _ => Err(Refusal { reason: format!("manager sent an unreadable zone rect: {body}"), forget: true }),
     }
 }
 
@@ -74,6 +75,15 @@ fn on_monitor(rect: Rect, monitors: &[(i32, i32, u32, u32)]) -> bool {
         (i64::from(left)..i64::from(left) + i64::from(width)).contains(&x)
             && (i64::from(top)..i64::from(top) + i64::from(height)).contains(&y)
     })
+}
+
+/// Отказ менеджера. `forget` — он ответил, что такого прямоугольника нет (4xx,
+/// нечитаемое тело); обрыв связи и 5xx — перезапуск менеджера на выкатке, и
+/// последний прямоугольник остаётся: от отключённого монитора защищает `on_monitor`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Refusal {
+    reason: String,
+    forget: bool,
 }
 
 #[derive(Default)]
@@ -98,8 +108,8 @@ impl Slot {
     }
 
     /// Ответ менеджера про `zone`: переехать ли видимому окну и что сказать в лог.
-    /// Отказ забывает прямоугольник — окно открывается, как без зоны.
-    fn answered(&mut self, zone: Zone, reply: Result<Rect, String>) -> (bool, Option<String>) {
+    /// Отказ с `forget` забывает прямоугольник — окно открывается, как без зоны.
+    fn answered(&mut self, zone: Zone, reply: Result<Rect, Refusal>) -> (bool, Option<String>) {
         if self.zone != Some(zone) {
             return (false, None);
         }
@@ -110,8 +120,10 @@ impl Slot {
                 self.logged.clear();
                 (moves, None)
             }
-            Err(reason) => {
-                self.rect = None;
+            Err(Refusal { reason, forget }) => {
+                if forget {
+                    self.rect = None;
+                }
                 let news = reason != self.logged;
                 self.logged.clone_from(&reason);
                 (false, news.then_some(reason))
@@ -186,27 +198,29 @@ fn ask(app: &tauri::AppHandle, i: usize) {
                 }
                 fetch(port, zone)
             }
-            None => Err("this machine's manager has no http address".to_string()),
+            None => Err(Refusal { reason: "this machine's manager has no http address".to_string(), forget: false }),
         };
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || apply(&handle, i, zone, reply));
     });
 }
 
-fn fetch(port: u16, (monitor, position): Zone) -> Result<Rect, String> {
+fn fetch(port: u16, (monitor, position): Zone) -> Result<Rect, Refusal> {
     let url = format!("http://127.0.0.1:{port}{ZONE_ROUTE}?monitor={monitor}&position={position}");
     let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build();
+    let silent = |e: String| Refusal { reason: format!("manager does not answer: {e}"), forget: false };
     match agent.get(&url).call() {
         Ok(reply) => {
             let code = reply.status();
-            rect_of(code, &reply.into_string().unwrap_or_default())
+            // Оборванное тело — тот же обрыв связи.
+            rect_of(code, &reply.into_string().map_err(|e| silent(e.to_string()))?)
         }
         Err(ureq::Error::Status(code, reply)) => rect_of(code, &reply.into_string().unwrap_or_default()),
-        Err(e) => Err(format!("manager does not answer: {e}")),
+        Err(e) => Err(silent(e.to_string())),
     }
 }
 
-fn apply(app: &tauri::AppHandle, i: usize, zone: Zone, reply: Result<Rect, String>) {
+fn apply(app: &tauri::AppHandle, i: usize, zone: Zone, reply: Result<Rect, Refusal>) {
     let Some(zones) = app.try_state::<Zones>() else { return };
     let (moves, log) = zones.0.lock().unwrap()[i].answered(zone, reply);
     if let Some(reason) = log {
@@ -294,9 +308,24 @@ mod tests {
         }
         // 405 — менеджер без маршрута.
         for code in [400, 403, 404, 405] {
-            assert!(rect_of(code, "").unwrap_err().contains(&code.to_string()));
+            assert!(rect_of(code, "").unwrap_err().reason.contains(&code.to_string()));
         }
-        assert!(rect_of(404, r#"{"error":"no such zone"}"#).unwrap_err().contains("no such zone"));
+        assert!(rect_of(404, r#"{"error":"no such zone"}"#).unwrap_err().reason.contains("no such zone"));
+    }
+
+    #[test]
+    fn only_4xx_and_an_unreadable_reply_say_there_is_no_rect() {
+        let forget = |code, body| rect_of(code, body).unwrap_err().forget;
+        for code in [400, 403, 404, 405] {
+            assert!(forget(code, ""), "{code}");
+        }
+        assert!(forget(200, "<html>"));
+        for code in [302, 500, 502, 503] {
+            assert!(!forget(code, ""), "{code}");
+        }
+        // Порт без слушателя: менеджер перезапускается.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        assert!(!fetch(port, (1, 1)).unwrap_err().forget);
     }
 
     #[test]
@@ -326,11 +355,23 @@ mod tests {
     }
 
     #[test]
+    fn a_silent_manager_keeps_the_last_rect() {
+        let mut slot = Slot::default();
+        slot.set_zone(Some((1, 1)));
+        slot.answered((1, 1), Ok(RECT));
+        let down = || Err(Refusal { reason: "no connection".to_string(), forget: false });
+        assert_eq!(slot.answered((1, 1), down()), (false, Some("no connection".to_string())));
+        assert_eq!(slot.rect, Some(RECT));
+        assert_eq!(slot.answered((1, 1), down()), (false, None));
+        assert_eq!(slot.rect, Some(RECT));
+    }
+
+    #[test]
     fn a_refusal_drops_the_rect_and_is_logged_once() {
         let mut slot = Slot::default();
         slot.set_zone(Some((1, 1)));
         slot.answered((1, 1), Ok(RECT));
-        let gone = || Err("status 404".to_string());
+        let gone = || Err(Refusal { reason: "status 404".to_string(), forget: true });
         assert_eq!(slot.answered((1, 1), gone()), (false, Some("status 404".to_string())));
         assert_eq!(slot.rect, None);
         assert_eq!(slot.answered((1, 1), gone()), (false, None));
