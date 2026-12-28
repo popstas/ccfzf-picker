@@ -61,9 +61,7 @@
   }
 
   /** Клавиши самого окна ввода: раздел справочника и подсказка знака «?» в нём. */
-  function askKeys(model, modifiers, strongModel) {
-    // Без кнопки (мак, телефон, свой `ask.modifiers`) пресеты про неё молчат.
-    const answer = (modifiers || []).some(m => m.answer);
+  function askKeys(model, modifiers, strongModel, presets) {
     return [
       row('Enter', 'Start a session with the task'),
       ...(model ? [row('Ctrl+Enter', `Start it on ${model}`)] : []),
@@ -74,11 +72,8 @@
       row('Esc', 'Close the open list, then hide (the text is kept)'),
       row('Alt+P', 'Change the project'),
       ...(modifiers || []).filter(m => m.key).map(m => row(m.key, m.name)),
-      row('Ctrl+N', 'Only create-task'),
-      row('Ctrl+B', answer ? 'Only background and answer' : 'Only background'),
-      row('Ctrl+F', answer ? 'All toggles except answer' : 'All toggles'),
-      row('Ctrl+D', 'Default toggles'),
-      row('Ctrl+O', answer ? 'Only autoclose, background and answer' : 'Only autoclose and background'),
+      ...(presets || []).filter(p => p.key).map(p => row(p.key, `Preset ${p.name}`)),
+      ...((presets || []).length ? [row('Double click', 'Start with the preset')] : []),
     ];
   }
 
@@ -168,7 +163,7 @@
         title: 'Task window',
         rows: o.answersHere === true ? [
           row('Win+project hotkey', 'Open the task window of that project; press again to hide'),
-          ...askKeys(o.askModel, o.askModifiers, o.askStrongModel),
+          ...askKeys(o.askModel, o.askModifiers, o.askStrongModel, o.askPresets),
         ] : [],
       },
       {

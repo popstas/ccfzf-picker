@@ -235,19 +235,40 @@
         #ans-reply[hidden] { display: none; }
         #ans-box { anchor-name: --ans-box; position: absolute; left: 14px; width: calc(100% - 28px); box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; box-shadow: 0 4px 14px var(--shadow); outline: none; }
         /* Окно быстрого ввода задачи (режим ask, макет v2): поле и панель кнопок,
-           остальное на странице скрыто. Высоту окну ставит Rust по fitAsk. */
+           справа колонка пресетов, остальное на странице скрыто. Высоту окну
+           ставит Rust по fitAsk. */
         body.ask { border-radius: 4px; }
         body.ask > :is(#search, #list, #answers, #message, #statusline) { display: none !important; }
         /* Окно Answer списка не показывает — и кнопки про список в нём мертвы. */
         body.answers-window :is(#sort-control, #status-checks, #wide-button, #tree-button, #child-rows-button, #chat-button, #cards-button, #usage-block) { display: none !important; }
-        #ask { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; font-size: 14px; line-height: 1.45; }
-        #ask[hidden], #ask-err[hidden], #ask-menu[hidden] { display: none; }
+        #ask { display: flex; flex: 1 1 auto; min-height: 0; font-size: 14px; line-height: 1.45; }
+        #ask[hidden], #ask-err[hidden], #ask-menu[hidden], #ask-presets[hidden] { display: none; }
+        #ask-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
+        #ask-main:has(+ #ask-presets:not([hidden])) { border-right: 1px solid var(--border); }
         #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
         #ask-text::placeholder { color: var(--fg-dim); }
         /* Задача отправляется: поле не правится и видно это. */
         #ask-text:read-only { color: var(--fg-dim); }
         #ask-err { flex: 0 0 auto; padding: 0 14px 10px; color: var(--danger); font-size: calc(var(--ask-zoom, 1) * 13px); overflow-wrap: anywhere; }
-        #ask-bar { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 10px; }
+        /* Панель прижата к низу: колонка пресетов бывает выше поля с кнопками. */
+        #ask-bar { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding: 0 14px 10px; }
+        /* Колонка не растянута по высоте: fitAsk меряет по ней, сколько ей нужно,
+           а растянутая показывала бы высоту окна, и оно не уменьшалось бы. */
+        #ask-presets { flex: 0 0 auto; align-self: flex-start; width: calc(var(--ask-zoom, 1) * 240px); max-height: 100%; overflow-y: auto; padding: 6px 0; }
+        .ask-c { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 3px 12px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); text-align: left; color: var(--fg-soft); background: transparent; border: 0; cursor: pointer; }
+        .ask-c span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ask-c small { margin-left: auto; font-size: calc(var(--ask-zoom, 1) * 11px); white-space: nowrap; color: var(--fg-dimmer); }
+        .ask-c:hover { background: var(--row-hover); }
+        .ask-c[aria-pressed="true"] { color: var(--fg-strong); background: var(--row-active); box-shadow: inset 2px 0 0 var(--warn); }
+        .ask-c:focus-visible { outline: 1px solid var(--warn); outline-offset: -1px; }
+        /* В узком окне — строкой под полем, кнопки переносятся. На телефоне то
+           же самое ставит web/phone.css: там узко не всегда. */
+        @media (max-width: 640px) {
+            #ask { flex-direction: column; }
+            #ask-main:has(+ #ask-presets:not([hidden])) { border-right: 0; }
+            #ask-presets { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 6px; align-self: stretch; width: auto; max-height: none; padding: 0 14px 10px; }
+            .ask-c { width: auto; border: 1px solid var(--border); border-radius: 3px; }
+        }
         .ask-t, .ask-proj { display: inline-flex; align-items: center; gap: 6px; min-height: calc(var(--ask-zoom, 1) * 26px); padding: 0 9px 0 7px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg-dim); background: transparent; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
         .ask-t svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
         .ask-t:hover, .ask-proj:hover { background: var(--row-hover); }
@@ -1457,7 +1478,7 @@
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
 <div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div></div>
-<div id="ask" hidden><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div>
+<div id="ask" hidden><div id="ask-main"><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div><div id="ask-presets" hidden></div></div>
 <div id="message">Loading…</div>
 <div id="letters-pop" hidden></div>
 <div id="statusline">
@@ -2141,6 +2162,7 @@
   let askOpen = false;
   let askCwd = '';
   let askOn = {};
+  let askPreset = '';
   // Причина отказа — своего проекта: окно могли погасить до ответа менеджера.
   let askError = '';
   let askErrorCwd = '';
@@ -2151,6 +2173,7 @@
   let askSentHeight = 0;
   let askBarHtml = '';
   let askMenuHtml = '';
+  let askPresetsHtml = '';
   // Подсказка `/` команд и `@` сессий: скиллы по проектам (ask) и по каталогу
   // сессии (Answer). Выбор и прочее — у каждого поля своё, см. `suggestField`.
   const askSkills = new Map();
@@ -2231,6 +2254,7 @@ let commentRow = null;
   const askStart = document.querySelector('#phone-bar .pb-start');
   const askProjectsEl = document.getElementById('ask-projects');
   const askSkillsEl = document.getElementById('ask-skills');
+  const askPresetsEl = document.getElementById('ask-presets');
   // Переписывается только тело: поле комментария переживает перерисовку.
   const answersBody = document.getElementById('answers-body');
   const answersBox = document.getElementById('ans-box');
@@ -8108,6 +8132,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       ctrlClickAnswer: CONFIG.sessionCtrlClick === 'answer' && answersHere(),
       taskStatus: CONFIG.taskStatusShow,
       askModifiers: CONFIG.ask.modifiers,
+      askPresets: CONFIG.ask.presets,
       askModel: altModel(),
       askStrongModel: CONFIG.ask.strongModel,
       annotateKey: CONFIG.annotateKey,
@@ -9030,12 +9055,32 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return window.PickerAsk.visibleModifiers(CONFIG.ask.modifiers, askCwd).filter(m => answer || !m.answer);
   }
 
+  /** Пресеты проекта окна ask. */
+  function askPresets() {
+    return window.PickerAsk.visiblePresets(CONFIG.ask.presets, askCwd);
+  }
+
+  /**
+   * Пресет и кнопки черновика; без черновика — `default`. Пресет черновика в
+   * этом проекте не показан — тоже `default`, и кнопки черновика не в счёт: они
+   * того пресета. Нет и `default` — ничего не выбрано, кнопки по умолчанию.
+   */
+  function restoreAskToggles(draft) {
+    const A = window.PickerAsk;
+    const presets = askPresets();
+    const preset = presets.find(p => p.name === draft?.preset) || presets.find(p => p.name === 'default');
+    askPreset = preset?.name || '';
+    const modifiers = askModifiers();
+    const own = !draft?.preset || draft.preset === askPreset;
+    askOn = { ...(preset ? A.presetOn(modifiers, preset) : A.defaultsOn(modifiers)), ...(own && draft?.on) };
+  }
+
   /** Набранное — в черновик своего проекта и сразу на диск. */
   function flushAskDraft() {
     clearTimeout(askSaveTimer);
     askSaveTimer = 0;
     if (!askOpen) return;
-    askUi.drafts = window.PickerAsk.setDraft(askUi.drafts, askCwd, { text: askBox.value, on: askOn });
+    askUi.drafts = window.PickerAsk.setDraft(askUi.drafts, askCwd, { text: askBox.value, on: askOn, preset: askPreset });
     saveUi();
   }
 
@@ -9073,7 +9118,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!taken.returned) return;
     askUi.drafts = A.setDraft(askUi.drafts, askCwd, taken.returned);
     askUi.pending = askUi.pending.filter(p => p.cwd !== askCwd).concat(taken.pending);
-    askOn = { ...A.defaultsOn(askModifiers()), ...taken.returned.on };
+    restoreAskToggles(taken.returned);
     askBox.value = taken.returned.text;
     askError = 'The last task may not have started.';
     askErrorCwd = askCwd;
@@ -9081,7 +9126,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   function openAsk(cwd) {
-    const A = window.PickerAsk;
     closeMenu();
     closeInfo();
     closeKeys();
@@ -9092,7 +9136,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askMenu = false;
     askSentHeight = 0;
     const draft = askUi.drafts[cwd];
-    askOn = { ...A.defaultsOn(askModifiers()), ...(draft ? draft.on : {}) };
+    restoreAskToggles(draft);
     askBox.value = draft ? draft.text : '';
     askBox.readOnly = askSending;
     askOpen = true;
@@ -9462,7 +9506,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const cwd = askCwd;
     const on = { ...askOn };
     const modifiers = askModifiers();
-    const prompt = A.buildPrompt(text, modifiers, on);
+    const presetName = askPreset;
+    const preset = askPresets().find(p => p.name === presetName);
+    // Ctrl+Enter главнее модели пресета; effort остаётся от пресета.
+    const runModel = model || preset?.model;
+    const prompt = A.buildPrompt(text, modifiers, on, { prompt: preset?.prompt, background: CONFIG.ask.background });
     const row = askRow(cwd);
     const dir = window.OpenTransport.rowProjectDir(row);
     const http = managerHttpHere();
@@ -9497,14 +9545,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
       issueName(name);
       await invoke('new_session', {
         cwd: dir, name, http, noAutoplace: false,
-        prompt, background: A.isBackground(modifiers, on), openAnswer: A.opensAnswer(modifiers, on),
-        ...(model && { model }),
+        prompt, background: CONFIG.ask.background || A.isBackground(modifiers, on),
+        openAnswer: A.opensAnswer(modifiers, on),
+        ...(runModel && { model: runModel }),
+        ...(preset?.effort && { effort: preset.effort }),
       });
       askUi.drafts = A.clearDraft(askUi.drafts, cwd);
-      askUi.pending = askUi.pending.concat({ name, cwd, text, on, at: Date.now() });
+      askUi.pending = askUi.pending.concat({ name, cwd, text, on, preset: presetName, at: Date.now() });
       if (askCwd === cwd) {
         askBox.value = '';
-        askOn = A.defaultsOn(askModifiers());
+        restoreAskToggles();
         if (askOpen) invoke('hide_picker');
       }
       saveUi();
@@ -9555,11 +9605,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return window.OpenStrategy.altModel(CONFIG.projectHotkeyShiftModel, CONFIG.projectHotkeyBackupModel, lastState.defaultModel);
   }
 
-  function applyAskPreset(code) {
-    const on = window.PickerAsk.preset(askModifiers(), code);
-    if (!on || askSending) return;
+  function applyAskPreset(preset) {
+    if (askSending) return;
     globalThis.used?.('ask.preset');
-    askOn = on;
+    askPreset = preset.name;
+    askOn = window.PickerAsk.presetOn(askModifiers(), preset);
     saveAskDraftSoon();
     paintAsk();
   }
@@ -9636,7 +9686,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (resize[0]) invoke('resize_picker', { dx: resize[0], dy: 0 }).catch((err) => { askError = String(err); askErrorCwd = askCwd; });
       return true;
     }
-    if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) applyAskPreset(e.code);
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+      const preset = window.PickerAsk.presetByCode(askPresets(), e.code);
+      if (preset) applyAskPreset(preset);
+    }
     if (e.altKey && !ctrl && !e.shiftKey) {
       const modifier = window.PickerAsk.modifierByCode(askModifiers(), e.code);
       if (modifier) {
@@ -9669,7 +9722,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
         + `${svg}${escapeHtml(m.name)}</button>`;
     }).join('');
     // title, а не свой блок: окно низкое, блок внутри него обрезался бы.
-    const keys = escapeHtml(window.KeyReference.askKeys(altModel(), askModifiers(), CONFIG.ask.strongModel)
+    const presets = askPresets();
+    const keys = escapeHtml(window.KeyReference.askKeys(altModel(), askModifiers(), CONFIG.ask.strongModel, presets)
       .map(r => `${r.key} — ${r.label}`).join('\n'));
     const bar = `<button type="button" class="ask-proj" data-project title="Change project">${icon}${escapeHtml(row.label)}</button>`
       + `${buttons}<span class="ask-help" role="img" title="${keys}" aria-label="${keys}">?</span>`;
@@ -9678,6 +9732,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
       askBar.innerHTML = bar;
       askBarHtml = bar;
     }
+    const column = presets.map(p => {
+      const meta = [[p.model, p.effort].filter(Boolean).join(' '), p.key && `^${p.key.slice(-1).toUpperCase()}`]
+        .filter(Boolean).join(' · ');
+      return `<button type="button" class="ask-c" data-preset="${escapeHtml(p.name)}" aria-pressed="${p.name === askPreset}">`
+        + `<span>${escapeHtml(p.name)}</span><small>${escapeHtml(meta)}</small></button>`;
+    }).join('');
+    // Только по смене — как панель кнопок.
+    if (column !== askPresetsHtml) {
+      askPresetsEl.innerHTML = column;
+      askPresetsHtml = column;
+    }
+    askPresetsEl.hidden = !column;
     askErr.textContent = askErrorCwd === askCwd ? askError : '';
     askErr.hidden = !askErr.textContent;
     askMenuEl.hidden = !askMenu;
@@ -9706,11 +9772,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askBox.style.height = 'auto';
     const text = askBox.scrollHeight;
     askBox.style.height = `${text}px`;
-    let height = text + 2;
+    let height = text;
     for (const el of [askErr, askBar, askMenuEl, askSkillsEl]) {
       if (!el.hidden) height += el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom) || 0);
     }
-    height = Math.ceil(height);
+    // Колонка пресетов — рядом с полем, а в узком окне строкой под ним.
+    if (!askPresetsEl.hidden) {
+      height = getComputedStyle(askPanel).flexDirection === 'column'
+        ? height + askPresetsEl.offsetHeight : Math.max(height, askPresetsEl.scrollHeight);
+    }
+    // 2 — рамка body.
+    height = Math.ceil(height + 2);
     if (height === askSentHeight) return;
     askSentHeight = height;
     invoke('set_ask_height', { height }).catch((err) => { error = String(err); });
@@ -9731,6 +9803,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Кнопки перерисованы — нажатая с клавиатуры унесла бы фокус с собой.
       askBox.focus();
     } else if (e.target.closest('[data-project]')) toggleAskMenu();
+  });
+  askPresetsEl.addEventListener('mousedown', (e) => e.preventDefault());
+  // Второй щелчок двойного — отправка. По `detail` и имени, а не по `dblclick`:
+  // первый щелчок перерисовал колонку, и под мышью уже другой узел.
+  askPresetsEl.addEventListener('click', (e) => {
+    const name = e.target.closest('[data-preset]')?.dataset.preset;
+    const preset = askPresets().find(p => p.name === name);
+    if (!preset) return;
+    if (e.detail >= 2 && name === askPreset) submitAsk();
+    else applyAskPreset(preset);
+    askBox.focus();
   });
   askFilterEl.addEventListener('input', () => {
     askMenuActive = 0;

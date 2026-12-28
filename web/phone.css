@@ -58,13 +58,20 @@ body.phone.ask #phone-bar .pb-start { display: block; }
 /* Выбор проекта закрывает поле: запуск из-под списка ушёл бы в прежний проект вслепую. */
 body.phone.ask:has(#ask-menu:not([hidden])) #phone-bar { display: none; }
 body.phone #phone-bar button:disabled { opacity: .5; }
-body.phone #ask { overflow-y: auto; }
+body.phone #ask { flex-direction: column; overflow-y: auto; }
+/* Обёртка на телефоне не нужна: порядок поля, списков и панели задают `order` внутри #ask. */
+body.phone #ask-main { display: contents; }
 body.phone #ask-text { flex: 1 1 0; min-height: 96px; font-size: max(16px, calc(var(--ask-zoom, 1) * 15px)); }
 body.phone #ask-err { font-size: 15px; }
 /* Списки `/`, `@` и проектов забирают место у поля, а проект с модификаторами остаются внизу. */
 body.phone #ask-bar { order: 2; gap: 8px; padding: 0 10px 8px; }
 body.phone #ask-bar :is(.ask-t, .ask-proj) { min-height: 44px; font-size: 14px; }
 body.phone #ask-bar .ask-help { display: none; }
+/* Пресеты — строкой с переносом под панелью. */
+body.phone #ask-presets:not([hidden]) { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-self: stretch; gap: 8px; order: 3; width: auto; max-height: none; padding: 0 10px 8px; }
+body.phone .ask-c { width: auto; min-height: 44px; align-items: center; font-size: 14px; border: 1px solid var(--border); border-radius: 3px; }
+/* Как Start: из-под списка проектов запуск ушёл бы в прежний проект. */
+body.phone #ask:has(#ask-menu:not([hidden])) #ask-presets { display: none; }
 body.phone #ask :is(#ask-menu, #ask-skills) { order: 1; flex: 0 1 auto; min-height: 96px; max-height: none; margin: 0 10px 8px; }
 body.phone #ask-menu:not([hidden]) { display: flex; flex: 1 1 0; flex-direction: column; width: auto; }
 body.phone #ask:has(#ask-menu:not([hidden])) #ask-text { display: none; }
