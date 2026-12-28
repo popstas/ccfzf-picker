@@ -115,8 +115,22 @@ test('отметка шага меняет строку, а панель с на
   assert.strictEqual(p.writes(), 1);
 });
 
-test('стили строки шагов: 20px, названия с многоточием, не выделяются', () => {
-  assert.match(SESSIONS_HTML, /#answers \.ans-steps \{[^}]*height: 20px;[^}]*user-select: none;/);
+test('стили строки шагов: 20px и зазор 8px в высоте, названия с многоточием, не выделяются', () => {
+  assert.match(SESSIONS_HTML, /#answers \.ans-steps \{[^}]*height: 28px; padding-bottom: 8px;[^}]*user-select: none;/);
   assert.match(SESSIONS_HTML, /#answers \.ans-steps\[hidden\] \{ display: none; \}/);
   assert.match(SESSIONS_HTML, /#answers \.ans-steps > \.step \{[^}]*text-overflow: ellipsis;/);
+});
+
+test('строка появилась или пропала под открытым полем комментария — поле едет с текстом', () => {
+  const p = page();
+  p.ctx.row = { id: 's1', live: true, steps: [] };
+  p.ctx.answersDraft = { q: 1 };
+  p.ctx.answersBox = { style: { top: '100px' } };
+  p.ctx.renderAnswers();
+  Object.defineProperty(p.box(), 'offsetHeight', { get() { return this.hidden ? 0 : 28; } });
+  for (const [list, top] of [[steps(false, false), '128px'], [steps(true, false), '128px'], [[], '100px']]) {
+    p.ctx.row = { id: 's1', live: true, steps: list };
+    p.ctx.renderAnswers();
+    assert.strictEqual(p.ctx.answersBox.style.top, top);
+  }
 });
