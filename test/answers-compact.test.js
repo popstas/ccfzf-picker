@@ -135,7 +135,7 @@ function page({ press = () => ({ result: 'sent', frame: { kind: 'none', id: 's1'
   vm.createContext(ctx);
   ctx.showLast = () => {};
   vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
-    'answersClick', 'answersMouseDown', 'syncReplyBox', 'goToNeighbour', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers', 'hasLog',
+    'answersClick', 'answersMouseDown', 'syncReplyBox', 'goToNeighbour', 'lastInQueue', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers', 'hasLog',
     'clarifyRefusal', 'askable', 'allowStateKey', 'compactFromAnswers'].map(sourceOf).join('\n')
     + '\nfunction render() { renderAnswers(); }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.render();

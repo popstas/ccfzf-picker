@@ -187,7 +187,7 @@ function page(frames = { s1: choices(), s2: review() }) {
   ctx.showLast = () => {};
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'writeReply', 'editNote', 'closeDraft', 'finishDraft', 'draftKeydown',
     'guardFieldKeys', 'replyKeydown', 'dropNote', 'typeReply', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers',
-    'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'refreshAnswers',
+    'applyAnswers', 'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'lastInQueue', 'refreshAnswers',
     'withOpenNote', 'carriedKeys', 'moveDraftText', 'notesShown', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi'].map(sourceOf).join('\n')
     + '\nfunction render() { syncReplyBox(); }\nfunction annotateSelection() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));

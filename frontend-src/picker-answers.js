@@ -226,6 +226,16 @@
   }
 
   /**
+   * Панель «nobody is waiting» вместо закрытия (`answersPersistent`). `version` непустая —
+   * без неё тихий кадр не спрашивается. `waiting` — как у прошлого кадра, вместе с
+   * пройденными: по нему `forgetDone` забывает ушедших. `nobody` гасит счётчик в шапке.
+   */
+  function nobodyState(waiting) {
+    return initialState({ version: 'nobody', id: null, kind: 'none', reason: 'никто не ждёт', nobody: true,
+      waiting: Array.isArray(waiting) ? waiting : [] });
+  }
+
+  /**
    * Кадр «Loading…» на время запроса соседней сессии: `none`, то есть клавиши
    * ответа ничего не шлют, — иначе Enter до прихода кадра ушёл бы в сессию,
    * которую человек только что покинул (ревью codex 06.12). Ждущие прошлого
@@ -821,7 +831,7 @@
       if (afterSend === 'close') return { state: next, go: 'close' };
       if (afterSend === 'stay') return { state: next, go: 'stay' };
       const other = neighbour(frame, state.frame && state.frame.id, 1, skip);
-      return { state: next, go: other ? 'next' : 'close' };
+      return { state: next, go: other ? 'next' : 'nobody' };
     }
     if (r.result === 'refused' || r.result === 'unclear') {
       // После неясного запуска менеджер отдаёт `none` без поля: набранное и выбор
@@ -1302,7 +1312,7 @@
 
   function waitingText(frame) {
     const ids = (Array.isArray(frame?.waiting) ? frame.waiting : []).map(w => w && w.id);
-    if (!ids.length) return '';
+    if (!ids.length || frame.nobody) return '';
     const i = ids.indexOf(frame.id);
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
@@ -1522,7 +1532,7 @@
     return out.join('');
   }
 
-  return { answersArmed, allAnswered, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, COPY_BUTTON, reasonText,
+  return { answersArmed, allAnswered, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter };
 });

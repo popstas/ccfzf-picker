@@ -191,7 +191,7 @@ test('stale сбрасывает пары и рисует новый кадр', 
 test('sent при next без других ждущих — close', () => {
   const st = A.initialState(choicesFrame());
   const after = { version: 'v9', id: 's1', kind: 'none', reason: 'нет вопросов', waiting: [] };
-  assert.strictEqual(A.onResult(st, { result: 'sent', frame: after }, 'next').go, 'close');
+  assert.strictEqual(A.onResult(st, { result: 'sent', frame: after }, 'next').go, 'nobody');
   const others = { ...after, waiting: [{ id: 's2', name: 'other' }] };
   assert.strictEqual(A.onResult(st, { result: 'sent', frame: others }, 'next').go, 'next');
   assert.strictEqual(A.onResult(st, { result: 'sent', frame: others }, 'close').go, 'close');
