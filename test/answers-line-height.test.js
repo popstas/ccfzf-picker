@@ -31,6 +31,9 @@ test('переменную читают вопрос с вариантами, т
   const rules = [...SESSIONS_HTML.matchAll(/^ *(#answers [^{}\n]*)\{([^}\n]*line-height[^}\n]*)\}/gm)]
     .map(([, selector, body]) => [selector.trim(), body.trim()]);
   assert.deepStrictEqual(rules, [
+    // Строка шагов — полоса высотой 20px: название центрируется интервалом.
+    ['#answers .ans-steps',
+      'display: flex; gap: 2px; height: 20px; margin-bottom: 8px; font-size: 11px; line-height: 20px; user-select: none;'],
     // Кнопки в конце вопроса и подсказка щита — свои.
     ['#answers .ans-acts',
       'display: inline-flex; gap: .7em; align-items: center; margin-left: .6em; vertical-align: -.15em; line-height: 0; white-space: normal;'],

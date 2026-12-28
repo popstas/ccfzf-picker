@@ -52,6 +52,13 @@
         #answers .ans-waiting { color: var(--fg-dim); font-weight: normal; white-space: nowrap; }
         /* Пустая очередь не занимает зазор в шапке. */
         #answers .ans-queue:empty { display: none; }
+        /* Шаги задачи под шапкой: сегменты по долям с названиями, прокручиваются с
+           текстом. Название целиком — в подсказке. */
+        #answers .ans-steps { display: flex; gap: 2px; height: 20px; margin-bottom: 8px; font-size: 11px; line-height: 20px; user-select: none; }
+        #answers .ans-steps[hidden] { display: none; }
+        #answers .ans-steps > .step { flex-basis: 0; min-width: 14px; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-style: normal; color: var(--fg-muted); border-radius: 3px; }
+        #answers .ans-steps > .step.done { color: var(--fg-strong); background: color-mix(in srgb, var(--link) 38%, var(--bg)); }
+        #answers .ans-steps > .step.now { color: var(--fg); background: color-mix(in srgb, var(--link) 15%, var(--bg)); box-shadow: inset 0 0 0 1px var(--link); }
         /* Задача крупно, до двух строк, между строкой сессии и статусом (Стас 27.12, макет A).
            В строке статуса её тогда не видно, но место остаётся: оно держит кнопки справа. */
         #answers .ans-task { display: flex; align-items: baseline; margin-bottom: 8px; }
@@ -2616,6 +2623,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function rowSteps(session) {
     if (!toggles.showSteps || !session.live || session.found || session.kind === 'zellij') return '';
     return window.SessionSteps.stripHtml(session.steps);
+  }
+
+  /** Шаги задачи под шапкой Answer: у живой сессии, по галке answer. `shown` — на узле. */
+  function paintAnswersSteps(box, row) {
+    const shown = window.UiState.answerColumns(uiToggles).showSteps && row?.live;
+    const html = shown ? window.SessionSteps.barHtml(row.steps) : '';
+    if (box.shown === html) return;
+    box.innerHTML = html;
+    box.hidden = !html;
+    box.shown = html;
   }
 
   /**
@@ -7020,6 +7037,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Каждый раз: ширина строки меняется и от величин справа, и от масштаба.
       fitChildStrips();
     }
+    const steps = answersBody.querySelector('.ans-steps');
+    if (steps) paintAnswersSteps(steps, row);
     const letters = answersBody.querySelector('.ans-letters');
     if (letters) paintAnswersLetters(letters, row);
     syncAgain();

@@ -203,6 +203,11 @@ and a session opens in the terminal of your choice.
   in Answer under the task status. A click opens the Messages window on that
   pair. Two columns, `letters` and `last letter`, and the hour are in Settings →
   **Columns**.
+- **Steps of the task** — a session that declared its steps with `claude-wt
+  steps` shows them as a thin bar under its row or card: done, in progress and
+  ahead, each as wide as its share of the task; in Answer the same segments carry
+  their names. The `steps` column in Settings → **Columns** turns them off.
+  Needs a `ccfzf` that reports steps.
 - **From a phone** — a small web service on the machine with the sessions serves
   three installable apps: **Answer** to reply to a waiting session, **Ask** to
   type a task and start a session on the PC and **Picker**, the session list.
