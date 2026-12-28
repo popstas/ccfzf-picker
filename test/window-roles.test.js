@@ -147,7 +147,7 @@ test('показ: список начинает с чистой строки, as
       ROLE: role, openTails: new Set(), search: { value: '/a ', focus: noop, select: noop }, rows: [1], error: '',
       active: 5, selectionReset: false, activePanel: 'x', hoverProjectCwd: 'x', message: {},
       document: { body: { classList: { remove: noop } } },
-      invoke: () => Promise.resolve(), applyUsage: noop, paintUsage: noop, closeMenu: noop, closeInfo: noop,
+      invoke: () => Promise.resolve(), applyUsage: noop, paintUsage: noop, closeMenu: noop, closeInfo: noop, lettersFeed: { refresh: noop, stop: noop }, lettersPop: { leave: noop },
       closeKeys: noop, advanceSnoozeNow: () => false, render: noop, refreshBell: noop,
       reloadUi: () => done.push('ui'),
     }, 'beginShow');

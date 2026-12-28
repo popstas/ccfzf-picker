@@ -166,3 +166,11 @@ html {
 .turn-c-cyan { --turn: var(--shell); }
 .turn-c-blue { --turn: var(--link); }
 .turn-c-purple { --turn: var(--purple); }
+
+/* Шесть цветов переписки: имена в окне переписки и конверты в списке. */
+.c0 { color: var(--link); }
+.c1 { color: var(--ok); }
+.c2 { color: var(--attention); }
+.c3 { color: var(--purple); }
+.c4 { color: var(--review); }
+.c5 { color: var(--shell); }

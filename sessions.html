@@ -920,6 +920,28 @@
         .found-who { color: var(--fg-hover); }
         .found mark { background: var(--note-mark); color: var(--fg); }
         .bgshell { font-size: 11px; color: var(--fg-dimmer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        /* Переписка: конверт на собеседника после имени (session-letters.js).
+           Цвет — переписки (`.c0`–`.c5` в theme.css), рамка — подсветка пары. */
+        .env {
+            flex: 0 0 auto; display: inline-flex; align-items: center; gap: 1px;
+            margin-left: 6px; padding: 0 3px; border: 1px solid transparent; border-radius: 5px;
+            font-size: 11px; font-weight: normal; line-height: 14px; cursor: pointer;
+        }
+        .env svg { width: 14px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+        .env.lit { border-color: currentColor; background: color-mix(in srgb, currentColor 22%, transparent); }
+        .env-more { flex: 0 0 auto; margin-left: 4px; font-size: 11px; font-weight: normal; color: var(--fg-dim); }
+        .last-letter { font-size: 12px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+        .last-letter .who { font-weight: 600; }
+        /* Подсказка конверта: на мышь не реагирует, ниже меню и окон поверх. */
+        #letters-pop {
+            position: fixed; z-index: 8; pointer-events: none; width: max-content; max-width: min(480px, calc(100vw - 8px));
+            padding: 8px 12px; font-size: 12px; color: var(--fg); background: var(--surface);
+            border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px var(--shadow);
+        }
+        .lp-head { margin-bottom: 4px; font-size: 11px; color: var(--fg-dim); }
+        .lp-row { display: flex; gap: 8px; margin-top: 3px; overflow-wrap: anywhere; }
+        .lp-row .at, .lp-row .arr { flex: none; }
+        .lp-row .at { color: var(--fg-dim); }
         /* Метка PR — той же тусклостью, что и колонка хоткея: опознают строку
            по имени и пути, это подсказка рядом. */
         .name .pr { margin-left: 6px; font-size: 11px; color: var(--fg-dim); font-weight: normal; }
@@ -1428,6 +1450,7 @@
 <div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div></div>
 <div id="ask" hidden><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div>
 <div id="message">Loading…</div>
+<div id="letters-pop" hidden></div>
 <div id="statusline">
   <!-- Только Answer: `notice` или подсказка кадра, пишет renderAnswers. -->
   <span id="ans-status" role="status" hidden></span>
@@ -1594,6 +1617,9 @@
 <script src="picker-list-sync.js"></script>
 <script src="picker-sections.js"></script>
 <script src="project-dim.js"></script>
+<!-- После picker-answers: chat-page берёт у него markdown. -->
+<script src="chat-page.js"></script>
+<script src="session-letters.js"></script>
 <script>
   // Окно этой страницы: sessions.html грузят три окна — список (`picker`), ввод
   // задачи (`ask`) и ответы (`answers`). Без моста Tauri (тесты) — список.
@@ -2486,6 +2512,73 @@ const infoBackdrop = document.getElementById('info-backdrop');
     invoke('chat_open').catch(err => showNotice(String(err)));
   }
 
+  // ── переписка в списке (session-letters.js) ──────────────────────────────
+  // Пары — из последнего удачного ответа `ccfzf --messages`. Срок проверяет
+  // каждая отрисовка, поэтому при обрыве связи конверты гаснут сами.
+  let letterPairs = [];
+  function letterKeep() {
+    return CONFIG.letters.keepMinutes * 60;
+  }
+
+  /** Есть ли где рисовать переписку: обе галки обеих осей сняты — и запроса нет. */
+  function lettersWanted() {
+    const head = window.UiState.answerColumns(uiToggles);
+    return ROLE !== 'ask' && chatHere()
+      && Boolean(toggles.showLetters || toggles.showLastLetter || head.showLetters || head.showLastLetter);
+  }
+
+  function loadLetters() {
+    if (!lettersWanted()) return Promise.resolve({ pairs: [] });
+    return invoke('chat_messages', {
+      source: window.ChatPage.sourceOf(CONFIG),
+      request: { related: false, recent: Math.round(letterKeep()) },
+    });
+  }
+
+  /** Отказ (связь, старый ccfzf) прежние пары не снимает: гасит их только срок. */
+  function showLetters(reply) {
+    if (reply.error === undefined) letterPairs = reply.data.pairs || [];
+    if (!drag) render();
+  }
+
+  /** Переписки сессии; на маке и телефоне их нет. */
+  function lettersFor(id, nowSec) {
+    return chatHere() ? window.SessionLetters.lettersOf(letterPairs, id, nowSec, letterKeep()) : [];
+  }
+
+  /** Конверты и строка письма строки списка: у живой сессии, не у находки и не у zellij. */
+  function rowLetters(session, nowSec) {
+    if (!session.live || session.found || session.kind === 'zellij') return { env: '', line: '' };
+    const items = lettersFor(session.id, nowSec);
+    return {
+      env: toggles.showLetters ? window.SessionLetters.envelopesHtml(items) : '',
+      line: toggles.showLastLetter ? window.SessionLetters.lastLetterHtml(items, nowSec) : '',
+    };
+  }
+
+  const lettersFeed = window.ChatPage.feed(loadLetters, showLetters, 15000);
+  // Подсказка одна на страницу, поверх списка и Answer.
+  const lettersPop = window.SessionLetters.popover({
+    nodes: () => [...document.querySelectorAll('.env')],
+    pop: document.getElementById('letters-pop'),
+    contentOf: (pair, session) => {
+      const item = lettersFor(session, Date.now() / 1000).find(i => i.key === pair);
+      return item ? window.SessionLetters.popHtml(item) : '';
+    },
+    viewport: () => ({ w: window.innerWidth, h: window.innerHeight }),
+  });
+
+  /** Клик и средняя кнопка по конверту или строке письма: окно переписки на паре, строка не срабатывает. */
+  function onLetterClick(e) {
+    const hit = e.target.closest?.('.env, .last-letter');
+    if (!hit || e.button === 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    lettersPop.leave();
+    globalThis.used?.('letters.open');
+    invoke('chat_open', { pair: hit.dataset.pair }).catch(err => showNotice(String(err)));
+  }
+
   /** `CHAT_KEY` в списке. Зовётся после настроенных действий: свой хоткей на этой комбинации важнее. */
   function chatShortcut(e) {
     const { CHAT_KEY, parseHotkey, matchesHotkey } = window.ActionHotkey;
@@ -2993,6 +3086,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function cardHtml(session, index, nowSec, depth, compact, markable, stale) {
     const state = window.StatusGroups.cardState(session, bellMode);
+    const letters = rowLetters(session, nowSec);
     const title = toggles.showTask ? taskTitleHtml(session) : '';
     const cwd = toggles.showPaths ? projectLine(session.label, session.cwd, session) : '';
     // С задачей в первой строке имя и его подписи уходят в третью.
@@ -3005,7 +3099,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return `<div class="${cls}" data-index="${index}"${depth > 0 ? ` style="--depth: ${depth}"` : ''}${titleAttr(session)}>` +
       statusDotHtml(session, bellMode) +
       `<div class="text"><div class="name">` +
-      sessionNameHtml(session, depth, snoozeBadgeHtml(session, nowSec), title, '', false) +
+      sessionNameHtml(session, depth, snoozeBadgeHtml(session, nowSec), title, letters.env, false) +
       `<div class="meta">` +
       todoHtml(session, toggles.showTodo) +
       windowHtml(session, toggles.showWindow, toggles.showTerminalIcon) +
@@ -3017,6 +3111,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       + `${escapeHtml(state.label)}</span>` +
       (compact ? '' : `<span class="say">${escapeHtml(state.text)}</span>`) +
       `</div>` +
+      (compact ? '' : letters.line) +
       (toggles.showPrompt && session.agentPrompt
         ? `<div class="prompt">${escapeHtml(session.agentPrompt)}</div>` : '') +
       // Ответ — отдельной строкой, только когда вторую занял не он.
@@ -3107,6 +3202,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       : '';
     const subInMeta = compact && fullscreen;
     const statusBar = statusWay === 'bar' ? taskStatusBarHtml(session) : '';
+    const letters = rowLetters(session, nowSec);
     // Тело строки — собирается заранее: от того, есть ли оно, зависит место
     // метки модели.
     // У находки вместо тела строки — фрагмент, а проект уходит в строку имени,
@@ -3114,6 +3210,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const body = found ? window.TranscriptSearch.lineHtml(found) :
       (subInMeta ? '' : sub) +
       (projectAndStatus && !compact && !title ? `<div class="cwd">${projectAndStatus}</div>` : '') +
+      // Последнее письмо переписки — под проектом; у сжатой строки только конверт.
+      (compact ? '' : letters.line) +
       // Две строки под карточкой: что спросили и чем ответили. Пустой div
       // всё равно занял бы высоту, поэтому рисуем только то, что есть.
       // Склейку «сводка, а у работающей — предыдущая» считает
@@ -3155,7 +3253,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       sessionNameHtml(session, depth,
         snoozeBadgeHtml(session, nowSec)
         + ((compact || found) && !title && projectAndStatus ? `<span class="cwd">${projectAndStatus}</span>` : ''), title,
-        statusWay === 'name' ? taskStatusHtml(session, 20) : '') +
+        (statusWay === 'name' ? taskStatusHtml(session, 20) : '') + letters.env) +
       (body ? '' : cost + model) +
       `</div>` +
       (body ? model + cost + body : '') +
@@ -10046,6 +10144,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
   // Курсор ушёл из слова — список гаснет.
   document.addEventListener('selectionchange', paintAnswersSuggest);
 
+  document.addEventListener('click', onLetterClick, true);
+  document.addEventListener('auxclick', onLetterClick, true);
+  // Средняя кнопка иначе включает автопрокрутку вместо открытия.
+  document.addEventListener('mousedown', (e) => {
+    if (e.button === 1 && e.target.closest?.('.env, .last-letter')) e.preventDefault();
+  }, true);
+  for (const type of ['mouseover', 'mousemove']) {
+    document.addEventListener(type, (e) => {
+      const env = e.target.closest?.('.env');
+      if (env) lettersPop.over(env, e.clientX, e.clientY);
+      else lettersPop.leave();
+    });
+  }
+  document.documentElement.addEventListener('mouseleave', () => lettersPop.leave());
+  // Строки перерисовываются под мышью: подсказка сверяется с ними после каждой записи.
+  const lettersSync = new MutationObserver(() => lettersPop.sync());
+  for (const el of [list, answersPanel]) lettersSync.observe(el, { childList: true, subtree: true });
+
   list.addEventListener('click', (e) => {
     if (menuOpen) return;
     // Клик приходит следом за pointerup: без этого настоящее перетаскивание
@@ -10167,6 +10283,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     closeMenu();
     closeInfo();
     closeKeys();
+    lettersFeed.refresh();
     // Снимок usage — забрать заново, а не только перерисовать: у скрытого окна
     // WebView2 усыпляет страницу, и событие `claude-usage` могло пройти мимо.
     invoke('claude_usage').then(applyUsage).catch(() => paintUsage());
@@ -10552,6 +10669,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       closeAsk();
       closeMenu();
       closeInfo();
+      lettersFeed.stop();
+      lettersPop.leave();
       // Окно Answer погашено: следующий показ начнётся с `answers-open`.
       if (answersState) leaveAnswers();
       // Rust забыл выбор вместе с гашением — на следующем показе он уйдёт

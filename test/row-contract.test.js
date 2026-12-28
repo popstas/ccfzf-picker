@@ -2130,7 +2130,8 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     'sublistGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()', 'childDotsHtml(children)', 'childStripItem(row, nowSec)',
-    'isCard(session)', 'cardPart(session)', 'cardHtml(session, index, nowSec, depth, compact, markable, stale)');
+    'isCard(session)', 'cardPart(session)', 'cardHtml(session, index, nowSec, depth, compact, markable, stale)',
+    'rowLetters(session, nowSec)', 'lettersFor(id, nowSec)');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
   // Та же подстановка умолчания, что и в renderProjectRows: тест, назвавший
   // только stale.enabled, не должен молча получить погашенную галку.
@@ -2138,6 +2139,10 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   if (toggleState.dimStale === undefined) toggleState.dimStale = staleConfig.enabled;
   const ctx = {
     phoneList: () => false,
+    // Переписка: без названных пар окна переписки «нет», как на маке.
+    chatHere: () => Boolean(extra.letters),
+    letterPairs: extra.letters || [],
+    letterKeep: () => 3600,
     // Ровно то, чем itemsOfSection пользуется снаружи себя.
     window: {
       SessionActions: { availableActions },
@@ -2147,6 +2152,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       SessionTree,
       SessionSnooze,
       StatusGroups: require('../frontend-src/status-groups'),
+      SessionLetters: require('../frontend-src/session-letters'),
       // sectionsFor спрашивает activeFilters, прятать ли погашенные проекты.
       SessionGroups: Groups,
     },
@@ -4322,4 +4328,62 @@ test('карточки: рамка обновляется из paint и от м�
   assert.match(SESSIONS_HTML, /#list\.cards [^{]*\.card-over \{ border-color: var\(--border\); \}/);
   assert.match(SESSIONS_HTML, /\.child-strip\.card-part\.active::before \{ background: var\(--row-active\); \}/);
   assert.match(SESSIONS_HTML, /\.child-strip\.card-part:hover::before \{ background: var\(--row-hover\); \}/);
+});
+
+// ── переписка в строке списка и карточке ─────────────────────────────────
+
+const letterPair = (ago = 60) => {
+  const me = { id: 'f8ef5e26-24b7-47f7-822c-812a5c25002a', name: 'cup-dashboard', live: true, task: null };
+  const peer = { id: 'peer-1', name: 'deploy-queue', live: false, task: null };
+  return { a: me, b: peer, at: NOW - ago, count: 1, letters: [{ at: NOW - ago, from: peer.id, text: 'wait for my merge' }] };
+};
+const lettered = (extra = {}, toggles = {}, session = {}) => renderSessionRows(
+  // Имя не называет каталог — строка проекта на месте.
+  { ok: true, sessions: [aggregatorSession({ title: 'price-import', ...session })] }, '',
+  { showPaths: true, showLetters: true, showLastLetter: true, ...toggles },
+  undefined, false, { letters: [letterPair()], ...extra },
+).items.map(i => i.html).join('');
+
+test('переписка: конверт в строке имени, последнее письмо под строкой проекта', () => {
+  const html = lettered();
+  assert.match(html, /class="name">.*class="env c\d" data-pair="f8ef[^"]*\|peer-1"/);
+  assert.ok(html.indexOf('class="env ') < html.indexOf('class="cwd"'), 'конверт раньше проекта');
+  assert.ok(html.indexOf('class="cwd"') < html.indexOf('class="last-letter"'), 'письмо под проектом');
+  assert.match(html, /class="last-letter".*↓.*deploy-queue.*wait for my merge/);
+});
+
+test('переписка: конверт стоит до id, а не после него', () => {
+  const html = lettered({}, { showId: true });
+  assert.ok(html.indexOf('class="env ') < html.indexOf('class="sid'), html);
+});
+
+test('переписка на карточке: конверт у имени, письмо после строки статуса', () => {
+  const html = lettered({ cards: true });
+  assert.match(html, /class="env c\d"/);
+  assert.ok(html.indexOf('class="l2"') < html.indexOf('class="last-letter"'), html);
+  assert.ok(html.indexOf('class="last-letter"') < html.indexOf('class="l3"'), html);
+});
+
+test('у сжатой строки ребёнка только конверт, без строки письма', () => {
+  for (const cards of [false, true]) {
+    const html = lettered({ childRows: 'compact', cards }, {}, { head: 'boss', headId: 'head-uuid' });
+    assert.match(html, /class="env c\d"/, `cards=${cards}`);
+    assert.doesNotMatch(html, /last-letter/, `cards=${cards}`);
+  }
+});
+
+test('переписка: снятая галка убирает своё и не трогает второе', () => {
+  const noEnv = lettered({}, { showLetters: false });
+  assert.doesNotMatch(noEnv, /class="env /);
+  assert.match(noEnv, /class="last-letter"/);
+  const noLine = lettered({}, { showLastLetter: false });
+  assert.match(noLine, /class="env /);
+  assert.doesNotMatch(noLine, /last-letter/);
+});
+
+test('переписки нет у закрытой сессии, у находки поиска, на маке и после срока', () => {
+  assert.doesNotMatch(lettered({}, {}, { live: false }), /class="env |last-letter/);
+  assert.doesNotMatch(lettered({ found: { snippet: 'x', who: 'user' } }), /class="env |last-letter/);
+  assert.doesNotMatch(lettered({ letters: undefined }), /class="env |last-letter/);
+  assert.doesNotMatch(lettered({ letters: [letterPair(61 * 60)] }), /class="env |last-letter/);
 });
