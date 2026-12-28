@@ -15,6 +15,15 @@
     ? require('./picker-ask')
     : globalThis.PickerAsk;
 
+  const ZONE_HINT = 'The window opens in this FancyZones zone, and Alt+arrows do not resize it. '
+    + 'Needs windows11-manager on this machine.';
+
+  /** Копия `zoneOr` из config-shape.js, которую окно настроек не грузит; `null` — не зона. */
+  function zoneOf(raw) {
+    const m = typeof raw === 'string' && raw.match(/^\s*([1-9]\d*)\s*[-:,]\s*([1-9]\d*)\s*$/);
+    return m ? `${m[1]}-${m[2]}` : null;
+  }
+
   /** «A», «A and B», «A, B and C». */
   function joinNames(names) {
     return names.length < 2
@@ -252,6 +261,9 @@
         { id: 'hideOnBlur', label: 'Hide the window when it loses focus', type: 'bool', default: true },
         { id: 'listPersistent', label: 'Keep the list open after opening a session', type: 'bool', default: false,
           hint: 'Esc and the hotkey still close it.' },
+        { id: 'listZoneOpen', label: 'Open in a fixed zone', type: 'bool', default: false, os: 'windows',
+          hint: ZONE_HINT },
+        { id: 'listZone', label: 'Zone (monitor-position)', type: 'text', zone: true, default: '1-1', os: 'windows' },
         { id: 'backgroundRefresh', label: 'Keep polling while the window is closed', type: 'bool',
           default: true,
           hint: 'Keeps the aggregator dump fresh: the openHASP panel lives off it.' },
@@ -506,6 +518,9 @@
           default: false,
           hint: 'Answers mode stays on a “nobody is waiting” panel and shows a new question by itself; '
             + 'Esc closes it. “Close the window” after sending still closes.' },
+        { id: 'answersZoneOpen', label: 'Open in a fixed zone', type: 'bool', default: false, os: 'windows',
+          hint: ZONE_HINT },
+        { id: 'answersZone', label: 'Zone (monitor-position)', type: 'text', zone: true, default: '1-2', os: 'windows' },
         { id: 'answersIncludeSeen', label: 'Include already seen sessions', type: 'bool',
           default: true,
           hint: 'Answers mode also offers sessions whose questions you have already looked at.' },
@@ -688,7 +703,7 @@
     // приписывается только в экспортируемой `configToFields`, см. её
     // комментарий: эта же функция служит базой для `fieldsToPatch`.
     if (field.type === 'size') return 0;
-    if (field.decimal) return field.default;
+    if (field.decimal || field.zone) return field.default;
     // У выпадашки нет состояния «не заполнено»: отсутствующий ключ обязан
     // показать то самое действие, которое Rust и сделает. Пустая строка не
     // отметила бы ни одного пункта, и список врал бы про умолчание.
@@ -710,6 +725,7 @@
     if (field.type === 'lines') return (Array.isArray(value) ? value : []).join('\n');
     // Не список пикер заменяет встроенным — то же показывает и таблица.
     if (field.type === 'presets') return Array.isArray(value) ? value : null;
+    if (field.zone) return zoneOf(value) ?? field.default;
     // Число, а не строка: значение из конфига сравнивается с тем, что отдаёт
     // радиокнопка или числовое поле пикселей (оба всегда строка), и оба конца
     // приводит `fromField` — но показанный выбор ищется по этому значению, и
@@ -766,6 +782,8 @@
       return Number.isFinite(n) ? n : undefined;
     }
     if (field.type === 'bool') return Boolean(value);
+    // Не зона (в том числе недописанная) — «не трогали», как у числа.
+    if (field.zone) return zoneOf(value) ?? undefined;
     // Дробь, набранная текстом: запятая — та же точка.
     if (field.decimal) {
       const n = Number(decimal(value));

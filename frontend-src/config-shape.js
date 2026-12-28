@@ -114,6 +114,12 @@
     // страница), ни Answer, настройки и хоткеи раскладок и проектов (Rust,
     // `leave_picker`). Esc и свой хоткей закрывают как обычно.
     listPersistent: false,
+    // Открывать список и Answer в закреплённой зоне FancyZones — только Windows,
+    // прямоугольник считает менеджер, читает эти ключи Rust (`window_zones.rs`).
+    listZoneOpen: false,
+    listZone: '1-1',
+    answersZoneOpen: false,
+    answersZone: '1-2',
     // Опрос продолжается при закрытом окне. Он не только держит список тёплым
     // к следующему открытию: `ccfzf --state` переписывает свой дамп, а с того
     // дампа живёт экспорт в Home Assistant и панель openHASP. Закрытый пикер,
@@ -304,6 +310,16 @@
   }
 
   const PROJECT_OPEN_ACTIONS = ['new', 'focus'];
+
+  /**
+   * Зона FancyZones «монитор-позиция»: `1-1`, `1:1`, `1,1` → `1-1`; прочее —
+   * умолчание. Тот же разбор — `parse_zone` в `window_zones.rs` и `zoneOf` в
+   * `settings-form.js`.
+   */
+  function zoneOr(raw, fallback) {
+    const m = typeof raw === 'string' && raw.match(/^\s*([1-9]\d*)\s*[-:,]\s*([1-9]\d*)\s*$/);
+    return m ? `${m[1]}-${m[2]}` : fallback;
+  }
 
   /** `1,4` — то же, что `1.4`; пустое, нечисло и вне границ — умолчание. */
   function decimalIn(raw, min, max, fallback) {
@@ -627,6 +643,10 @@
         src.groupByProjectType === true ? 'projectType' : DEFAULTS.groupSessions),
       hideOnBlur: typeof src.hideOnBlur === 'boolean' ? src.hideOnBlur : DEFAULTS.hideOnBlur,
       listPersistent: src.listPersistent === true,
+      listZoneOpen: src.listZoneOpen === true,
+      listZone: zoneOr(src.listZone, DEFAULTS.listZone),
+      answersZoneOpen: src.answersZoneOpen === true,
+      answersZone: zoneOr(src.answersZone, DEFAULTS.answersZone),
       backgroundRefresh: typeof src.backgroundRefresh === 'boolean'
         ? src.backgroundRefresh
         : DEFAULTS.backgroundRefresh,

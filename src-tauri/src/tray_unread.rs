@@ -444,6 +444,7 @@ pub fn spawn(app: tauri::AppHandle) {
                 let closed = frame.as_ref().map(closed_of).unwrap_or_default();
                 let _ = app.emit_to(crate::Win::Picker.label(), "closed-waiting", closed);
                 crate::open_first_answer(&app, frame.as_ref().ok());
+                crate::window_zones::on_state(&app);
                 let ids = frame.map(|f| ids_of(&f)).unwrap_or_default();
                 let count = ids.len();
                 *app.state::<Unread>().0.lock().unwrap() = ids;

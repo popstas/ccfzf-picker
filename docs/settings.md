@@ -7,7 +7,9 @@ a Mac). Tabs on the left, the page on the right.
   sessions, whether to hide the windows when the picker loses focus, **Keep the list
   open after opening a session** (`listPersistent`, off by default: a session,
   terminal, Answer or the settings opened from the list do not close it; `Esc` and
-  the hotkey do), whether to poll with
+  the hotkey do), **Open in a fixed zone** and **Zone (monitor-position)**
+  (Windows; `listZoneOpen`, `listZone`, `1-1` by default, numbered as in
+  windows11-manager; `1:1` and `1,1` are accepted and saved as `1-1`), whether to poll with
   the window closed, dimming of stale sessions and projects, and the name of
   this machine (Enter uses it to decide whether to raise an already-open
   window).
@@ -172,7 +174,9 @@ a Mac). Tabs on the left, the page on the right.
   when the last waiting session is answered, marked seen (`q`, `Shift+Q`), closed (`w`) or
   snoozed (`s`), the window stays on a `nobody is waiting` panel instead of closing;
   see [Answers](interface.md#nobody-is-waiting). **Close the window** after sending still
-  closes. **Include
+  closes. **Open in a fixed zone** and **Zone (monitor-position)** (Windows;
+  `answersZoneOpen`, `answersZone`, `1-2` by default) do for Answer what the
+  General pair does for the list; see [the window frame](interface.md). **Include
   already seen sessions** (on by default): answers mode also offers sessions
   whose questions you have already looked at. **Dim answered questions**
   (`answersDimAnswered`, on by default): questions you have answered fade, except

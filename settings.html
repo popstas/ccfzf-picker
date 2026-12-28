@@ -1543,14 +1543,17 @@
 
   function renderPage() {
     const def = PAGES.find(p => p.id === current);
+    // Поля чужой системы (`os` у поля) не рисуются; значение в файле остаётся.
+    const os = window.TerminalPresets.osOf(platform());
+    const shown = (def.fields || []).filter(field => !field.os || field.os === os);
     const body = current === 'columns' ? axesTableHtml() + lettersFieldHtml()
       : current === 'panels' ? panelsTableHtml()
       : current === 'log' ? logBodyHtml()
-      : current === 'general' ? generalBodyHtml(def.fields)
+      : current === 'general' ? generalBodyHtml(shown)
       : current === 'taskStatus' ? def.fields.map(fieldHtml).join('')
         + `<div id="task-status-detect">${taskDetectHtml()}</div>`
         + `<div id="task-status-key">${taskKeyHtml()}</div><hr><div id="task-status-list">${taskListHtml()}</div>`
-      : def.fields.map(fieldHtml).join('')
+      : shown.map(fieldHtml).join('')
         + (current === 'paths' ? actionsListHtml() : '');
     page.innerHTML = body
       + '<div id="bar"><button id="save">Save</button><span id="status"></span></div>';

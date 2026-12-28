@@ -181,6 +181,19 @@ test('пути режима ответов приёмник слушает', (t)
   );
 });
 
+test('путь зоны окна приёмник слушает', (t) => {
+  const rs = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'window_zones.rs'), 'utf8');
+  const route = rs.match(/pub const ZONE_ROUTE: &str = "([^"]+)";/);
+  assert.ok(route, 'ZONE_ROUTE не найден в window_zones.rs');
+  const src = fs.existsSync(RECEIVER) ? fs.readFileSync(RECEIVER, 'utf8') : '';
+  // Менеджер без зон — не поломка: окно открывается, как без них.
+  if (!src.includes('ZONE_RECT')) {
+    t.skip('windows11-manager рядом нет или он без zone-rect — сверять не с чем');
+    return;
+  }
+  assert.ok(src.includes(`const ZONE_RECT = '${route[1]}';`), `путь ${route[1]} приёмник не слушает`);
+});
+
 test('пути трекера мака совпадают с нашими', (t) => {
   const ours = new Set(ourRoutes().map(r => r.route));
   for (const route of MAC_ROUTES) assert.ok(ours.has(route), `${route} пикер не шлёт`);

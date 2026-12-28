@@ -74,6 +74,12 @@ answersAfterSend: next
 # закрывает и с ней. Включает только true.
 answersPersistent: false
 
+# Открывать окно ответов в закреплённой зоне FancyZones: «монитор-позиция», как
+# в windows11-manager (1-1, 1:1 в кавычках или 1,1). Только Windows с запущенным
+# менеджером; зоны нет — окно открывается как обычно.
+answersZoneOpen: false
+answersZone: '1-2'
+
 # Показывать ли в режиме ответов и те сессии с вопросом, на которые уже
 # смотрели (хоткей, Tab / Shift+Tab, переход next). Выключает только false.
 # Отбирает ждущих windows11-manager; прежняя его версия настройку не замечает.
@@ -175,6 +181,10 @@ hideOnBlur: true
 # Не гасить список, когда из него что-то открыли: сессию, терминал, Answer,
 # настройки. Esc и хоткей закрывают его как обычно. Включает только true.
 listPersistent: false
+
+# Открывать список в закреплённой зоне — те же правила, что у answersZone.
+listZoneOpen: false
+listZone: '1-1'
 
 # Как стоят живые сессии: machine — по машинам, projectType — по типу проекта
 # (claudeWt.projects у windows11-manager), status — по тому, чей ход. Порядок

@@ -48,6 +48,7 @@ mod view;
 mod view_pipe;
 mod webview_memory;
 mod wezterm_bell;
+mod window_zones;
 // После `mod log`: макрос `ccfzf_log!` виден модулю только ниже своего объявления.
 mod auto_compact;
 
@@ -804,6 +805,7 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
     if let Some(poller) = &poller {
         poller.shown();
     }
+    window_zones::shown(app, win);
     match (win, mode) {
         (Win::Answers, Some(ANSWERS_MODE)) => emit_answers_open(app, None, true),
         (Win::Picker, Some(mode)) => emit_mode(app, mode),
@@ -1415,6 +1417,10 @@ fn place_window(
     monitor: Option<tauri::window::Monitor>,
     fullscreen: bool,
 ) -> Result<(), String> {
+    // Закреплённая зона сильнее и размера из `pickerSize`, и «Show on active display».
+    if let Some(rect) = window_zones::rect_for(app, win) {
+        return window_zones::place(window, rect);
+    }
     let scale = picker_scale_now(app);
     match win {
         Win::Ask => place_ask(window, monitor, scale, ask_height_now(app)),
@@ -1810,7 +1816,12 @@ fn set_picker_size(window: tauri::WebviewWindow, fullscreen: bool) -> Result<(),
             // active display» спрашивает курсор, и `^F` переносил бы окно на
             // экран, где мышь.
             let monitor = window_monitor(&app, &window);
-            let result = place_window(&app, &window, win, monitor, fullscreen);
+            // В зоне `^F` меняет только раскладку: перетащенное руками окно стоит.
+            let result = if window_zones::rect_for(&app, win).is_some() {
+                Ok(())
+            } else {
+                place_window(&app, &window, win, monitor, fullscreen)
+            };
             // Подложка пересчитывается тут же, а не ждёт следующего показа:
             // `^F` меняет раскладку у уже открытого окна, и без этого вызова
             // затемнение осталось бы от прежнего режима до следующего
@@ -1829,15 +1840,21 @@ fn set_picker_size(window: tauri::WebviewWindow, fullscreen: bool) -> Result<(),
 /// Доля пишется в `config.yaml`, иначе ближайший `show_window` вернул бы прежний
 /// размер. Мимо `apply_config` намеренно: тот перерегистрирует глобальные
 /// клавиши, а эту команду зовёт автоповтор зажатой клавиши.
+///
+/// `true` — размер держит зона: ничего не меняется и не пишется, а страница
+/// говорит об этом в статуслайне.
 #[tauri::command]
-fn resize_picker(window: tauri::WebviewWindow, dx: i8, dy: i8) -> Result<(), String> {
+fn resize_picker(window: tauri::WebviewWindow, dx: i8, dy: i8) -> Result<bool, String> {
     let app = window.app_handle().clone();
     let Some(win) = Win::from_label(window.label()) else {
-        return Ok(());
+        return Ok(false);
     };
     let fullscreen = current_fullscreen(&app);
     if (win == Win::Picker && !fullscreen) || !window.is_visible().unwrap_or(false) {
-        return Ok(());
+        return Ok(false);
+    }
+    if window_zones::rect_for(&app, win).is_some() {
+        return Ok(true);
     }
     let fail = |e: tauri::Error| format!("cannot resize picker: {e}");
     // Экран, на котором окно стоит, а не `target_monitor`: тот с «Show on active
@@ -1861,7 +1878,7 @@ fn resize_picker(window: tauri::WebviewWindow, dx: i8, dy: i8) -> Result<(), Str
     // Тело называет, что сменилось: окно настроек перечитывает форму только по
     // нему, а странице пикера перечитывать нечего.
     let _ = app.emit("config-changed", "pickerSize");
-    result
+    result.map(|()| false)
 }
 
 /// Иконка трея.
@@ -2887,6 +2904,8 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
     if let Some(state) = app.try_state::<ListPersistent>() {
         state.0.store(list_persistent(&config), Ordering::Relaxed);
     }
+    // Изменившаяся зона спрашивается сразу, и видимое окно переезжает с ответом.
+    window_zones::configure(app, &config);
 
     // Размер — тоже без перезапуска, но применяется он не здесь, а на ближайшем
     // показе окна: пикер в этот момент скрыт (он гасит себя перед открытием
@@ -4665,6 +4684,8 @@ fn main() {
             // Обработчик ставится всегда, а решает по флагу: см. `HideOnBlur`.
             app.manage(HideOnBlur(AtomicBool::new(hide_on_blur(&config))));
             app.manage(ListPersistent(AtomicBool::new(list_persistent(&config))));
+            app.manage(window_zones::Zones::default());
+            window_zones::configure(app.handle(), &config);
             // Pin до первой просьбы страницы — выключен: `always` из `ui.json`
             // приезжает со страницы на её загрузке (`set_pin`).
             app.manage(Pin(AtomicU8::new(PinMode::Off as u8)));

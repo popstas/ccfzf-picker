@@ -1,0 +1,340 @@
+//! Закреплённые зоны списка и Answer (`listZoneOpen`, `answersZoneOpen`), только
+//! Windows. Прямоугольник считает менеджер своей машины (`GET
+//! /claude-wt/zone-rect`, только loopback), пикер помнит последний ответ: показ
+//! окна сети не ждёт. Спрашивается при старте, при смене конфига и после показа.
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde_json::Value;
+use tauri::Manager;
+
+use crate::Win;
+
+/// Константа `ZONE_RECT` в `windows11-manager/src/http-server.js`; сверяет
+/// `test/manager-routes.test.js`.
+pub const ZONE_ROUTE: &str = "/claude-wt/zone-rect";
+const TIMEOUT: Duration = Duration::from_secs(5);
+/// Окна с зонами; порядок тот же, что у `wanted` и `Zones`.
+const WINS: [Win; 2] = [Win::Picker, Win::Answers];
+
+/// Монитор и позиция, нумерация менеджера.
+type Zone = (u32, u32);
+
+/// Видимый прямоугольник зоны, физические пиксели.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Rect {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
+/// `1-1`, `1:1`, `1,1` — то же, что `zoneOr` в config-shape.js.
+fn parse_zone(raw: &str) -> Option<Zone> {
+    let number = |s: &str| {
+        let s = s.trim();
+        s.starts_with(|c: char| ('1'..='9').contains(&c)).then(|| s.parse::<u32>().ok()).flatten()
+    };
+    let (monitor, position) = raw.split_once(['-', ':', ','])?;
+    Some((number(monitor)?, number(position)?))
+}
+
+/// Зоны из конфига; галка выключена — `None`.
+fn wanted(config: &Value) -> [Option<Zone>; 2] {
+    let one = |open: &str, key: &str, default: Zone| {
+        (config.get(open).and_then(Value::as_bool) == Some(true))
+            .then(|| config.get(key).and_then(Value::as_str).and_then(parse_zone).unwrap_or(default))
+    };
+    [one("listZoneOpen", "listZone", (1, 1)), one("answersZoneOpen", "answersZone", (1, 2))]
+}
+
+fn rect_of(code: u16, body: &str) -> Result<Rect, String> {
+    if code != 200 {
+        return Err(match crate::manager_http::reason_of(body) {
+            Some(reason) => format!("status {code}: {reason}"),
+            None => format!("status {code}"),
+        });
+    }
+    let reply: Value = serde_json::from_str(body).unwrap_or_default();
+    let number = |key: &str| reply["rect"][key].as_f64().map(f64::round);
+    match (number("x"), number("y"), number("width"), number("height")) {
+        (Some(x), Some(y), Some(width), Some(height)) if reply["ok"] == true && width >= 1.0 && height >= 1.0 => {
+            Ok(Rect { x: x as i32, y: y as i32, width: width as u32, height: height as u32 })
+        }
+        _ => Err(format!("manager sent an unreadable zone rect: {body}")),
+    }
+}
+
+/// Центр прямоугольника на одном из живых мониторов (`x, y, ширина, высота`).
+fn on_monitor(rect: Rect, monitors: &[(i32, i32, u32, u32)]) -> bool {
+    let centre = |start: i32, length: u32| i64::from(start) + i64::from(length / 2);
+    let (x, y) = (centre(rect.x, rect.width), centre(rect.y, rect.height));
+    monitors.iter().any(|&(left, top, width, height)| {
+        (i64::from(left)..i64::from(left) + i64::from(width)).contains(&x)
+            && (i64::from(top)..i64::from(top) + i64::from(height)).contains(&y)
+    })
+}
+
+#[derive(Default)]
+struct Slot {
+    zone: Option<Zone>,
+    rect: Option<Rect>,
+    /// Менеджера об этой зоне уже спрашивали: до первого вопроса просит `on_state`.
+    asked: bool,
+    /// Зону включили или сменили: видимое окно переезжает с ответом.
+    moves: bool,
+    /// Последняя причина отказа, ушедшая в лог.
+    logged: String,
+}
+
+impl Slot {
+    fn set_zone(&mut self, zone: Option<Zone>) -> bool {
+        if self.zone == zone {
+            return false;
+        }
+        *self = Slot { zone, moves: zone.is_some(), ..Slot::default() };
+        true
+    }
+
+    /// Ответ менеджера про `zone`: переехать ли видимому окну и что сказать в лог.
+    /// Отказ забывает прямоугольник — окно открывается, как без зоны.
+    fn answered(&mut self, zone: Zone, reply: Result<Rect, String>) -> (bool, Option<String>) {
+        if self.zone != Some(zone) {
+            return (false, None);
+        }
+        let moves = std::mem::take(&mut self.moves);
+        match reply {
+            Ok(rect) => {
+                self.rect = Some(rect);
+                self.logged.clear();
+                (moves, None)
+            }
+            Err(reason) => {
+                self.rect = None;
+                let news = reason != self.logged;
+                self.logged.clone_from(&reason);
+                (false, news.then_some(reason))
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Zones(Mutex<[Slot; 2]>);
+
+fn index(win: Win) -> Option<usize> {
+    match win {
+        Win::Picker => Some(0),
+        Win::Answers => Some(1),
+        _ => None,
+    }
+}
+
+/// Зоны из свежего конфига; изменившиеся спрашиваются сразу. Вне Windows зон нет.
+pub fn configure(app: &tauri::AppHandle, config: &Value) {
+    let Some(zones) = app.try_state::<Zones>() else { return };
+    let zoned = if cfg!(windows) { wanted(config) } else { [None, None] };
+    let changed: Vec<usize> = {
+        let mut slots = zones.0.lock().unwrap();
+        (0..2).filter(|&i| slots[i].set_zone(zoned[i])).collect()
+    };
+    for i in changed {
+        ask(app, i);
+    }
+}
+
+/// Такт опроса менеджера: адрес приходит с первым состоянием списка, и зону,
+/// о которой ещё не спрашивали, просят отсюда. Спрошенную — нет.
+pub fn on_state(app: &tauri::AppHandle) {
+    let Some(zones) = app.try_state::<Zones>() else { return };
+    let pending: Vec<usize> = {
+        let slots = zones.0.lock().unwrap();
+        (0..2).filter(|&i| slots[i].zone.is_some() && !slots[i].asked).collect()
+    };
+    for i in pending {
+        ask(app, i);
+    }
+}
+
+/// После показа: зоны в FancyZones могли переехать.
+pub fn shown(app: &tauri::AppHandle, win: Win) {
+    if let Some(i) = index(win) {
+        ask(app, i);
+    }
+}
+
+/// Спросить менеджера в своём потоке: и адрес (конфиг с диска), и запрос
+/// блокируют, а зовут это с главного.
+fn ask(app: &tauri::AppHandle, i: usize) {
+    let Some(zone) = app.try_state::<Zones>().and_then(|z| z.0.lock().unwrap()[i].zone) else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let Some(poller) = app.try_state::<crate::poller::Poller>() else { return };
+        // До первого состояния адреса нет, и это не отказ.
+        if poller.snapshot()["state"].is_null() {
+            return;
+        }
+        let port = crate::manager_answers::endpoint_now(&poller)
+            .ok()
+            .and_then(|http| crate::manager_http::parse_endpoint(&http))
+            .map(|(_, port)| port);
+        let reply = match port {
+            Some(port) => {
+                if let Some(zones) = app.try_state::<Zones>() {
+                    zones.0.lock().unwrap()[i].asked = true;
+                }
+                fetch(port, zone)
+            }
+            None => Err("this machine's manager has no http address".to_string()),
+        };
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || apply(&handle, i, zone, reply));
+    });
+}
+
+fn fetch(port: u16, (monitor, position): Zone) -> Result<Rect, String> {
+    let url = format!("http://127.0.0.1:{port}{ZONE_ROUTE}?monitor={monitor}&position={position}");
+    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build();
+    match agent.get(&url).call() {
+        Ok(reply) => {
+            let code = reply.status();
+            rect_of(code, &reply.into_string().unwrap_or_default())
+        }
+        Err(ureq::Error::Status(code, reply)) => rect_of(code, &reply.into_string().unwrap_or_default()),
+        Err(e) => Err(format!("manager does not answer: {e}")),
+    }
+}
+
+fn apply(app: &tauri::AppHandle, i: usize, zone: Zone, reply: Result<Rect, String>) {
+    let Some(zones) = app.try_state::<Zones>() else { return };
+    let (moves, log) = zones.0.lock().unwrap()[i].answered(zone, reply);
+    if let Some(reason) = log {
+        ccfzf_log!("zone {}-{}: {reason}", zone.0, zone.1);
+    }
+    if !moves {
+        return;
+    }
+    let win = WINS[i];
+    let Some(window) = win.window(app) else { return };
+    if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let Some(rect) = rect_for(app, win) else { return };
+    if let Err(e) = place(&window, rect) {
+        ccfzf_log!("{e}");
+    }
+    // Подложка берёт монитор у окна списка.
+    crate::apply_scrim(app, crate::current_fullscreen(app));
+}
+
+/// Где окну сейчас место: галка включена, менеджер ответил, центр на живом мониторе.
+pub fn rect_for(app: &tauri::AppHandle, win: Win) -> Option<Rect> {
+    let rect = app.try_state::<Zones>()?.0.lock().unwrap()[index(win)?].rect?;
+    let monitors: Vec<_> = app
+        .available_monitors()
+        .ok()?
+        .iter()
+        .map(|m| (m.position().x, m.position().y, m.size().width, m.size().height))
+        .collect();
+    on_monitor(rect, &monitors).then_some(rect)
+}
+
+/// Поставить окно видимым краем на зону: клиент и есть видимое, поэтому из угла
+/// вычитается невидимая рамка слева и сверху. Дважды: переезд на монитор с
+/// другим масштабом шлёт `WM_DPICHANGED`, и tao меняет размер уже после нас;
+/// второй проход идёт на месте и меряет рамку по новому dpi.
+pub fn place(window: &tauri::WebviewWindow, rect: Rect) -> Result<(), String> {
+    for _ in 0..2 {
+        let (left, top) = crate::frame_inset(window);
+        window
+            .set_position(tauri::PhysicalPosition::new(rect.x - left, rect.y - top))
+            .map_err(|e| format!("cannot place picker: {e}"))?;
+        window
+            .set_size(tauri::PhysicalSize::new(rect.width, rect.height))
+            .map_err(|e| format!("cannot resize picker: {e}"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const RECT: Rect = Rect { x: -1080, y: -534, width: 1080, height: 780 };
+
+    #[test]
+    fn zone_is_read_with_a_dash_a_colon_or_a_comma() {
+        for raw in ["2-3", "2:3", "2,3", " 2 - 3 "] {
+            assert_eq!(parse_zone(raw), Some((2, 3)), "{raw}");
+        }
+        for junk in ["", "1", "0-1", "1-0", "01-1", "+1-1", "1-1-1", "a-b"] {
+            assert_eq!(parse_zone(junk), None, "{junk}");
+        }
+    }
+
+    #[test]
+    fn zones_are_wanted_only_with_the_checkbox_and_junk_is_the_default() {
+        assert_eq!(wanted(&json!({})), [None, None]);
+        assert_eq!(wanted(&json!({"listZone": "2-2", "listZoneOpen": "true"})), [None, None]);
+        assert_eq!(wanted(&json!({"listZoneOpen": true, "answersZoneOpen": true})), [Some((1, 1)), Some((1, 2))]);
+        // 61 — `1:1` без кавычек, прочитанное по YAML 1.1.
+        assert_eq!(wanted(&json!({"listZoneOpen": true, "listZone": "2:1", "answersZoneOpen": true, "answersZone": 61})),
+            [Some((2, 1)), Some((1, 2))]);
+    }
+
+    #[test]
+    fn the_reply_gives_a_rect_or_a_reason() {
+        let ok = r#"{"ok":true,"rect":{"x":-1080,"y":-534.4,"width":1080,"height":780}}"#;
+        assert_eq!(rect_of(200, ok), Ok(RECT));
+        for body in ["", "{}", r#"{"ok":false,"rect":{"x":0,"y":0,"width":1,"height":1}}"#,
+            r#"{"ok":true,"rect":{"x":0,"y":0,"width":0,"height":10}}"#] {
+            assert!(rect_of(200, body).is_err(), "{body}");
+        }
+        // 405 — менеджер без маршрута.
+        for code in [400, 403, 404, 405] {
+            assert!(rect_of(code, "").unwrap_err().contains(&code.to_string()));
+        }
+        assert!(rect_of(404, r#"{"error":"no such zone"}"#).unwrap_err().contains("no such zone"));
+    }
+
+    #[test]
+    fn a_rect_counts_only_with_its_centre_on_a_live_monitor() {
+        let left = (-1080, -534, 1080, 1920);
+        let main = (0, 0, 3840, 2160);
+        assert!(on_monitor(RECT, &[main, left]));
+        assert!(!on_monitor(RECT, &[main]));
+        assert!(!on_monitor(RECT, &[]));
+    }
+
+    #[test]
+    fn a_new_zone_is_asked_again_and_moves_the_window_once() {
+        let mut slot = Slot::default();
+        assert!(!slot.set_zone(None));
+        assert!(slot.set_zone(Some((1, 1))));
+        assert!(!slot.set_zone(Some((1, 1))), "сохранение чужой настройки окно не двигает");
+        assert_eq!(slot.answered((1, 1), Ok(RECT)), (true, None));
+        assert_eq!(slot.rect, Some(RECT));
+        // Вопрос после показа: перетащенное руками окно остаётся.
+        assert_eq!(slot.answered((1, 1), Ok(RECT)), (false, None));
+        assert!(slot.set_zone(Some((1, 2))));
+        assert_eq!(slot.rect, None, "прямоугольник прежней зоны новой не годится");
+        assert_eq!(slot.answered((1, 1), Ok(RECT)), (false, None), "ответ про прежнюю зону");
+        assert_eq!(slot.rect, None);
+        assert!(slot.set_zone(None));
+    }
+
+    #[test]
+    fn a_refusal_drops_the_rect_and_is_logged_once() {
+        let mut slot = Slot::default();
+        slot.set_zone(Some((1, 1)));
+        slot.answered((1, 1), Ok(RECT));
+        let gone = || Err("status 404".to_string());
+        assert_eq!(slot.answered((1, 1), gone()), (false, Some("status 404".to_string())));
+        assert_eq!(slot.rect, None);
+        assert_eq!(slot.answered((1, 1), gone()), (false, None));
+        slot.answered((1, 1), Ok(RECT));
+        assert_eq!(slot.answered((1, 1), gone()).1, Some("status 404".to_string()), "после удачи — снова");
+    }
+}
