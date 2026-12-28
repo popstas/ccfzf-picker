@@ -978,9 +978,9 @@ test('поведение после ответа выбирается из тр�
   assert.deepStrictEqual(field.options.map(o => o.value), ['next', 'close', 'stay']);
 });
 
-test('вкладка Answers: шесть настроек режима ответов, в Hotkeys их нет', () => {
+test('вкладка Answers: семь настроек режима ответов, в Hotkeys их нет', () => {
   const ids = id => PAGES.find(p => p.id === id).fields.map(f => f.id);
-  const moved = ['answersAfterSend', 'answersIncludeSeen', 'answersDimAnswered',
+  const moved = ['answersAfterSend', 'answersPersistent', 'answersIncludeSeen', 'answersDimAnswered',
     'answersAllowCommands', 'answersLineHeight', 'answersParagraphSpacing'];
   // Четыре поля рамы идут первыми (11.12), за ними — настройки поведения.
   assert.deepStrictEqual(ids('answers').slice(4), moved);

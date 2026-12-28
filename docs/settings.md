@@ -162,7 +162,12 @@ a Mac). Tabs on the left, the page on the right.
   `Answers min width` (`Default` = 1080 px, `No limit` removes it) and
   `Answers max width` (`Default` = no limit). A max below the min does
   nothing, the min wins: to go narrower than 1080, lower the min too.
-  **After an answer is sent**: go to the next waiting session, close the window, or stay. **Include
+  **After an answer is sent**: go to the next waiting session, close the window, or stay.
+  **Keep the window open when nobody is waiting** (`answersPersistent`, off by default):
+  when the last waiting session is answered, marked seen (`q`, `Shift+Q`), closed (`w`) or
+  snoozed (`s`), the window stays on a `nobody is waiting` panel instead of closing;
+  see [Answers](interface.md#nobody-is-waiting). **Close the window** after sending still
+  closes. **Include
   already seen sessions** (on by default): answers mode also offers sessions
   whose questions you have already looked at. **Dim answered questions**
   (`answersDimAnswered`, on by default): questions you have answered fade, except

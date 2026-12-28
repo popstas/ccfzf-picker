@@ -80,7 +80,7 @@ function page({ frames = {} } = {}) {
   };
   vm.createContext(ctx);
   vm.runInContext(['notesNow', 'sendingThis', 'withOpenNote', 'closeDraft', 'finishDraft', 'draftKeydown', 'guardFieldKeys', 'replyKeydown',
-    'answersRow', 'seenFromAnswers', 'goToNeighbour', 'endFromAnswers', 'applyAnswers', 'answersKeydown',
+    'answersRow', 'seenFromAnswers', 'goToNeighbour', 'lastInQueue', 'endFromAnswers', 'applyAnswers', 'answersKeydown',
     'showMode', 'openAnswers', 'leaveAnswers'].map(sourceOf).join('\n')
     + '\nfunction annotateSelection() {}\nfunction refreshAnswers() {}' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));

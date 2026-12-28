@@ -5298,6 +5298,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (seq !== answersSeq || quietBlocked() || answersState.frame !== was) return;
     // Сообщения посреди хода остаются на 5 с: за ними идёт чтение лога по ssh.
     if (fast && next.kind === 'none') return;
+    // Кадр без id — первая из очереди, а с `answersIncludeSeen` это бывает только что
+    // пройденная: вместо неё первая непройденная, нет такой — панель стоит.
+    if (!was.id && answersDone.has(next.id)) {
+      const id = window.PickerAnswers.neighbour(next, null, 1, answersDone);
+      if (id) {
+        loadAnswers(id);
+        return;
+      }
+      next = { ...was, waiting: next.waiting };
+    }
     const typed = !!answersDraft || !!carriedKeys(was.id).length
       || [answersNotes, answersReplies].some(m => m.get(window.PickerAnswers.draftKey(was))?.length);
     const out = window.PickerAnswers.mergeQuiet(answersState, { ...next, latest: true }, { typed });
@@ -5435,16 +5445,33 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * Сосед по `waiting` из кадра менеджера: Tab, Shift+Tab и `next`, без
-   * разобранных в этом заходе. Соседа нет: у `q` и `w` (`closeOnLast`) пикер
-   * закрывается — как после отправки ответа, у Tab — подсказка.
+   * разобранных в этом заходе. Соседа нет: у `q` и `w` (`closeOnLast`) — `lastInQueue`,
+   * как после отправки ответа, у Tab — подсказка.
    */
   function goToNeighbour(frame, fromId, dir, { closeOnLast = false } = {}) {
     const id = window.PickerAnswers.neighbour(frame, fromId, dir, answersDone);
     if (id) loadAnswers(id);
-    else if (closeOnLast) {
+    else if (closeOnLast) lastInQueue(frame);
+    else answersState = { ...answersState, hint: 'nobody else is waiting' };
+  }
+
+  /**
+   * Разбирать в очереди больше нечего: пикер закрывается, а с `answersPersistent`
+   * окно остаётся с панелью «nobody is waiting» и ждёт новый вопрос тихим кадром.
+   */
+  function lastInQueue(frame) {
+    if (!CONFIG.answersPersistent) {
       leaveAnswers();
       invoke('hide_picker');
-    } else answersState = { ...answersState, hint: 'nobody else is waiting' };
+      return;
+    }
+    // Как в loadAnswers: опоздавший ответ не ложится поверх, открытое поле закрыто.
+    answersSeq++;
+    answersLog = null;
+    closeDraft(true);
+    answersState = window.PickerAnswers.nobodyState(frame?.waiting);
+    syncReplyBox();
+    render();
   }
 
   /**
@@ -5617,6 +5644,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (out.go === 'close') {
         leaveAnswers();
         invoke('hide_picker');
+      } else if (out.go === 'nobody') {
+        lastInQueue(out.state.frame);
       } else if (out.go === 'next') {
         goToNeighbour(out.state.frame, body.id, 1);
       }

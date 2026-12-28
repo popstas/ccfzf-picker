@@ -109,12 +109,12 @@ test('подсказки: w close рядом с q seen во всех кадра�
 
 // ── отправка не должна терять набор разобранных ─────────────────────────────
 
-test('onResult после sent: из соседей остались только разобранные — close, а не next', () => {
+test('onResult после sent: из соседей остались только разобранные — nobody, а не next', () => {
   const f = { ...frame({ id: 's2', waiting: waiting(['s1', 's2']) }) };
   const st = A.initialState(f);
   const reply = { result: 'sent', frame: { kind: 'none', id: 's2', waiting: waiting(['s1', 's2']) } };
   assert.strictEqual(A.onResult(st, reply, 'next', { id: 's2', version: 'r1' }).go, 'next');
-  assert.strictEqual(A.onResult(st, reply, 'next', { id: 's2', version: 'r1' }, ['s1']).go, 'close');
+  assert.strictEqual(A.onResult(st, reply, 'next', { id: 's2', version: 'r1' }, ['s1']).go, 'nobody');
 });
 
 // ── шапка кадра ─────────────────────────────────────────────────────────────

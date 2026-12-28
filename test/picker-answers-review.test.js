@@ -154,11 +154,11 @@ test('annotateRefusal: review комментируется, как choices', () 
 
 // ── результат отправки ─────────────────────────────────────────────────────
 
-test('sent закрывает поле; без других ждущих — close', () => {
+test('sent закрывает поле; без других ждущих — nobody', () => {
   const sent = { id: 's1', version: 'r1' };
   const out = A.onResult(opened('ок'), { result: 'sent', frame: reviewFrame({ kind: 'none', reason: 'ответ отправлен', waiting: [] }) }, 'next', sent);
   assert.strictEqual(out.state.reply, null);
-  assert.strictEqual(out.go, 'close');
+  assert.strictEqual(out.go, 'nobody');
 });
 
 test('stale и refused в review не теряют набранное', () => {

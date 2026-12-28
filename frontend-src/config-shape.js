@@ -58,6 +58,8 @@
     // следующая ждущая (нет других — закрыть пикер), `close` — закрыть,
     // `stay` — остаться на сессии (решение Стаса 05.12, выбор в окне настроек).
     answersAfterSend: 'next',
+    // Держать ли окно Answer открытым, когда разбирать больше нечего (Стас 28.12).
+    answersPersistent: false,
     // Ходит ли режим ответов и по тем сессиям с вопросом, на которые уже
     // смотрели (решение Стаса 07.12 — по умолчанию да). Ждущих отбирает
     // менеджер, пикер только просит его флагом `includeSeen`.
@@ -593,6 +595,7 @@
       closeSessionKey: windowKey(src.closeSessionKey, hotkeyApi.parseCloseSessionKey, DEFAULTS.closeSessionKey).trim(),
       answersAfterSend: ['next', 'close', 'stay'].includes(src.answersAfterSend)
         ? src.answersAfterSend : DEFAULTS.answersAfterSend,
+      answersPersistent: src.answersPersistent === true,
       answersIncludeSeen: typeof src.answersIncludeSeen === 'boolean'
         ? src.answersIncludeSeen : DEFAULTS.answersIncludeSeen,
       answersDimAnswered: typeof src.answersDimAnswered === 'boolean'

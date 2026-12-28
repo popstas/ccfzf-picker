@@ -568,8 +568,8 @@ of a closed session; typed text stays. The text under the header is not swapped
 while you may be reading it: when the session on screen answers again, the header
 says `new answer · ^R` (`new answer` on the phone, where **Refresh** takes it).
 Only a panel with nothing to lose — `nobody is waiting`, or `the agent is working`
-and other reasons with nothing typed — takes the new text at once; on those
-panels it is asked for every second. On an older
+and other reasons with nothing typed — takes the new text at once; on the panel
+of a session it is asked for every second. On an older
 answer only the counter and `closed` change. While an answer is being sent or a
 session closed, and on a failed request, the header keeps what it had. The status
 dot, child dots and figures keep their own pace (every 10 seconds with only
@@ -876,6 +876,18 @@ for that one send). Waiting sessions go
 oldest first; those whose questions you have already looked at are included
 unless `answersIncludeSeen` is off. The frame and the typing are done by windows11-manager on this machine; without its http address
 the panel says so.
+
+### Nobody is waiting
+
+The window closes by itself when there is nothing left to go to: you sent the
+last waiting answer (with **After an answer is sent** on *next*), or marked seen
+(`q`, `Shift+Q`), closed (`w`) or snoozed (`s`) the last waiting session. With
+**Keep the window open when nobody is waiting** (`answersPersistent`) it stays on
+a `nobody is waiting` panel instead. A new question appears there by itself
+within 5 seconds, without taking the focus. Sessions you have already gone through
+with `q`, `w` or `s` do not come back by themselves, even though they are still
+listed as seen; one that leaves the queue and asks again does. `Esc`, the hotkey
+and the pin work as usual, and *Close the window* after sending still closes.
 
 ### Closed sessions
 
