@@ -187,8 +187,8 @@ and a session opens in the terminal of your choice.
   running picker; it exits with 1 when nothing opened it, so a script can fall
   back to Peek. Settings → **View** switches pictures or markdown back to Peek.
 - **Messages between sessions** (Windows) — the envelope next to the settings
-  gear, or `Ctrl+Shift+M` in the list, opens a window with what your sessions
-  wrote to each other: pairs of sessions with their tasks on the left, the
+  gear, or `Ctrl+Shift+M` in the list, opens a window with what your Claude Code
+  sessions wrote to each other: pairs of sessions with their tasks on the left, the
   letters of the chosen pair with times on the right, search over their text and
   an **Unrelated only** switch that hides head–child pairs. A click on the name
   of a live session brings its window forward. It only reads; needs a `ccfzf`

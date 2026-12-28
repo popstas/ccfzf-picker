@@ -136,9 +136,10 @@ and `Shift`+click (Obsidian) work as before.
 
 ## Messages window
 
-What the sessions wrote to each other with `claude-wt msg`. It opens with the
-envelope before the card button in the list, or with **`Ctrl+Shift+M`** there; an
-open one is brought forward. If one of your own hotkeys in `config.yaml` or
+What Claude Code sessions wrote to each other with `SendMessage`; Codex and agy
+sessions (the `claude-wt msg` bus) are not included. It opens with the envelope
+before the card button in the list, or with **`Ctrl+Shift+M`** there; an open
+one is brought forward. If one of your own hotkeys in `config.yaml` or
 `closeSessionKey` is the same combination, yours works and the envelope stays the
 way in.
 
