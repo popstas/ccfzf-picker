@@ -680,11 +680,13 @@
            на кружки, а поля — как у строки head, стоящей уровнем левее. */
         .row.child-strip:has(> .step-strip) { padding-bottom: 8px; }
         .row.child-strip > .step-strip { left: calc(var(--row-pad) - var(--dot-size) - var(--row-gap)); }
-        /* Строка текущего шага под именем. Режется название, процент и время — нет. */
-        .step-line { display: flex; overflow: hidden; font-size: 12px; color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+        /* Строка текущего шага под именем. Режется название, процент и время — нет;
+           в узкой строке пропадает только слово «время: ». */
+        .step-line { container: step-line / inline-size; display: flex; overflow: hidden; font-size: 12px; color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
         .step-line .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         .step-line .tm { flex: none; }
         .step-line .t.late { color: var(--warn); }
+        @container step-line (max-width: 260px) { .step-line .word { display: none; } }
         .row.card .step-line { margin-top: 3px; }
         .row.stale { opacity: var(--stale-opacity, 0.5); }
         /* Снимает затемнение только наведение. Выбор его снимал тоже — и делал самой

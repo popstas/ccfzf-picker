@@ -78,7 +78,8 @@
     // Доли ccfzf приводит к сотне, но округлением: всё сделано — ровно 100.
     const percent = now < 0 ? 100 : Math.round(steps.reduce((sum, s) => sum + (s.done ? s.percent : 0), 0));
     const span = time
-      ? `, время: <span class="t" data-start="${time.startedAt}" data-forecast="${time.forecastMin}"`
+      // Слово — своим span: в узкой строке стиль прячет только его.
+      ? `, <span class="word">время: </span><span class="t" data-start="${time.startedAt}" data-forecast="${time.forecastMin}"`
         + ` data-end="${time.finishedAt}"></span>`
       : '';
     return `<div class="step-line"><span class="nm">${label}</span><span class="tm">, ${percent}%${span}</span></div>`;

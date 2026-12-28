@@ -4513,8 +4513,8 @@ test('полоса: стили строки кружков и приклеенн
 
 const lineOf = (extra = {}, toggles = {}, session = {}) => stepped(extra, { showStepText: true, ...toggles },
   { stepsTime: { startedAt: NOW - 600, forecastMin: 20 }, ...session });
-const LINE = '<div class="step-line"><span class="nm">Шаг 2 из 2: Code</span><span class="tm">, 30%, время: '
-  + `<span class="t" data-start="${NOW - 600}" data-forecast="20" data-end="0"></span></span></div>`;
+const LINE = '<div class="step-line"><span class="nm">Шаг 2 из 2: Code</span><span class="tm">, 30%, '
+  + `<span class="word">время: </span><span class="t" data-start="${NOW - 600}" data-forecast="20" data-end="0"></span></span></div>`;
 
 test('строка шага: в списке после проекта и до письма', () => {
   const html = lineOf({ letters: [letterPair()] }, { showLetters: true, showLastLetter: true });
@@ -4563,4 +4563,7 @@ test('строка шага: обрезается название, а проц�
   // Не влезли и процент со временем (узкое окно, лишние колонки) — обрезаются,
   // а не ложатся поверх правых колонок.
   assert.match(SESSIONS_HTML, /\.step-line \{[^}]*overflow: hidden;/);
+  // В узкой строке пропадает только слово «время: » (ответ head 28.12).
+  assert.match(SESSIONS_HTML, /\.step-line \{[^}]*container: step-line \/ inline-size;/);
+  assert.match(SESSIONS_HTML, /@container step-line \(max-width: 260px\) \{ \.step-line \.word \{ display: none; \} \}/);
 });

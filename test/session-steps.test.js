@@ -104,7 +104,7 @@ const SPAN = '<span class="t" data-start="1000" data-forecast="20" data-end="0">
 test('lineHtml: идущий шаг, процент сделанного и пустое место под время', () => {
   assert.strictEqual(lineHtml(five(true, true, false, false, false), TIME),
     '<div class="step-line"><span class="nm">Шаг 3 из 5: Пикер</span>'
-    + `<span class="tm">, 50%, время: ${SPAN}</span></div>`);
+    + `<span class="tm">, 50%, <span class="word">время: </span>${SPAN}</span></div>`);
 });
 
 test('lineHtml: сделан второй, а первый нет — идёт первый', () => {
@@ -116,7 +116,7 @@ test('lineHtml: всё сделано — Готово и 100%', () => {
   const steps = stepsOf([{ name: 'A', percent: 33, done: true }, { name: 'B', percent: 33, done: true },
     { name: 'C', percent: 33, done: true }]);
   assert.match(lineHtml(steps, TIME),
-    /<span class="nm">Готово 3 из 3<\/span><span class="tm">, 100%, время: /);
+    /<span class="nm">Готово 3 из 3<\/span><span class="tm">, 100%, <span class="word">время: /);
 });
 
 test('lineHtml: без времени — без хвоста «время», пустой список — пустая строка', () => {

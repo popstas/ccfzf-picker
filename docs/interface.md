@@ -288,7 +288,8 @@ time).
   declaration of the list; `из` is the forecast and is left out when there is
   none. It ticks every second, turns amber past the forecast and stops when the
   last step is done; from an hour it reads `1:12:34`. A long name is cut with
-  `…`, the percentage and the time are not. Without `stepsTime` the line ends at
+  `…`, the percentage and the time are not; in a narrow row (the line under
+  260 px) only the word `время:` is left out. Without `stepsTime` the line ends at
   the percentage. No line on closed sessions, search hits, zellij rows, compact
   child rows and on the phone.
 - **Answer** — the same segments with their names in a line under the pinned
