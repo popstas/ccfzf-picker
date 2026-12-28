@@ -61,6 +61,12 @@
         #answers .ans-task + .ans-status .ts-title { visibility: hidden; }
         /* Строка статуса задачи: высота занята и пустой, текст под ней не прыгает. Цвет — чей ход. */
         #answers .ans-status { display: flex; align-items: center; gap: 10px; height: 30px; margin-bottom: 8px; padding: 0 8px; white-space: nowrap; background: var(--surface); border-left: 3px solid var(--turn, var(--idle)); border-radius: 0 6px 6px 0; }
+        /* Переписка под статусом задачи: конверты и последнее письмо одной строкой,
+           прокручивается вместе с текстом. */
+        #answers .ans-letters { display: flex; align-items: center; margin-bottom: 8px; }
+        #answers .ans-letters[hidden] { display: none; }
+        #answers .ans-letters > :first-child { margin-left: 0; }
+        #answers .ans-letters .last-letter { flex: 1 1 auto; min-width: 0; margin-left: 12px; }
         /* Статус задачи в списке (`taskStatusList`), цвет — классы turn-c-* из theme.css.
            Метка после имени не сжимается: место уступает имя. */
         .tstat { color: var(--turn); font-weight: 600; }
@@ -2554,6 +2560,23 @@ const infoBackdrop = document.getElementById('info-backdrop');
       env: toggles.showLetters ? window.SessionLetters.envelopesHtml(items) : '',
       line: toggles.showLastLetter ? window.SessionLetters.lastLetterHtml(items, nowSec) : '',
     };
+  }
+
+  /**
+   * Переписка под статусом задачи в Answer: конверты и последнее письмо одной
+   * строкой. Стрелка у письма не повторяется, когда она уже на конвертах.
+   * `shown` живёт на узле, как у величин шапки.
+   */
+  function paintAnswersLetters(box, row) {
+    const axes = window.UiState.answerColumns(uiToggles);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const items = row?.live ? lettersFor(row.id, nowSec) : [];
+    const env = axes.showLetters ? window.SessionLetters.envelopesHtml(items) : '';
+    const html = env + (axes.showLastLetter ? window.SessionLetters.lastLetterHtml(items, nowSec, !env) : '');
+    if (box.shown === html) return;
+    box.innerHTML = html;
+    box.hidden = !html;
+    box.shown = html;
   }
 
   const lettersFeed = window.ChatPage.feed(loadLetters, showLetters, 15000);
@@ -6933,6 +6956,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Каждый раз: ширина строки меняется и от величин справа, и от масштаба.
       fitChildStrips();
     }
+    const letters = answersBody.querySelector('.ans-letters');
+    if (letters) paintAnswersLetters(letters, row);
     syncAgain();
     // После перерисовки прежние диапазоны указывают в снятые узлы.
     paintNotes();

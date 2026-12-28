@@ -1396,7 +1396,10 @@
     // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
     head.push('<span class="ans-waiting ans-queue"></span>');
-    const out = [`<div class="ans-head">${head.join('')}</div>`, taskHtml && `<div class="ans-task">${taskHtml}</div>`, statusHtml];
+    // `.ans-letters` — переписка сессии: наполняет страница мимо этой разметки, иначе
+    // новое письмо переписывало бы панель вместе с набранным.
+    const out = [`<div class="ans-head">${head.join('')}</div>`, taskHtml && `<div class="ans-task">${taskHtml}</div>`, statusHtml,
+      '<div class="ans-letters" hidden></div>'];
     // Кнопка compact — на кадре с `compactOk`, а после нажатия — по своему состоянию.
     const compact = prompt => {
       const sent = prompt ? compacted(prompt) : '';
