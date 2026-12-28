@@ -5,8 +5,8 @@
   else root.PickerAsk = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   /**
-   * Окно быстрого ввода задачи (режим `ask`): модификаторы, сборка промпта,
-   * черновики. Всё чистое — панель и клавиши живут в sessions.html.
+   * Окно быстрого ввода задачи (режим `ask`): модификаторы, пресеты, сборка
+   * промпта, черновики. Всё чистое — панель и клавиши живут в sessions.html.
    */
 
   // Автопилот — перечёркнутый человек (вариант A, выбор Стаса 27.12). Один рисунок
@@ -40,13 +40,33 @@
     modifier('autopilot', '/head-session autopilot', 'Alt+3', { on: true }),
     // `alone` — строка вместо `text`, когда его команду больше никто не зовёт; '' — ничего.
     modifier('autoclose', '/head-session autoclose', 'Alt+4', { on: true, alone: '/session-close autoclose' }),
-    modifier('background', '/head-session background', 'Alt+5', { on: true, background: true, alone: '' }),
     // Команды нет: кнопка прячет сессию и просит открыть Answer на первом ответе.
     modifier('answer', '', 'Alt+6', { background: true, answer: true }),
   ];
 
   // Alt+P занят сменой проекта.
   const KEY_PATTERN = /^alt\+([a-oq-z0-9])$/i;
+
+  const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+  /** Пресет: кнопки, шаблон промпта, модель и effort одним нажатием. */
+  function builtinPreset(name, key, toggles, extra) {
+    return { name, key, toggles, prompt: '', model: '', effort: '', projects: null, ...extra };
+  }
+
+  // Таблица «Пресеты» дизайна. new-task ограничен проектами, как create-task:
+  // без скилла задача ушла бы на Sonnet обычной работой.
+  const DEFAULT_PRESETS = [
+    builtinPreset('quick', 'Ctrl+O', ['autoclose', 'answer']),
+    builtinPreset('router', 'Ctrl+R', ['answer'], { prompt: '/router-sessions <text>', model: 'opus', effort: 'low' }),
+    builtinPreset('new-task', 'Ctrl+N', ['create-task', 'autoclose'],
+      { model: 'sonnet', effort: 'medium', projects: ['home', 'ExpertizeMe'] }),
+    builtinPreset('full', 'Ctrl+F', ['create-task', 'brainstorming', 'autopilot', 'autoclose']),
+    builtinPreset('default', 'Ctrl+D', 'default'),
+  ];
+
+  // Ctrl+A/C/V/X/Y/Z — правка текста в поле.
+  const PRESET_KEY_PATTERN = /^ctrl\+([bd-uw])$/i;
 
   const isText = value => typeof value === 'string' && value.trim() !== '';
   const isList = value => Array.isArray(value) && value.every(isText);
@@ -100,12 +120,65 @@
     return { modifiers, problems };
   }
 
-  /** Модификаторы, показанные в проекте: `projects` — полный cwd или имя каталога. */
-  function visibleModifiers(modifiers, cwd) {
+  /**
+   * `ask.presets` из config.yaml, по тем же правилам, что `ask.modifiers`.
+   * `validModel` — проверка имени модели, она у конфига.
+   */
+  function normalizePresets(raw, validModel) {
+    if (raw === undefined || raw === null) return { presets: DEFAULT_PRESETS, problems: [] };
+    if (!Array.isArray(raw)) {
+      return { presets: DEFAULT_PRESETS, problems: ['ask.presets is not a list, using the built-in one'] };
+    }
+    const presets = [];
+    const problems = [];
+    const names = new Set();
+    const keys = new Set();
+    raw.forEach((item, i) => {
+      const src = item && typeof item === 'object' ? item : {};
+      const name = isText(src.name) ? src.name.trim() : '';
+      const drop = why => problems.push(`ask.presets ${name || `#${i + 1}`}: ${why}`);
+      if (!name) return drop('needs a name');
+      if (names.has(name)) return drop('this name is already taken');
+      const key = isText(src.key) ? src.key.trim() : '';
+      const code = key.toLowerCase();
+      if (key && !PRESET_KEY_PATTERN.test(key)) return drop(`key ${key} must be Ctrl+<letter>, not Ctrl+A/C/V/X/Y/Z`);
+      if (key && keys.has(code)) return drop(`key ${key} is already taken`);
+      const toggles = src.toggles ?? [];
+      if (toggles !== 'default' && !isList(toggles)) return drop('toggles must be a list of names or "default"');
+      const prompt = src.prompt ?? '';
+      if (prompt !== '' && !(typeof prompt === 'string' && prompt.includes('<text>'))) {
+        return drop('prompt must contain <text>');
+      }
+      const model = src.model ?? '';
+      if (String(model).trim() !== '' && !validModel(model)) return drop(`${model} is not a model name`);
+      const effort = String(src.effort ?? '').trim();
+      if (effort && !EFFORTS.includes(effort)) return drop(`effort must be one of ${EFFORTS.join(', ')}`);
+      const projects = src.projects ?? null;
+      if (projects !== null && !isList(projects)) return drop('projects must be a list of names');
+      names.add(name);
+      if (key) keys.add(code);
+      presets.push({
+        name,
+        key,
+        toggles: toggles === 'default' ? toggles : toggles.map(t => t.trim()),
+        prompt: prompt.trim(),
+        model: String(model).trim(),
+        effort,
+        projects: projects && projects.map(p => p.trim()),
+      });
+    });
+    return { presets, problems };
+  }
+
+  /** Показанное в проекте: `projects` — полный cwd или имя каталога. */
+  function inProject(items, cwd) {
     const path = String(cwd || '').replace(/\/+$/, '');
     const base = path.split('/').pop();
-    return modifiers.filter(m => !m.projects || m.projects.some(p => p === path || p === base));
+    return items.filter(item => !item.projects || item.projects.some(p => p === path || p === base));
   }
+
+  const visibleModifiers = (modifiers, cwd) => inProject(modifiers, cwd);
+  const visiblePresets = (presets, cwd) => inProject(presets, cwd);
 
   function defaultsOn(modifiers) {
     return Object.fromEntries(modifiers.map(m => [m.name, m.on]));
@@ -120,27 +193,42 @@
     return next;
   }
 
-  const PRESETS = { KeyN: m => m.name === 'create-task', KeyF: m => !m.answer, KeyD: m => m.on, KeyO: m => m.name === 'autoclose' || PRESETS.KeyB(m), KeyB: m => m.name === 'background' || m.answer };
+  /**
+   * Кнопки пресета; `turnsOff` тут не действует. Флаг есть только у переданных
+   * модификаторов: кнопку, которой в проекте или на телефоне нет, пресет не включает.
+   */
+  function presetOn(modifiers, preset) {
+    if (preset.toggles === 'default') return defaultsOn(modifiers);
+    return Object.fromEntries(modifiers.map(m => [m.name, preset.toggles.includes(m.name)]));
+  }
 
-  /** Пресеты Ctrl+N, Ctrl+F, Ctrl+D, Ctrl+O, Ctrl+B по `e.code`; `turnsOff` тут не действует. */
-  function preset(modifiers, code) {
-    const pick = PRESETS[code];
-    return pick ? Object.fromEntries(modifiers.map(m => [m.name, pick(m)])) : null;
+  /** Пресет по `e.code` клавиши `Ctrl+<буква>`. */
+  function presetByCode(presets, code) {
+    return presets.find(p => {
+      const found = PRESET_KEY_PATTERN.exec(p.key || '');
+      return found && code === `Key${found[1].toUpperCase()}`;
+    }) || null;
   }
 
   /**
-   * Текст задачи, под ним команды включённых модификаторов — по строке на
-   * команду, в порядке списка; одна команда с разными аргументами склеивается.
+   * Текст задачи (в шаблоне пресета — на месте `<text>`), под ним команды
+   * включённых модификаторов — по строке на команду, в порядке списка; одна
+   * команда с разными аргументами склеивается.
    * Текст первым намеренно: команда в начале забирает в аргументы всё
    * сообщение, и команды под ней не срабатывают.
    * Команду «зовёт» включённый модификатор без `alone` или строка задачи, что с
    * неё начинается; иначе вместо `text` модификатора с `alone` идёт `alone`.
+   * `background` — настройка скрытого старта: head по слову прячет своих детей.
    */
-  function buildPrompt(text, modifiers, on) {
+  function buildPrompt(text, modifiers, on, { prompt = '', background = false } = {}) {
     const lines = [];
     const commands = new Map();
-    const task = String(text || '').trim();
+    const typed = String(text || '').trim();
+    // Функцией: в строке замены `$&` и подобное из текста подставились бы.
+    const task = prompt ? prompt.replaceAll('<text>', () => typed) : typed;
     const active = modifiers.filter(m => on[m.name] && m.text);
+    // Невидимый модификатор: сам head-session не зовёт.
+    if (background) active.push({ text: '/head-session background', alone: '' });
     const head = line => line.split(/\s+/)[0];
     const called = new Set([...active.filter(m => m.alone === undefined).map(m => m.text), ...task.split('\n')].map(head));
     for (const m of active) {
@@ -185,11 +273,16 @@
   const flags = raw => Object.fromEntries(
     Object.entries(raw && typeof raw === 'object' ? raw : {}).filter(([, v]) => typeof v === 'boolean'));
 
-  /** Черновики из ui.json: `{cwd: {text, on}}`, пустой текст — не черновик. */
+  /** Ключ `preset` черновика и запущенного — только с именем. */
+  const presetOf = preset => (isText(preset) ? { preset } : {});
+
+  /** Черновики из ui.json: `{cwd: {text, on, preset?}}`, пустой текст — не черновик. */
   function normalizeDrafts(raw) {
     const out = {};
     for (const [cwd, draft] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
-      if (draft && isText(draft.text)) out[cwd] = { text: draft.text, on: flags(draft.on) };
+      if (draft && isText(draft.text)) {
+        out[cwd] = { text: draft.text, on: flags(draft.on), ...presetOf(draft.preset) };
+      }
     }
     return out;
   }
@@ -200,8 +293,10 @@
     return out;
   }
 
-  function setDraft(drafts, cwd, { text, on }) {
-    return isText(text) ? { ...drafts, [cwd]: { text, on: { ...on } } } : clearDraft(drafts, cwd);
+  function setDraft(drafts, cwd, { text, on, preset }) {
+    return isText(text)
+      ? { ...drafts, [cwd]: { text, on: { ...on }, ...presetOf(preset) } }
+      : clearDraft(drafts, cwd);
   }
 
   /** Перенос черновика в другой проект; у того свой — не трогаем ничего. */
@@ -214,7 +309,7 @@
   function normalizePending(raw) {
     return (Array.isArray(raw) ? raw : [])
       .filter(p => p && isText(p.name) && isText(p.cwd) && isText(p.text) && Number.isFinite(p.at))
-      .map(p => ({ name: p.name, cwd: p.cwd, text: p.text, on: flags(p.on), at: p.at }));
+      .map(p => ({ name: p.name, cwd: p.cwd, text: p.text, on: flags(p.on), ...presetOf(p.preset), at: p.at }));
   }
 
   const PENDING_TIMEOUT_MS = 60000;
@@ -228,8 +323,8 @@
     const rest = pending.filter(p => !names.has(p.name));
     const i = rest.findIndex(p => now - p.at > PENDING_TIMEOUT_MS);
     if (i < 0) return { pending: rest, returned: null };
-    const [{ cwd, text, on }] = rest.splice(i, 1);
-    return { pending: rest, returned: { cwd, text, on } };
+    const [{ cwd, text, on, preset }] = rest.splice(i, 1);
+    return { pending: rest, returned: { cwd, text, on, ...presetOf(preset) } };
   }
 
   /** Слово со знаком в начале, в конце которого стоит курсор, или null. */
@@ -299,7 +394,8 @@
 
   return {
     commandAt, mentionAt, matchCommands, matchMentions, insertCommand,
-    AUTOPILOT_SHAPE, ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, preset, buildPrompt,
+    AUTOPILOT_SHAPE, ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, buildPrompt,
+    EFFORTS, DEFAULT_PRESETS, normalizePresets, visiblePresets, presetOn, presetByCode,
     isBackground, opensAnswer, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
     takePending,
   };

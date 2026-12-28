@@ -178,9 +178,10 @@
     // Чем открывать картинки и markdown: своим окном (`view`) или PowerToys
     // Peek. Решает Rust (`wants_view`): всё, кроме `peek`, — своё окно.
     view: { images: 'view', markdown: 'view', keepMinutes: 10 },
-    // Модификаторы окна быстрого ввода задачи; разбор и встроенный список —
-    // picker-ask.js. `modifiers: null` значит «ключа нет».
-    ask: { modifiers: null },
+    // Модификаторы и пресеты окна быстрого ввода задачи; разбор и встроенные
+    // списки — picker-ask.js. `null` значит «ключа нет». `background` —
+    // стартовать ли сессию с промптом скрытой.
+    ask: { modifiers: null, presets: null, background: true },
     // Конверты переписки в списке: сколько минут после последнего письма.
     letters: { keepMinutes: 60 },
     // Визуальное приглушение старых строк выключено, пока человек сам его не
@@ -554,15 +555,20 @@
   /** Имя модели из конфига; негодную называет в журнале Rust (`config_model`). */
   const modelName = v => (typeof v === 'string' && !strategyApi.modelProblem(v) ? v.trim() : '');
 
-  /** Раздел `ask`: модификаторы окна ввода и модель Ctrl+Shift+Enter. */
+  /** Раздел `ask`: модификаторы и пресеты окна ввода, скрытый старт и модель Ctrl+Shift+Enter. */
   function normalizeAsk(raw) {
     const src = raw || {};
     const { modifiers, problems } = askApi.normalizeModifiers(src.modifiers);
+    const { presets, problems: presetProblems } = askApi.normalizePresets(src.presets, v => modelName(v) !== '');
     const strongModel = modelName(src.strongModel);
     const bad = !strongModel && String(src.strongModel ?? '').trim() !== '';
     return {
-      modifiers, strongModel,
-      problems: bad ? [...problems, `ask.strongModel ${src.strongModel} is not a model name, ignored`] : problems,
+      modifiers, presets, strongModel,
+      background: typeof src.background === 'boolean' ? src.background : DEFAULTS.ask.background,
+      problems: [
+        ...problems, ...presetProblems,
+        ...(bad ? [`ask.strongModel ${src.strongModel} is not a model name, ignored`] : []),
+      ],
     };
   }
 

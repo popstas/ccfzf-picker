@@ -251,9 +251,13 @@ letters:
   # Сколько минут после последнего письма пара стоит в списке. От 1 до 1440.
   keepMinutes: 60
 
-# Модификаторы окна быстрого ввода задачи — переключатели под полем, дописывающие
-# команды в конец промпта. Ключа нет — встроенный список, тот, что ниже
-# закомментирован. Кривая запись выбрасывается с причиной, остальные работают.
+# Окно быстрого ввода задачи. Модификаторы — переключатели под полем,
+# дописывающие команды в конец промпта. Пресеты — кнопки справа: набор
+# модификаторов, шаблон промпта, модель и effort одним нажатием. Нет ключа
+# списка — встроенный, тот, что ниже закомментирован. Кривая запись
+# выбрасывается с причиной, остальные работают.
+#
+# Модификатор:
 #
 #   name      — подпись кнопки, уникальна
 #   text      — что дописывается под задачей; одинаковые `/команды` склеиваются
@@ -265,15 +269,31 @@ letters:
 #   answer    — на первом ответе открыть окно Answer без фокуса (Windows); с ним text необязателен
 #   icon      — create-task, brainstorming, autopilot, autoclose, background, answer
 #
+# Пресет:
+#   name      — подпись кнопки, уникальна
+#   key       — `Ctrl+<буква>`, кроме A, C, V, X, Y, Z; нет ключа — только мышью
+#   toggles   — имена включаемых модификаторов (остальные выключаются) или
+#               `default` — те, у кого `on`
+#   prompt    — шаблон промпта, `<text>` обязателен: на его место встаёт набранное
+#   model     — модель сессии; пусто — обычная для хоста
+#   effort    — low, medium, high, xhigh, max; пусто — обычный для хоста
+#   projects  — где показывать, как у модификатора
+#
 # ask:
 #   strongModel: fable   # модель Ctrl+Shift+Enter этого окна; нет ключа — клавиша ничего не делает
+#   background: true     # сессию с промптом из окна стартовать скрытой; выключает только false
 #   modifiers:
 #     - { name: create-task, text: /create-task, key: Alt+1, on: true, projects: [home, ExpertizeMe], icon: create-task }
 #     - { name: brainstorming, text: /brainstorming, key: Alt+2, icon: brainstorming }
 #     - { name: autopilot, text: /head-session autopilot, key: Alt+3, on: true, icon: autopilot }
 #     - { name: autoclose, text: /head-session autoclose, key: Alt+4, on: true, icon: autoclose }
-#     - { name: background, text: /head-session background, key: Alt+5, on: true, background: true, icon: background }
 #     - { name: answer, key: Alt+6, background: true, answer: true, icon: answer }
+#   presets:
+#     - { name: quick, key: Ctrl+O, toggles: [autoclose, answer] }
+#     - { name: router, key: Ctrl+R, toggles: [answer], prompt: "/router-sessions <text>", model: opus, effort: low }
+#     - { name: new-task, key: Ctrl+N, toggles: [create-task, autoclose], model: sonnet, effort: medium, projects: [home, ExpertizeMe] }
+#     - { name: full, key: Ctrl+F, toggles: [create-task, brainstorming, autopilot, autoclose] }
+#     - { name: default, key: Ctrl+D, toggles: default }
 
 # Тема обоих окон — списка и настроек: `dark`, `light` или `system` (идти за
 # темой рабочего стола). Умолчание — `system`.
