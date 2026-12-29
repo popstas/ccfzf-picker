@@ -2132,7 +2132,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     'sectionItem(section)', 'itemsOfSection(section, nowSec)', 'staleSettings()',
     'sectionsFor(mode, query)', 'layoutName()', 'childDotsHtml(children)', 'childStripItem(row, nowSec)',
     'isCard(session)', 'cardPart(session)', 'cardHtml(session, index, nowSec, depth, compact, markable, stale)',
-    'rowLetters(session, nowSec)', 'lettersFor(id, nowSec)', 'rowSteps(session)',
+    'rowLetters(session, nowSec)', 'lettersFor(id, nowSec)', 'rowSteps(session, place)',
     'rowStepLine(session, compact)');
   const staleConfig = stale || { enabled: false, sessionHours: 2, projectHours: 24, opacity: 0.5 };
   // Та же подстановка умолчания, что и в renderProjectRows: тест, назвавший
@@ -2167,6 +2167,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       taskStatusList: extra.taskStatusList,
       autopilotMark: extra.autopilotMark,
       autopilotMarkFor: extra.autopilotMarkFor,
+      stepStrip: extra.stepStrip || 'bottom',
     },
     // Им выбирается заливка значка вендора.
     resolvedTheme: () => extra.theme || 'dark',
@@ -4463,13 +4464,19 @@ test('без поля steps и с негодным полем разметка �
 });
 
 test('шагов нет у зелийной строки и в строке телефона', () => {
-  const rowSteps = pageFunctions('rowSteps(session)');
-  const ctx = { toggles: { showSteps: true }, window: { SessionSteps: require('../frontend-src/session-steps') } };
+  const rowSteps = pageFunctions('rowSteps(session, place)');
+  const ctx = { CONFIG: { stepStrip: 'bottom' }, toggles: { showSteps: true },
+    window: { SessionSteps: require('../frontend-src/session-steps') } };
   vm.createContext(ctx);
   vm.runInContext(`${rowSteps}\nvar draw = rowSteps;`, ctx, { filename: 'sessions.html' });
   const steps = ctx.window.SessionSteps.stepsOf(STEPS);
-  assert.match(ctx.draw({ live: true, steps }), /step-strip/);
-  assert.strictEqual(ctx.draw({ live: true, kind: 'zellij', steps }), '');
+  assert.match(ctx.draw({ live: true, steps }, 'edge'), /step-strip/);
+  assert.strictEqual(ctx.draw({ live: true, steps }, 'line'), '');
+  assert.strictEqual(ctx.draw({ live: true, kind: 'zellij', steps }, 'edge'), '');
+  ctx.CONFIG.stepStrip = 'line';
+  assert.match(ctx.draw({ live: true, steps }, 'line'), /step-strip/);
+  assert.strictEqual(ctx.draw({ live: true, steps }, 'edge'), '');
+  assert.strictEqual(ctx.draw({ live: true, kind: 'zellij', steps }, 'line'), '');
   assert.doesNotMatch(pageFunctions('phoneRowHtml(session, index, rowKind, stale, nowSec)'), /rowSteps/);
 });
 
@@ -4573,6 +4580,75 @@ const lineOf = (extra = {}, toggles = {}, session = {}) => stepped(extra, { show
   { stepsTime: { startedAt: NOW - 600, forecastMin: 20 }, ...session });
 const LINE = '<div class="step-line"><span class="nm">Шаг 2 из 2: Code</span><span class="tm">, 30%, '
   + `<span class="word">время: </span><span class="t" data-start="${NOW - 600}" data-forecast="20" data-end="0"></span></span></div>`;
+
+// ── место полосы: настройка stepStrip ────────────────────────────────────
+
+const EDGES = ['top', 'left', 'right', 'bottom'];
+const STRIP = /<span class="step-strip">.*?<\/span>/;
+
+test('полоса по краю: разметка строки и карточки одна на все четыре края', () => {
+  for (const cards of [false, true]) {
+    for (const stepStrip of EDGES) {
+      assert.strictEqual(stepped({ cards, stepStrip }), stepped({ cards }), `${stepStrip} cards=${cards}`);
+    }
+  }
+});
+
+test('полоса line: сразу под строкой шага внутри текста, одна', () => {
+  for (const cards of [false, true]) {
+    const html = lineOf({ cards, stepStrip: 'line' });
+    assert.ok(html.includes(`${LINE}<span class="step-strip">`), html);
+    assert.strictEqual(html.split('class="step-strip"').length, 2);
+    assert.doesNotMatch(html, BAR, 'по краю строки её нет');
+  }
+});
+
+test('полоса line: без строки шага остаётся в тексте, стоимость и модель не сдвигаются', () => {
+  const agent = { ...aggregatorSession().agent, costUsd: 3, model: 'claude-sonnet-5-6', modelFamily: 'sonnet' };
+  for (const cards of [false, true]) {
+    for (const extra of [{}, { childRows: 'compact' }]) {
+      const draw = stepStrip => stepped({ cards, ...extra, stepStrip }, { showCost: true, showModel: true },
+        { head: 'boss', headId: 'head-uuid', leaf: true, agent });
+      const line = draw('line');
+      assert.match(line, STRIP);
+      assert.ok(line.includes('class="cost"') && line.includes('class="model"'), line);
+      assert.strictEqual(line.replace(STRIP, ''), draw('bottom').replace(STRIP, ''));
+    }
+  }
+});
+
+test('полоса: не bottom - остаётся в строке head, под кружки и субагентов не уходит', () => {
+  for (const stepStrip of ['top', 'left', 'right', 'line']) {
+    for (const cards of [false, true]) {
+      const drawn = drawBlock(withSteps(familyWithSubagents(SUBS)), { cards, stepStrip });
+      const holders = drawn.items.filter(i => STRIP.test(i.html)).map(i => i.key);
+      assert.deepStrictEqual(holders, [`s:${HEAD_ID}`], `${stepStrip} cards=${cards}`);
+    }
+  }
+});
+
+test('полоса: стили краёв строки и карточки, под строкой шага 250px', () => {
+  for (const rule of [
+    '#list[data-steps="top"] .row > .step-strip { top: 2px; bottom: auto; }',
+    '#list:is([data-steps="left"], [data-steps="right"]) .row > .step-strip {\n'
+      + '            top: 3px; bottom: 3px; width: 4px; height: auto; flex-direction: column;\n'
+      + '            gap: clamp(1px, 4%, 4px); overflow: hidden;\n        }',
+    '#list[data-steps="left"] .row > .step-strip { left: 0; right: auto; }',
+    '#list[data-steps="right"] .row > .step-strip { left: auto; right: 0; }',
+    '#list[data-steps="left"] .row.has-bar > .step-strip { left: 6px; }',
+    '#list:is([data-steps="left"], [data-steps="right"]) .row > .step-strip > .step { min-height: 1px; }',
+    '#list.cards[data-steps="top"] .row.card > .step-strip { top: 0; bottom: auto; }',
+    '#list.cards:is([data-steps="left"], [data-steps="right"]) .row.card > .step-strip { top: 0; bottom: 0; }',
+    '#list.cards[data-steps="left"] .row.card > .step-strip { left: 0; right: auto; }',
+    '#list.cards[data-steps="right"] .row.card > .step-strip { left: auto; right: 0; }',
+    '.text > .step-strip { position: static; width: auto; max-width: 250px; margin-top: 4px; }',
+  ]) assert.ok(SESSIONS_HTML.includes(rule), rule);
+});
+
+test('полоса: место ставится на список с конфигом', () => {
+  // Обе дороги конфига: загрузка и config-changed.
+  assert.strictEqual(SESSIONS_HTML.match(/list\.dataset\.steps = CONFIG\.stepStrip;/g)?.length, 2);
+});
 
 test('строка шага: в списке после проекта и до письма', () => {
   const html = lineOf({ letters: [letterPair()] }, { showLetters: true, showLastLetter: true });

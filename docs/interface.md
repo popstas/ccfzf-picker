@@ -325,21 +325,30 @@ A session can declare the steps of what it is doing with `claude-wt steps`
 needs a `ccfzf` whose `--state` carries them (`steps`, and `stepsTime` for the
 time).
 
-- **Bar in the list** — 3 px along the bottom of a row, and of a card from edge
-  to edge. A segment per step, as wide as its share: a done step is filled, the
-  one in progress (the first not done) is pale, the rest are grey. The colour is
+- **Bar in the list** — by default 3 px along the bottom of a row, and of a card
+  from edge to edge. A segment per step, as wide as its share: a done step is
+  filled, the one in progress (the first not done) is pale, the rest are grey. The colour is
   that of the [step type](#step-types), so the bar shows what the session is busy
   with. Hovering a
   segment shows its number, name, share and state. A finished list stays full
   until a new one is declared. The row keeps its height. Compact child rows have
   the bar too.
-- **One bar per block** — when a head's row of child circles follows it, the bar
-  stands under the circles (that row is a little taller then). On a card the bar
-  is at the bottom of the whole block: under the circles or the subagent rows
-  glued to the card. In the plain list subagent rows leave it on the head row.
+- **Where it stands** — **Step progress bar** in Settings → **Columns**
+  (`stepStrip` in `config.yaml`): **Top edge**, **Left edge**, **Right edge**,
+  **Under the step line** or **Bottom edge**, the default. At the left and right
+  edges the bar is 4 px wide and its segments go from top to bottom; at the left
+  it moves right of the task status bar. Under the step line it is 250 px wide
+  (narrower when the text is), inside the text of the row, which gets 7 px
+  taller; without a step line it takes its place.
+- **One bar per block** — at the bottom edge, when a head's row of child circles
+  follows it, the bar stands under the circles (that row is a little taller
+  then). On a card it is at the bottom of the whole block: under the circles or
+  the subagent rows glued to the card. In the plain list subagent rows leave it
+  on the head row. At the other four places it stays on the head's own row or
+  card.
 - **No bar** on closed sessions, search hits, zellij rows and on the phone.
 - **Step line** — a line under the session name (in a card, the last line above
-  the bar): `Шаг 3 из 5: Пикер, 50%, время: 12:34 из 20:00`. The step is the
+  a bottom bar): `Шаг 3 из 5: Пикер, 50%, время: 12:34 из 20:00`. The step is the
   first one not done, the percentage is the sum of the shares of the done steps;
   a finished list reads `Готово 5 из 5, 100%`. The time runs from the first
   declaration of the list; `из` is the forecast and is left out when there is

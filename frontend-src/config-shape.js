@@ -299,6 +299,8 @@
     autopilotMark: 'always',
     // Кому значок: `autopilot` — сессиям на автопилоте, `manual` — без него.
     autopilotMarkFor: 'autopilot',
+    // Где в строке списка полоса шагов задачи; показывать ли её — галка `steps`.
+    stepStrip: 'bottom',
     // Что делает клик и Ctrl+клик по строке сессии. `answer` действует только
     // там, где у строки есть пункт Answer.
     sessionClick: 'terminal',
@@ -349,6 +351,7 @@
   const VENDOR_MARKS = ['icon', 'text'];
   const AUTOPILOT_MARKS = ['always', 'hoverName', 'hoverTime', 'never'];
   const AUTOPILOT_MARK_FOR = ['autopilot', 'manual'];
+  const STEP_STRIPS = ['top', 'left', 'right', 'line', 'bottom'];
   const SESSION_CLICKS = ['terminal', 'answer'];
 
   /**
@@ -712,10 +715,11 @@
       // Не `choice`: тот приводит к нижнему регистру и `hoverName` не узнал бы.
       autopilotMark: AUTOPILOT_MARKS.includes(src.autopilotMark) ? src.autopilotMark : DEFAULTS.autopilotMark,
       autopilotMarkFor: AUTOPILOT_MARK_FOR.includes(src.autopilotMarkFor) ? src.autopilotMarkFor : DEFAULTS.autopilotMarkFor,
+      stepStrip: choice(src.stepStrip, STEP_STRIPS, DEFAULTS.stepStrip),
       sessionClick: choice(src.sessionClick, SESSION_CLICKS, DEFAULTS.sessionClick),
       sessionCtrlClick: choice(src.sessionCtrlClick, SESSION_CLICKS, DEFAULTS.sessionCtrlClick),
     };
   }
 
-  return { DEFAULTS, THEMES, VENDOR_MARKS, AUTOPILOT_MARKS, AUTOPILOT_MARK_FOR, SESSION_CLICKS, normalizeConfig };
+  return { DEFAULTS, THEMES, VENDOR_MARKS, AUTOPILOT_MARKS, AUTOPILOT_MARK_FOR, STEP_STRIPS, SESSION_CLICKS, normalizeConfig };
 });

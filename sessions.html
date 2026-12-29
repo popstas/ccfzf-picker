@@ -695,9 +695,9 @@
            порядок — иначе наведение на выбранную строку гасило бы выбор. */
         .row:hover { background: var(--row-hover); }
         .row.active { background: var(--row-active); }
-        /* Шаги задачи сессии (`claude-wt steps`): полоса по нижнему краю строки, высоту
-           не меняет. Сделанный закрашен, идущий бледный, остальные серые. Цвет — типа
-           шага (turn-c-* из theme.css), без него голубой. */
+        /* Шаги задачи сессии (`claude-wt steps`): полоса по краю строки (по умолчанию
+           нижнему), высоту не меняет. Сделанный закрашен, идущий бледный, остальные
+           серые. Цвет — типа шага (turn-c-* из theme.css), без него голубой. */
         .row:has(> .step-strip) { position: relative; }
         .step-strip {
             position: absolute; left: var(--row-pad); right: var(--row-pad); bottom: 2px;
@@ -714,6 +714,21 @@
            на кружки, а поля — как у строки head, стоящей уровнем левее. */
         .row.child-strip:has(> .step-strip) { padding-bottom: 8px; }
         .row.child-strip > .step-strip { left: calc(var(--row-pad) - var(--dot-size) - var(--row-gap)); }
+        /* Место полосы — настройка `stepStrip`, `data-steps` на списке; `bottom` правил
+           не требует. Боковая: сегменты сверху вниз, в низкой строке сжимаются. */
+        #list[data-steps="top"] .row > .step-strip { top: 2px; bottom: auto; }
+        #list:is([data-steps="left"], [data-steps="right"]) .row > .step-strip {
+            top: 3px; bottom: 3px; width: 4px; height: auto; flex-direction: column;
+            gap: clamp(1px, 4%, 4px); overflow: hidden;
+        }
+        #list[data-steps="left"] .row > .step-strip { left: 0; right: auto; }
+        #list[data-steps="right"] .row > .step-strip { left: auto; right: 0; }
+        /* У левого края уже стоит полоса статуса задачи, тоже 4px. */
+        #list[data-steps="left"] .row.has-bar > .step-strip { left: 6px; }
+        #list:is([data-steps="left"], [data-steps="right"]) .row > .step-strip > .step { min-height: 1px; }
+        /* `line`: полоса внутри текста, под строкой текущего шага. Ширина `auto`: рядом
+           с плавающими стоимостью и моделью блок сжимается, а не съезжает под них. */
+        .text > .step-strip { position: static; width: auto; max-width: 250px; margin-top: 4px; }
         /* Строка текущего шага под именем. Режется название, процент и время — нет;
            в узкой строке пропадает только слово «время: ». */
         .step-line { container: step-line / inline-size; display: flex; overflow: hidden; font-size: 12px; color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -904,6 +919,11 @@
         #list.cards :is(.row.card, .card-part):has(> .step-strip) { position: relative; overflow: hidden; }
         #list.cards :is(.row.card, .card-part) > .step-strip { left: 0; right: 0; bottom: 0; }
         #list.cards :is(.row.card, .card-part) > .step-strip > .step { border-radius: 0; }
+        /* Другие края — на самой карточке head; селектор сильнее правила выше. */
+        #list.cards[data-steps="top"] .row.card > .step-strip { top: 0; bottom: auto; }
+        #list.cards:is([data-steps="left"], [data-steps="right"]) .row.card > .step-strip { top: 0; bottom: 0; }
+        #list.cards[data-steps="left"] .row.card > .step-strip { left: 0; right: auto; }
+        #list.cards[data-steps="right"] .row.card > .step-strip { left: auto; right: 0; }
         #list.cards .row.card .dot { margin-top: 6px; }
         #list.cards .row.card .text { flex: 1 1 0; min-width: 0; }
         #list.cards .row.card .name { font-size: 14px; white-space: nowrap; }
@@ -2688,9 +2708,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     };
   }
 
-  /** Полоса шагов строки и карточки: у живой сессии, не у находки и не у zellij. */
-  function rowSteps(session) {
+  /**
+   * Полоса шагов строки и карточки: у живой сессии, не у находки и не у zellij.
+   * `place` — кто спрашивает: `line` — место под строкой шага, `edge` — конец
+   * строки, по краю. Отвечает только тот, что назван настройкой `stepStrip`.
+   */
+  function rowSteps(session, place) {
     if (!toggles.showSteps || !session.live || session.found || session.kind === 'zellij') return '';
+    if ((CONFIG.stepStrip === 'line') !== (place === 'line')) return '';
     return window.SessionSteps.stripHtml(session.steps);
   }
 
@@ -3359,7 +3384,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       costHtml(session, toggles.showCost) +
       modelNameHtml(session, toggles.showModel) +
       sessionIdHtml(session, toggles.showId) +
-      `</span></div>` + rowStepLine(session, compact) + `</div>` + rowSteps(session) + `</div>`;
+      `</span></div>` + rowStepLine(session, compact) + rowSteps(session, 'line') + `</div>` +
+      rowSteps(session, 'edge') + `</div>`;
   }
 
   function sessionItem(session, nowSec) {
@@ -3440,12 +3466,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Тело строки — собирается заранее: от того, есть ли оно, зависит место
     // метки модели.
     // У находки вместо тела строки — фрагмент, а проект уходит в строку имени,
-    // как у сжатой.
+    // как у сжатой. Полоса `stepStrip: line` стоит под строкой шага.
+    const strip = rowSteps(session, 'line');
     const body = found ? window.TranscriptSearch.lineHtml(found) :
       (subInMeta ? '' : sub) +
       (projectAndStatus && !compact && !title ? `<div class="cwd">${projectAndStatus}</div>` : '') +
       // Текущий шаг и время — под проектом.
-      rowStepLine(session, compact) +
+      rowStepLine(session, compact) + strip +
       // Последнее письмо переписки — под проектом; у сжатой строки только конверт.
       (compact ? '' : letters.line) +
       // Две строки под карточкой: что спросили и чем ответили. Пустой div
@@ -3468,7 +3495,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // первой строкой тела: строки тела режутся `overflow: hidden`, то есть
     // обтекают их и укорачивают многоточие, а высоты строке они не добавляют.
     // Тела нет — плавающие элементы выросли бы новой строкой, поэтому тогда
-    // они встают в строку имени после id.
+    // они встают в строку имени после id. Одна полоса шагов телом не считается.
     //
     // Порядок в разметке разный, а на глаз один — `$3 S`. В строке имени (flex)
     // он прямой: стоимость, потом буква. У плавающих второй float встаёт левее
@@ -3490,9 +3517,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
         snoozeBadgeHtml(session, nowSec)
         + ((compact || found) && !title && projectAndStatus ? `<span class="cwd">${projectAndStatus}</span>` : ''), title,
         (statusWay === 'name' ? taskStatusHtml(session, 20) : '') + letters.env) +
-      (body ? '' : cost + model) +
+      (body === strip ? cost + model : '') +
       `</div>` +
-      (body ? model + cost + body : '') +
+      (body === strip ? strip : model + cost + body) +
       `</div>` +
       // Правые колонки — одной группой: она и прижимает их вправо. Порознь
       // это делала `.state` своим margin-left: auto, и стоило снять с неё
@@ -3515,7 +3542,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Значок автопилота после времени — см. `.meta > .apname`.
       (CONFIG.autopilotMark === 'hoverTime' ? autopilotNameHtml(session, CONFIG.autopilotMarkFor) : '') +
       (subInMeta ? sub : '') +
-      `</div>` + rowSteps(session) + `</div>`;
+      `</div>` + rowSteps(session, 'edge') + `</div>`;
     return { key: rowKey(session), html };
   }
 
@@ -3794,9 +3821,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const lastCard = new Map(section.rows.map(row => [row.id, row]));
       // Полоса шагов на блок одна и стоит по низу последней приклеенной части
       // (строка кружков детей; у карточки ещё и субагенты), а не строки head.
+      // Только `stepStrip: bottom`: на остальных местах она остаётся у head.
       let head = null;
       const sinkSteps = (part) => {
-        const bar = rowSteps(head.row);
+        if (CONFIG.stepStrip !== 'bottom') return;
+        const bar = rowSteps(head.row, 'edge');
         if (!bar || !head.holds.html.includes(bar)) return;
         head.holds.html = head.holds.html.replace(bar, '');
         // Функцией: `$&` в названии шага не подстановка.
@@ -11008,6 +11037,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     applyTheme();
     applyStatusline();
     list.dataset.apmark = CONFIG.autopilotMark;
+    list.dataset.steps = CONFIG.stepStrip;
     advanceSnoozeNow({ silent: true });
 
     // Вид списка — до первой отрисовки: иначе первый показ рисуется чужой
@@ -11161,6 +11191,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       applyTheme();
       applyStatusline();
       list.dataset.apmark = CONFIG.autopilotMark;
+      list.dataset.steps = CONFIG.stepStrip;
       logAskProblems();
       paintAsk();
       // regroup() иконок не читает — их читает только renderMenu; список не
