@@ -7,7 +7,8 @@ a Mac). Tabs on the left, the page on the right.
   sessions, whether to hide the windows when the picker loses focus, **Keep the list
   open after opening a session** (`listPersistent`, off by default: a session,
   terminal, Answer or the settings opened from the list do not close it; `Esc` and
-  the hotkey do), **Reopen after restart** (`listReopen`, off by default, only
+  the hotkey do; the list window has no system shadow), **Reopen after restart**
+  (`listReopen`, off by default, only
   with the previous one: a list that was open before a restart opens again, see
   [the window](interface.md)), **Open in a fixed zone** and **Zone (monitor-position)**
   (Windows; `listZoneOpen`, `listZone`, `1-1` by default, numbered as in
@@ -180,7 +181,8 @@ a Mac). Tabs on the left, the page on the right.
   when the last waiting session is answered, marked seen (`q`, `Shift+Q`), closed (`w`) or
   snoozed (`s`), the window stays on a `nobody is waiting` panel instead of closing;
   see [Answers](interface.md#nobody-is-waiting). **Close the window** after sending still
-  closes. **Reopen after restart** (`answersReopen`, off by default, only with the
+  closes. With it the window also has no system shadow and no `/a` line at the
+  top. **Reopen after restart** (`answersReopen`, off by default, only with the
   previous one) does for Answer what the General checkbox does for the list.
   **Open in a fixed zone** and **Zone (monitor-position)** (Windows;
   `answersZoneOpen`, `answersZone`, `1-2` by default) do for Answer what the

@@ -237,6 +237,30 @@ test('Answer и телефон: строка всегда на месте, Esc �
   assert.strictEqual(answers.search.value, '.');
 });
 
+test('Answer с `answersPersistent`: строка `/a` спрятана, а клавиши прежние', () => {
+  const p = page({ ROLE: 'answers', CONFIG: { closeSessionKey: 'Control+W', actions: [], answersPersistent: true } });
+  p.search.value = '/a ';
+  p.ctx.paintSearch();
+  assert.ok(p.hidden());
+  p.ctx.onSearchInput();
+  assert.ok(p.hidden(), 'непустой префикс режима строку не открывает');
+  p.press('Slash', '.');
+  assert.ok(p.hidden());
+  // Список с этой галкой ничего не меняет: он живёт по своим правилам.
+  const list = page({ CONFIG: { closeSessionKey: 'Control+W', actions: [], answersPersistent: true } });
+  list.press('Slash', '/');
+  assert.ok(!list.hidden());
+});
+
+test('галка, прочитанная и сменённая на ходу, перекрашивает строку', () => {
+  const start = sourceOf('start');
+  const load = "normalizeConfig(await invoke('load_config'));";
+  const first = start.slice(start.indexOf(load), start.indexOf('await loadUi()'));
+  const changed = start.slice(start.indexOf("listen('config-changed'"), start.indexOf("listen('picker-shown'"));
+  assert.match(first, /paintSearch\(\);/, 'после первой загрузки конфига');
+  assert.match(changed, /paintSearch\(\);/, 'после config-changed');
+});
+
 test('первый кадр после старта тоже без строки, поле остаётся в DOM', () => {
   assert.match(sourceOf('start'), /paintSearch\(\);[\s\S]*await /, 'start() не красит строку до первого await');
   const rule = SESSIONS_HTML.match(/body\.search-hidden #search \{([^}]*)\}/);
@@ -249,4 +273,21 @@ test('лупа стоит первой в ряду кнопок и перекл�
   assert.ok(lupa > 0 && lupa < SESSIONS_HTML.indexOf('<span id="keys-button"'));
   assert.match(SESSIONS_HTML, /searchButton\.addEventListener\('click', toggleSearch\)/);
   assert.match(SESSIONS_HTML, /body\.answers-window :is\([^)]*#search-button[^)]*\)/);
+});
+
+test('постоянное окно стоит без тени, и углы у `body` прямые', () => {
+  const corners = (ROLE, CONFIG) => {
+    const ctx = { ROLE, CONFIG, document: { body: { classList: classList() } } };
+    vm.createContext(ctx);
+    vm.runInContext(`${sourceOf('applyCorners')}\napplyCorners();`, ctx);
+    return ctx.document.body.classList.contains('square');
+  };
+  assert.ok(corners('picker', { listPersistent: true }));
+  assert.ok(corners('answers', { answersPersistent: true }));
+  assert.ok(!corners('picker', { answersPersistent: true }));
+  assert.ok(!corners('answers', { listPersistent: true }));
+  assert.ok(!corners('ask', { listPersistent: true, answersPersistent: true }));
+  assert.match(SESSIONS_HTML, /body\.square \{ border-radius: 0; \}/);
+  const start = sourceOf('start');
+  assert.strictEqual(start.match(/applyCorners\(\);/g)?.length, 2, 'загрузка конфига и config-changed');
 });
