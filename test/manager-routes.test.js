@@ -192,6 +192,11 @@ test('путь зоны окна приёмник слушает', (t) => {
     return;
   }
   assert.ok(src.includes(`const ZONE_RECT = '${route[1]}';`), `путь ${route[1]} приёмник не слушает`);
+  // По этой фразе пикер отличает отключённый монитор от несуществующей зоны.
+  const phrase = rs.match(/const NOT_CONNECTED: &str = "([^"]+)";/);
+  assert.ok(phrase, 'NOT_CONNECTED не найден в window_zones.rs');
+  const zones = fs.readFileSync(path.join(path.dirname(RECEIVER), 'claude-wt', 'head-zones.js'), 'utf8');
+  assert.ok(zones.includes(`monitor \${monitor} ${phrase[1]} or unknown`), `менеджер не отвечает «${phrase[1]}»`);
 });
 
 test('пути трекера мака совпадают с нашими', (t) => {
