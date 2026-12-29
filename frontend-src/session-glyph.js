@@ -1054,12 +1054,28 @@
   const { AUTOPILOT_SHAPE } = typeof module === 'object' && module.exports
     ? require('./picker-ask')
     : globalThis.PickerAsk;
-  const AUTOPILOT_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-    + AUTOPILOT_SHAPE + '</svg>';
+  const apSvg = shape => '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + shape + '</svg>';
+  const AUTOPILOT_SVG = apSvg(AUTOPILOT_SHAPE);
+  // Обычный человек: сессия без автопилота (`autopilotMarkFor: manual`).
+  const MANUAL_SVG = apSvg('<path fill="currentColor" stroke="none" d="M8 1.9A3 3 0 1 1 8 7.9A3 3 0 1 1 8 1.9ZM2.2 14.6C2.2 11.3 4.6 9.1 8 9.1S13.8 11.3 13.8 14.6Z"/>');
 
-  /** Значок у имени head-сессии с включённым автопилотом — или ничего. */
-  function autopilotNameHtml(session) {
-    return session?.autopilot === true ? `<span class="apname" title="Autopilot">${AUTOPILOT_SVG}</span>` : '';
+  /**
+   * Значок автопилота у имени — или ничего. `markFor` (`autopilotMarkFor`):
+   * `autopilot` — перечёркнутый человек у включённого автопилота, `manual` —
+   * человек у живой сессии без него. Поле `autopilot` есть только у head:
+   * без поля и с `headId` — исполнитель или coord, значка у них нет.
+   */
+  function autopilotNameHtml(session, markFor = 'autopilot') {
+    // `hideAutopilotMark` — шапка Answer без галки `answer` строки autopilot.
+    if (!session || session.hideAutopilotMark) return '';
+    if (markFor !== 'manual') {
+      return session.autopilot === true ? `<span class="apname" title="Autopilot">${AUTOPILOT_SVG}</span>` : '';
+    }
+    // Zellij-строка тоже `live` и без `headId`, но это не сессия агента.
+    const manual = session.live && session.kind !== 'zellij'
+      && (session.autopilot === false || (session.autopilot == null && !session.headId));
+    return manual ? `<span class="apname" title="No autopilot">${MANUAL_SVG}</span>` : '';
   }
 
   // Самолётик из логотипа Telegram без круга (Стас 29.12: монохромный).
