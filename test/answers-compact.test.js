@@ -315,6 +315,8 @@ test('compact перед выполнением: каждое условие п�
   no({ frame: { ...plan, kind: 'review' } }, 'не вопросы');
   no({ frame: { ...plan, compactOk: undefined } }, 'без compactOk');
   no({ frame: { ...plan, readOnly: true } }, 'отвеченный пункт');
+  no({ frame: { ...plan, state: 'active' } }, 'посреди хода по кадру: ответ встаёт в очередь');
+  no({ row: { ...row, agentState: 'active' } }, 'посреди хода по строке списка');
   no({ frame: { ...plan, history: { index: 2, total: 3 } } }, 'не последний ответ');
   no({ frame: { ...plan, questions: [{ ...PLAN, text: 'Выполнять план?' }] } }, 'нет вопроса с (ок)');
   no({ send: picksOf([1, 'b']) }, 'не первый вариант');
@@ -332,6 +334,10 @@ test('compact перед выполнением: каждое условие п�
   no({ row: { ...row, autoCompact: false } }, 'автокомпакт сессии выключен');
   no({ from: 0 }, 'настройка 0');
   no({ from: undefined }, 'настройки нет');
+});
+
+test('compact перед выполнением: сессия ждёт - состояние не мешает', () => {
+  assert.ok(run({ frame: { ...plan, state: 'review' }, row: { ...row, agentState: 'idle' } }));
 });
 
 test('compact перед выполнением: вопрос не с первым вариантом без (ок) не мешает', () => {

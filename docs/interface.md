@@ -858,8 +858,8 @@ exactly one such block; the session's context is at least
 [`autoCompact.beforeRun`](settings.md) tokens (250000, `0` turns it off) and
 Auto-compact is not turned off for it in `^K`.
 
-While the session is in the middle of a turn the manager refuses and nothing is
-typed; send again when it stops. If the second half fails, the answer with the prompt is copied to the clipboard
+While the session is in the middle of a turn the answer goes out as usual and is
+queued, without compacting. If the second half fails, the answer with the prompt is copied to the clipboard
 and the hint says whether `/compact` went out; sending again from the same frame
 types the plain answer. Answers from Telegram or from the deck are sent without
 compacting.

@@ -1214,6 +1214,9 @@
   function compactBeforeRun(frame, send, row, from) {
     if (!from || row?.autoCompact === false || !(row?.agentContextTokens >= from)) return null;
     if (frame?.kind !== 'choices' || !frame.compactOk || frame.readOnly) return null;
+    // Посреди хода менеджер `/compact` отклоняет целиком, а обычный ответ встаёт
+    // в очередь. Кадр и строка отстают по-разному — хватает любого из двух.
+    if (frame.state === 'active' || row.agentState === 'active') return null;
     // Прошлый ответ истории и отправка с комментарием (правкой) — как обычно.
     if (frame.history?.index < frame.history?.total || send.notes) return null;
     const qs = questionsOf(frame);
