@@ -157,7 +157,8 @@ test('дороги открытия не гасят список мимо makeWa
 });
 
 test('после открытия поиск пуст, ^K закрыто, выбрана та же строка', () => {
-  const { ctx, log } = page(['selectionKey', 'clearAfterOpen'], {
+  const { ctx, log } = page(['selectionKey', 'closeSearch', 'clearAfterOpen'], {
+    searchOpen: true, paintSearch: () => {},
     search: { value: 'ab' }, active: 0, selectionReset: false,
     rows: [{ id: 'b' }], rowKey: (r) => r.id, scrollActiveIntoView: () => {},
     closeMenu: () => { log.push('closeMenu'); }, paint: () => {},

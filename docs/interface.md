@@ -82,8 +82,8 @@ messages windows are Windows only.
   much; showing any picker window, a sent answer and a written task status read
   it at once. The questions and text in Answer come from the window manager and
   do not wait for it.
-- **`Esc`** closes only the window it is pressed in (in the list the first `Esc`
-  still clears the search). Closing after a sent answer, a started task or an
+- **`Esc`** closes only the window it is pressed in (in the list, while the
+  [search line](#search) is shown, the first `Esc` clears and hides it). Closing after a sent answer, a started task or an
   opened session, and `Alt+F4`, also close that window alone. Raising a
   session's window from Answer (`e`, a child dot, a session name in the text)
   closes nothing.
@@ -102,7 +102,8 @@ messages windows are Windows only.
   terminal, a project, a snapshot or a tile layout, the editor, a pull request,
   Answer, the settings; the project, tile and group hotkeys leave it on screen
   too. Without pin it switches to “until closed”, so that the opened window can
-  cover it; the search is cleared, the `^K` menu is closed and the same row stays
+  cover it; the search is cleared and its line hidden, the `^K` menu is closed and
+  the same row stays
   selected. The selection then follows that row when the list is refreshed or
   re-sorted (without the setting it stays at the same position). `Esc` and the
   list hotkey close it as usual.
@@ -222,7 +223,25 @@ named).
 
 ## Search
 
-A single line at the top filters every panel at once. Five mode prefixes
+A single line at the top filters every panel at once. The list opens without it:
+
+- start typing — the character goes straight into the query, also after a click
+  on a row or a checkbox has taken the focus away (`Space` stays with what has the
+  focus);
+- or press **`/`** (the same physical key on a Russian layout), or click the
+  magnifier in the [status line](#status-line): the line appears empty. The next
+  `/` is an ordinary character, so a mode typed from scratch is `//p `. While the
+  line is shown and the focus is elsewhere, `/` brings it back;
+- a query put there by the picker shows it too: `Ctrl+P`, `Ctrl+L`, `Ctrl+H`,
+  `Tab` on a project, a mode from the tray or a hotkey, a session name clicked in
+  Answer.
+
+`Esc` or the magnifier clears the query and hides the line, and so does opening
+something from a list that stays on screen. Erasing the text with `Backspace`
+keeps the line. The Answer and Ask windows and the phone have their line as
+before.
+
+Five mode prefixes
 (`/l`, `/r`, `/h`, `/p`, `/s`) leave one panel on screen. A forgotten keyboard
 layout is not a problem: `зшслук` finds `picker`. `е` and `ё` are one letter,
 both ways: `отчет` finds `отчёт`.
@@ -649,7 +668,7 @@ On the phone the dots only show.
 
 A click on the name opens the list with this session selected, and Answer stays
 open. If the row is folded away (a collapsed panel, a `minimal` child row), the
-name is put into the search field; if it is not in the list at all, the status
+search line appears with the name in it; if it is not in the list at all, the status
 line says `Session is not in the list`. Not on the phone.
 
 `e` brings the window of the session on screen forward — the same way `Enter`
@@ -1110,7 +1129,8 @@ other windows, but does not stay on top: a click in another window covers it.
 ## Status line
 
 Sorting, the `^K` menu hint, filter checkboxes (`project`, `only windowed`,
-`show all`, `dim stale`), the key reference, the wide-mode switch, pin, the
+`show all`, `dim stale`), the magnifier that shows and hides the
+[search line](#search), the key reference, the wide-mode switch, pin, the
 hierarchy and [child sessions](#the-session-row) buttons and the settings gear.
 The Answer window keeps the key reference, the bell, pin and the gear: the rest
 is about the list, and Claude usage is not shown there. The

@@ -40,9 +40,9 @@ test('вправо ряд прижимает ровно одна кнопка', 
   // шестерёнки соседним селектором, — и третья кнопка между ними разорвала бы
   // её молча. Второй `margin-left: auto` в ряду означал бы дыру.
   const styles = SESSIONS_HTML.split('</style>')[0];
-  const pushers = (styles.match(/#(keys|wide|settings)-button[^{]*\{[^}]*margin-left:\s*auto/g) || []);
+  const pushers = (styles.match(/#(search|keys|wide|settings)-button[^{]*\{[^}]*margin-left:\s*auto/g) || []);
   assert.strictEqual(pushers.length, 1, `прижимающих правил ${pushers.length}: ${pushers.join(' | ')}`);
-  assert.match(pushers[0], /#keys-button/, 'прижимает не первая кнопка ряда');
+  assert.match(pushers[0], /^#search-button/, 'прижимает не первая кнопка ряда');
 });
 
 test('справочник собирается помощником, а не переписан в странице', () => {

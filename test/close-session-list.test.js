@@ -346,6 +346,7 @@ function makeKeydownPage(overrides = {}) {
       addEventListener: (name, fn) => { listeners[name] = fn; },
     },
     search: {},
+    searchShown: () => true,
     CONFIG: { closeSessionKey: 'Control+W', actions: [] },
     CODE_TO_ACTION: {},
     matchesHotkey: ActionHotkey.matchesHotkey,
