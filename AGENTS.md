@@ -35,8 +35,10 @@ cd src-tauri && cargo test    # оболочка
 
 **До мержа Windows-ветка проверяется на тестовом стенде** (выбор стенда - с 2026-12-29).
 `claude-wt deploy claim --stand ccfzf-picker --branch <ветка>` берёт первый свободный - minipc, потом
-ноутбук - и отвечает `target` и `host`; выкатка туда: `TARGET_HOST=<host> BRANCH=<ветка>
-./data/scripts/deploy-win.sh`. Заняты оба - встать в очередь фоном командой из конца отказа `--stand`
+popstas-pc, потом ноутбук - и отвечает `target` и `host`; выкатка туда: `TARGET_HOST=<host>
+BRANCH=<ветка> ./data/scripts/deploy-win.sh`. **На popstas-pc этим скриптом не выкатывать:** это
+рабочая машина человека, стенд там отдельный - порядок в скилле claude-wt, `popstas-pc.md`.
+Заняты все - встать в очередь фоном командой из конца отказа `--stand`
 (`claim --target ... --wait`; занят экран - это цель соседа, потом `--stand` заново и `release` соседа).
 То, что на стенде не увидеть (несколько мониторов, зоны, масштаб), - сразу `--target nb:ccfzf-picker`.
 
