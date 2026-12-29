@@ -59,6 +59,10 @@ and a session opens in the terminal of your choice.
   session, a terminal, Answer or the settings from it; `Esc` and the hotkey still
   close it. Going to a list or Answer window that is already open never moves or
   resizes it.
+- **Fixed window zones** (Windows) — with **Open in a fixed zone** (General
+  settings for the list, Answers settings for Answer) the window opens in a
+  FancyZones zone of your choice, from the hotkey, the tray or a click. Needs
+  windows11-manager on the machine.
 - **Enter opens the session** — in a terminal, or back inside Claude Desktop for
   the sessions that came from it.
 - **Codex sessions** — codex agents that joined the claude-wt bus on the ssh

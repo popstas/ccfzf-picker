@@ -110,6 +110,17 @@ messages windows are Windows only.
   windows; switching between the picker's own windows hides none. With pin none
   is hidden; “until closed” lasts until the last window is closed.
 
+On Windows the list and Answer can each have a **fixed zone** (**Open in a fixed
+zone**, `listZoneOpen` / `answersZoneOpen`, both off by default). A hidden window
+then opens with its visible edges on that FancyZones zone, whatever opened it and
+also with **Show on active display**. Turning the checkbox on or changing the
+zone moves a visible window at once; a window you drag away stays there until it
+is closed. `^F` changes the list's layout but not the frame, and `Alt`+arrows do
+nothing there — the status line says the size is set by the zone. The zone comes
+from windows11-manager on this machine. With an unknown zone, with its monitor
+disconnected or before the manager has answered, the window opens as usual; while
+the manager restarts, the last frame it gave is used.
+
 ## View window
 
 A picture (`png jpg jpeg gif webp svg bmp`) or a markdown file (`md markdown`,

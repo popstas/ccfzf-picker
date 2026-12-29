@@ -429,6 +429,9 @@ pub fn spawn(app: tauri::AppHandle) {
                 std::thread::sleep(Duration::from_secs(1));
                 continue;
             }
+            // Мимо проверки присутствия: зону просят и без человека, иначе первый
+            // показ после перезапуска шёл бы не в неё.
+            crate::window_zones::on_state(&app);
             if !crate::user_idle::away(crate::poller::AWAY_AFTER) {
                 let frame = crate::manager_answers::endpoint_now(&app.state::<crate::poller::Poller>())
                     .and_then(|http| crate::manager_answers::waiting(&http));

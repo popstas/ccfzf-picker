@@ -10361,6 +10361,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         e.preventDefault();
         globalThis.used?.('window.resize');
         invoke('resize_picker', { dx: resize[0], dy: resize[1] })
+          .then(zoned => { if (zoned) showNotice('Size is set by the window zone'); })
           .catch((err) => { error = String(err); render(); });
       }
       return;
