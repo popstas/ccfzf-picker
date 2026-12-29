@@ -19,7 +19,10 @@ const WINS: [(Win, &str, &str); 2] = [
     (Win::Picker, "listReopen", "listPersistent"),
     (Win::Answers, "answersReopen", "answersPersistent"),
 ];
-/// Дольше первый ответ агрегатора не ждём: без сети окна открываются как есть.
+/// Сколько показ ждёт первое состояние и зоны. Скрытым окнам их может не быть
+/// совсем (`backgroundRefresh: false`, человек отошёл): тогда показ идёт без них.
+const SETTLE: Duration = Duration::from_secs(10);
+/// Дольше страницы и кадр Answer не ждут.
 const GIVE_UP: Duration = Duration::from_secs(60);
 
 pub struct Reopen {
@@ -90,22 +93,44 @@ pub fn remember(app: &tauri::AppHandle) {
     }
 }
 
-/// Дождаться обеих страниц (pin шлёт только страница списка) и первого состояния:
-/// без него кадр Answer отвечает «manager has no http address».
+/// Ждать `done`, не дольше `limit`.
+fn until(limit: Duration, done: impl Fn() -> bool) {
+    let since = Instant::now();
+    while !done() && since.elapsed() < limit {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn state_arrived(app: &tauri::AppHandle) -> bool {
+    !app.state::<crate::poller::Poller>().snapshot()["state"].is_null()
+}
+
+/// Открыть, когда готовы обе страницы (pin шлёт только страница списка), а кадр
+/// Answer спросить, когда пришло состояние: без него ответ — «manager has no http
+/// address». Показанное окно опрашивается всегда, так что после показа оно придёт.
 fn wait(app: tauri::AppHandle) {
     std::thread::spawn(move || {
-        let since = Instant::now();
-        while since.elapsed() < GIVE_UP {
-            std::thread::sleep(Duration::from_millis(200));
+        until(GIVE_UP, || {
             let ready = app.state::<Reopen>().ready.load(Ordering::Relaxed);
-            if WINS.iter().all(|(win, ..)| ready & (1 << *win as u8) != 0)
-                && !app.state::<crate::poller::Poller>().snapshot()["state"].is_null()
-            {
-                break;
-            }
-        }
+            WINS.iter().all(|(win, ..)| ready & (1 << *win as u8) != 0)
+        });
+        until(SETTLE, || {
+            state_arrived(&app) && !WINS.iter().any(|(win, ..)| wants(&app, *win) && crate::window_zones::pending(&app, *win))
+        });
+        let answers = wants(&app, Win::Answers);
         let main = app.clone();
         let _ = app.run_on_main_thread(move || restore(&main));
+        if !answers {
+            return;
+        }
+        until(GIVE_UP, || state_arrived(&app));
+        let main = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            // Только тихо открытому: кадр, спрошенный человеком, не подменяется.
+            if Win::Answers.visible(&main) && crate::is_quiet(&main, Win::Answers) {
+                crate::emit_answers_open(&main, None, false);
+            }
+        });
     });
 }
 
@@ -120,9 +145,6 @@ fn restore(app: &tauri::AppHandle) {
             continue;
         }
         crate::show_window(app, win, None, false);
-        if win == Win::Answers {
-            crate::emit_answers_open(app, None, false);
-        }
         shown = true;
     }
     // После показа: на скрытых окнах `once` не встаёт (`pin_on_set`).
@@ -150,6 +172,15 @@ mod tests {
         for nothing in [Value::Null, json!({}), json!({ "picker": "true" })] {
             assert_eq!(plan(&on(), &nothing), (vec![], false), "{nothing}");
         }
+    }
+
+    #[test]
+    fn waiting_stops_on_done_or_on_the_limit() {
+        let since = Instant::now();
+        until(Duration::from_secs(5), || true);
+        assert!(since.elapsed() < Duration::from_secs(1));
+        until(Duration::from_millis(300), || false);
+        assert!(since.elapsed() >= Duration::from_millis(300));
     }
 
     #[test]
