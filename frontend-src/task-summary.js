@@ -36,8 +36,10 @@
     if (!steps || !some(steps.count)) return '';
     const parts = [plural(Math.round(steps.count), 'step')];
     if (num(steps.seconds)) {
-      // Прогноз — в минутах, как его заявили (`60m`); прошедшее — вниз, как таймер шагов в списке.
-      const forecast = some(steps.forecastMin) ? ` of ${Math.round(steps.forecastMin)}m forecast` : '';
+      // Прогноз до часа — в минутах, как его заявили (`60m`), больше — как прошедшее (`1h 30m`);
+      // прошедшее — вниз, как таймер шагов в списке.
+      const min = some(steps.forecastMin) ? Math.round(steps.forecastMin) : 0;
+      const forecast = min ? ` of ${min > 60 ? duration(min * 60) : `${min}m`} forecast` : '';
       parts.push(duration(Math.floor(steps.seconds / 60) * 60) + forecast);
     }
     return parts.join(' · ');

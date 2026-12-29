@@ -43,6 +43,15 @@ test('время', () => {
   assert.strictEqual(row({ time: { span_s: 120, work_s: 120, wait_s: 0, idle_s: 10 } }, 'Time'), 'Time 2m: 2m of work');
 });
 
+test('прогноз: до часа в минутах, больше — как прошедшее', () => {
+  const head = (seconds, forecastMin) => card({ steps: { count: 4, seconds, forecastMin } })[0];
+  assert.strictEqual(head(2072, 60), 'Done 4 steps · 34m of 60m forecast');
+  assert.strictEqual(head(2072, 45), 'Done 4 steps · 34m of 45m forecast');
+  assert.strictEqual(head(2072, 61), 'Done 4 steps · 34m of 1h 1m forecast');
+  assert.strictEqual(head(2072, 90), 'Done 4 steps · 34m of 1h 30m forecast');
+  assert.strictEqual(head(10560, 300), 'Done 4 steps · 2h 56m of 5h forecast');
+});
+
 test('нет данных — нет строки', () => {
   assert.deepStrictEqual(card({
     steps: null, time: null, cost: null, prs: [], decisions: null, reviews: null, models: null,
