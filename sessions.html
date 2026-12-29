@@ -9678,6 +9678,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   const askField = suggestField(askBox, askSkillsEl, {
     open: () => askOpen && !askMenu && !askSending,
     lists: () => askSkills.get(askCwd),
+    // Чем скилл зовёт выбранный агент: codex — `$имя`. Поля Answer — только Claude.
+    skillSign: () => window.Vendors.vendorOf(askAgent).skillSign,
     inserted: () => { fitAsk(); saveAskDraftSoon(); },
     escaped: () => fitAsk(),
     // Телефон: список забрал место у поля — строка с курсором в конце задачи остаётся видна.
@@ -9763,6 +9765,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return null;
     }
     const sign = command ? '/' : '@';
+    const skillSign = f.skillSign?.() || '/';
     const word = `${at.start}${sign}${at.query}`;
     if (word !== f.word) {
       f.word = word;
@@ -9776,7 +9779,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const byName = row => ({ key: row.name, name: row.name, insert: row.insert, row });
     let list = command
       ? window.PickerAsk.matchCommands(skills || [], at.query).map(byName)
-      : window.PickerAsk.matchNames(window.PickerAsk.mentionItems(mentions, skills, value, at.start), at.query)
+      : window.PickerAsk.matchNames(window.PickerAsk.mentionItems(mentions, skills, value, at.start, skillSign), at.query)
         .map(byName);
     // Под `@` после команды со своим списком — логины или задачи; ничего не подошло — сессии.
     const listed = !command && list.length > 0;
@@ -9787,7 +9790,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!list.length) return null;
     const active = Math.max(list.findIndex(s => s.key === f.pick), 0);
     f.pick = list[active].key;
-    return { ...at, sign, list, active, listed };
+    return { ...at, sign, mark: command ? skillSign : sign, list, active, listed };
   }
 
   function paintSuggest(f) {
@@ -9802,7 +9805,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const cells = insert
         ? `<span class="sug-task">${escapeHtml(name)}</span><span>${escapeHtml(row.description || '')}</span>`
         : found.sign === '/' || found.listed
-          ? `<span>${found.sign}${escapeHtml(name)}</span><span>${escapeHtml(row.description || '')}</span>`
+          ? `<span>${found.mark}${escapeHtml(name)}</span><span>${escapeHtml(row.description || '')}</span>`
           : `<span class="ask-ico">${windowIconHtml(row, windowIcons)}</span><span>@${escapeHtml(row.label)}</span>`
             + `<span>${taskNameHtml(row)}</span>`;
       return `<div data-key="${escapeHtml(key)}"${i === found.active ? ' class="cur"' : ''}>${cells}</div>`;
@@ -9830,7 +9833,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // `insert` уезжает в промпт как есть, без `@` и кавычек: по началу строки
     // задачу и ищут. Имя с пробелом — в кавычках: иначе не видно, где оно кончается.
     const word = insert || (/\s/.test(name) ? `"${name}"` : name);
-    const next = window.PickerAsk.insertCommand(f.box.value, f.box.selectionStart, found.start, word, insert ? '' : found.sign);
+    const next = window.PickerAsk.insertCommand(f.box.value, f.box.selectionStart, found.start, word, insert ? '' : found.mark);
     f.box.value = next.text;
     f.box.setSelectionRange(next.caret, next.caret);
     paintSuggest(f);

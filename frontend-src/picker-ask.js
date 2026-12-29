@@ -400,11 +400,13 @@
    * Свои списки `@` (логины, задачи): по последней `/команде` перед `start`.
    * Команда — имя из `skills` или из `after` списка в начале строки или после
    * пробела, так что `/tmp` не она. `after` нужен сам по себе: в подпапке
-   * вольта ccfzf его скиллов не видит, а задачи отдаёт.
+   * вольта ccfzf его скиллов не видит, а задачи отдаёт. `sign` — знак скилла
+   * агента: у codex команда — и `$имя`.
    */
-  function mentionItems(mentions, skills, text, start) {
+  function mentionItems(mentions, skills, text, start, sign = '/') {
     const known = new Set([...(skills || []).map(s => s.name), ...(mentions || []).flatMap(m => m.after)]);
-    const command = [...text.slice(0, start).matchAll(/(?:^|\s)\/([^\s/]+)(?=\s|$)/g)]
+    const marked = sign === '$' ? /(?:^|\s)[/$]([^\s/$]+)(?=\s|$)/g : /(?:^|\s)\/([^\s/]+)(?=\s|$)/g;
+    const command = [...text.slice(0, start).matchAll(marked)]
       .map(m => m[1]).filter(name => known.has(name)).pop();
     // Повтор логина в двух записях дал бы две строки с одним ключом, и стрелки застревали бы.
     const seen = new Set();

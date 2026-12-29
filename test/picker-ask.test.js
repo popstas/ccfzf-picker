@@ -549,3 +549,13 @@ test('агент отправленной задачи переживает ui.j
   assert.deepStrictEqual(A.takePending(pending, [], 61000).returned, { cwd: '/a', text: 'x', on: {}, agent: 'codex' });
   assert.deepStrictEqual(A.setDraft({}, '/a', { text: 'x', on: {}, agent: 'codex' }), { '/a': { text: 'x', on: {} } });
 });
+
+test('mentionItems у codex: команда и с $, и с /; у остальных $ - не команда', () => {
+  const mentions = [{ after: ['telegram-connect'], items: LOGINS }];
+  const at = (text, sign) => A.mentionItems(mentions, MENTION_SKILLS, text, text.length, sign);
+  assert.deepStrictEqual(at('$telegram-connect ', '$'), LOGINS);
+  assert.deepStrictEqual(at('/telegram-connect ', '$'), LOGINS);
+  assert.deepStrictEqual(at('$telegram-connect $HOME $tmp ', '$'), LOGINS);
+  assert.deepStrictEqual(at('$telegram-connect '), []);
+  assert.deepStrictEqual(at('$telegram-connect ', '/'), []);
+});

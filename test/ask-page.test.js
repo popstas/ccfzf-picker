@@ -1840,3 +1840,23 @@ test('успешная отправка codex кладёт агента в от�
   await claude.ctx.submitAsk();
   assert.strictEqual('agent' in claude.ctx.askUi.pending[0], false);
 });
+
+test('подсказка `/` у codex показывает и вставляет $имя, @-списки после неё на месте', async () => {
+  for (const [agent, mark] of [['codex', '$'], ['agy', '/'], ['claude', '/']]) {
+    const p = await withLogins('', TASKS);
+    p.ctx.pickAskAgent(agent);
+    p.type('/do-t');
+    p.ctx.paintAskSkills();
+    assert.ok(p.ctx.askSkillsEl.innerHTML.includes(`<span>${mark}do-task</span>`), agent);
+    press(p, 'Tab');
+    assert.strictEqual(p.ctx.askBox.value, `${mark}do-task `, agent);
+    p.type(`${mark}do-task @`);
+    p.ctx.paintAskSkills();
+    assert.strictEqual(names(p).length, TASK_ITEMS.length, `${agent}: задачи под @`);
+  }
+  const p = await withLogins('', TELEGRAM);
+  p.ctx.pickAskAgent('codex');
+  p.type('$telegram-connect @');
+  p.ctx.paintAskSkills();
+  assert.deepStrictEqual(names(p), ['ivan_test', 'petr_demo']);
+});
