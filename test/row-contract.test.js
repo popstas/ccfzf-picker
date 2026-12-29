@@ -4641,7 +4641,7 @@ test('полоса: стили краёв строки и карточки, по
     '#list.cards:is([data-steps="left"], [data-steps="right"]) .row.card > .step-strip { top: 0; bottom: 0; }',
     '#list.cards[data-steps="left"] .row.card > .step-strip { left: 0; right: auto; }',
     '#list.cards[data-steps="right"] .row.card > .step-strip { left: auto; right: 0; }',
-    '.text > .step-strip { position: static; width: 250px; max-width: 100%; margin-top: 4px; }',
+    '.text > .step-strip { position: static; width: auto; max-width: 250px; margin-top: 4px; }',
   ]) assert.ok(SESSIONS_HTML.includes(rule), rule);
 });
 

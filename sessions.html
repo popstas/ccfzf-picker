@@ -726,8 +726,9 @@
         /* У левого края уже стоит полоса статуса задачи, тоже 4px. */
         #list[data-steps="left"] .row.has-bar > .step-strip { left: 6px; }
         #list:is([data-steps="left"], [data-steps="right"]) .row > .step-strip > .step { min-height: 1px; }
-        /* `line`: полоса внутри текста, под строкой текущего шага. */
-        .text > .step-strip { position: static; width: 250px; max-width: 100%; margin-top: 4px; }
+        /* `line`: полоса внутри текста, под строкой текущего шага. Ширина `auto`: рядом
+           с плавающими стоимостью и моделью блок сжимается, а не съезжает под них. */
+        .text > .step-strip { position: static; width: auto; max-width: 250px; margin-top: 4px; }
         /* Строка текущего шага под именем. Режется название, процент и время — нет;
            в узкой строке пропадает только слово «время: ». */
         .step-line { container: step-line / inline-size; display: flex; overflow: hidden; font-size: 12px; color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
