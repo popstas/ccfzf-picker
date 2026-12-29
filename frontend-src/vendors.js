@@ -26,6 +26,7 @@
    * | continueItem  | пункт «Continue in …» у закрытой сессии                 |
    * | mark          | метка вендора у имени и слово в стоге поиска            |
    * | launch        | пункт «Open in …», `ccfzf --<id>-new`, `vendor_new`     |
+   * | skillSign     | чем агент зовёт скилл: команды окна ask (`buildPrompt`) |
    *
    * Запись с `launch: true` требует строки в `ROUTES` (manager_http.rs) —
    * сторожит `test/vendors.test.js`.
@@ -44,8 +45,9 @@
       continueItem: false,
       mark: false,
       launch: false,
+      skillSign: '/',
     },
-    external('codex', 'Codex', { launch: true }),
+    external('codex', 'Codex', { launch: true, skillSign: '$' }),
     external('agy', 'Antigravity', { launch: true }),
   ].map(Object.freeze);
 
@@ -54,7 +56,7 @@
    * строке и возможностей Claude не имеет. Общая у codex, agy и у вендора,
    * которого пикер ещё не знает.
    */
-  function external(id, name, { launch }) {
+  function external(id, name, { launch, skillSign = '/' }) {
     return {
       id,
       name,
@@ -68,6 +70,7 @@
       continueItem: true,
       mark: true,
       launch,
+      skillSign,
     };
   }
 
@@ -102,10 +105,15 @@
     return VENDORS.filter(v => v.launch);
   }
 
+  /** Кому окно ask отдаёт задачу: Claude и все, кого пикер умеет запустить. */
+  function askAgents() {
+    return [BY_ID.get('claude'), ...launchers()];
+  }
+
   /** Чьи строки помечаются у имени. */
   function marked() {
     return VENDORS.filter(v => v.mark);
   }
 
-  return { VENDORS, vendorOf, launchers, marked };
+  return { VENDORS, vendorOf, launchers, askAgents, marked };
 });

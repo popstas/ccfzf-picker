@@ -219,13 +219,18 @@
    * Команду «зовёт» включённый модификатор без `alone` или строка задачи, что с
    * неё начинается; иначе вместо `text` модификатора с `alone` идёт `alone`.
    * `background` — настройка скрытого старта: head по слову прячет своих детей.
+   * `sign` — чем агент зовёт скилл (`skillSign` в vendors.js): знак меняется у
+   * команд кнопок и шаблона пресета, набранное человеком не трогается.
    */
-  function buildPrompt(text, modifiers, on, { prompt = '', background = false } = {}) {
+  function buildPrompt(text, modifiers, on, { prompt = '', background = false, sign = '/' } = {}) {
     const lines = [];
     const commands = new Map();
     const typed = String(text || '').trim();
     // Функцией: в строке замены `$&` и подобное из текста подставились бы.
-    const task = prompt ? prompt.replaceAll('<text>', () => typed) : typed;
+    const filled = template => template.replaceAll('<text>', () => typed);
+    // Знак — только у команды в начале строки шаблона; `/srv/x` — путь.
+    const signed = template => template.replace(/^\/(?=[^\s/]+(?:\s|$))/gm, () => sign);
+    const task = prompt ? filled(prompt) : typed;
     const active = modifiers.filter(m => on[m.name] && m.text);
     // Невидимый модификатор: сам head-session не зовёт.
     if (background) active.push({ text: '/head-session background', alone: '' });
@@ -248,8 +253,20 @@
       const joined = args.join(' ');
       if (joined && !line.args.includes(joined)) line.args.push(joined);
     }
-    const tail = lines.map(l => l.text || [l.command, ...l.args].join(' ')).join('\n');
-    return [task, tail].filter(Boolean).join('\n\n');
+    // Команды здесь ещё с `/`: по ним выше решался `alone`.
+    const tail = signed(lines.map(l => l.text || [l.command, ...l.args].join(' ')).join('\n'));
+    return [prompt ? filled(signed(prompt)) : typed, tail].filter(Boolean).join('\n\n');
+  }
+
+  /**
+   * Имя сессии codex и agy по имени каталога: менеджер пускает в командную
+   * строку только буквы, цифры, `-_.└` (`sessionNameProblem`), прочее — `-`.
+   * Ничего не осталось — `fallback`; пустое имя так и остаётся пустым.
+   */
+  function agentSessionName(base, fallback) {
+    const name = String(base || '').normalize('NFC');
+    if (!name) return '';
+    return name.replace(/[^\p{L}\p{N}_.└]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 120) || fallback;
   }
 
   function isBackground(modifiers, on) {
@@ -423,7 +440,7 @@
     commandAt, mentionAt, matchCommands, matchMentions, mentionItems, matchNames, insertCommand,
     AUTOPILOT_SHAPE, ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, buildPrompt,
     EFFORTS, DEFAULT_PRESETS, normalizePresets, visiblePresets, presetOn, presetByCode,
-    isBackground, opensAnswer, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
+    isBackground, opensAnswer, modifierByCode, agentSessionName, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
     takePending,
   };
 });

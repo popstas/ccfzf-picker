@@ -499,3 +499,34 @@ test('matchNames: логин целиком, с начала, вхождение
   ];
   assert.deepStrictEqual(names(items, 'ann'), ['ann', 'anna', 'joann', 'by_name']);
 });
+
+test('codex зовёт скиллы знаком $: команды кнопок и шаблона, набранное не меняется', () => {
+  const codex = { sign: '$' };
+  assert.strictEqual(
+    A.buildPrompt('сделай /x', DEFAULTS, on('create-task', 'autopilot', 'autoclose'), codex),
+    'сделай /x\n\n$create-task\n$head-session autopilot autoclose');
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('autoclose'), codex), 'x\n\n$session-close autoclose');
+  assert.strictEqual(
+    A.buildPrompt('/x "y"', DEFAULTS, on(), { ...codex, prompt: '/router-sessions <text>' }),
+    '$router-sessions /x "y"');
+  // alone считается по тем же командам, что и у Claude: задача, начатая с /head-session, их зовёт.
+  assert.strictEqual(
+    A.buildPrompt('/head-session a', DEFAULTS, on('autoclose'), codex),
+    '/head-session a\n\n$head-session autoclose');
+  // Путь в шаблоне - не команда.
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on(), { ...codex, prompt: '/srv/a <text>' }), '/srv/a x');
+});
+
+test('имя сессии codex и agy - только знаками, которые пропустит менеджер', () => {
+  const name = A.agentSessionName;
+  assert.strictEqual(name('My Project', 'codex'), 'My-Project');
+  assert.strictEqual(name('c++', 'codex'), 'c');
+  assert.strictEqual(name('site (old)', 'agy'), 'site-old');
+  assert.strictEqual(name('проект', 'codex'), 'проект');
+  assert.strictEqual(name('мои\u0306 сайт', 'codex'), 'мой-сайт', 'разложенная «й» остаётся буквой');
+  assert.strictEqual(name('refexp.com_x└y', 'codex'), 'refexp.com_x└y');
+  assert.strictEqual(name('--x', 'codex'), 'x');
+  assert.strictEqual(name('()', 'agy'), 'agy');
+  assert.strictEqual(name('', 'agy'), '');
+  assert.strictEqual(name('a'.repeat(200), 'codex').length, 120);
+});

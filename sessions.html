@@ -276,7 +276,7 @@
         /* Окно Answer списка не показывает — и кнопки про список в нём мертвы. */
         body.answers-window :is(#sort-control, #status-checks, #search-button, #wide-button, #tree-button, #child-rows-button, #chat-button, #cards-button, #usage-block) { display: none !important; }
         #ask { display: flex; flex: 1 1 auto; min-height: 0; font-size: 14px; line-height: 1.45; }
-        #ask[hidden], #ask-err[hidden], #ask-menu[hidden], #ask-presets[hidden] { display: none; }
+        #ask[hidden], #ask-err[hidden], #ask-menu[hidden], #ask-presets[hidden], #ask-agents[hidden] { display: none; }
         #ask-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
         #ask-main:has(+ #ask-presets:not([hidden])) { border-right: 1px solid var(--border); }
         #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
@@ -314,7 +314,15 @@
         .ask-proj .winicon { margin: 0; }
         .ask-dot { display: grid; place-items: center; width: 16px; height: 16px; font-size: 10px; font-weight: 700; color: var(--fg-strong); background: var(--row-active); border-radius: 3px; }
         /* Иконка клавиш — общая для окна ask и режима ответов. */
-        .ask-help { display: grid; place-items: center; width: 18px; height: 18px; margin-left: auto; align-self: flex-end; font-size: 11px; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 50%; cursor: help; }
+        .ask-help { display: grid; place-items: center; width: 18px; height: 18px; align-self: flex-end; font-size: 11px; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 50%; cursor: help; }
+        .ask-agent { margin-left: auto; padding: 0 7px; }
+        .ask-agent img, .ask-a img { width: 14px; height: 14px; }
+        /* В потоке, а не поверх: окно ask низкое, всплывающий список обрезался бы. */
+        #ask-agents { flex: 0 0 auto; align-self: flex-end; width: calc(var(--ask-zoom, 1) * 180px); margin: 0 14px 10px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+        .ask-a { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 10px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); text-align: left; color: var(--fg-soft); background: transparent; border: 0; cursor: pointer; }
+        .ask-a:hover { background: var(--row-hover); }
+        .ask-a[aria-selected="true"] { color: var(--fg-strong); background: var(--row-active); }
+        .ask-a:focus-visible { outline: 1px solid var(--warn); outline-offset: -1px; }
         #ask-menu { flex: 0 0 auto; width: 300px; margin: 0 14px 12px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
         #ask-filter { width: calc(100% - 12px); margin: 2px 6px 4px; padding: 4px 6px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 3px; outline: 0; }
         #ask-projects { max-height: 220px; overflow-y: auto; }
@@ -1578,7 +1586,7 @@
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
 <div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div></div>
-<div id="ask" hidden><div id="ask-main"><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div><div id="ask-presets" hidden></div></div>
+<div id="ask" hidden><div id="ask-main"><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-agents" role="listbox" aria-label="Agent" hidden></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div><div id="ask-presets" hidden></div></div>
 <div id="message">Loading…</div>
 <div id="letters-pop" hidden></div>
 <div id="statusline">
@@ -2279,6 +2287,9 @@
   let askCwd = '';
   let askOn = {};
   let askPreset = '';
+  // Кому отдать задачу. Не в черновике и не в ui.json: каждое открытие — Claude.
+  let askAgent = 'claude';
+  let askAgentsOpen = false;
   // Причина отказа — своего проекта: окно могли погасить до ответа менеджера.
   let askError = '';
   let askErrorCwd = '';
@@ -2372,6 +2383,7 @@ let commentRow = null;
   const askProjectsEl = document.getElementById('ask-projects');
   const askSkillsEl = document.getElementById('ask-skills');
   const askPresetsEl = document.getElementById('ask-presets');
+  const askAgentsEl = document.getElementById('ask-agents');
   // Переписывается только тело: поле комментария переживает перерисовку.
   const answersBody = document.getElementById('answers-body');
   const answersBox = document.getElementById('ans-box');
@@ -9499,6 +9511,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return window.PickerAsk.visibleModifiers(CONFIG.ask.modifiers, askCwd).filter(m => answer || !m.answer);
   }
 
+  /** Кнопки выбранного агента: скрытый старт с `answer` есть только у Claude. */
+  function askAgentModifiers() {
+    return askModifiers().filter(m => askAgent === 'claude' || !m.answer);
+  }
+
   /** Пресеты проекта окна ask. */
   function askPresets() {
     return window.PickerAsk.visiblePresets(CONFIG.ask.presets, askCwd);
@@ -9578,6 +9595,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Телефон открывает Ask на последнем проекте (`web/shim.js`).
     window.rememberAskProject?.(cwd);
     askMenu = false;
+    askAgentsOpen = false;
     askSentHeight = 0;
     const draft = askUi.drafts[cwd];
     restoreAskToggles(draft);
@@ -9851,6 +9869,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     flushAskDraft();
     askOpen = false;
     askMenu = false;
+    askAgent = 'claude';
+    askAgentsOpen = false;
     askPanel.hidden = true;
     // У окна ask под полем ничего нет: без класса показался бы пустой список.
     if (ROLE !== 'ask') document.body.classList.remove('ask');
@@ -9975,19 +9995,29 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (askSending || !text.trim()) return;
     const cwd = askCwd;
     const on = { ...askOn };
-    const modifiers = askModifiers();
+    const agent = askAgent;
+    const claude = agent === 'claude';
+    const modifiers = askAgentModifiers();
     const presetName = askPreset;
     const preset = askPresets().find(p => p.name === presetName);
-    // Ctrl+Enter главнее модели пресета; effort остаётся от пресета.
-    const runModel = model || preset?.model;
-    const prompt = A.buildPrompt(text, modifiers, on, { prompt: preset?.prompt, background: CONFIG.ask.background });
+    // Ctrl+Enter главнее модели пресета; effort остаётся от пресета. У codex и
+    // agy модель и effort — из их конфига.
+    const runModel = claude && (model || preset?.model);
+    const effort = claude && preset?.effort;
+    const background = claude && (CONFIG.ask.background || A.isBackground(modifiers, on));
+    const prompt = A.buildPrompt(text, modifiers, on, {
+      prompt: preset?.prompt, background: claude && CONFIG.ask.background, sign: window.Vendors.vendorOf(agent).skillSign,
+    });
     const row = askRow(cwd);
     const dir = window.OpenTransport.rowProjectDir(row);
     const http = managerHttpHere();
     // Имена отправленных, но ещё не появившихся задач тоже заняты.
     const taken = () => takenSessionNames().concat(askUi.pending.map(p => p.name));
     // По каталогу: нужно отказу до всякого запроса и запуску без имени по задаче.
-    const byDir = window.OpenStrategy.newSessionName(dir, taken());
+    // Codex и agy — из знаков, которые пропустит менеджер, и свободное уже после замены.
+    const dirName = () => (claude ? window.OpenStrategy.newSessionName(dir, taken())
+      : window.SessionName.uniqueSessionName(A.agentSessionName(window.OpenStrategy.newSessionName(dir, []), agent), taken()));
+    const byDir = dirName();
     const reachable = http && window.OpenTransport.chooseProjectOpenAction(
       row, openManagerHere(), CONFIG.windowHost, managerReachable()) === 'manager';
     askErrorCwd = cwd;
@@ -10007,23 +10037,25 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintAsk();
     let name = '';
     try {
-      const suggested = await askSessionName(text, /^\/head-session(\s|$)/m.test(prompt));
+      const suggested = await askSessionName(text, /^[\/$]head-session(\s|$)/m.test(prompt));
       // Занятые — после ответа: пока ждали, `^N` мог занять ещё одно.
       name = suggested
         ? window.SessionName.uniqueSessionName(suggested, taken())
-        : window.OpenStrategy.newSessionName(dir, taken());
+        : dirName();
       issueName(name);
       await invoke('new_session', {
         cwd: dir, name, http, noAutoplace: false,
-        prompt, background: CONFIG.ask.background || A.isBackground(modifiers, on),
+        prompt, background,
         openAnswer: A.opensAnswer(modifiers, on),
         ...(runModel && { model: runModel }),
-        ...(preset?.effort && { effort: preset.effort }),
+        ...(effort && { effort }),
+        ...(!claude && { agent }),
       });
       askUi.drafts = A.clearDraft(askUi.drafts, cwd);
       askUi.pending = askUi.pending.concat({ name, cwd, text, on, preset: presetName, at: Date.now() });
       if (askCwd === cwd) {
         askBox.value = '';
+        askAgent = 'claude';
         restoreAskToggles();
         if (askOpen) invoke('hide_picker');
       }
@@ -10049,6 +10081,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function toggleAskMenu() {
     if (askSending) return;
     askMenu = !askMenu;
+    askAgentsOpen = false;
     askFilterEl.value = '';
     askMenuActive = Math.max(0, askProjects().findIndex(r => r.cwd === askCwd));
     paintAsk();
@@ -10068,6 +10101,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askOn = window.PickerAsk.toggle(askModifiers(), askOn, name);
     saveAskDraftSoon();
     paintAsk();
+  }
+
+  function toggleAskAgents() {
+    if (askSending) return;
+    askAgentsOpen = !askAgentsOpen;
+    askMenu = false;
+    paintAsk();
+  }
+
+  function pickAskAgent(id) {
+    askAgentsOpen = false;
+    if (askSending) return;
+    if (id !== askAgent) {
+      globalThis.used?.('ask.agent');
+      askAgent = id;
+      // Отказ был про прежнего агента.
+      askError = '';
+    }
+    paintAsk();
+    askBox.focus();
   }
 
   /** Модель Ctrl+Enter на сейчас — для запуска, подсказки и справочника клавиш. */
@@ -10119,6 +10172,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // На телефоне Enter клавиатуры — перенос строки: запускает Start, строки списка выбирают нажатием.
     if (enter && onPhone()) return true;
+    if (askAgentsOpen && e.code === 'Escape') {
+      e.preventDefault();
+      toggleAskAgents();
+      askBox.focus();
+      return true;
+    }
     if (suggestKeydown(e, askField)) return true;
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -10130,6 +10189,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // без подмены на запасную), и с кнопки тоже. Только Ctrl: Win не в счёт.
     if (enter && e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
+      if (askAgent !== 'claude') {
+        askError = 'Model choice is for Claude only';
+        askErrorCwd = askCwd;
+        paintAsk();
+        return true;
+      }
       const model = e.shiftKey ? CONFIG.ask.strongModel : altModel();
       if (model && !e.repeat) submitAsk(model, e.shiftKey ? 'Ctrl+Shift+Enter' : 'Ctrl+Enter');
       return true;
@@ -10161,7 +10226,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (preset) applyAskPreset(preset);
     }
     if (e.altKey && !ctrl && !e.shiftKey) {
-      const modifier = window.PickerAsk.modifierByCode(askModifiers(), e.code);
+      const modifier = window.PickerAsk.modifierByCode(askAgentModifiers(), e.code);
       if (modifier) {
         e.preventDefault();
         toggleAskModifier(modifier.name);
@@ -10186,17 +10251,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const row = askRow(askCwd);
     const icon = windowIconHtml(row, windowIcons)
       || `<span class="ask-dot">${escapeHtml(row.label.slice(0, 1).toUpperCase())}</span>`;
-    const buttons = askModifiers().map(m => {
+    const claude = askAgent === 'claude';
+    const theme = resolvedTheme();
+    const agentImg = id => `<img src="${window.ActionIcons.imagesFor(theme)[`${id}-new`]}" alt="">`;
+    const agentName = escapeHtml(window.Vendors.vendorOf(askAgent).name);
+    const buttons = askAgentModifiers().map(m => {
       const svg = m.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${window.PickerAsk.ICONS[m.icon]}</svg>` : '';
       return `<button type="button" class="ask-t" data-mod="${escapeHtml(m.name)}" aria-pressed="${Boolean(askOn[m.name])}">`
         + `${svg}${escapeHtml(m.name)}</button>`;
     }).join('');
     // title, а не свой блок: окно низкое, блок внутри него обрезался бы.
     const presets = askPresets();
-    const keys = escapeHtml(window.KeyReference.askKeys(altModel(), askModifiers(), CONFIG.ask.strongModel, presets)
+    const keys = escapeHtml(window.KeyReference.askKeys(claude ? altModel() : '', askAgentModifiers(), claude ? CONFIG.ask.strongModel : '', presets)
       .map(r => `${r.key} — ${r.label}`).join('\n'));
     const bar = `<button type="button" class="ask-proj" data-project title="Change project">${icon}${escapeHtml(row.label)}</button>`
-      + `${buttons}<span class="ask-help" role="img" title="${keys}" aria-label="${keys}">?</span>`;
+      + `${buttons}<button type="button" class="ask-t ask-agent" data-agent-menu title="Agent: ${agentName}" aria-label="Agent: ${agentName}" aria-haspopup="listbox" aria-expanded="${askAgentsOpen}">${agentImg(askAgent)}</button>`
+      + `<span class="ask-help" role="img" title="${keys}" aria-label="${keys}">?</span>`;
     // Только по смене: перерисовка на каждый опрос сбивала бы фокус с кнопки.
     if (bar !== askBarHtml) {
       askBar.innerHTML = bar;
@@ -10204,7 +10274,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     const column = presets.map(p => {
       // На телефоне клавиатуры нет — клавиша не показывается.
-      const meta = [[p.model, p.effort].filter(Boolean).join(' '), !onPhone() && p.key && `^${p.key.slice(-1).toUpperCase()}`]
+      const meta = [claude && [p.model, p.effort].filter(Boolean).join(' '), !onPhone() && p.key && `^${p.key.slice(-1).toUpperCase()}`]
         .filter(Boolean).join(' · ');
       return `<button type="button" class="ask-c" data-preset="${escapeHtml(p.name)}" aria-pressed="${p.name === askPreset}">`
         + `<span>${escapeHtml(p.name)}</span><small>${escapeHtml(meta)}</small></button>`;
@@ -10215,6 +10285,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       askPresetsHtml = column;
     }
     askPresetsEl.hidden = !column;
+    askAgentsEl.hidden = !askAgentsOpen;
+    askAgentsEl.innerHTML = askAgentsOpen ? window.Vendors.askAgents().map(v =>
+      `<button type="button" role="option" class="ask-a" data-agent="${v.id}" aria-selected="${v.id === askAgent}">`
+      + `${agentImg(v.id)}<span>${escapeHtml(v.name)}</span></button>`).join('') : '';
     askErr.textContent = askErrorCwd === askCwd ? askError : '';
     askErr.hidden = !askErr.textContent;
     askMenuEl.hidden = !askMenu;
@@ -10244,7 +10318,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const text = askBox.scrollHeight;
     askBox.style.height = `${text}px`;
     let height = text;
-    for (const el of [askErr, askBar, askMenuEl, askSkillsEl]) {
+    for (const el of [askErr, askBar, askAgentsEl, askMenuEl, askSkillsEl]) {
       if (!el.hidden) height += el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom) || 0);
     }
     // Колонка пресетов — рядом с полем, а в узком окне строкой под ним.
@@ -10260,6 +10334,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   askBox.addEventListener('input', () => {
+    if (askAgentsOpen) toggleAskAgents();
     suggestTyped(askField);
     paintAskSkills();
     fitAsk();
@@ -10274,6 +10349,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Кнопки перерисованы — нажатая с клавиатуры унесла бы фокус с собой.
       askBox.focus();
     } else if (e.target.closest('[data-project]')) toggleAskMenu();
+    else if (e.target.closest('[data-agent-menu]')) toggleAskAgents();
+  });
+  askAgentsEl.addEventListener('mousedown', (e) => e.preventDefault());
+  askAgentsEl.addEventListener('click', (e) => {
+    const agent = e.target.closest('[data-agent]')?.dataset.agent;
+    if (agent) pickAskAgent(agent);
   });
   askPresetsEl.addEventListener('mousedown', (e) => e.preventDefault());
   // Второй щелчок двойного — отправка. По `detail` и имени, а не по `dblclick`:

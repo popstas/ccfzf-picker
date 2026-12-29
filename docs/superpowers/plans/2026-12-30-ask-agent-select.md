@@ -63,8 +63,9 @@
 - Consumes: `ccfzf --<v>-new <cwd> --name N --prompt-b64 B` (задача 2).
 - Produces: `session-open {action:'terminal-agent-prompt', cwd, name|nameText+nameHead, prompt, agent:'codex'|'agy', terminal?, cursor?, noAutoplace?}` → `{action:'<agent>-new'}`.
 - `agentPromptLaunch(cfg, id)`: `agentLaunch(cfg, id)`, где после `ccfzf --<v>-new '{cwd}'` стоит ` --name '{name}' --prompt-b64 {promptB64}`; такой команды нет (свой `launchCodex` другой формы) - `null`.
-- `agentNameProblem(name)`: `;`, управляющие символы, `-` в начале, длиннее 128 - причина, иначе `''`.
-- `openAgentInDir(id, {cwd, terminal, cursor, name, promptB64})`: с `promptB64` берёт `agentPromptLaunch`, без него всё прежнее.
+- Имя проверяет готовый `sessionNameProblem` (белый список, `session-name-helpers.js`) - итоговое, в том числе посчитанное из `nameText` или по каталогу.
+- `openAgentInDir(id, {cwd, terminal, cursor, name, promptB64})`: с `promptB64` берёт `agentPromptLaunch`, без него всё прежнее. `null` от `agentPromptLaunch` - отказ с причиной, окна нет.
+- Пикер для codex/agy заменяет в имени знаки вне этого списка на `-` (basename каталога `My Project` менеджер иначе отклонит).
 
 Паритет с `terminal-prompt`: имя или `nameText`/`nameHead` (`suggestSessionName`), пустое имя - по каталогу (`sessionNameFor`, `reuseOpen: false`), `cursor`, `noAutoplace`, `terminal`, промпт через `promptFromRequest`. `guardOpen` не ставить (у `terminal-prompt` его нет: две задачи в один каталог законны). `model`, `effort`, `background` не читаются.
 

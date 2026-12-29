@@ -96,7 +96,7 @@
 
     f('ask.send', 'Ask: start'), f('ask.send-model', 'Ask: start on the other model (Ctrl+Enter)'),
     f('ask.send-strong', 'Ask: start on the strong model (Ctrl+Shift+Enter)'),
-    f('ask.modifier', 'Ask: modifier'), f('ask.preset', 'Ask: toggle preset'),
+    f('ask.modifier', 'Ask: modifier'), f('ask.preset', 'Ask: toggle preset'), f('ask.agent', 'Ask: agent'),
     f('ask.project', 'Ask: change project'), f('ask.command', 'Ask: / skill suggestion'),
     f('ask.mention', 'Ask: @ session mention'), f('ask.login', 'Ask: @ Telegram login'), f('ask.task', 'Ask: @ vault task'), f('ask.zoom', 'Ask: text size'),
 

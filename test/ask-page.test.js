@@ -18,6 +18,8 @@ const SessionList = require('../frontend-src/session-list.js');
 const SessionGroups = require('../frontend-src/session-groups.js');
 const SessionGlyph = require('../frontend-src/session-glyph.js');
 const { normalizeConfig } = require('../frontend-src/config-shape.js');
+const Vendors = require('../frontend-src/vendors.js');
+const ActionIcons = require('../frontend-src/action-icons.js');
 
 const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
 
@@ -32,7 +34,7 @@ const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'askPresets', 'restoreAskToggles', 'applyAskPreset',
-  'askKeydown', 'altModel',
+  'askKeydown', 'altModel', 'askAgentModifiers', 'toggleAskAgents', 'pickAskAgent',
   'issueName', 'loadSkills', 'loadAskSkills', 'suggestField', 'suggestTyped', 'suggestFor', 'paintSuggest', 'paintAskSkills',
   'insertSuggest', 'suggestKeydown', 'askLiveRows', 'rowsOf', 'requestWindowIcons', 'onPhone',
 ];
@@ -57,7 +59,7 @@ function page({ invoke, http = 'manager:9722', action = 'manager', os = 'windows
     PICKER_OS: os,
     window: {
       PickerAsk, OpenStrategy, ActionHotkey, PickerAnswers, SessionName, KeyReference, PickerFilter,
-      SessionList, SessionGroups,
+      SessionList, SessionGroups, Vendors, ActionIcons,
       OpenTransport: {
         rowProjectDir: row => row.cwd,
         chooseProjectOpenAction: () => ctx.action,
@@ -70,6 +72,10 @@ function page({ invoke, http = 'manager:9722', action = 'manager', os = 'windows
     askCwd: '',
     askOn: {},
     askPreset: '',
+    askAgent: 'claude',
+    askAgentsOpen: false,
+    askAgentsEl: { hidden: true, innerHTML: '' },
+    resolvedTheme: () => 'dark',
     askPresetsEl: { hidden: true, innerHTML: '' },
     askPresetsHtml: '',
     askError: '',
@@ -1589,4 +1595,137 @@ test('в открытом списке подсказок Ctrl+Shift+Enter ве�
     seen.push([p.box.value, p.calls('new_session').length]);
   }
   assert.deepStrictEqual(seen[1], seen[0]);
+});
+
+/** Открыть окно проекта, выбрать агента и набрать задачу. */
+function agentPage(agent, cwd = HOME, options) {
+  const p = page(options);
+  p.ctx.onPickerAsk({ cwd, wasVisible: false });
+  p.ctx.pickAskAgent(agent);
+  p.type('дело');
+  return p;
+}
+
+async function sentBy(p) {
+  await p.ctx.submitAsk();
+  return plain(p.calls('new_session')[0]);
+}
+
+test('codex: команды с $, без модели, effort, background и answer, агент в просьбе', async () => {
+  const p = agentPage('codex');
+  p.ctx.applyAskPreset(p.ctx.askPresets().find(x => x.name === 'new-task'));
+  p.ctx.toggleAskModifier('autopilot');
+  assert.deepStrictEqual(await sentBy(p), {
+    cwd: HOME, name: 'home', http: 'manager:9722', noAutoplace: false,
+    prompt: 'дело\n\n$create-task\n$head-session autopilot autoclose',
+    background: false, openAnswer: false, agent: 'codex',
+  });
+});
+
+test('agy: команды как у Claude, но без /head-session background', async () => {
+  const sent = await sentBy(agentPage('agy'));
+  assert.strictEqual(sent.prompt, 'дело\n\n/create-task\n/head-session autopilot autoclose');
+  assert.deepStrictEqual([sent.agent, sent.background, sent.openAnswer], ['agy', false, false]);
+});
+
+test('пресет с answer, выбранный при codex, у Claude снова с answer', async () => {
+  const p = agentPage('codex');
+  p.ctx.applyAskPreset(p.ctx.askPresets().find(x => x.name === 'quick'));
+  assert.deepStrictEqual(plain(p.ctx.askAgentModifiers().map(m => m.name).filter(n => n === 'answer')), []);
+  p.ctx.pickAskAgent('claude');
+  const sent = await sentBy(p);
+  assert.deepStrictEqual([sent.openAnswer, sent.background, sent.agent], [true, true, undefined]);
+});
+
+test('Alt+6 (answer) при codex кнопку не трогает', () => {
+  const p = agentPage('codex');
+  const before = p.ctx.askOn.answer;
+  p.ctx.askKeydown(key('Digit6', { altKey: true }));
+  assert.strictEqual(p.ctx.askOn.answer, before);
+});
+
+test('Ctrl+Enter и Ctrl+Shift+Enter у codex и agy - отказ строкой, сессии нет', () => {
+  for (const agent of ['codex', 'agy']) {
+    for (const shiftKey of [false, true]) {
+      const p = agentPage(agent);
+      // Альтернативная модель не настроена - отказ всё равно виден.
+      p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', projectHotkeyShiftModel: '' });
+      const e = key('Enter', { ctrlKey: true, shiftKey });
+      assert.strictEqual(p.ctx.askKeydown(e), true);
+      assert.strictEqual(e.prevented, true);
+      assert.strictEqual(p.ctx.askError, 'Model choice is for Claude only');
+      assert.strictEqual(p.calls('new_session').length, 0);
+      p.ctx.pickAskAgent('claude');
+      assert.strictEqual(p.ctx.askError, '', 'смена агента стирает отказ');
+    }
+  }
+});
+
+test('агент: смена проекта его держит, новое открытие и отправка возвращают Claude', async () => {
+  const p = agentPage('codex');
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: true });
+  assert.strictEqual(p.ctx.askAgent, 'codex');
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  assert.strictEqual(p.ctx.askAgent, 'claude');
+
+  p.ctx.pickAskAgent('agy');
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.ctx.askAgent, 'claude');
+  assert.strictEqual(JSON.stringify(p.ctx.askUi).includes('agy'), false, 'в ui.json агент не пишется');
+});
+
+test('отказ отправки агента не меняет', async () => {
+  const p = agentPage('codex', HOME, { invoke: cmd => (cmd === 'new_session' ? Promise.reject('boom') : Promise.resolve()) });
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.ctx.askAgent, 'codex');
+  assert.match(p.ctx.askError, /Not started: boom/);
+});
+
+test('имя по каталогу у codex - знаками менеджера, занятое получает номер; у Claude прежнее', async () => {
+  const cwd = '/p/My Project';
+  for (const [agent, taken, want] of [['codex', [], 'My-Project'], ['codex', ['My-Project'], 'My-Project-2'], ['claude', [], 'My Project']]) {
+    const p = agentPage(agent, cwd);
+    p.ctx.takenSessionNames = () => taken;
+    assert.strictEqual((await sentBy(p)).name, want, agent);
+  }
+});
+
+test('head-задача codex: имя по задаче просят с пометкой head', async () => {
+  const p = agentPage('codex');
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.calls('suggest_session_name')[0].head, true);
+});
+
+test('Esc сначала закрывает список агентов', () => {
+  const p = agentPage('codex');
+  p.ctx.toggleAskAgents();
+  assert.strictEqual(p.ctx.askAgentsOpen, true);
+  p.ctx.askKeydown(key('Escape'));
+  assert.strictEqual(p.ctx.askAgentsOpen, false);
+  assert.strictEqual(p.calls('hide_picker').length, 0);
+});
+
+test('панель: значок агента перед «?», список из трёх; у codex без answer, моделей и Ctrl+Enter', () => {
+  const p = page();
+  p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', projectHotkeyShiftModel: 'opus' });
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  paint(p);
+  const bar = () => p.ctx.askBar.innerHTML;
+  assert.match(bar(), /data-agent-menu title="Agent: Claude"[^>]*>.*<\/button><span class="ask-help"/);
+  assert.match(bar(), /data-mod="answer"/);
+  assert.strictEqual(p.ctx.askAgentsEl.hidden, true);
+
+  p.ctx.toggleAskAgents();
+  p.ctx.paintAsk();
+  assert.strictEqual(p.ctx.askAgentsEl.hidden, false);
+  assert.deepStrictEqual([...p.ctx.askAgentsEl.innerHTML.matchAll(/data-agent="(\w+)" aria-selected="(\w+)"/g)].map(m => m.slice(1)),
+    [['claude', 'true'], ['codex', 'false'], ['agy', 'false']]);
+
+  p.ctx.pickAskAgent('codex');
+  p.ctx.paintAsk();
+  assert.match(bar(), /title="Agent: Codex"/);
+  assert.doesNotMatch(bar(), /data-mod="answer"|Ctrl\+Enter|Ctrl\+Shift\+Enter/);
+  assert.doesNotMatch(p.ctx.askPresetsEl.innerHTML, /opus|sonnet|medium/);
+  assert.match(p.ctx.askPresetsEl.innerHTML, /\^R/);
 });
