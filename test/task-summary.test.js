@@ -43,6 +43,17 @@ test('время', () => {
   assert.strictEqual(row({ time: { span_s: 120, work_s: 120, wait_s: 0, idle_s: 10 } }, 'Time'), 'Time 2m: 2m of work');
 });
 
+test('очередь выкатки: от минуты отдельным хвостом строки времени', () => {
+  const time = queue_s => row({ time: { ...FULL.time, queue_s } }, 'Time');
+  const plain = 'Time 44m: 25m of work, 5m waited for you, 14m idle';
+  assert.strictEqual(time(540), `${plain} · 9m lost in deploy queue`);
+  assert.strictEqual(time(60), `${plain} · 1m lost in deploy queue`);
+  assert.strictEqual(time(4800), `${plain} · 1h 20m lost in deploy queue`);
+  for (const queue_s of [59, 0, -600, null, undefined, '540']) assert.strictEqual(time(queue_s), plain, String(queue_s));
+  // Остальные части нулевые или неизвестны — очередь всё равно видна.
+  assert.strictEqual(row({ time: { span_s: 600, queue_s: 540 } }, 'Time'), 'Time 10m · 9m lost in deploy queue');
+});
+
 test('прогноз: до часа в минутах, больше — как прошедшее', () => {
   const head = (seconds, forecastMin) => card({ steps: { count: 4, seconds, forecastMin } })[0].split(', ')[0];
   assert.strictEqual(head(2072, 60), 'Done 4 steps · 34m of 60m forecast');

@@ -72,7 +72,9 @@
     const parts = [[time.work_s, 'of work'], [time.wait_s, 'waited for you'], [time.idle_s, 'idle']]
       .filter(([s]) => num(s) && Math.round(s / 60) > 0)
       .map(([s, label]) => `${duration(s)} ${label}`);
-    return duration(time.span_s) + (parts.length ? `: ${parts.join(', ')}` : '');
+    // Очередь выкатки пересекается с простоем и работой, поэтому не часть перечня.
+    const queue = num(time.queue_s) && time.queue_s >= 60 ? ` · ${duration(time.queue_s)} lost in deploy queue` : '';
+    return duration(time.span_s) + (parts.length ? `: ${parts.join(', ')}` : '') + queue;
   }
 
   function costText(cost) {
