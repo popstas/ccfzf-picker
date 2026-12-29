@@ -164,7 +164,8 @@
     { value: 'black', label: 'Black' },
   ];
 
-  // Вторые половины `AUTOPILOT_MARKS`, `AUTOPILOT_MARK_FOR` и `SESSION_CLICKS` из config-shape.js.
+  // Вторые половины `AUTOPILOT_MARKS`, `AUTOPILOT_MARK_FOR`, `STEP_STRIPS` и `SESSION_CLICKS`
+  // из config-shape.js.
   const AUTOPILOT_MARKS = [
     { value: 'always', label: 'Always, after the name' },
     { value: 'hoverName', label: 'On hover, after the name' },
@@ -174,6 +175,13 @@
   const AUTOPILOT_MARK_FOR = [
     { value: 'autopilot', label: 'Sessions on autopilot (crossed-out person)' },
     { value: 'manual', label: 'Sessions without autopilot (person)' },
+  ];
+  const STEP_STRIPS = [
+    { value: 'top', label: 'Top edge' },
+    { value: 'left', label: 'Left edge' },
+    { value: 'right', label: 'Right edge' },
+    { value: 'line', label: 'Under the step line' },
+    { value: 'bottom', label: 'Bottom edge' },
   ];
   const SESSION_CLICKS = [
     { value: 'terminal', label: 'Show the session' },
@@ -432,6 +440,9 @@
       // Тоже под таблицей и третьим: первые два берутся по номеру.
       { id: 'autopilotMarkFor', label: 'Show the autopilot mark on', type: 'choice',
         default: 'autopilot', options: AUTOPILOT_MARK_FOR },
+      // Четвёртым, под таблицей.
+      { id: 'stepStrip', label: 'Step progress bar', type: 'choice', default: 'bottom', options: STEP_STRIPS,
+        hint: 'Where the list shows the bar of task steps. The steps column turns it on and off.' },
     ] },
     // Полей у неё нет по той же причине, что и у `columns`: правит она
     // ui.json, а не config.yaml, и рисуется своим кодом в settings.html —

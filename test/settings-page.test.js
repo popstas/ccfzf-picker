@@ -1815,6 +1815,36 @@ test('сохранение вкладки Columns: один autopilotMarkFor у�
   assert.strictEqual(patches[0].autopilotMarkFor, 'manual');
 });
 
+test('stepStrip — четвёртое поле Columns, рисуется под таблицей', () => {
+  const { PAGES } = require('../frontend-src/settings-form');
+  assert.strictEqual(PAGES.find(p => p.id === 'columns').fields[3].id, 'stepStrip');
+  assert.match(SETTINGS_HTML, /fieldHtml\(def\.fields\[2\]\)\s*\+ fieldHtml\(def\.fields\[3\]\)/);
+});
+
+test('сохранение вкладки Columns: один stepStrip уходит в config.yaml', async () => {
+  const patches = [];
+  const status = { className: '', textContent: '' };
+  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const config = { sshHost: 'box' };
+  const ctx = {
+    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    document: { getElementById: () => status, documentElement: { dataset: {} } },
+    invoke: (cmd, args) => {
+      if (cmd === 'save_config') patches.push(args.patch);
+      return Promise.resolve(cmd === 'load_config' ? config : {});
+    },
+    current: 'columns', ui: defaults(), config,
+    fields: { ...configToFields(config), stepStrip: 'line' },
+    dirtyAxes: new Map(), dirtyFields: new Set(['stepStrip']), renderPage: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${sourceOf(/\n {2}const UI_DEFAULTS = \{[\s\S]*?\n {2}\};\n/, 'UI_DEFAULTS')}
+    ${persistCoreSrc()}`, ctx, { filename: 'settings.html' });
+  await vm.runInContext('persist()', ctx);
+  assert.strictEqual(patches.length, 1);
+  assert.strictEqual(patches[0].stepStrip, 'line');
+});
+
 test('сохранение вкладки Columns: изменённый срок переписки уходит в config.yaml', async () => {
   const patches = [];
   const status = { className: '', textContent: '' };

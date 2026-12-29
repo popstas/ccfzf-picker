@@ -67,7 +67,7 @@
   `showAge`, `showAutopilot` (включены). Умолчаний два — `uiToggles` в
   `sessions.html` и `UI_DEFAULTS` в `settings.html`, оба с осью. `showAutopilot`
   не галка пикера: в `list` у него выбор `autopilotMark`. Поля вкладки Columns
-  (`autopilotMark`, `autopilotMarkFor`, `letters.keepMinutes`) пишутся в
+  (`autopilotMark`, `autopilotMarkFor`, `stepStrip`, `letters.keepMinutes`) пишутся в
   `config.yaml`, и каждое названо списком в `persistOnce`: забытое Save молча не
   запишет.
 

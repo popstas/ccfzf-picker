@@ -361,6 +361,11 @@ autopilotMark: always   # always | hoverName | hoverTime | never
 # coord head-сессии. autopilotMark действует в обоих режимах.
 autopilotMarkFor: autopilot   # autopilot | manual
 
+# Где в списке полоса шагов задачи: top, left, right — по этому краю строки;
+# line — под строкой текущего шага, шириной 250px; bottom — по нижнему краю.
+# Показывать ли полосу, решает галка steps (Settings → Columns).
+stepStrip: bottom   # top | left | right | line | bottom
+
 # Что делает клик и Ctrl+клик по строке сессии: terminal — открыть сессию (как
 # Enter; с Ctrl — на экране под мышью), answer — открыть окно Answer. answer
 # действует только там, где у строки есть пункт меню Answer (Windows); прочие

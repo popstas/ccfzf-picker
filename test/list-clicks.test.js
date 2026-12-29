@@ -1,7 +1,7 @@
 // Значок автопилота, клик по строке и пункт `Show` (требования Стаса 27.12).
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { normalizeConfig, DEFAULTS, AUTOPILOT_MARKS, AUTOPILOT_MARK_FOR, SESSION_CLICKS } = require('../frontend-src/config-shape');
+const { normalizeConfig, DEFAULTS, AUTOPILOT_MARKS, AUTOPILOT_MARK_FOR, STEP_STRIPS, SESSION_CLICKS } = require('../frontend-src/config-shape');
 const { PAGES } = require('../frontend-src/settings-form');
 const { availableActions, menuEntries, phoneActions } = require('../frontend-src/session-actions');
 const { actionIcon } = require('../frontend-src/action-icons');
@@ -30,6 +30,22 @@ test('три ключа есть в окне настроек с теми же �
     assert.strictEqual(field.default, DEFAULTS[key], key);
     assert.deepStrictEqual(field.options.map(o => o.value), values, key);
   }
+});
+
+test('stepStrip: умолчание, свои значения, кривое значение и поле настроек', () => {
+  assert.strictEqual(DEFAULTS.stepStrip, 'bottom');
+  assert.deepStrictEqual(STEP_STRIPS, ['top', 'left', 'right', 'line', 'bottom']);
+  for (const value of STEP_STRIPS) assert.strictEqual(normalizeConfig({ stepStrip: value }).stepStrip, value);
+  for (const bad of [undefined, '', 'under', true, 1]) {
+    assert.strictEqual(normalizeConfig({ stepStrip: bad }).stepStrip, 'bottom', String(bad));
+  }
+  const field = PAGES.find(p => p.id === 'columns').fields[3];
+  assert.deepStrictEqual([field.id, field.label, field.type, field.default],
+    ['stepStrip', 'Step progress bar', 'choice', 'bottom']);
+  assert.deepStrictEqual(field.options.map(o => [o.value, o.label]), [
+    ['top', 'Top edge'], ['left', 'Left edge'], ['right', 'Right edge'],
+    ['line', 'Under the step line'], ['bottom', 'Bottom edge'],
+  ]);
 });
 
 test('autopilotMarkFor: умолчание, свои значения, кривое значение и поле настроек', () => {
