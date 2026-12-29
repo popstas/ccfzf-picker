@@ -374,8 +374,18 @@ fn window_shadow(config: &serde_json::Value, win: Win) -> bool {
 
 fn apply_shadows(app: &tauri::AppHandle, config: &serde_json::Value) {
     for win in [Win::Picker, Win::Answers] {
-        if let Some(window) = app.get_webview_window(win.label()) {
-            let _ = window.set_shadow(window_shadow(config, win));
+        let Some(window) = app.get_webview_window(win.label()) else { continue };
+        let before = window.inner_size().and_then(|s| window.inner_position().map(|p| (s, p)));
+        let _ = window.set_shadow(window_shadow(config, win));
+        // С тенью уходит и приходит невидимая рамка, а внешний прямоугольник
+        // tao не трогает: клиент открытого окна вырос бы на неё, а стоящее на
+        // месте окно заново не ставится (`stays_put`). Возвращаем клиент.
+        if let Ok((size, pos)) = before {
+            if window.inner_size().ok() != Some(size) {
+                let _ = window.set_size(size);
+                let (left, top) = frame_inset(&window);
+                let _ = window.set_position(tauri::PhysicalPosition::new(pos.x - left, pos.y - top));
+            }
         }
     }
 }
