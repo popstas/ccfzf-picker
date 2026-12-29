@@ -1237,6 +1237,42 @@ test('@ без telegram-команды, без совпадений среди �
   assert.deepStrictEqual(names(await withLogins('/telegram-connect @', { skills: TELEGRAM.skills })), sessions);
 });
 
+const LONG_TASK = 'Разобрать кладовку <b> и "составить" список того, что отдать соседям';
+const TASK_ITEMS = [['Починить [[Чайник|крышку]]', 'Week:'], ['чайник', 'Waiting'], [LONG_TASK, 'Week+']]
+  .map(([text, section]) => ({ name: text, description: section, insert: text }));
+// `do-task` в skills нет: так выглядит подпапка вольта.
+const TASKS = { skills: SKILLS, mentions: [{ after: ['do-task'], items: TASK_ITEMS }] };
+
+test('@ после /do-task: задачи без `@` с разделом, Tab и Enter вставляют текст как есть', async () => {
+  const p = await withLogins('/do-task @', TASKS);
+  const logged = [];
+  p.ctx.used = id => logged.push(id);
+  assert.deepStrictEqual(names(p), TASK_ITEMS.map(i => i.name.replace(/"/g, '&#34;').replace(/</g, '&#60;').replace(/>/g, '&#62;')));
+  const html = p.ctx.askSkillsEl.innerHTML;
+  assert.match(html, /<span class="sug-task">Починить \[\[Чайник\|крышку\]\]<\/span><span>Week:<\/span>/);
+  assert.ok(!html.includes('@') && !html.includes('<b>'), html);
+  assert.strictEqual(press(p, 'Tab').prevented, true);
+  assert.strictEqual(p.ctx.askBox.value, '/do-task Починить [[Чайник|крышку]] ');
+  assert.strictEqual(p.ctx.askSkillsEl.hidden, true);
+  assert.deepStrictEqual(logged, ['ask.task']);
+});
+
+test('@ задача: слово, набранное целиком, всё равно вставляет задачу по Enter', async () => {
+  // Иначе в промпте осталось бы `@чайник`, а не задача.
+  const p = await withLogins('/do-task @чайник', TASKS);
+  assert.strictEqual(press(p, 'Enter').prevented, true);
+  assert.strictEqual(p.ctx.askBox.value, '/do-task чайник ');
+});
+
+test('@ задача: ни одна не подошла — сессии', async () => {
+  assert.deepStrictEqual(names(await withLogins('/do-task @login', TASKS)), ['k1']);
+});
+
+test('стили: текст задачи обрезается, раздел не сжимается', () => {
+  assert.match(SESSIONS_HTML, /\.sug-task \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis;/);
+  assert.match(SESSIONS_HTML, /\.sug-task \+ span \{[^}]*flex: none;/);
+});
+
 test('в Ask и Answer список не группируют: под `@` те же живые в том же порядке', () => {
   for (const role of ['ask', 'answers']) {
     const p = withSessions();

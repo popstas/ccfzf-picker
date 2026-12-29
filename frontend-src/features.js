@@ -98,7 +98,7 @@
     f('ask.send-strong', 'Ask: start on the strong model (Ctrl+Shift+Enter)'),
     f('ask.modifier', 'Ask: modifier'), f('ask.preset', 'Ask: toggle preset'),
     f('ask.project', 'Ask: change project'), f('ask.command', 'Ask: / skill suggestion'),
-    f('ask.mention', 'Ask: @ session mention'), f('ask.login', 'Ask: @ Telegram login'), f('ask.zoom', 'Ask: text size'),
+    f('ask.mention', 'Ask: @ session mention'), f('ask.login', 'Ask: @ Telegram login'), f('ask.task', 'Ask: @ vault task'), f('ask.zoom', 'Ask: text size'),
 
     f('answers.mark', 'Answer: mark a choice (Shift)'),
     f('answers.send', 'Answer: send a choice'), f('answers.stay', 'Answer: send and stay'), f('answers.reply', 'Answer: free reply'),
@@ -113,7 +113,7 @@
     f('answers.allow', 'Answer: allow a command'), f('answers.copy', 'Answer: copy code'),
     f('answers.compact', 'Answer: compact and send a prompt'),
     f('answers.link', 'Answer: open a link'), f('answers.summary', 'Answer: open a PR from the task summary'), f('answers.command', 'Answer: / skill suggestion'),
-    f('answers.mention', 'Answer: @ session mention'), f('answers.login', 'Answer: @ Telegram login'),
+    f('answers.mention', 'Answer: @ session mention'), f('answers.login', 'Answer: @ Telegram login'), f('answers.task', 'Answer: @ vault task'),
     f('answers.deck', 'Answer: action from the deck'),
     f('answers.child-dot', 'Answer: child dot click'), f('answers.name', 'Answer: show in the list'),
 

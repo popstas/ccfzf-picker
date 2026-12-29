@@ -1076,14 +1076,24 @@ reaches such a project.
   command reads which file is set on the session host
   (`~/.config/claude-wt-suggest.json`, sent by `ccfzf --skills`; see the `ccfzf`
   README). The last `/command` before the cursor counts, and only one that the
-  `/` list of the project has: `/telegram-download-chat today @` works, a path
-  like `/tmp` is not a command, and after a following `/create-task` `@` offers
-  sessions again. The search matches the username and the name, ignoring case and
+  `/` list of the project has or that such a list is set for:
+  `/telegram-download-chat today @` works, a path like `/tmp` is not a command,
+  and after a following `/create-task` `@` offers sessions again. The search matches the username and the name, ignoring case and
   a forgotten keyboard layout: the username typed in full, then usernames starting
   with the text, then containing it, then matching names, each group in the order
   of the file. Keys and mouse are the same; `@username ` is inserted. When nothing
   in the list matches, the sessions are suggested as usual. Without that file of
   settings, with an older `ccfzf` or no connection, `@` suggests sessions.
+- After `/do-task`, `/close-task` and `/prepare-task` (the commands are set in the
+  same file) **`@`** suggests the open tasks of the Obsidian vault the project
+  folder is in: the top-level `- [ ]` lines of its `tasks.md`, each with its
+  section on the right; a long line is cut off with `…`. This works in a subfolder
+  of the vault too, where the `/` list does not show the vault's skills. The one
+  word after `@` is looked for anywhere in the task text — not in the section
+  name. Choosing a task types its text in place of `@word`, without `@` and
+  quotes, and `Enter` does that even when the word is a whole task. Sub-tasks and
+  checked tasks are not offered. Outside a vault, or when no task matches, `@`
+  suggests sessions.
 - **`Ctrl+Enter`** starts the same task on the model named in
   [`projectHotkeyShiftModel`](settings.md), and the `?` tooltip names it
   (`Start it on opus`). A failed start of this kind is retried with `Ctrl+Enter`
