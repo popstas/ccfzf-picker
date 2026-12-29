@@ -41,6 +41,9 @@
     return axes;
   }
 
+  /** Группировки списка на телефоне; первая — умолчание. */
+  const PHONE_GROUPS = ['status', 'projectType', 'machine'];
+
   /**
    * Одна галка из файла.
    *
@@ -364,6 +367,11 @@
       cards: src.cards === true,
       // Шестнадцатое: окно переписки — «All / Unrelated only» и размер шрифта.
       chat: { related: src.chat?.related === true, zoom: normalizeZoom(src.chat?.zoom) },
+      // Семнадцатое: вид списка на телефоне (кнопка View); окна пикера его не читают.
+      phone: {
+        group: PHONE_GROUPS.includes(src.phone?.group) ? src.phone.group : PHONE_GROUPS[0],
+        title: src.phone?.title !== false,
+      },
     };
   }
 

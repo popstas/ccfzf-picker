@@ -173,7 +173,7 @@ function regrouped(mode, closed) {
     seen: {}, localUnread: {}, sortMode: 'name', order: {}, groups: [], bellMode: null, cards: false, phoneList: () => false,
     paintSort: () => {}, paintToggles: () => {}, render: () => {},
   };
-  run(['regroup'], 'regroup()', ctx);
+  run(['groupBy', 'regroup'], 'regroup()', ctx);
   return JSON.parse(JSON.stringify(ctx.groups))
     .map(g => [g.key, g.sessions.map(s => s.id), (g.closed || []).map(s => s.id)]);
 }

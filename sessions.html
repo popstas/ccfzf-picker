@@ -2259,6 +2259,8 @@
   let tree = false;
   // Список карточками (`^J`), ui.json `cards`.
   let cards = false;
+  // Вид списка на телефоне (кнопка View), ui.json `phone`.
+  let phonePrefs = { group: 'status', title: true };
   // Строки детей head: `full`, `compact`, `minimal`. Двенадцатое поле ui.json.
   let childRows = 'full';
   // Доли ширины широкой раскладки: поровну или 2/3 у колонки 1 рядом с
@@ -2916,7 +2918,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     bellMode = next;
     paintToggles();
     // Группы по статусу режим перекладывает, а не только перекрашивает.
-    if (changed) (CONFIG.groupSessions === 'status' ? regroup : render)();
+    if (changed) (groupBy() === 'status' ? regroup : render)();
+  }
+
+  /** Группировка живых: на телефоне свой выбор (View), у окон пикера — из конфига. */
+  function groupBy() {
+    return phoneList() ? phonePrefs.group : CONFIG.groupSessions;
   }
 
   function refreshBell() {
@@ -3041,7 +3048,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // `view` и `chat` — поля окон View и переписки: `ownedUi` их отсюда не шлёт.
     invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave({
       sort: sortMode, toggles: uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, cards,
-      answersZoom, pin, ask: askUi, childRows, answersDrafts,
+      answersZoom, pin, ask: askUi, childRows, answersDrafts, phone: phonePrefs,
       view: null, chat: null,
     })) })
       .catch((e) => {
@@ -3755,7 +3762,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const index = rows.length;
     rows.push(row);
     const part = cardPart(row.head);
-    const depth = (tree ? Number(row.head.treeDepth) || 0 : 0) + (part ? 0 : 1);
+    const depth = (tree || phoneList() ? Number(row.head.treeDepth) || 0 : 0) + (part ? 0 : 1);
     // Погашенный head гасит и эту строку — как строки субагентов.
     const stale = dimmedAt(nowSec)(row.head) ? ' stale' : '';
     const dots = childDotsHtml(row.children);
@@ -3858,7 +3865,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         items.push(item);
         head = { row, holds: item };
         if (lastCard.get(row.id) !== row) continue;
-        const subs = subagentItems(row, rows.length - 1, tree ? Number(row.treeDepth) || 0 : 0, nowSec);
+        const subs = subagentItems(row, rows.length - 1, tree || phoneList() ? Number(row.treeDepth) || 0 : 0, nowSec);
         items.push(...subs);
         if (subs.length && isCard(row)) sinkSteps(subs[subs.length - 1]);
       }
@@ -3925,10 +3932,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // ребёнок в строку не попадает, а ребёнок без родителя в секции стоит сам.
     const folding = childRows === 'minimal' && mode === 'sessions' && !String(query).trim();
     // Выдачу поиска по транскриптам дерево не переставляет: порядок — по дате реплики.
-    if ((!tree && !folding) || mode === 'transcripts') return sections;
+    if ((!tree && !phoneList() && !folding) || mode === 'transcripts') return sections;
     return sections.map((s) => {
       if (s.kind !== 'sessions') return s;
-      const nested = tree ? window.SessionTree.nestByHead(s.rows) : s.rows;
+      const nested = tree || phoneList() ? window.SessionTree.nestByHead(s.rows) : s.rows;
       return { ...s, rows: folding ? window.SessionTree.foldByHead(nested, expandedChildren) : nested };
     });
   }
@@ -4327,7 +4334,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         icons: window.SessionWindows.trackerIcons(lastState, CONFIG.windowHost),
         // Живые — секциями по типу проекта или по статусу вместо машин.
         // Раскладка, а не отсев: запрос и префикс её не отменяют.
-        groupBy: CONFIG.groupSessions, bellMode,
+        groupBy: groupBy(), bellMode,
         // Карточки — по дате создания, старые сверху.
         fifo: cards && !phoneList(),
         // Порядок этих секций, выставленный перетаскиванием (ui.json).
@@ -9857,13 +9864,22 @@ const infoBackdrop = document.getElementById('info-backdrop');
     showNotice(`"${sessionName(row)}" has nothing to answer`);
   }
 
-  /** Строка телефона: кружок, имя, возраст; ниже проект и задача. */
+  /**
+   * Строка телефона: кружок, имя, возраст; ниже проект и задача. С задачей
+   * заголовком (View) она встаёт на место имени, а имя уходит вниз к проекту.
+   */
   function phoneRowHtml(session, index, rowKind, stale, nowSec) {
-    const project = projectLine(session.label, session.cwd, session);
-    const second = [escapeHtml(project || ''), taskNameHtml(session, true)].filter(Boolean).join(' ');
-    return `<div class="row ${rowKind}${session.live ? '' : ' closed'}${stale}" data-index="${index}">` +
+    const project = escapeHtml(projectLine(session.label, session.cwd, session) || '');
+    const name = escapeHtml(session.label);
+    const title = phonePrefs.title && rowKind === 'session' ? taskTitleHtml(session) : '';
+    const second = title
+      ? [name, project].filter(Boolean).join(' · ')
+      : [project, taskNameHtml(session, true)].filter(Boolean).join(' ');
+    const depth = Number(session.treeDepth) || 0;
+    const cls = `row ${rowKind}${session.live ? '' : ' closed'}${depth > 0 ? ' tree-child' : ''}${title ? ' task-title' : ''}${stale}`;
+    return `<div class="${cls}" data-index="${index}"${depth > 0 ? ` style="--depth: ${depth}"` : ''}>` +
       statusDotHtml(session, bellMode) +
-      `<div class="text"><div class="name"><span class="label">${escapeHtml(session.label)}</span></div>` +
+      `<div class="text"><div class="name">${title || `<span class="label">${name}</span>`}</div>` +
       (second ? `<div class="cwd">${second}</div>` : '') +
       `</div><div class="meta">${ageHtml(session, nowSec)}</div></div>`;
   }
@@ -10961,6 +10977,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     hidden = ui.hidden;
     tree = ui.tree;
     cards = ui.cards;
+    phonePrefs = ui.phone;
     childRows = ui.childRows;
     wideSplit = ui.wideSplit;
     applyAnswersZoom(ui.answersZoom);

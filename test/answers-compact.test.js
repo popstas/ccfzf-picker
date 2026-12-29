@@ -116,7 +116,7 @@ function page({ press = () => ({ result: 'sent', frame: { kind: 'none', id: 's1'
     answersDraft: null, answersLastOpt: null, replyShown: false,
     setTimeout: () => 0, clearTimeout: () => {},
     ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false, cards: false,
-    wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
+    wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full', phonePrefs: {},
     answersBox: { value: '', hidden: true, focus: () => {} }, answersReply: { value: '', hidden: true, focus: () => {}, scrollIntoView: () => {} },
     answersBody: { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] },
     answersPanel: { querySelector: () => null, scrollTop: 0, style: {} },

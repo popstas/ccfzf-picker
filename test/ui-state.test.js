@@ -39,6 +39,7 @@ test('пустой файл даёт вид по умолчанию', () => {
     ask: { zoom: 100, drafts: {}, pending: [] },
     answersDrafts: [],
     childRows: 'full',
+    phone: { group: 'status', title: true },
     view: { zoom: 100 },
     cards: false,
     chat: { related: false, zoom: 100 },
@@ -69,6 +70,7 @@ test('сохранённый вид возвращается как был', () 
     view: { zoom: 120 },
     cards: true,
     chat: { related: true, zoom: 110 },
+    phone: { group: 'machine', title: false },
   };
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
 });
@@ -173,7 +175,8 @@ test('в файл уходит ровно то, что читается обра
       order: { narrow: [], wide: [[], [], [], [], []], types: [], statuses: [] },
       hidden: { narrow: {}, wide: {} }, tree: false, wideSplit: 'equal', answersZoom: 100, pin: 'off',
       ask: { zoom: 100, drafts: {}, pending: [] }, childRows: 'full', answersDrafts: [],
-      view: { zoom: 100 }, cards: false, chat: { related: false, zoom: 100 } });
+      view: { zoom: 100 }, cards: false, chat: { related: false, zoom: 100 },
+      phone: { group: 'status', title: true } });
   assert.deepStrictEqual(normalizeUiState(saved, DEFAULTS), saved);
   // Мусорная сортировка не должна попасть даже в файл: перезапуск молча
   // починит её, но человек, заглянувший в ui.json, увидел бы неправду.
@@ -494,4 +497,11 @@ test('записанное answer переживает смену list и зап
   const again = uiStateToSave(ui);
   assert.strictEqual(again.toggles.showContext.answer, true);
   assert.strictEqual(again.toggles.showId.answer, true);
+});
+
+test('вид списка на телефоне: умолчание, мусор и сохранённый выбор', () => {
+  const phone = raw => normalizeUiState(raw, { toggles: {} }).phone;
+  assert.deepStrictEqual(phone({}), { group: 'status', title: true });
+  assert.deepStrictEqual(phone({ phone: { group: 'x', title: 'no' } }), { group: 'status', title: true });
+  assert.deepStrictEqual(phone({ phone: { group: 'machine', title: false } }), { group: 'machine', title: false });
 });
