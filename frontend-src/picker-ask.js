@@ -363,15 +363,20 @@
   /** Команды под `/`: по имени, порядок ccfzf. */
   const matchCommands = (skills, query) => matchByName(skills, query);
 
-  /** Логины под `@`: по логину и имени человека, порядок файла. */
-  const matchNames = (items, query) => matchByName(items, query, i => i.description || '');
+  /**
+   * Логины под `@`: по логину и имени человека, порядок файла. Задачи (элементы
+   * с `insert`) — только по тексту: в `description` у них раздел, не имя.
+   */
+  const matchNames = (items, query) => matchByName(items, query, i => (i.insert ? '' : i.description || ''));
 
   /**
-   * Списки логинов для `@`: по последней `/команде` перед `start`. Команда —
-   * имя из `skills` в начале строки или после пробела, так что `/tmp` не она.
+   * Свои списки `@` (логины, задачи): по последней `/команде` перед `start`.
+   * Команда — имя из `skills` или из `after` списка в начале строки или после
+   * пробела, так что `/tmp` не она. `after` нужен сам по себе: в подпапке
+   * вольта ccfzf его скиллов не видит, а задачи отдаёт.
    */
   function mentionItems(mentions, skills, text, start) {
-    const known = new Set((skills || []).map(s => s.name));
+    const known = new Set([...(skills || []).map(s => s.name), ...(mentions || []).flatMap(m => m.after)]);
     const command = [...text.slice(0, start).matchAll(/(?:^|\s)\/([^\s/]+)(?=\s|$)/g)]
       .map(m => m[1]).filter(name => known.has(name)).pop();
     // Повтор логина в двух записях дал бы две строки с одним ключом, и стрелки застревали бы.

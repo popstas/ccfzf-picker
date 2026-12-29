@@ -508,6 +508,22 @@ test('@ без telegram-команды, без совпадений среди �
   }
 });
 
+test('@ после /close-task: задача вставляется без `@` и кавычек, в обоих полях', async () => {
+  const items = [{ name: 'Дождаться доставки коробки', description: 'Waiting', insert: 'Дождаться доставки коробки' }];
+  const reply = { skills: [], mentions: [{ after: ['close-task'], items }] };
+  for (const which of FIELDS) {
+    const p = await opened(which, { skills: () => Promise.resolve(reply) });
+    const logged = [];
+    p.ctx.used = id => logged.push(id);
+    p.type(which, '/close-task @коробки');
+    assert.deepStrictEqual(p.names(which), ['Дождаться доставки коробки'], which);
+    assert.match(p.el(which).innerHTML, /<span class="sug-task">Дождаться доставки коробки<\/span><span>Waiting<\/span>/);
+    assert.ok(p.press('Enter').prevented, which);
+    assert.strictEqual(p.box(which).value, '/close-task Дождаться доставки коробки ', which);
+    assert.deepStrictEqual(logged, ['answers.task'], which);
+  }
+});
+
 test('@ логины: выбор стрелкой переживает опрос раз в секунду', async () => {
   for (const which of FIELDS) {
     const p = await opened(which, withLogins);
