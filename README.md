@@ -30,7 +30,8 @@ and a session opens in the terminal of your choice.
   while another one down its head tree is working.
 - **Status at a glance** — a colored circle per session (working, asking,
   finished-unread, background command running, idle, closed), the terminal it is open in, context used
-  (lighter from 15%, yellow from 30%, red from 40%; thresholds in settings),
+  (lighter from 150k tokens, yellow from 200k, orange from 300k; percentages and
+  thresholds in settings),
   minutes left on the prompt cache (yellow under 30, red under 15), and the age
   of the last activity.
 - **The vault task as the row title** — with the `task title` column on, a
