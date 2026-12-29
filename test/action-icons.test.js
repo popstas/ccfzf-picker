@@ -158,3 +158,11 @@ test('без картинки встаёт глиф пункта, у неизв�
   assert.deepStrictEqual(actionIcon({ id: 'close' }, {}), { kind: 'glyph', text: '×', cls: '' });
   assert.deepStrictEqual(actionIcon({ id: 'whatever' }, {}), { kind: 'glyph', text: '▸', cls: '' });
 });
+
+test('галка значком — только у пунктов View: у `Type: …` значок прежний', () => {
+  const plainIcon = actionIcon({ id: 'type:none' }, {}, 'dark');
+  for (const checked of [true, false]) {
+    assert.deepStrictEqual(actionIcon({ id: 'type:work', checked }, {}, 'dark'), plainIcon);
+  }
+  assert.deepStrictEqual(actionIcon({ id: 'view:title', checked: false }, {}, 'dark'), { kind: 'glyph', text: '' });
+});

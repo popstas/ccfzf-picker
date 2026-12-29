@@ -140,7 +140,7 @@ The session list: state dot, title and age. A session with a vault task shows
 the task as the title (up to two lines), with the session name and the project
 under it; without one the name is the title and the project is under it. Live
 sessions stand in groups by status (**Needs you**, **Working** and the rest), and
-child sessions are indented under their head. Tap a group header to fold it. The
+a child session is indented under its head when both stand in the same group. Tap a group header to fold it. The
 search field is at the top; the keyboard does not open by itself. **Refresh**,
 **View** and **+ Task** (opens Ask) are at the bottom.
 
