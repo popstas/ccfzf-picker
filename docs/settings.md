@@ -220,7 +220,7 @@ a Mac). Tabs on the left, the page on the right.
   messages** (it replaces `{owner}` in status descriptions), the **Responsible**
   list and the list of statuses (name, whose move, when it fits, what to write
   after the dash, order). **Responsible** is whose move a status means: a colour
-  (click the square and pick one of nine; used in the session list and in
+  (click the square and pick one of ten; used in the session list and in
   Answer), a name and the number of statuses; **+ Add responsible** adds one,
   **Delete** works only for one with no statuses, and never for the last one. By default: You (amber), Agent
   (the project's grey), Other (purple), Nobody (cyan), Unclear (dim grey);
@@ -230,6 +230,21 @@ a Mac). Tabs on the left, the page on the right.
   to defaults.
   Renaming or deleting a status does not rewrite old lines: the tab counts the
   open tasks that still use it.
+- **Step types** — the [types of steps](interface.md#step-types) behind the
+  colours of the step bar. **Colour steps by type** (`stepTypeColors` in
+  `config.yaml`, on) colours the bar in the list and in Answer; off, it is blue.
+  It is a setting of this machine: the phone always shows the colours. The list
+  of types is not in `config.yaml`, but on the session host
+  (`claude-wt steps types`, one for all machines and agents). A type has a colour
+  (click the square and pick one of ten), a name, an id — what agents write as
+  the `id:` prefix — and words, comma separated: a step gets the type whose word
+  starts a word of its name (a word of up to three letters only as a whole), the
+  earlier match first, then the upper type, so **↑** and **↓** matter. **+ Add
+  type** asks for an id of latin letters, digits and `-`, up to 40; a saved id is
+  not edited. **other** takes everything not recognized: it cannot be deleted and
+  has no words. **Save types** writes the list, it is not saved automatically;
+  **Reset to defaults** asks first. With an older `ccfzf` the tab says `update
+  ccfzf`.
 - **View** — the [View window](interface.md#view-window) (Windows). **Open
   images in** and **Open markdown in** (`view.images`, `view.markdown`): `View
   window` (`view`, the default) or `PowerToys Peek` (`peek`). **View width** and

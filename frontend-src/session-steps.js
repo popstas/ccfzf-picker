@@ -3,6 +3,9 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.SessionSteps = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  const { COLORS } = typeof module === 'object' && module.exports
+    ? require('./turn-colors')
+    : globalThis.TurnColors;
   /**
    * Шаги задачи сессии (`claude-wt steps`): поля `steps` и `stepsTime` из
    * `ccfzf --state`, полоса и строка текущего шага в списке, названия в Answer. Названия писали агенты —
@@ -26,11 +29,13 @@
       percent: s.percent,
       done: s.done === true,
       state: s.done === true ? 'done' : i === now ? 'now' : 'next',
+      // Цвет типа шага; старый ccfzf его не шлёт — тогда полоса голубая.
+      ...(COLORS.includes(s.color) && { color: s.color }),
     }));
   }
 
   const segments = (steps, named) => steps.map((s, i) =>
-    `<i class="step ${s.state}" style="flex-grow: ${s.percent}" title="${i + 1}. ${esc(s.name)} · ${s.percent}% · ${s.state}">`
+    `<i class="step ${s.state}${s.color ? ` turn-c-${s.color}` : ''}" style="flex-grow: ${s.percent}" title="${i + 1}. ${esc(s.name)} · ${s.percent}% · ${s.state}">`
     + `${named ? esc(s.name) : ''}</i>`).join('');
 
   /** Полоса по низу строки списка и карточки. */

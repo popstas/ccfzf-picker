@@ -601,6 +601,16 @@
           hint: 'Once per message. Off: only the t key detects.' },
       ],
     },
+    // Список типов шагов вкладка держит мимо формы (settings.html): он на
+    // машине сессий, здесь только галка.
+    {
+      id: 'stepTypes',
+      title: 'Step types',
+      fields: [
+        { id: 'stepTypeColors', label: 'Colour steps by type', type: 'bool', default: true,
+          hint: 'The step bar in the list and in Answer takes the colour of the step type. Off: the bar is blue.' },
+      ],
+    },
     {
       id: 'paths',
       title: 'Paths',

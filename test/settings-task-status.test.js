@@ -335,13 +335,13 @@ test('новый статус берёт первого ответственно
   assert.strictEqual(t.writes()[0].statuses[0].turn, 'agent');
 });
 
-test('цвет: квадрат открывает девять, выбор меняет, закрывает и ждёт Save', async () => {
+test('цвет: квадрат открывает десять, выбор меняет, закрывает и ждёт Save', async () => {
   const t = await tab({ 'task_statuses:load': () => list() });
   const palette = () => [...t.html().matchAll(/data-ts="turn-color" data-ts-i="(\d+)" data-ts-color="(\w+)"/g)];
   assert.strictEqual(palette().length, 0);
   await t.ctx.taskStatusAction('turn-palette', 1);
   assert.deepStrictEqual(palette().map(m => m[2]),
-    ['project', 'grey', 'amber', 'orange', 'red', 'green', 'cyan', 'blue', 'purple']);
+    ['project', 'grey', 'amber', 'orange', 'red', 'crimson', 'green', 'cyan', 'blue', 'purple']);
   assert.match(t.html(), /data-ts-color="project" aria-label="project" aria-pressed="true"/);
   await t.ctx.taskStatusAction('turn-color', 1, 'red');
   assert.strictEqual(palette().length, 0, 'палитра закрылась');

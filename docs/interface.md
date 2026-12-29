@@ -326,8 +326,10 @@ needs a `ccfzf` whose `--state` carries them (`steps`, and `stepsTime` for the
 time).
 
 - **Bar in the list** — 3 px along the bottom of a row, and of a card from edge
-  to edge. A segment per step, as wide as its share: a done step is blue, the one
-  in progress (the first not done) is pale blue, the rest are grey. Hovering a
+  to edge. A segment per step, as wide as its share: a done step is filled, the
+  one in progress (the first not done) is pale, the rest are grey. The colour is
+  that of the [step type](#step-types), so the bar shows what the session is busy
+  with. Hovering a
   segment shows its number, name, share and state. A finished list stays full
   until a new one is declared. The row keeps its height. Compact child rows have
   the bar too.
@@ -351,10 +353,22 @@ time).
   first line, and under them the step line, the same text as in the list, with the
   time ticking; both scroll with the text. A name that does not fit ends with `…`
   and is whole on hover. Shown on the phone too. Neither is shown for a closed
-  session. Marking a step done does not disturb what you are typing.
+  session. Marking a step done does not disturb what you are typing. A segment
+  is coloured as in the list, and the one in progress has a frame of its colour.
 - In Settings → **Columns** the checkboxes `list` and `answer` of `steps` turn
   off the bar in the list and the named segments in Answer; those of `step text`
   turn off the step line in the list and in Answer. All four are independent.
+
+#### Step types
+
+Every step has a type: by default research (cyan), code (blue), review (purple),
+check (amber), deploy (crimson), text (green) and other (grey). `ccfzf` decides
+it: an `id:` prefix an agent wrote (`claude-wt steps set '45 code: Picker'`),
+else the first word of the name that starts with a word of some type, else
+`other`. The step line has no colour of its own. The list of types — colours,
+names, words, order — is edited in [Settings → Step types](settings.md). The
+bar is blue with **Colour steps by type** off, and with a `ccfzf` that sends no
+colours.
 
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. A session is not dimmed

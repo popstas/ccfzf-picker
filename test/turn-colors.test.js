@@ -22,11 +22,13 @@ test('цвет из ответа ccfzf, без него - умолчание п�
 });
 
 test('у каждого цвета есть правило палитры, --purple есть в обеих темах', () => {
-  assert.deepStrictEqual(COLORS, ['project', 'grey', 'amber', 'orange', 'red', 'green', 'cyan', 'blue', 'purple']);
-  const vars = ['--fg-soft', '--idle', '--warn', '--review', '--danger', '--ok', '--shell', '--link', '--purple'];
+  assert.deepStrictEqual(COLORS, ['project', 'grey', 'amber', 'orange', 'red', 'crimson', 'green', 'cyan', 'blue', 'purple']);
+  const vars = ['--fg-soft', '--idle', '--warn', '--review', '--danger', '--crimson', '--ok', '--shell', '--link', '--purple'];
   COLORS.forEach((color, i) => assert.ok(THEME_CSS.includes(`.turn-c-${color} { --turn: var(${vars[i]}); }`), color));
   assert.strictEqual(THEME_CSS.match(/--purple: #a371f7;/g)?.length, 1);
   assert.strictEqual(THEME_CSS.match(/--purple: #8250df;/g)?.length, 2);
+  // Малиновый один на обе темы — поэтому на `html`, как `--deploy`.
+  assert.match(THEME_CSS, /html \{[^}]*--crimson: #d6266b;/);
 });
 
 test('страницы и сборка подключают модуль до тех, кто его берёт', () => {
