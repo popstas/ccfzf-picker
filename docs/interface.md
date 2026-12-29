@@ -1017,7 +1017,10 @@ right under its text, above the key hints:
   the first forecast and how far the fact is from it
   (`4 steps · 34m of 60m forecast, 1.7× faster`; under 1.1× it reads
   `on forecast`);
-- **Time** — the whole span, then work, waiting for you and idle;
+- **Time** — the whole span, then work, waiting for you and idle; after a `·`,
+  how much the deploy queue added when it is a minute or more
+  (`9m lost in deploy queue`) — it overlaps with the other parts, so they are not
+  added up;
 - **Cost** — the total, then the session itself and its child sessions; `≥` when
   only a lower bound is known;
 - **PRs** — links, opened in the browser like the links in the answer;
