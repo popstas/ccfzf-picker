@@ -1075,7 +1075,7 @@
            иконки окна: строка имени — flex по `baseline`, а у SVG базовой
            линии нет, и контур вставал бы на неё нижним краем, выше букв со
            спуском. Не сжимается: ужимать надо имя, у него есть многоточие. */
-        .name .wtname, .name .apname {
+        .name .wtname, .name > .apname {
             flex: 0 0 auto; align-self: center; display: inline-flex;
             margin-left: 5px; color: var(--fg-dim); font-weight: normal;
         }
@@ -1115,13 +1115,13 @@
         .row.task-title .name .deploy { align-self: flex-start; margin-top: 2.5px; }
         .row.task-title .name .vicon { align-self: flex-start; margin-top: 3px; }
         .row.task-title .name .wtname { align-self: flex-start; margin-top: 4px; }
-        .row.task-title .name .apname { align-self: flex-start; margin-top: 3px; }
+        .row.task-title .name > .apname { align-self: flex-start; margin-top: 3px; }
         /* `autopilotMark`: только список, шапка Answer (`#answers`) его не читает
            (там значок прячет ось `answer`). `hoverName` прячет через visibility — место за значком
            остаётся, и наведение ничего не двигает и не переносит. */
-        #list[data-apmark="never"] .name .apname,
-        #list[data-apmark="hoverTime"] .name .apname { display: none; }
-        #list[data-apmark="hoverName"] .row:not(:hover) .name .apname { visibility: hidden; }
+        #list[data-apmark="never"] .name > .apname,
+        #list[data-apmark="hoverTime"] .name > .apname { display: none; }
+        #list[data-apmark="hoverName"] .row:not(:hover) .name > .apname { visibility: hidden; }
         /* `hoverTime`: элемент без ширины и высоты вплотную за возрастом
            (`margin-left` гасит gap группы), сам значок выходит в правый отступ
            строки — колонки соседних строк не расходятся и высота строки та же
@@ -1133,6 +1133,11 @@
         .meta > .apname svg { flex: none; margin-left: 2px; }
         #list.blocks .row.session .meta > .apname { margin-left: -10px; }
         .row:not(:hover) .meta > .apname { visibility: hidden; }
+        /* В карточке `.meta` лежит внутри `.name` (отсюда `>` у правил выше), а та
+           режет содержимое: край обрезки отодвинут в правое поле карточки, раскладка
+           имени при этом та же. Поле там 14px, значок с отступом в 1px в него входит. */
+        #list.cards[data-apmark="hoverTime"] .row.card .name { margin-right: -14px; padding-right: 14px; }
+        #list.cards .row.card .meta > .apname svg { margin-left: 1px; }
         /* Вторая строка: имя сессии, его подписи и проект. */
         .sub { font-size: 11px; color: var(--fg-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sub .who { color: var(--fg-hover); }

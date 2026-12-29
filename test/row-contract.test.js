@@ -4142,6 +4142,22 @@ test('значок автопилота после возраста — толь
   }
 });
 
+test('значок автопилота в карточке при hoverTime не гаснет и не обрезается', () => {
+  const style = SESSIONS_HTML.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  // В карточке `.meta` лежит внутри `.name`: правило «значка у имени» берёт только
+  // прямого потомка, иначе гасит и значок после времени.
+  assert.doesNotMatch(style, /\.name \.apname/);
+  assert.match(style, /#list\[data-apmark="hoverTime"\] \.name > \.apname \{ display: none; \}/);
+  // `.name` режет содержимое, а значок выходит за правый край `.meta` — в поле карточки.
+  const rule = style.match(
+    /#list\.cards\[data-apmark="hoverTime"\] \.row\.card \.name \{ margin-right: -(\d+)px; padding-right: (\d+)px; \}/);
+  assert.ok(rule, 'карточке не оставлено место под значок');
+  assert.strictEqual(rule[1], rule[2], 'ширина содержимого имени не меняется');
+  const width = Number(Glyph.autopilotNameHtml({ autopilot: true }).match(/<svg width="(\d+)"/)[1]);
+  const gap = Number(style.match(/#list\.cards \.row\.card \.meta > \.apname svg \{ margin-left: (\d+)px; \}/)[1]);
+  assert.ok(Number(rule[1]) >= width + gap, `${rule[1]}px меньше значка ${width + gap}px`);
+});
+
 test('клик и Ctrl+клик ведут в Answer по своим настройкам', () => {
   const click = (CONFIG, ctrl, answerId = 's1') => {
     const opened = [];
