@@ -503,6 +503,26 @@ keep the children of a snoozed session warm
 ([Keep child sessions warm](settings.md)): they are compacted as usual. Nor does
 a snoozed branch keep its parents warm (**Keep parent sessions warm**).
 
+Something new wakes it before the time is up — what would call you by its taskbar
+button:
+
+- your prompt or answer, mail from outside delivered into the session (Telegram,
+  agent bus), a new question or permission request — in the snoozed session or in
+  any of its child sessions;
+- the loud end of a turn of the session you snoozed, also one that started before
+  the snooze.
+
+Results and reports of child sessions, quiet turns, a head's prompt to its child
+and opening the window do not wake it. The wake-up looks like the end of the
+time: the tree comes back and the button blinks. Mail and new questions need a
+ccfzf that reports their time, and a snooze saved by an older picker is left
+until its time.
+
+**Codex** and **Antigravity** (`agy`) sessions report less: mail does not wake
+them, and ccfzf gives no time of your prompt or of a new question. A snoozed
+`agy` session still wakes at the loud end of its own turn; a snoozed Codex
+session waits for the time or `Unsnooze`. Neither wakes a parent's snooze.
+
 **`Unsnooze`** wakes the whole tree at once, silently. When the time runs out
 instead, the tree comes back and the taskbar button of the session you snoozed
 blinks yellow for up to an hour (windows11-manager, a session with a window).
