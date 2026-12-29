@@ -89,6 +89,8 @@
     taskStatusShow: true,
     taskStatusAuto: false,
     taskStatusList: 'name',
+    // Красить полосу шагов по типу шага. Сами типы — на машине сессий.
+    stepTypeColors: true,
     // Прямой запуск бинаря, а не `open -na kitty --args`. Обе формы доводят
     // команду до kitty (проверено), но `open -n` каждый раз поднимает новый
     // экземпляр приложения, а --single-instance отдаёт окно уже запущенному
@@ -639,6 +641,7 @@
       taskStatusAuto: src.taskStatusAuto === true,
       taskStatusList: ['name', 'answer', 'bar'].includes(src.taskStatusList)
         ? src.taskStatusList : DEFAULTS.taskStatusList,
+      stepTypeColors: src.stepTypeColors !== false,
       terminal: src.terminal && typeof src.terminal === 'object' && src.terminal.file
         ? { file: src.terminal.file, args: Array.isArray(src.terminal.args) ? src.terminal.args : [] }
         : DEFAULTS.terminal,

@@ -61,8 +61,8 @@
         #answers .ans-steps { display: flex; gap: 2px; height: 20px; margin-bottom: 8px; font-size: 11px; line-height: 20px; user-select: none; }
         #answers .ans-steps[hidden] { display: none; }
         #answers .ans-steps > .step { flex-basis: 0; min-width: 14px; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-style: normal; color: var(--fg-muted); border-radius: 3px; }
-        #answers .ans-steps > .step.done { color: var(--fg-strong); background: color-mix(in srgb, var(--link) 38%, var(--bg)); }
-        #answers .ans-steps > .step.now { color: var(--fg); background: color-mix(in srgb, var(--link) 15%, var(--bg)); box-shadow: inset 0 0 0 1px var(--link); }
+        #answers .ans-steps > .step.done { color: var(--fg-strong); background: color-mix(in srgb, var(--turn, var(--link)) 38%, var(--bg)); }
+        #answers .ans-steps > .step.now { color: var(--fg); background: color-mix(in srgb, var(--turn, var(--link)) 15%, var(--bg)); box-shadow: inset 0 0 0 1px var(--turn, var(--link)); }
         /* Строка текущего шага под полосой — разметка та же, что в списке (`.step-line`). */
         #answers .ans-step-text { margin-bottom: 8px; user-select: none; }
         #answers .ans-step-text[hidden] { display: none; }
@@ -696,7 +696,8 @@
         .row:hover { background: var(--row-hover); }
         .row.active { background: var(--row-active); }
         /* Шаги задачи сессии (`claude-wt steps`): полоса по нижнему краю строки, высоту
-           не меняет. Сделанный закрашен, идущий бледный, остальные серые. */
+           не меняет. Сделанный закрашен, идущий бледный, остальные серые. Цвет — типа
+           шага (turn-c-* из theme.css), без него голубой. */
         .row:has(> .step-strip) { position: relative; }
         .step-strip {
             position: absolute; left: var(--row-pad); right: var(--row-pad); bottom: 2px;
@@ -704,8 +705,11 @@
         }
         .step-strip > .step { flex-basis: 0; min-width: 2px; border-radius: 1px; }
         .step { --step-off: color-mix(in srgb, var(--fg-dim) 28%, transparent); background: var(--step-off); }
-        .step-strip > .step.done { background: var(--link); }
-        .step-strip > .step.now { background: color-mix(in srgb, var(--link) 42%, var(--step-off)); }
+        .step-strip > .step.done { background: var(--turn, var(--link)); }
+        .step-strip > .step.now { background: color-mix(in srgb, var(--turn, var(--link)) var(--now-mix, 42%), var(--step-off)); }
+        .step[class*="turn-c-"] { --now-mix: 50%; }
+        /* Галка `Colour steps by type` снята: цвет сброшен, полоса голубая. */
+        .plain-steps .step { --turn: initial; --now-mix: initial; }
         /* Полоса под строкой кружков детей head: сама строка растёт, иначе полоса легла бы
            на кружки, а поля — как у строки head, стоящей уровнем левее. */
         .row.child-strip:has(> .step-strip) { padding-bottom: 8px; }
@@ -1665,7 +1669,8 @@
 <script src="stale-items.js"></script>
 <script src="session-windows.js"></script>
 <script src="cache-warn.js"></script>
-<!-- session-steps до session-list: тот берёт его из globalThis при загрузке. -->
+<!-- turn-colors до session-steps, тот до session-list: берут из globalThis при загрузке. -->
+<script src="turn-colors.js"></script>
 <script src="session-steps.js"></script>
 <script src="session-list.js"></script>
 <script src="zellij-list.js"></script>
@@ -1679,7 +1684,6 @@
 <!-- action-icons до session-glyph: тот берёт из него знаки вендоров в момент
      загрузки. -->
 <script src="action-icons.js"></script>
-<script src="turn-colors.js"></script>
 <script src="session-glyph.js"></script>
 <!-- taskbar-hide после session-glyph: предикат «зовёт человека» берётся
      оттуда в момент загрузки. -->
@@ -2353,6 +2357,11 @@ let commentRow = null;
   // Размер окна и Ctrl+= меняют, нужен ли повтор вопросов под текстом хода.
   new ResizeObserver(() => syncAgain()).observe(answersPanel);
   new ResizeObserver(() => syncAgain()).observe(answersBody);
+
+  /** `stepTypeColors: false` гасит цвета типов шагов одним правилом, без перерисовки строк. */
+  function applyStepColors() {
+    document.documentElement.classList.toggle('plain-steps', !CONFIG.stepTypeColors);
+  }
 
   /** Передать одно нормализованное значение всем stale-строкам через CSS. */
   function applyStaleOpacity() {
@@ -10994,6 +11003,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     applyCorners();
     logAskProblems();
     applyStaleOpacity();
+    applyStepColors();
     applyAnswersSpacing();
     applyTheme();
     applyStatusline();
@@ -11146,6 +11156,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       paintSearch();
       applyCorners();
       applyStaleOpacity();
+      applyStepColors();
       applyAnswersSpacing();
       applyTheme();
       applyStatusline();

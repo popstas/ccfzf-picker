@@ -2100,6 +2100,13 @@ async fn task_statuses(source: String, action: String, body: String) -> Result<s
         .map_err(|e| format!("task statuses failed: {e}"))?
 }
 
+/// Список типов шагов для вкладки Step types: `claude-wt steps types`.
+#[tauri::command]
+async fn step_types(source: String, action: String, body: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    blocking("step types", move || state_source::step_types(&source, &action, &body)).await
+}
+
 /// Ключ TypeSafe: `claude-wt task jev-key`. Ключ нигде здесь не хранится и не пишется в лог.
 #[tauri::command]
 async fn task_jev_key(source: String, action: String, key: String) -> Result<serde_json::Value, String> {
@@ -4708,7 +4715,7 @@ fn main() {
             restore_snapshot, place_windows, set_picker_selection, open_session, open_project,
             new_session, vendor_new,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
-            set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, session_false_call, task_status, task_summary, task_statuses, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
+            set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, session_false_call, task_status, task_summary, task_statuses, step_types, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press, manager_answers::answer_window,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh,

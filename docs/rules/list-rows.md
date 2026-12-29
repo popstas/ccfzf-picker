@@ -804,6 +804,13 @@
   приклеенную часть (`card-part`), вырезая из html и приписывая последним узлом.
   Сторожа — «полоса:…» и «строка шага…» в `test/row-contract.test.js`,
   `test/step-line-page.test.js`.
+- **Цвет сегмента шага — по типу** (Стас 29.12). Тип и `color` считает ccfzf при
+  чтении (`claude-wt steps types`), пикер берёт только `color` из палитры
+  `turn-colors.js` и вешает класс `turn-c-*` на сегмент; правила полосы и Answer
+  берут `var(--turn, var(--link))`, поэтому без `color` (старый ccfzf) разметка и
+  цвет прежние. Галка `stepTypeColors` — класс `plain-steps` на `<html>`, строки
+  не перерисовываются. Строка `.step-line` цвета не несёт (Стас 29.12). Новое
+  поле шага добавлять в белый список `stepsOf`, не то оно потеряется молча.
 - **Конверты переписки** (`frontend-src/session-letters.js`, Стас 28.12): пары —
   из `ccfzf --messages` с `recent` раз в 15 с, только `related: false`. Конверты
   `sessionItem` и `cardHtml` отдают доводом `mark` в `sessionNameHtml`, а не

@@ -763,3 +763,11 @@ test('letters.keepMinutes: 60 по умолчанию, от 1 до 1440, стр�
   assert.deepStrictEqual([keep(1), keep(1440), keep('15')], [1, 1440, 15]);
   for (const bad of [0, 1441, -5, 'x', null]) assert.strictEqual(keep(bad), 60, String(bad));
 });
+
+test('stepTypeColors: включён, выключается только false, есть в образце', () => {
+  assert.strictEqual(normalizeConfig(null).stepTypeColors, true);
+  assert.strictEqual(normalizeConfig({ stepTypeColors: 'no' }).stepTypeColors, true);
+  assert.strictEqual(normalizeConfig({ stepTypeColors: false }).stepTypeColors, false);
+  const example = fs.readFileSync(path.join(__dirname, '..', 'config.example.yml'), 'utf8');
+  assert.ok(example.includes('\nstepTypeColors: true\n'));
+});

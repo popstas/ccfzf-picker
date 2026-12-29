@@ -221,7 +221,9 @@ and a session opens in the terminal of your choice.
 - **Steps of the task** — a session that declared its steps with `claude-wt
   steps` shows them as a thin bar under its row or card: done, in progress and
   ahead, each as wide as its share of the task; in Answer the same segments carry
-  their names. A line under the name says where it is and how long it took —
+  their names. A segment takes the colour of the step's type — code, check,
+  deploy and so on — so you see what a session is busy with; the types, their
+  colours and words are edited in Settings → **Step types**. A line under the name says where it is and how long it took —
   `Шаг 3 из 5: Пикер, 50%, время: 12:34 из 20:00`: the current step, the share
   done, the time since the start and the forecast. The time ticks every second
   and turns amber past the forecast. Under a head with its child circles the bar
@@ -507,7 +509,7 @@ sent anywhere - see
 
 The gear in the status line (or `Ctrl+,` / `Cmd+,`) opens a settings window with
 tabs for General, Auto-compact, Statusline, Window popup, Columns, Layout
-panels, Hotkeys, Answers, Task window, Task status and Paths.
+panels, Hotkeys, Answers, Task window, Task status, Step types and Paths.
 Edits save themselves and apply at once, hotkeys included — no restart.
 
 Note that saving rewrites `config.yaml` in full and **does not preserve its
