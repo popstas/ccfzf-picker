@@ -106,7 +106,9 @@ messages windows are Windows only.
   the same row stays
   selected. The selection then follows that row when the list is refreshed or
   re-sorted (without the setting it stays at the same position). `Esc` and the
-  list hotkey close it as usual.
+  list hotkey close it as usual. The list window stands without the system
+  shadow, so that it does not shade a window next to it; on Windows its corners
+  are then square.
 - With **Reopen after restart** (General for the list, `listReopen`; Answers for
   Answer, `answersReopen`; both off by default and only together with the “keep
   open” setting of the same window) a window that was open when the picker was
@@ -486,6 +488,26 @@ the sublist. Opening a snoozed session does not wake it. The picker does not
 keep the children of a snoozed session warm
 ([Keep child sessions warm](settings.md)): they are compacted as usual. Nor does
 a snoozed branch keep its parents warm (**Keep parent sessions warm**).
+
+Something new wakes it before the time is up — what would call you by its taskbar
+button:
+
+- your prompt or answer, mail from outside delivered into the session (Telegram,
+  agent bus), a new question or permission request — in the snoozed session or in
+  any of its child sessions;
+- the loud end of a turn of the session you snoozed, also one that started before
+  the snooze.
+
+Results and reports of child sessions, quiet turns, a head's prompt to its child
+and opening the window do not wake it. The wake-up looks like the end of the
+time: the tree comes back and the button blinks. Mail and new questions need a
+ccfzf that reports their time, and a snooze saved by an older picker is left
+until its time.
+
+**Codex** and **Antigravity** (`agy`) sessions report less: mail does not wake
+them, and ccfzf gives no time of your prompt or of a new question. A snoozed
+`agy` session still wakes at the loud end of its own turn; a snoozed Codex
+session waits for the time or `Unsnooze`. Neither wakes a parent's snooze.
 
 **`Unsnooze`** wakes the whole tree at once, silently. When the time runs out
 instead, the tree comes back and the taskbar button of the session you snoozed
@@ -1015,6 +1037,10 @@ within 5 seconds, without taking the focus. Sessions you have already gone throu
 with `q`, `w` or `s` do not come back by themselves, even though they are still
 listed as seen; one that leaves the queue and asks again does. `Esc`, the hotkey
 and the pin work as usual, and *Close the window* after sending still closes.
+
+With the same setting the Answer window stands without the system shadow (with
+square corners on Windows) and without the `/a` line at the top: there is
+nothing to type in it, and keys work as before.
 
 ### Closed sessions
 

@@ -49,8 +49,11 @@ test('своё событие отметок пропускается', () => {
 test('отложенные по часам пишет только окно списка', () => {
   const written = [];
   const ctx = (role) => run({
-    ROLE: role, CONFIG: { stale: {} }, snoozeState: {},
-    window: { SessionSnooze: { SNOOZE_BLINK_TTL_SEC: 60, advanceSnooze: () => ({ changed: true, state: {} }) } },
+    ROLE: role, CONFIG: { stale: {} }, snoozeState: {}, lastState: {},
+    window: { SessionSnooze: {
+      SNOOZE_BLINK_TTL_SEC: 60, advanceSnooze: () => ({ changed: true, state: {} }),
+      wakeByEvents: state => ({ state, changed: false }),
+    } },
     saveSnoozeState: () => written.push(role), scheduleSnoozeTimer: () => {},
     regroup: () => {}, resendWindowSets: () => {},
   }, 'advanceSnoozeNow').advanceSnoozeNow({ silent: true });
