@@ -530,6 +530,17 @@ The item is there on Windows only, for a live session with a window on this
 machine, and only when `ccfzf --state` reports the `autopilot` field (head
 sessions of Claude Code; an older ccfzf does not report it at all).
 
+## Telegram mark
+
+A session with a Telegram chat connected to it (`claude-wt telegram connect`,
+the `/telegram-connect` skill) carries a paper plane next to its name — in the
+list, on a card and in the Answer header. Hovering it names the chat:
+`Telegram: Anna Example (@anna_example)`, plus `, topic 12` for a forum topic; a
+chat connected by a numeric id or a link shows its title only. There is nothing
+to click and no setting. The mark follows the `telegram` field of
+`ccfzf --state`: an older ccfzf does not report it, and a closed session has
+none.
+
 ## Keys
 
 **The `^K` menu** — actions on a session; an item fires on a bare letter,

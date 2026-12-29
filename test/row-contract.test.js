@@ -2216,6 +2216,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     taskNameHtml: Glyph.taskNameHtml,
     taskTitleHtml: Glyph.taskTitleHtml,
     autopilotNameHtml: Glyph.autopilotNameHtml,
+    telegramNameHtml: Glyph.telegramNameHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
     deployNameHtml: Glyph.deployNameHtml,
     taskStatusHtml: Glyph.taskStatusHtml,
@@ -4582,4 +4583,36 @@ test('строка шага: обрезается название, а проц�
   // В узкой строке пропадает только слово «время: » (ответ head 28.12).
   assert.match(SESSIONS_HTML, /\.step-line \{[^}]*container: step-line \/ inline-size;/);
   assert.match(SESSIONS_HTML, /@container step-line \(max-width: 260px\) \{ \.step-line \.word \{ display: none; \} \}/);
+});
+
+// ── значок telegram-connect ──────────────────────────────────────────────
+const TG = { telegram: { title: 'Анна Тестова', chat: '@anna_test' } };
+const TG_SPAN = /<span class="tgname"[^>]*>.*?<\/span>/g;
+
+test('значок telegram стоит у имени один раз, перед автопилотом; без поля разметка та же', () => {
+  const cases = {
+    'строка': fields => taskRow({ showAnswer: true }, fields),
+    'task title': fields => taskRow(TITLED, fields),
+    'карточка': fields => render(cardSession(fields)),
+  };
+  for (const [name, draw] of Object.entries(cases)) {
+    const plain = draw({ autopilot: true });
+    const marked = draw({ autopilot: true, ...TG });
+    assert.ok(!plain.includes('tgname'), name);
+    assert.strictEqual(marked.split('class="tgname"').length, 2, `${name}: ${marked}`);
+    assert.ok(marked.indexOf('class="tgname"') < marked.indexOf('class="apname"'), `${name}: ${marked}`);
+    assert.strictEqual(marked.replace(TG_SPAN, ''), plain, name);
+  }
+});
+
+test('значок telegram тусклый, не сжимается и не прячется вместе с автопилотом', () => {
+  const style = SESSIONS_HTML.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...style.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, selector]) => selector.includes('.tgname'))
+    .map(([, selector, body]) => [selector.trim(), body]);
+  const [, base] = rules.find(([selector]) => !selector.includes('task-title')) || [];
+  assert.match(base || '', /flex: 0 0 auto;[\s\S]*margin-left: 5px; color: var\(--fg-dim\)/);
+  const [, titled] = rules.find(([selector]) => selector.includes('.row.task-title')) || [];
+  assert.match(titled || '', /align-self: flex-start; margin-top: 3px/);
+  assert.ok(rules.every(([selector]) => !selector.includes('data-apmark')), JSON.stringify(rules));
 });

@@ -227,6 +227,23 @@
   }
 
   /**
+   * Подключённый к сессии чат Telegram (`telegram-connect`) — `{title, chat,
+   * topic}` или `null`. Файлы обмена с telegram-resender читает агрегатор,
+   * здесь только разбор белым списком. Название пишут чужие люди: переводы
+   * строк и пробелы схлопываются, иначе подсказка значка рвётся на строки.
+   */
+  function telegramOf(telegram) {
+    if (!telegram || typeof telegram !== 'object' || Array.isArray(telegram)) return null;
+    const title = typeof telegram.title === 'string' ? telegram.title.replace(/\s+/g, ' ').trim() : '';
+    if (!title) return null;
+    return {
+      title,
+      chat: typeof telegram.chat === 'string' ? telegram.chat.trim() : '',
+      topic: Number.isInteger(telegram.topic) && telegram.topic > 0 ? telegram.topic : null,
+    };
+  }
+
+  /**
    * Сумма стоимости по дереву head — `{usd, lowerBound}` либо `null`.
    *
    * Считает агрегатор (`treeCostUsd` у строки head в `--state`): он обходит
@@ -560,6 +577,8 @@
           taskStatus: taskStatusOf(s.taskStatus),
           // Сессия из git worktree — см. worktreeOf.
           worktree: worktreeOf(s.worktree),
+          // Чат Telegram, подключённый к сессии, — см. telegramOf.
+          telegram: telegramOf(s.telegram),
           // Автопилот head-сессии; `null` — поля нет (старый ccfzf, не head),
           // и тогда нет ни значка, ни пункта меню.
           autopilot: typeof s.autopilot === 'boolean' ? s.autopilot : null,
