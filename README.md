@@ -61,6 +61,10 @@ and a session opens in the terminal of your choice.
   session, a terminal, Answer or the settings from it; `Esc` and the hotkey still
   close it. Going to a list or Answer window that is already open never moves or
   resizes it.
+- **Windows come back after a restart** — with **Reopen after restart** (General
+  for the list, Answers for Answer, off by default; needs the “keep open” checkbox
+  above it) a window that was open when the picker was restarted or the computer
+  rebooted opens again, with the same pin and without taking the focus.
 - **Fixed window zones** (Windows) — with **Open in a fixed zone** (General
   settings for the list, Answers settings for Answer) the window opens in a
   FancyZones zone of your choice, from the hotkey, the tray or a click. Needs

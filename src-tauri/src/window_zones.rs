@@ -144,6 +144,11 @@ impl Slot {
         }
     }
 
+    /// Зона задана, а менеджер про неё ещё ничего не ответил.
+    fn pending(&self) -> bool {
+        self.zone.is_some() && self.rect.is_none() && self.logged.is_empty()
+    }
+
     /// Прямоугольник, годный на этих мониторах.
     fn rect_on(&self, screens: &[Screen]) -> Option<Rect> {
         if self.away.as_deref() == Some(screens) {
@@ -264,6 +269,13 @@ fn apply(app: &tauri::AppHandle, i: usize, zone: Zone, reply: Result<Rect, Refus
     crate::apply_scrim(app, crate::current_fullscreen(app));
 }
 
+/// Ждёт ли зона окна первого ответа менеджера.
+pub fn pending(app: &tauri::AppHandle, win: Win) -> bool {
+    let (Some(i), Some(zones)) = (index(win), app.try_state::<Zones>()) else { return false };
+    let pending = zones.0.lock().unwrap()[i].pending();
+    pending
+}
+
 /// Где окну сейчас место: галка включена, менеджер ответил, монитор зоны на месте.
 pub fn rect_for(app: &tauri::AppHandle, win: Win) -> Option<Rect> {
     let i = index(win)?;
@@ -382,6 +394,19 @@ mod tests {
         assert_eq!(slot.answered((1, 1), Ok(RECT), &[]), (false, None), "ответ про прежнюю зону");
         assert_eq!(slot.rect, None);
         assert!(slot.set_zone(None));
+    }
+
+    #[test]
+    fn a_zone_is_pending_until_the_first_reply() {
+        let mut slot = Slot::default();
+        assert!(!slot.pending(), "без зоны ждать нечего");
+        slot.set_zone(Some((1, 1)));
+        assert!(slot.pending());
+        slot.answered((1, 1), Ok(RECT), &[]);
+        assert!(!slot.pending());
+        slot.set_zone(Some((1, 2)));
+        slot.answered((1, 2), Err(Refusal { reason: "status 404".to_string(), forget: true }), &[]);
+        assert!(!slot.pending(), "отказ — тоже ответ");
     }
 
     #[test]
