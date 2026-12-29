@@ -312,6 +312,9 @@
         :is(#ask-skills, .ans-skills) div { display: flex; align-items: center; gap: 10px; padding: 4px 10px; font-size: calc(var(--suggest-zoom) * 13px); color: var(--fg-soft); white-space: nowrap; cursor: pointer; }
         :is(#ask-skills, .ans-skills) div.cur { color: var(--fg-strong); background: var(--row-active); }
         :is(#ask-skills, .ans-skills) div > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-dim); }
+        /* Строка задачи длинная: обрезается она, а раздел справа остаётся целым. */
+        :is(#ask-skills, .ans-skills) .sug-task { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        :is(#ask-skills, .ans-skills) .sug-task + span { flex: none; margin-left: auto; }
         /* Место под иконку есть и без неё: иначе имена стоят не в столбик. */
         :is(#ask-skills, .ans-skills) .ask-ico { display: flex; flex: 0 0 16px; height: 16px; }
         :is(#ask-skills, .ans-skills) .winicon { margin: 0; }
@@ -9572,21 +9575,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // `name` — то, что вставится. У сессии это `title`, а не `label`: по нему её
     // находит `claude-wt session find`, пометка близнеца туда не входит.
     const { skills, mentions } = f.lists() || {};
-    const byName = row => ({ key: row.name, name: row.name, row });
+    const byName = row => ({ key: row.name, name: row.name, insert: row.insert, row });
     let list = command
       ? window.PickerAsk.matchCommands(skills || [], at.query).map(byName)
       : window.PickerAsk.matchNames(window.PickerAsk.mentionItems(mentions, skills, value, at.start), at.query)
         .map(byName);
-    // Под `@` после telegram-команды — логины; ни один не подошёл — сессии.
-    const logins = !command && list.length > 0;
-    if (!command && !logins) {
+    // Под `@` после команды со своим списком — логины или задачи; ничего не подошло — сессии.
+    const listed = !command && list.length > 0;
+    if (!command && !listed) {
       list = window.PickerAsk.matchMentions(askLiveRows(), at.query)
         .map(row => ({ key: row.id, name: row.title, row }));
     }
     if (!list.length) return null;
     const active = Math.max(list.findIndex(s => s.key === f.pick), 0);
     f.pick = list[active].key;
-    return { ...at, sign, list, active, logins };
+    return { ...at, sign, list, active, listed };
   }
 
   function paintSuggest(f) {
@@ -9596,11 +9599,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       f.scrolled = '';
       return;
     }
-    const items = found.list.map(({ key, name, row }, i) => {
-      const cells = found.sign === '/' || found.logins
-        ? `<span>${found.sign}${escapeHtml(name)}</span><span>${escapeHtml(row.description || '')}</span>`
-        : `<span class="ask-ico">${windowIconHtml(row, windowIcons)}</span><span>@${escapeHtml(row.label)}</span>`
-          + `<span>${taskNameHtml(row)}</span>`;
+    const items = found.list.map(({ key, name, insert, row }, i) => {
+      // Задача вставляется голым текстом — и в списке стоит без `@`.
+      const cells = insert
+        ? `<span class="sug-task">${escapeHtml(name)}</span><span>${escapeHtml(row.description || '')}</span>`
+        : found.sign === '/' || found.listed
+          ? `<span>${found.sign}${escapeHtml(name)}</span><span>${escapeHtml(row.description || '')}</span>`
+          : `<span class="ask-ico">${windowIconHtml(row, windowIcons)}</span><span>@${escapeHtml(row.label)}</span>`
+            + `<span>${taskNameHtml(row)}</span>`;
       return `<div data-key="${escapeHtml(key)}"${i === found.active ? ' class="cur"' : ''}>${cells}</div>`;
     }).join('');
     // Только по смене — как у списка проектов.
@@ -9620,12 +9626,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     paintSuggest(askField);
   }
 
-  function insertSuggest(f, found, name) {
-    const kind = found.sign === '/' ? 'command' : found.logins ? 'login' : 'mention';
+  function insertSuggest(f, found, { name, insert }) {
+    const kind = found.sign === '/' ? 'command' : insert ? 'task' : found.listed ? 'login' : 'mention';
     globalThis.used?.(`${ROLE === 'ask' ? 'ask' : 'answers'}.${kind}`);
-    // Имя с пробелом — в кавычках: иначе не видно, где оно кончается.
-    const word = /\s/.test(name) ? `"${name}"` : name;
-    const next = window.PickerAsk.insertCommand(f.box.value, f.box.selectionStart, found.start, word, found.sign);
+    // `insert` уезжает в промпт как есть, без `@` и кавычек: по началу строки
+    // задачу и ищут. Имя с пробелом — в кавычках: иначе не видно, где оно кончается.
+    const word = insert || (/\s/.test(name) ? `"${name}"` : name);
+    const next = window.PickerAsk.insertCommand(f.box.value, f.box.selectionStart, found.start, word, insert ? '' : found.sign);
     f.box.value = next.text;
     f.box.setSelectionRange(next.caret, next.caret);
     paintSuggest(f);
@@ -9653,11 +9660,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return true;
     }
     // Имя набрано целиком и стрелками не выбирали — Enter делает своё обычное дело.
-    const typed = !f.moved && list.some(s => s.name === query);
+    // Задачи это не касается: в промпте осталось бы `@слово`.
+    const typed = !f.moved && list.some(s => !s.insert && s.name === query);
     const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
     if (!e.shiftKey && (e.code === 'Tab' || (enter && !typed))) {
       e.preventDefault();
-      insertSuggest(f, found, list[active].name);
+      insertSuggest(f, found, list[active]);
       return true;
     }
     return false;
@@ -9667,7 +9675,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const item = e.target.closest('[data-key]');
     const found = suggestFor(f);
     const pick = found?.list.find(s => s.key === item?.dataset.key);
-    if (pick) insertSuggest(f, found, pick.name);
+    if (pick) insertSuggest(f, found, pick);
   }
 
   function closeAsk() {
