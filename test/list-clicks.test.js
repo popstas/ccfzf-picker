@@ -1,7 +1,7 @@
 // Значок автопилота, клик по строке и пункт `Show` (требования Стаса 27.12).
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { normalizeConfig, DEFAULTS, AUTOPILOT_MARKS, SESSION_CLICKS } = require('../frontend-src/config-shape');
+const { normalizeConfig, DEFAULTS, AUTOPILOT_MARKS, AUTOPILOT_MARK_FOR, SESSION_CLICKS } = require('../frontend-src/config-shape');
 const { PAGES } = require('../frontend-src/settings-form');
 const { availableActions, menuEntries, phoneActions } = require('../frontend-src/session-actions');
 const { actionIcon } = require('../frontend-src/action-icons');
@@ -30,6 +30,25 @@ test('три ключа есть в окне настроек с теми же �
     assert.strictEqual(field.default, DEFAULTS[key], key);
     assert.deepStrictEqual(field.options.map(o => o.value), values, key);
   }
+});
+
+test('autopilotMarkFor: умолчание, свои значения, кривое значение и поле настроек', () => {
+  assert.strictEqual(DEFAULTS.autopilotMarkFor, 'autopilot');
+  assert.deepStrictEqual(AUTOPILOT_MARK_FOR, ['autopilot', 'manual']);
+  for (const value of AUTOPILOT_MARK_FOR) {
+    assert.strictEqual(normalizeConfig({ autopilotMarkFor: value }).autopilotMarkFor, value);
+  }
+  for (const bad of [undefined, '', 'never', true, 1]) {
+    assert.strictEqual(normalizeConfig({ autopilotMarkFor: bad }).autopilotMarkFor, 'autopilot', String(bad));
+  }
+  const field = PAGES.find(p => p.id === 'columns').fields.find(f => f.id === 'autopilotMarkFor');
+  assert.strictEqual(field.type, 'choice');
+  assert.strictEqual(field.label, 'Show the autopilot mark on');
+  assert.strictEqual(field.default, DEFAULTS.autopilotMarkFor);
+  assert.deepStrictEqual(field.options.map(o => [o.value, o.label]), [
+    ['autopilot', 'Sessions on autopilot (crossed-out person)'],
+    ['manual', 'Sessions without autopilot (person)'],
+  ]);
 });
 
 const ROW = { id: 's1', live: true, cwd: '/w', autopilot: true };

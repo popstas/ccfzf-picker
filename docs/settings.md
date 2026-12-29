@@ -62,7 +62,10 @@ a Mac). Tabs on the left, the page on the right.
   The `autopilot` row has a choice instead of the `list` checkbox
   (`autopilotMark` in `config.yaml`: `always` — **Always, after the name**, the
   default; `hoverName` — **On hover, after the name**; `hoverTime` — **On hover,
-  after the time**; `never` — **Never**).
+  after the time**; `never` — **Never**). **Show the autopilot mark on**, under
+  the table (`autopilotMarkFor` in `config.yaml`), picks who gets the mark:
+  `autopilot` — **Sessions on autopilot (crossed-out person)**, the default;
+  `manual` — **Sessions without autopilot (person)**.
   `task title` (`showTaskTitle` in `ui.json`, off by default) makes the vault
   task the row title, larger than the session name, which moves to the line
   below (compact child rows in the wide view put it at the end of the columns

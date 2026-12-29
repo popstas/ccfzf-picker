@@ -66,8 +66,10 @@
   файле нет, как `list`, чтобы у прежнего `ui.json` шапка не изменилась),
   `showAge`, `showAutopilot` (включены). Умолчаний два — `uiToggles` в
   `sessions.html` и `UI_DEFAULTS` в `settings.html`, оба с осью. `showAutopilot`
-  не галка пикера: в `list` у него выбор `autopilotMark`, и это единственное поле
-  вкладки Columns, которое пишется в `config.yaml` (`persistOnce`).
+  не галка пикера: в `list` у него выбор `autopilotMark`. Поля вкладки Columns
+  (`autopilotMark`, `autopilotMarkFor`, `letters.keepMinutes`) пишутся в
+  `config.yaml`, и каждое названо списком в `persistOnce`: забытое Save молча не
+  запишет.
 
   **`hidden` — не третье состояние свёрнутости, а отдельная просьба.**
   Свёрнутая панель остаётся строкой: видно, что она есть и сколько в ней.

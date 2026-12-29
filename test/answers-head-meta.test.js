@@ -169,7 +169,7 @@ test('автопилот в шапке — по своей оси answer, ном
       lastState: { sessions: [{ id: 's1', autopilot: true }] }, rowsOf: state => state.sessions,
       statusDotHtml: () => '', bellMode: 'off', uiToggles,
       sessionNameHtml: (row, depth, tail, title, mark, showId) =>
-        `<span class="label">head</span>${row.autopilot ? 'AP' : ''}${showId ? 'ID' : ''}`,
+        `<span class="label">head</span>${row.autopilot && !row.hideAutopilotMark ? 'AP' : ''}${showId ? 'ID' : ''}`,
     };
     vm.createContext(ctx);
     vm.runInContext(sourceOf('answersHeadHtml'), ctx);
@@ -179,6 +179,26 @@ test('автопилот в шапке — по своей оси answer, ном
   assert.match(name({ showAutopilot: { list: true, answer: false } }), /<\/span><span class="ans-kids"/);
   assert.doesNotMatch(name({ showId: { list: true, answer: true } }), /ID/);
   assert.doesNotMatch(SESSIONS_HTML, /\.ans-row \.sid \{ display: none; \}/);
+});
+
+test('галка answer строки autopilot прячет в шапке оба значка', () => {
+  const name = (row, markFor, uiToggles = {}) => {
+    const ctx = {
+      window: { SessionGroups: { labelSessions: rows => rows }, UiState },
+      lastState: { sessions: [{ id: 's1', ...row }] }, rowsOf: state => state.sessions,
+      statusDotHtml: () => '', bellMode: 'off', uiToggles,
+      sessionNameHtml: session => `<span class="label">head</span>${Glyph.autopilotNameHtml(session, markFor)}`,
+    };
+    vm.createContext(ctx);
+    vm.runInContext(sourceOf('answersHeadHtml'), ctx);
+    return ctx.answersHeadHtml({ id: 's1' });
+  };
+  const off = { showAutopilot: { list: true, answer: false } };
+  for (const [row, markFor] of [[{ live: true, autopilot: true }, 'autopilot'], [{ live: true, autopilot: false }, 'manual'],
+    [{ live: true }, 'manual']]) {
+    assert.match(name(row, markFor), /apname/, markFor);
+    assert.doesNotMatch(name(row, markFor, off), /apname/, markFor);
+  }
 });
 
 test('строка списка зовёт ту же sizeAgeHtml', () => {

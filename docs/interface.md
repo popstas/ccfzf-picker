@@ -535,6 +535,15 @@ time` (past the age of the row) or `Never`. The mark follows what `ccfzf --state
 reports, not the menu item: it changes once the session itself has recorded the
 new state.
 
+**Show the autopilot mark on** (`autopilotMarkFor`, under the table in
+Settings → Columns) picks which sessions are marked. `Sessions on autopilot
+(crossed-out person)` is the default and is what is described above. `Sessions
+without autopilot (person)` turns it around: a person stands next to every live
+session that is not on autopilot, and autopilot sessions have no mark. Ordinary,
+Codex and agy sessions count as not on autopilot; closed sessions, zellij rows
+and executors and coords of a head have no mark. A nested head with autopilot
+off does. Both settings of the `autopilot` row work on either mark.
+
 The item is there on Windows only, for a live session with a window on this
 machine, and only when `ccfzf --state` reports the `autopilot` field (head
 sessions of Claude Code; an older ccfzf does not report it at all).

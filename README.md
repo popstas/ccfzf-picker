@@ -346,7 +346,10 @@ and a session opens in the terminal of your choice.
   session. A crossed-out person next to the name, in the list and in the Answer
   header, shows that it is on; ccfzf must report the state. In the list it can
   also show only on hover — after the name or after the time — or never
-  (the `autopilot` row in **Settings → Columns**).
+  (the `autopilot` row in **Settings → Columns**). **Show the autopilot mark on**
+  below the table turns it around: `Sessions without autopilot (person)` puts a
+  person next to every live session without autopilot instead — except
+  executors and coords of a head — and leaves autopilot sessions unmarked.
 - **Telegram mark** — a session with a Telegram chat connected to it
   (`claude-wt telegram connect`) has a paper plane next to its name; hover it
   to see the chat and the topic. ccfzf must report it.
