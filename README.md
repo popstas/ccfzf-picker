@@ -245,6 +245,15 @@ and a session opens in the terminal of your choice.
   be responsible and their colours are edited in the settings. On a finished task it offers **Close task**,
   which asks the session to close it. Needs `claude-wt` from a recent ccfzf on
   the ssh server; the message text goes to TypeSafe with secrets masked.
+- **Task summary** — once the task of a session is done, a card stands under its
+  last answer: the steps and how long they took against the first forecast and by
+  how much (`1.7× faster`) — hover the line, or tap it on the phone, for plan and
+  fact step by step — then the time
+  (work, waiting for you, idle), the cost with the child sessions, the PRs as
+  links, who made the decisions, the review rounds and the models. A row with no
+  data is left out. **Task summary** on the Answers settings tab turns it off
+  (on by default). Also on the phone. Needs `claude-wt task summary` from a recent
+  ccfzf.
 - **Review finished sessions in one place** (Windows) — a session that finished
   a turn without questions shows up in answers mode with the full text of its last
   reply. `q` marks the session seen (everywhere in this mode) and moves to the next

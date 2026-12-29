@@ -104,6 +104,9 @@ text is read from its start and scrolls down to them. Tap an option, then **Send
 **Next**, **Seen**, **Refresh**. While a text field is open the bar holds **Send**
 (or **Save**) and **Cancel**.
 
+The [task summary card](interface.md#task-summary-card) of a finished task is
+shown here too: the service runs `claude-wt task summary` on its own machine.
+
 Only answering is available: closing a session, opening its window or files and
 task status stay on the desktop. A message is never sent
 twice on its own: if the reply does not come back, check the session window.

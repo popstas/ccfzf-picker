@@ -541,6 +541,9 @@
           default: true,
           hint: 'Questions you have already answered fade, so the ones left stand out. '
             + 'The current question never fades.' },
+        { id: 'answersTaskSummary', label: 'Task summary', type: 'bool',
+          default: true,
+          hint: 'When the task of a session is done, a card under its last answer shows time, cost, PRs and models.' },
         { id: 'answersAllowCommands', label: 'Allow replies starting with /', type: 'bool',
           default: false,
           hint: 'Claude Code runs such a reply as a command, as if you typed it in the session '

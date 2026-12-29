@@ -81,6 +81,25 @@
         #answers .ans-letters[hidden] { display: none; }
         #answers .ans-letters > :first-child { margin-left: 0; }
         #answers .ans-letters .last-letter { flex: 1 1 auto; min-width: 0; margin-left: 12px; }
+        /* Карточка итогов закрытой задачи под текстом поста: заголовок и строки «метка — значение». */
+        #answers .ans-tsum { margin-top: 14px; font-size: calc(var(--ans-zoom, 1) * 13px); }
+        #answers .ans-tsum[hidden] { display: none; }
+        #answers .tsum-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+        #answers .tsum-mark { align-self: center; width: 0.7em; height: 0.7em; border-radius: 2px; background: var(--ok); }
+        #answers .tsum-head b { color: var(--ok); }
+        #answers .tsum-steps { color: var(--fg-dim); }
+        #answers .tsum-more { width: fit-content; cursor: pointer; }
+        .tsum-table { border-collapse: collapse; }
+        .tsum-table th, .tsum-table td { padding: 2px 6px; text-align: left; vertical-align: top; }
+        .tsum-table th { font-weight: normal; color: var(--fg-dim); }
+        .tsum-table td { overflow-wrap: anywhere; }
+        .tsum-table td + td, .tsum-table th + th { white-space: nowrap; text-align: right; }
+        .tsum-table td:last-child { text-align: left; color: var(--fg-muted); }
+        .tsum-table i { color: var(--fg-dim); }
+        #answers .tsum-card { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 22px; padding: 10px 14px; background: var(--surface); border-radius: 8px; }
+        #answers .tsum-k { color: var(--fg-dim); }
+        #answers .tsum-v { color: var(--fg); overflow-wrap: anywhere; }
+        #answers .tsum-v .md-link[data-url] { color: var(--link); text-decoration: underline; cursor: pointer; }
         /* Статус задачи в списке (`taskStatusList`), цвет — классы turn-c-* из theme.css.
            Метка после имени не сжимается: место уступает имя. */
         .tstat { color: var(--turn); font-weight: 600; }
@@ -1702,6 +1721,7 @@
 <script src="deck.js"></script>
 <script src="answers-log.js"></script>
 <script src="task-status.js"></script>
+<script src="task-summary.js"></script>
 <script src="project-list.js"></script>
 <script src="picker-list-sync.js"></script>
 <script src="picker-sections.js"></script>
@@ -1871,6 +1891,8 @@
   let taskStatusMin = 0.6;
   let taskStatusMinAt = 0;
   let taskStatusMinLoad = null;
+  // Карточка итогов закрытой задачи: разметка по тому же ключу кадра, что у статуса.
+  const taskSummaryMemory = new Map();
   let answersSeq = 0;
   // Прошлые ответы сессии из лога: `{ id, items, live, failed }`, `items` null —
   // грузится. Живёт до другой сессии, отправки, `^R` и нового захода в Answer.
@@ -2732,12 +2754,36 @@ const infoBackdrop = document.getElementById('info-backdrop');
     box.shown = html;
   }
 
+  /** Карточка итогов под текстом последнего поста, пока задача строки закрыта. `shown` — на узле. */
+  function paintTaskSummary(box, row) {
+    const frame = answersState.frame;
+    const wanted = window.TaskSummary.wanted(frame, row?.task, CONFIG);
+    const key = wanted ? taskStatusKey(frame) : '';
+    if (wanted && !taskSummaryMemory.has(key)) loadTaskSummary(key, row.source || CONFIG.sshHost, frame.id);
+    const html = (wanted && taskSummaryMemory.get(key)) || '';
+    if (box.shown === html) return;
+    box.innerHTML = html;
+    box.hidden = !html;
+    box.shown = html;
+  }
+
+  /** Отказ, таймаут и старый ccfzf — пустая запись: карточки нет, заново зовёт только `^R`. */
+  async function loadTaskSummary(key, source, id) {
+    taskSummaryMemory.set(key, '');
+    const reply = await invoke('task_summary', { source, id }).catch(() => null);
+    taskSummaryMemory.set(key, window.TaskSummary.render(reply));
+    const box = answersState && answersBody.querySelector('.ans-tsum');
+    if (box) paintTaskSummary(box, answersRow(answersState.frame?.id));
+  }
+
   const lettersFeed = window.ChatPage.feed(loadLetters, showLetters, 15000);
   // Подсказка одна на страницу, поверх списка и Answer.
   const lettersPop = window.SessionLetters.popover({
-    nodes: () => [...document.querySelectorAll('.env')],
+    // `.tsum-more` — заголовок карточки итогов с таблицей шагов.
+    nodes: () => [...document.querySelectorAll('.env, .tsum-more')],
     pop: document.getElementById('letters-pop'),
     contentOf: (pair, session) => {
+      if (pair === 'tsum') return answersBody.querySelector('.tsum-pieces')?.innerHTML || '';
       const item = lettersFor(session, Date.now() / 1000).find(i => i.key === pair);
       return item ? window.SessionLetters.popHtml(item) : '';
     },
@@ -5349,6 +5395,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersBusy || answersEnding || answersReopening.has(answersState.frame?.id) || answersState.frame?.history?.kind === 'log') return;
     const seq = ++answersSeq;
     const was = answersState.frame || {};
+    // Не пришедшую карточку итогов спросить заново. Без модуля — стенды тестов.
+    if (window.TaskSummary && !taskSummaryMemory.get(taskStatusKey(was))) taskSummaryMemory.delete(taskStatusKey(was));
     answersState = { ...answersState, hint: 'refreshing…' };
     render();
     let next;
@@ -6984,7 +7032,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Shift по пути и заметке выделения не тянет (mousedown погашен): выделенное здесь
       // прежнее и открытию не помеха.
       if ((!url && !path && !session && !note) || second || (!((path || note) && e.shiftKey) && String(window.getSelection()))) return;
-      globalThis.used?.('answers.link');
+      globalThis.used?.(el.closest('.ans-tsum') ? 'answers.summary' : 'answers.link');
       if (session) {
         // Answer при этом остаётся открытым (см. `focusSession`).
         raiseNamed(session);
@@ -7200,6 +7248,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (stepText) paintAnswersStepText(stepText, row);
     const letters = answersBody.querySelector('.ans-letters');
     if (letters) paintAnswersLetters(letters, row);
+    const summary = answersBody.querySelector('.ans-tsum');
+    // Без модуля — стенды тестов, которым карточка не нужна.
+    if (summary && window.TaskSummary) paintTaskSummary(summary, row);
     syncAgain();
     // После перерисовки прежние диапазоны указывают в снятые узлы.
     paintNotes();
@@ -10578,7 +10629,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }, true);
   for (const type of ['mouseover', 'mousemove']) {
     document.addEventListener(type, (e) => {
-      const env = e.target.closest?.('.env');
+      // На телефоне сюда приводит нажатие: браузер шлёт за ним мышиные события.
+      const env = e.target.closest?.('.env, .tsum-more');
       if (env) lettersPop.over(env, e.clientX, e.clientY);
       else lettersPop.leave();
     });
