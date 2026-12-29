@@ -99,7 +99,7 @@ test('normalizeSnoozeState отбрасывает мусор, NaN, отрица�
 test('snoozeSession ставит дедлайн, снимает прошлый woken и не мутирует вход', () => {
   const prev = { active: {}, woken: { s1: { at: NOW - 10, blink: true } } };
   const next = snoozeSession(prev, 's1', 3600, NOW);
-  assert.deepStrictEqual(next, { active: { s1: NOW + 3600 }, woken: {}, last: 3600 });
+  assert.deepStrictEqual(next, { active: { s1: NOW + 3600 }, woken: {}, snoozedAt: { s1: NOW }, last: 3600 });
   assert.deepStrictEqual(prev, { active: {}, woken: { s1: { at: NOW - 10, blink: true } } });
   // Негодные доводы состояние не портят.
   assert.deepStrictEqual(snoozeSession(next, '', 3600, NOW), next);

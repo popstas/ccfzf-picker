@@ -4823,9 +4823,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Проверить истёкшие snooze и вычистить старые/закрытые записи.
-   * `pruneAfterSec` держит запись `woken` не меньше максимума из TTL мигания
-   * и порога `stale.sessionHours`, чтобы не вернуть `dimmed` раньше срока.
+   * Проверить истёкшие и разбуженные событием snooze и вычистить старые/закрытые
+   * записи. События берутся из последнего ответа — зовётся на каждом, и у
+   * скрытого окна тоже. `pruneAfterSec` держит запись `woken` не меньше
+   * максимума из TTL мигания и порога `stale.sessionHours`, чтобы не вернуть
+   * `dimmed` раньше срока.
    */
   function advanceSnoozeNow({ closedIds, silent = false } = {}) {
     const nowSec = Math.floor(Date.now() / 1000);
@@ -4834,24 +4836,29 @@ const infoBackdrop = document.getElementById('info-backdrop');
       (Number(CONFIG.stale.sessionHours) || 2) * 3600,
     );
     const res = window.SessionSnooze.advanceSnooze(snoozeState, nowSec, { pruneAfterSec, closedIds });
-    if (res.changed) {
-      snoozeState = res.state;
-      // Истёкшее по часам пишет только окно списка: три страницы с одним
-      // таймером иначе писали бы файл наперебой.
+    // До первого ответа строк нет — и событий тоже.
+    const woke = window.SessionSnooze.wakeByEvents(res.state,
+      lastState.sessions ? rowsOf(lastState) : [], lastState.sessions || [], nowSec);
+    const changed = res.changed || woke.changed;
+    if (changed) {
+      snoozeState = woke.state;
+      // Разбуженное сроком и событием пишет только окно списка: три страницы с
+      // одним ответом иначе писали бы файл наперебой.
       if (ROLE === 'picker') saveSnoozeState();
     }
     scheduleSnoozeTimer();
-    if (res.changed && !silent) {
+    if (changed && !silent) {
       regroup();
       resendWindowSets();
     }
-    return res.changed;
+    return changed;
   }
 
   function snoozeRow(row, durationSec) {
     if (!row || !row.id) return;
     const nowSec = Math.floor(Date.now() / 1000);
-    snoozeState = window.SessionSnooze.snoozeSession(snoozeState, row.id, durationSec, nowSec);
+    snoozeState = window.SessionSnooze.snoozeSession(snoozeState, row.id, durationSec, nowSec,
+      lastState.generated);
     saveSnoozeState();
     scheduleSnoozeTimer();
     // Отложенная — просмотрена (Стас 22.12). До regroup: `seen` пишется сразу,
