@@ -20,6 +20,11 @@ const WINS: [Win; 2] = [Win::Picker, Win::Answers];
 
 /// Монитор и позиция, нумерация менеджера.
 type Zone = (u32, u32);
+/// Монитор приложения: `x, y, ширина, высота`.
+type Screen = (i32, i32, u32, u32);
+/// Кусок причины 404 из `resolveZone` windows11-manager: монитор зоны отключён и
+/// ещё вернётся. Сверяет `test/manager-routes.test.js`.
+const NOT_CONNECTED: &str = "is not connected";
 
 /// Видимый прямоугольник зоны, физические пиксели.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -55,7 +60,8 @@ fn rect_of(code: u16, body: &str) -> Result<Rect, Refusal> {
             Some(reason) => format!("status {code}: {reason}"),
             None => format!("status {code}"),
         };
-        return Err(Refusal { reason, forget: (400..500).contains(&code) });
+        let forget = (400..500).contains(&code) && !reason.contains(NOT_CONNECTED);
+        return Err(Refusal { reason, forget });
     }
     let reply: Value = serde_json::from_str(body).unwrap_or_default();
     let number = |key: &str| reply["rect"][key].as_f64().map(f64::round);
@@ -67,8 +73,8 @@ fn rect_of(code: u16, body: &str) -> Result<Rect, Refusal> {
     }
 }
 
-/// Центр прямоугольника на одном из живых мониторов (`x, y, ширина, высота`).
-fn on_monitor(rect: Rect, monitors: &[(i32, i32, u32, u32)]) -> bool {
+/// Центр прямоугольника на одном из живых мониторов.
+fn on_monitor(rect: Rect, monitors: &[Screen]) -> bool {
     let centre = |start: i32, length: u32| i64::from(start) + i64::from(length / 2);
     let (x, y) = (centre(rect.x, rect.width), centre(rect.y, rect.height));
     monitors.iter().any(|&(left, top, width, height)| {
@@ -78,8 +84,8 @@ fn on_monitor(rect: Rect, monitors: &[(i32, i32, u32, u32)]) -> bool {
 }
 
 /// Отказ менеджера. `forget` — он ответил, что такого прямоугольника нет (4xx,
-/// нечитаемое тело); обрыв связи и 5xx — перезапуск менеджера на выкатке, и
-/// последний прямоугольник остаётся: от отключённого монитора защищает `on_monitor`.
+/// нечитаемое тело). Обрыв связи и 5xx — перезапуск менеджера на выкатке, а
+/// `NOT_CONNECTED` — монитор вернётся: последний прямоугольник остаётся.
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct Refusal {
     reason: String,
@@ -90,6 +96,9 @@ struct Refusal {
 struct Slot {
     zone: Option<Zone>,
     rect: Option<Rect>,
+    /// Мониторы на момент отказа `NOT_CONNECTED`: пока набор тот же, прямоугольник
+    /// не годится — Windows могла подвинуть на его координаты соседний экран.
+    away: Option<Vec<Screen>>,
     /// Менеджера об этой зоне уже спрашивали: до первого вопроса просит `on_state`.
     asked: bool,
     /// Зону включили или сменили: видимое окно переезжает с ответом.
@@ -109,7 +118,7 @@ impl Slot {
 
     /// Ответ менеджера про `zone`: переехать ли видимому окну и что сказать в лог.
     /// Отказ с `forget` забывает прямоугольник — окно открывается, как без зоны.
-    fn answered(&mut self, zone: Zone, reply: Result<Rect, Refusal>) -> (bool, Option<String>) {
+    fn answered(&mut self, zone: Zone, reply: Result<Rect, Refusal>, screens: &[Screen]) -> (bool, Option<String>) {
         if self.zone != Some(zone) {
             return (false, None);
         }
@@ -117,6 +126,7 @@ impl Slot {
         match reply {
             Ok(rect) => {
                 self.rect = Some(rect);
+                self.away = None;
                 self.logged.clear();
                 (moves, None)
             }
@@ -124,11 +134,22 @@ impl Slot {
                 if forget {
                     self.rect = None;
                 }
+                if reason.contains(NOT_CONNECTED) {
+                    self.away = Some(screens.to_vec());
+                }
                 let news = reason != self.logged;
                 self.logged.clone_from(&reason);
                 (false, news.then_some(reason))
             }
         }
+    }
+
+    /// Прямоугольник, годный на этих мониторах.
+    fn rect_on(&self, screens: &[Screen]) -> Option<Rect> {
+        if self.away.as_deref() == Some(screens) {
+            return None;
+        }
+        self.rect.filter(|&rect| on_monitor(rect, screens))
     }
 }
 
@@ -222,7 +243,8 @@ fn fetch(port: u16, (monitor, position): Zone) -> Result<Rect, Refusal> {
 
 fn apply(app: &tauri::AppHandle, i: usize, zone: Zone, reply: Result<Rect, Refusal>) {
     let Some(zones) = app.try_state::<Zones>() else { return };
-    let (moves, log) = zones.0.lock().unwrap()[i].answered(zone, reply);
+    let screens = screens(app);
+    let (moves, log) = zones.0.lock().unwrap()[i].answered(zone, reply, &screens);
     if let Some(reason) = log {
         ccfzf_log!("zone {}-{}: {reason}", zone.0, zone.1);
     }
@@ -242,16 +264,23 @@ fn apply(app: &tauri::AppHandle, i: usize, zone: Zone, reply: Result<Rect, Refus
     crate::apply_scrim(app, crate::current_fullscreen(app));
 }
 
-/// Где окну сейчас место: галка включена, менеджер ответил, центр на живом мониторе.
+/// Где окну сейчас место: галка включена, менеджер ответил, монитор зоны на месте.
 pub fn rect_for(app: &tauri::AppHandle, win: Win) -> Option<Rect> {
-    let rect = app.try_state::<Zones>()?.0.lock().unwrap()[index(win)?].rect?;
-    let monitors: Vec<_> = app
-        .available_monitors()
-        .ok()?
+    let i = index(win)?;
+    let zones = app.try_state::<Zones>()?;
+    // Без прямоугольника мониторы не спрашиваем.
+    zones.0.lock().unwrap()[i].rect?;
+    let screens = screens(app);
+    let rect = zones.0.lock().unwrap()[i].rect_on(&screens);
+    rect
+}
+
+fn screens(app: &tauri::AppHandle) -> Vec<Screen> {
+    app.available_monitors()
+        .unwrap_or_default()
         .iter()
         .map(|m| (m.position().x, m.position().y, m.size().width, m.size().height))
-        .collect();
-    on_monitor(rect, &monitors).then_some(rect)
+        .collect()
 }
 
 /// Поставить окно видимым краем на зону: клиент и есть видимое, поэтому из угла
@@ -320,6 +349,7 @@ mod tests {
             assert!(forget(code, ""), "{code}");
         }
         assert!(forget(200, "<html>"));
+        assert!(forget(404, r#"{"error":"zone 1-3 is not in the FancyZones layout of monitor 1 (zones 1..2)"}"#));
         for code in [302, 500, 502, 503] {
             assert!(!forget(code, ""), "{code}");
         }
@@ -343,13 +373,13 @@ mod tests {
         assert!(!slot.set_zone(None));
         assert!(slot.set_zone(Some((1, 1))));
         assert!(!slot.set_zone(Some((1, 1))), "сохранение чужой настройки окно не двигает");
-        assert_eq!(slot.answered((1, 1), Ok(RECT)), (true, None));
+        assert_eq!(slot.answered((1, 1), Ok(RECT), &[]), (true, None));
         assert_eq!(slot.rect, Some(RECT));
         // Вопрос после показа: перетащенное руками окно остаётся.
-        assert_eq!(slot.answered((1, 1), Ok(RECT)), (false, None));
+        assert_eq!(slot.answered((1, 1), Ok(RECT), &[]), (false, None));
         assert!(slot.set_zone(Some((1, 2))));
         assert_eq!(slot.rect, None, "прямоугольник прежней зоны новой не годится");
-        assert_eq!(slot.answered((1, 1), Ok(RECT)), (false, None), "ответ про прежнюю зону");
+        assert_eq!(slot.answered((1, 1), Ok(RECT), &[]), (false, None), "ответ про прежнюю зону");
         assert_eq!(slot.rect, None);
         assert!(slot.set_zone(None));
     }
@@ -358,11 +388,11 @@ mod tests {
     fn a_silent_manager_keeps_the_last_rect() {
         let mut slot = Slot::default();
         slot.set_zone(Some((1, 1)));
-        slot.answered((1, 1), Ok(RECT));
+        slot.answered((1, 1), Ok(RECT), &[]);
         let down = || Err(Refusal { reason: "no connection".to_string(), forget: false });
-        assert_eq!(slot.answered((1, 1), down()), (false, Some("no connection".to_string())));
+        assert_eq!(slot.answered((1, 1), down(), &[]), (false, Some("no connection".to_string())));
         assert_eq!(slot.rect, Some(RECT));
-        assert_eq!(slot.answered((1, 1), down()), (false, None));
+        assert_eq!(slot.answered((1, 1), down(), &[]), (false, None));
         assert_eq!(slot.rect, Some(RECT));
     }
 
@@ -370,13 +400,34 @@ mod tests {
     fn a_refusal_drops_the_rect_and_is_logged_once() {
         let mut slot = Slot::default();
         slot.set_zone(Some((1, 1)));
-        slot.answered((1, 1), Ok(RECT));
+        slot.answered((1, 1), Ok(RECT), &[]);
         let gone = || Err(Refusal { reason: "status 404".to_string(), forget: true });
-        assert_eq!(slot.answered((1, 1), gone()), (false, Some("status 404".to_string())));
+        assert_eq!(slot.answered((1, 1), gone(), &[]), (false, Some("status 404".to_string())));
         assert_eq!(slot.rect, None);
-        assert_eq!(slot.answered((1, 1), gone()), (false, None));
-        slot.answered((1, 1), Ok(RECT));
-        assert_eq!(slot.answered((1, 1), gone()).1, Some("status 404".to_string()), "после удачи — снова");
+        assert_eq!(slot.answered((1, 1), gone(), &[]), (false, None));
+        slot.answered((1, 1), Ok(RECT), &[]);
+        assert_eq!(slot.answered((1, 1), gone(), &[]).1, Some("status 404".to_string()), "после удачи — снова");
+    }
+
+    /// Монитор вернётся — первый же показ должен встать в зону, а не второй.
+    #[test]
+    fn a_disconnected_monitor_keeps_the_rect_for_its_return() {
+        let left = (-1080, -534, 1080, 1920);
+        let main = (0, 0, 3840, 2160);
+        // Сосед, которого Windows подвинула на освободившиеся координаты.
+        let moved = (-1080, -534, 2560, 1440);
+        let body = r#"{"ok":false,"error":"monitor 1 is not connected or unknown to FancyZones (connected: 2)"}"#;
+        let mut slot = Slot::default();
+        slot.set_zone(Some((1, 1)));
+        slot.answered((1, 1), Ok(RECT), &[main, left]);
+        assert_eq!(slot.rect_on(&[main, left]), Some(RECT));
+        slot.answered((1, 1), rect_of(404, body), &[main, moved]);
+        assert_eq!(slot.rect_on(&[main, moved]), None, "чужой монитор на тех же координатах");
+        assert_eq!(slot.rect_on(&[main]), None);
+        assert_eq!(slot.rect_on(&[main, left]), Some(RECT), "вернулся — в зону с первого показа");
+        // Обрыв связи после отказа отключённый монитор не возвращает.
+        slot.answered((1, 1), Err(Refusal { reason: "no connection".to_string(), forget: false }), &[main]);
+        assert_eq!(slot.rect_on(&[main, moved]), None);
     }
 
     /// Без человека трей менеджера о непрочитанных не спрашивает, а зона нужна и
