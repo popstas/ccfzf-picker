@@ -107,6 +107,14 @@ messages windows are Windows only.
   selected. The selection then follows that row when the list is refreshed or
   re-sorted (without the setting it stays at the same position). `Esc` and the
   list hotkey close it as usual.
+- With **Reopen after restart** (General for the list, `listReopen`; Answers for
+  Answer, `answersReopen`; both off by default and only together with the “keep
+  open” setting of the same window) a window that was open when the picker was
+  restarted, or the computer rebooted, opens again on start: with the same pin,
+  without taking the focus and without dimming the desktop, in its fixed zone if
+  it has one (otherwise in the usual place; a window moved by hand is not
+  remembered). A window closed before the restart stays closed. On Windows and
+  macOS; the ask, view and messages windows are not reopened.
 - Without pin, moving the focus to another application hides all the picker's
   windows; switching between the picker's own windows hides none. With pin none
   is hidden; “until closed” lasts until the last window is closed.

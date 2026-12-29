@@ -261,6 +261,9 @@
         { id: 'hideOnBlur', label: 'Hide the window when it loses focus', type: 'bool', default: true },
         { id: 'listPersistent', label: 'Keep the list open after opening a session', type: 'bool', default: false,
           hint: 'Esc and the hotkey still close it.' },
+        { id: 'listReopen', label: 'Reopen after restart', type: 'bool', default: false,
+          hint: 'Opens the list again without taking focus, if it was open. '
+            + 'Needs “Keep the list open after opening a session”.' },
         { id: 'listZoneOpen', label: 'Open in a fixed zone', type: 'bool', default: false, os: 'windows',
           hint: ZONE_HINT },
         { id: 'listZone', label: 'Zone (monitor-position)', type: 'text', zone: true, default: '1-1', os: 'windows' },
@@ -518,6 +521,9 @@
           default: false,
           hint: 'Answers mode stays on a “nobody is waiting” panel and shows a new question by itself; '
             + 'Esc closes it. “Close the window” after sending still closes.' },
+        { id: 'answersReopen', label: 'Reopen after restart', type: 'bool', default: false,
+          hint: 'Opens the window again without taking focus, if it was open. '
+            + 'Needs “Keep the window open when nobody is waiting”.' },
         { id: 'answersZoneOpen', label: 'Open in a fixed zone', type: 'bool', default: false, os: 'windows',
           hint: ZONE_HINT },
         { id: 'answersZone', label: 'Zone (monitor-position)', type: 'text', zone: true, default: '1-2', os: 'windows' },

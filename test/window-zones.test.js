@@ -33,7 +33,7 @@ test('зона принимается с -, : и запятой, мусор — 
 
 test('поля стоят рядом с persistent-галками и только на Windows', () => {
   const ids = page => PAGES.find(p => p.id === page).fields.map(f => f.id);
-  const after = (page, id) => ids(page).slice(ids(page).indexOf(id) + 1, ids(page).indexOf(id) + 3);
+  const after = (page, id) => ids(page).slice(ids(page).indexOf(id) + 2, ids(page).indexOf(id) + 4);
   assert.deepStrictEqual(after('general', 'listPersistent'), ['listZoneOpen', 'listZone']);
   assert.deepStrictEqual(after('answers', 'answersPersistent'), ['answersZoneOpen', 'answersZone']);
   const fields = PAGES.flatMap(p => p.fields || []).filter(f => /Zone(Open)?$/.test(f.id));
