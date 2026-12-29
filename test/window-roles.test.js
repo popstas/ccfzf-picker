@@ -77,7 +77,7 @@ test('Answer из списка: просьба открыть окно, кадр
 test('`/a` в поиске списка: окно Answer и пустая строка поиска', () => {
   const { list, invoke } = calls();
   const ctx = run({
-    ROLE: 'picker', invoke, active: 3, selectionReset: false, CONFIG: {}, search: { value: '/a ' },
+    ROLE: 'picker', invoke, active: 3, selectionReset: false, searchHides: () => true, paintSearch: () => {}, CONFIG: {}, search: { value: '/a ' },
     shownModeAndQuery: () => ({ mode: ctx.search.value.startsWith('/a') ? 'answers' : 'sessions', query: '' }),
     regroup: () => {},
   }, 'onSearchInput', 'openAnswers');
@@ -148,7 +148,7 @@ test('показ: список начинает с чистой строки, as
       active: 5, selectionReset: false, activePanel: 'x', hoverProjectCwd: 'x', message: {},
       document: { body: { classList: { remove: noop } } },
       invoke: () => Promise.resolve(), applyUsage: noop, paintUsage: noop, closeMenu: noop, closeInfo: noop, lettersFeed: { refresh: noop, stop: noop }, lettersPop: { leave: noop },
-      closeKeys: noop, advanceSnoozeNow: () => false, render: noop, refreshBell: noop,
+      closeKeys: noop, advanceSnoozeNow: () => false, render: noop, refreshBell: noop, paintSearch: noop,
       reloadUi: () => done.push('ui'),
     }, 'beginShow');
     ctx.beginShow();

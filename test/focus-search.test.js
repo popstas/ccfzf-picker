@@ -1,4 +1,5 @@
-// `/` возвращает фокус в строку поиска — и только когда его там нет.
+// `/` показывает спрятанную строку поиска, а на видимой возвращает в неё фокус —
+// и только когда его там нет. Само показывание — в search-line.test.js.
 //
 // Обработчик клавиш висит на document, поэтому клавиши работают всегда, а
 // набранный текст уходит туда, где фокус. Клик по строке списка, по заголовку
@@ -51,11 +52,14 @@ test('каретка встаёт в конец, а не выделяет наб
   assert.ok(focus('').calls.includes('caret:0:0'));
 });
 
-test('ветка `/` срабатывает только при фокусе вне поля', () => {
+/** Ветка `/` основного обработчика. */
+const BRANCH = () => SESSIONS_HTML.match(/if \(\(e\.key === '\/'[\s\S]*?\n {4}\}/);
+
+test('ветка `/` на видимой строке срабатывает только при фокусе вне поля', () => {
   // Обязательное условие, а не осторожность: `/` начинает все пять префиксов
   // режимов, и перехватывай ветка его безусловно — набрать `/p` стало бы
   // нечем вовсе.
-  const branch = SESSIONS_HTML.match(/if \(e\.key === '\/'[\s\S]*?\n {4}\}/);
+  const branch = BRANCH();
   assert.ok(branch, 'ветки `/` нет в обработчике');
   assert.match(branch[0], /document\.activeElement !== search/,
     'ветка не спрашивает про фокус — `/p` станет не набрать');
@@ -66,7 +70,7 @@ test('ветка `/` срабатывает только при фокусе в�
 test('`/` с модификаторами не перехватывается', () => {
   // Ctrl+/ и Alt+/ человек вправе назначить своему действию: isReserved
   // занимает за окном только форму «один Ctrl или Cmd плюс буква».
-  const branch = SESSIONS_HTML.match(/if \(e\.key === '\/'[\s\S]*?\n {4}\}/)[0];
+  const branch = BRANCH()[0];
   assert.match(branch, /!\(e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey\)/,
     'ветка съест и комбинации с модификаторами');
 });
@@ -90,5 +94,5 @@ test('справочник называет клавишу и её услови�
   const rows = buildKeyReference({ trackerHere: true }).flatMap(s => s.rows);
   const slash = rows.find(r => r.key === '/');
   assert.ok(slash, '`/` не попал в справочник');
-  assert.strictEqual(slash.label, 'Back to the search box (when it is not focused)');
+  assert.strictEqual(slash.label, 'Show the search line or go back to it');
 });

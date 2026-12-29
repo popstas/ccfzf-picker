@@ -1,4 +1,4 @@
-// Esc: сначала стереть строку поиска, и только на пустой — погасить окно.
+// Esc: сначала стереть и убрать строку поиска, и только на спрятанной — погасить окно.
 //
 // Режим пикера живёт префиксом в самой строке (`/p`, `/h`, `/s`), то есть
 // выйти из режима — это стереть текст. Пока Esc гасил окно сразу, самая
@@ -24,24 +24,31 @@ function sourceOf(name) {
   return found[0];
 }
 
-/** Прогнать настоящую onEscape с названной строкой поиска. */
-function press(value) {
+/** Прогнать настоящую onEscape с названной строкой поиска, открытой или спрятанной. */
+function press(value, searchOpen = value !== '') {
   const calls = [];
   const ctx = {
     invoke: (cmd) => { calls.push(cmd); return Promise.resolve(); },
     search: { value },
+    searchOpen,
     onSearchInput: () => { calls.push('onSearchInput'); },
   };
   vm.createContext(ctx);
-  vm.runInContext(`${sourceOf('onEscape')}\nonEscape();`, ctx, { filename: 'sessions.html' });
-  return { calls, value: ctx.search.value };
+  vm.runInContext(`${sourceOf('closeSearch')}\n${sourceOf('onEscape')}\nonEscape();`, ctx, { filename: 'sessions.html' });
+  return { calls, value: ctx.search.value, searchOpen: ctx.searchOpen };
 }
 
-test('на пустой строке Esc гасит пикер, как и раньше', () => {
-  // Свежепоказанное окно всегда такое: beginShow чистит строку. Ломать этот
+test('на спрятанной строке Esc гасит пикер', () => {
+  // Свежепоказанное окно всегда такое: beginShow прячет строку. Ломать этот
   // случай нельзя — Esc на открытом пикере закрывает его одним нажатием.
   const { calls } = press('');
   assert.deepStrictEqual(calls, ['hide_picker']);
+});
+
+test('пустая открытая строка убирается, а окно остаётся', () => {
+  const { calls, searchOpen } = press('', true);
+  assert.strictEqual(searchOpen, false);
+  assert.ok(!calls.includes('hide_picker'), `окно погасло: ${calls.join(', ')}`);
 });
 
 test('непустая строка стирается, а окно остаётся', () => {
@@ -83,5 +90,5 @@ test('справочник обещает обе роли Esc, а не одну'
   const rows = buildKeyReference({ trackerHere: true }).flatMap(s => s.rows);
   const esc = rows.find(r => r.key === 'Esc');
   assert.ok(esc, 'Esc пропал из справочника');
-  assert.strictEqual(esc.label, 'Clear the search, then hide the picker');
+  assert.strictEqual(esc.label, 'Clear and hide the search, then hide the picker');
 });

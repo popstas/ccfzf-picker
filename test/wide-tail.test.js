@@ -149,7 +149,7 @@ test('новый показ окна закрывает многоточие', (
     invoke: () => Promise.resolve(), applyUsage: noop, paintUsage: noop,
     document: { body: { classList: { remove: noop } } }, search: { focus: noop, select: noop },
     advanceSnoozeNow: () => false, render: () => { assert.strictEqual(ctx.openTails.size, 0); },
-    rows: [1], error: '', message: {}, refreshBell: noop,
+    rows: [1], error: '', message: {}, refreshBell: noop, paintSearch: noop,
   });
   ctx.beginShow();
   assert.strictEqual(ctx.openTails.size, 0);

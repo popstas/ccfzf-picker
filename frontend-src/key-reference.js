@@ -44,11 +44,10 @@
     // справочника читаются как «клавиша — что делает», и две записи про Esc
     // выглядели бы двумя разными клавишами. Порядок в строке — порядок
     // срабатывания.
-    { key: 'Esc', label: 'Clear the search, then hide the picker' },
-    // Оговорка «when it is not focused» не для полноты: без неё строка
-    // обещала бы, что `/` — команда всегда, а в поле поиска это обычный знак,
-    // с которого начинаются префиксы режимов.
-    { key: '/', label: 'Back to the search box (when it is not focused)' },
+    { key: 'Esc', label: 'Clear and hide the search, then hide the picker' },
+    // Обе роли: спрятанную строку `/` показывает, на видимой возвращает фокус.
+    // В самом поле это обычный знак, с которого начинаются префиксы режимов.
+    { key: '/', label: 'Show the search line or go back to it' },
     { key: '*words', label: 'Search what was said in Claude sessions (3+ characters)' },
     { key: 'F1 or ^?', label: 'This list' },
     { key: 'Shift+click', label: 'Mark seen or unread' },

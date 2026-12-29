@@ -32,7 +32,7 @@
     'sort-control': 'status.sort', 'tree-button': 'status.tree', 'wide-button': 'status.wide',
     'pin-button': 'status.pin', 'child-rows-button': 'status.child-rows', 'bell-button': 'status.bell',
     'settings-button': 'status.settings', 'keys-button': 'status.keys', 'cards-button': 'status.cards',
-    'chat-button': 'chat.open',
+    'chat-button': 'chat.open', 'search-button': 'status.search',
   };
 
   /** Галки `TOGGLE_CHECKS` страницы: ключ и подпись. */
@@ -85,11 +85,11 @@
     f('list.tab-project', 'Tab: name the project'), f('list.fold', 'Fold a section or group'),
     f('list.drag', 'Drag sections'), f('list.child-dot', 'Child dot click'),
     f('list.waiting-line', 'Waiting sessions line'), f('list.click-answer', 'Answer by a click on a row'),
-    f('list.answers-key', 'Answers from the list (^R)'), f('list.focus-search', '/ back to search'),
+    f('list.answers-key', 'Answers from the list (^R)'), f('list.focus-search', '/ show or return to search'),
     f('list.move-block', 'Move between blocks (wide view)'), f('window.resize', 'Resize with Alt+arrows'),
 
     f('status.sort', 'Sort'), f('status.tree', 'Tree view'), f('status.wide', 'Wide view'),
-    f('status.pin', 'Pin window'), f('status.child-rows', 'Child rows'), f('status.bell', 'Bell'), f('status.cards', 'Card view'),
+    f('status.search', 'Search button'), f('status.pin', 'Pin window'), f('status.child-rows', 'Child rows'), f('status.bell', 'Bell'), f('status.cards', 'Card view'),
     f('status.settings', 'Settings', true), f('status.keys', 'Keyboard shortcuts', true),
     ...Object.entries(TOGGLES).filter(([key]) => key !== 'showTerminalIcon')
       .map(([key, label]) => f(toggleFeature(key), `Checkbox: ${label}`)),

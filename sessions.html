@@ -31,6 +31,9 @@
             border: none; border-bottom: 1px solid var(--border); outline: none;
             flex: 0 0 auto;
         }
+        /* Строка поиска списка спрятана (`paintSearch`). Не `display: none`: поле
+           обязано оставаться в фокусе, иначе набирать некуда. */
+        body.search-hidden #search { height: 0; padding: 0; border: 0; opacity: 0; }
         #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 0; }
         /* Панель режима ответов (`/a`, picker-answers.js) — на месте списка:
            вопросы показываются целиком, окна сессии за пикером не видно. */
@@ -247,7 +250,7 @@
         body.ask { border-radius: 4px; }
         body.ask > :is(#search, #list, #answers, #message, #statusline) { display: none !important; }
         /* Окно Answer списка не показывает — и кнопки про список в нём мертвы. */
-        body.answers-window :is(#sort-control, #status-checks, #wide-button, #tree-button, #child-rows-button, #chat-button, #cards-button, #usage-block) { display: none !important; }
+        body.answers-window :is(#sort-control, #status-checks, #search-button, #wide-button, #tree-button, #child-rows-button, #chat-button, #cards-button, #usage-block) { display: none !important; }
         #ask { display: flex; flex: 1 1 auto; min-height: 0; font-size: 14px; line-height: 1.45; }
         #ask[hidden], #ask-err[hidden], #ask-menu[hidden], #ask-presets[hidden] { display: none; }
         #ask-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
@@ -583,9 +586,9 @@
            по классу, и первым span'ом в статуслайне идёт переключатель
            сортировки.) */
         .icon-button { cursor: pointer; padding: 0 2px; }
-        /* Ряд кнопок прижимает вправо первая из них. Появится кнопка левее `?` —
-           отступ переезжает на неё. */
-        #keys-button { margin-left: auto; }
+        /* Ряд кнопок прижимает вправо первая из них — лупа. В окне Answer её нет,
+           и первой там остаётся `?`. */
+        #search-button, body.answers-window #keys-button { margin-left: auto; }
         /* Подсветка при наведении — у всех трёх. Раньше её не было у
            шестерёнки: ряд из одной кнопки не выглядел рядом, а в ряду из трёх
            неподсвеченная читалась бы как нерабочая. */
@@ -593,10 +596,10 @@
         /* Включённый широкий режим: кнопка светлее ряда. Состояние показано
            цветом, а не вторым глифом, — чем меньше разных знаков, тем меньше
            шансов на квадратик-заглушку в чужом системном шрифте. */
-        #wide-button.on, #tree-button.on, #child-rows-button.on, #bell-button.on, #pin-button.on, #cards-button.on { color: var(--fg-strong); }
+        #wide-button.on, #tree-button.on, #child-rows-button.on, #bell-button.on, #pin-button.on, #cards-button.on, #search-button.on { color: var(--fg-strong); }
         /* Рисунок в ряду знаков: опускается к базовой линии соседних глифов,
            иначе стоял бы выше `⛶` и `⚙`. */
-        #tree-button svg, #child-rows-button svg, #bell-button svg, #pin-button svg, #cards-button svg, #chat-button svg { vertical-align: -2px; }
+        #tree-button svg, #child-rows-button svg, #bell-button svg, #pin-button svg, #cards-button svg, #chat-button svg, #search-button svg { vertical-align: -2px; }
         /* Кнопка вида: в списке — карточки, в карточках — строки. Сортировка в
            карточках по дате создания, переключатель прячется. */
         #cards-button .cv-list, #cards-button.on .cv-cards { display: none; }
@@ -1537,8 +1540,10 @@
        расходиться в именах ключей. -->
   <span class="status-checks" id="status-checks"></span>
   <!-- Кнопки одним рядом, прижатым вправо. Прижимает первая из них
-       (`#keys-button`, см. стили), и вставленной правее неё кнопке ничего
+       (`#search-button`, см. стили), и вставленной правее неё кнопке ничего
        гасить не нужно — один раз это уже чуть не стоило дыры во всю ширину. -->
+  <!-- Показать и спрятать строку поиска. Подсветку ставит paintSearch. -->
+  <span id="search-button" class="icon-button" title="Search (/)"><svg class="icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="M10.2 10.2L14 14"/></svg></span>
   <span id="keys-button" class="icon-button" title="Keyboard shortcuts (F1 or Ctrl+?)"><span class="icon">?</span></span>
   <!-- Подпись и подсветку ставит paintToggles: режим переключается ещё и из
        окна настроек (событие `ui-changed`), и покрась мы кнопку по клику, она
@@ -2439,6 +2444,7 @@ let commentRow = null;
   const sortControl = document.getElementById('sort-control');
   const sortLabel = document.getElementById('sort-label');
   const statusChecks = document.getElementById('status-checks');
+  const searchButton = document.getElementById('search-button');
   const settingsButton = document.getElementById('settings-button');
   const wideButton = document.getElementById('wide-button');
   const pinButton = document.getElementById('pin-button');
@@ -7350,16 +7356,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * Список, оставшийся после открытия из него (`listPersistent`): следующий
-   * запрос не должен дописаться к старому. Поиск пуст, `^K` закрыто, выбрана та
-   * же строка; ушла из списка вместе с запросом — первая. Зовут `makeWay` и Rust
+   * запрос не должен дописаться к старому. Поиск пуст и спрятан, `^K` закрыто,
+   * выбрана та же строка; ушла из списка вместе с запросом — первая. Зовут `makeWay` и Rust
    * (`picker-kept`: Answer, настройки, хоткеи раскладок и проектов).
    */
   function clearAfterOpen() {
     closeMenu();
-    if (!search.value) return;
+    // Пустая открытая строка убирается тоже, а список пересчитывать незачем.
+    if (!search.value) {
+      searchOpen = false;
+      paintSearch();
+      return;
+    }
     const key = selectionKey(rows[active]);
-    search.value = '';
-    onSearchInput();
+    closeSearch();
     const at = key ? rows.findIndex(row => selectionKey(row) === key) : -1;
     if (at < 0) return;
     active = at;
@@ -7819,6 +7829,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       openAnswers(null, { focusOnly: true });
       shown = shownModeAndQuery();
     }
+    // Что вписано — руками или программой, — то и открывает строку: стёртая
+    // Backspace-ом остаётся на месте до Esc или лупы.
+    if (search.value && searchHides()) searchOpen = true;
+    paintSearch();
     if (shown.mode === 'transcripts' && CONFIG.sshHost) transcriptSearch.input(shown.query);
     regroup();
   }
@@ -7842,10 +7856,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (index < 0) {
       const row = window.SessionGroups.labelSessions(rowsOf(lastState)).find(r => r.id === id);
       if (row) {
+        const open = searchOpen;
         search.value = row.label;
         onSearchInput();
         index = at();
-        if (index < 0) { search.value = ''; onSearchInput(); }
+        // Имя не помогло — строка возвращается, какой была.
+        if (index < 0) { searchOpen = open; search.value = ''; onSearchInput(); }
       }
     }
     if (index < 0) return showNotice('Session is not in the list');
@@ -7917,7 +7933,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Esc: сначала очистить строку поиска, и только на пустой — погасить окно.
+   * Esc: сначала очистить и убрать строку поиска, и только на спрятанной — погасить окно.
    *
    * Режим живёт префиксом в самой строке (`/p`, `/h`, `/s`), то есть выйти из
    * режима — это стереть текст. Гасил бы Esc окно сразу, единственным способом
@@ -7926,23 +7942,55 @@ const infoBackdrop = document.getElementById('info-backdrop');
    *
    * Очистка одношаговая — вместе с префиксом, а не «сначала текст, потом
    * префикс»: выход из `/p foo` тремя нажатиями читался бы как заедание
-   * клавиши. Отсюда и обещание в справочнике: два нажатия, не больше.
+   * клавиши. Отсюда и обещание в справочнике: два нажатия, не больше. Открытая
+   * пустая строка убирается так же.
    *
    * Зовётся та же onSearchInput, что и при правке строки руками. Без неё
    * `active` и `selectionReset` остались бы от прежнего запроса, и выбор
    * повис бы на строке, которой в новом списке нет.
    *
-   * На свежепоказанном окне строка пуста (`beginShow`), так что первый же Esc
-   * после открытия гасит пикер. Кроме показа по имени из Answer со спрятанной
-   * строкой: `selectSession` вписывает имя в поиск, и первый Esc чистит его.
+   * На свежепоказанном окне строки нет (`beginShow`), так что первый же Esc
+   * после открытия гасит пикер. Кроме показа по имени из Answer:
+   * `selectSession` вписывает имя в поиск, и первый Esc чистит его.
    */
   function onEscape() {
-    if (search.value) {
-      search.value = '';
-      onSearchInput();
+    if (search.value || searchOpen) {
+      closeSearch();
       return;
     }
     invoke('hide_picker');
+  }
+
+  /** Строку позвали: `/`, лупой или текстом в ней. Сбрасывает `beginShow`. */
+  let searchOpen = false;
+
+  /** Прячется только строка списка на компьютере: в Answer и на телефоне она всегда на месте. */
+  function searchHides() {
+    return ROLE === 'picker' && !onPhone();
+  }
+
+  /** Непустой запрос спрятанным не бывает, открыли строку или нет. */
+  function searchShown() {
+    return !searchHides() || searchOpen || search.value !== '';
+  }
+
+  function paintSearch() {
+    const shown = searchShown();
+    document.body.classList.toggle('search-hidden', !shown);
+    searchButton.classList.toggle('on', shown);
+  }
+
+  function closeSearch() {
+    searchOpen = false;
+    search.value = '';
+    onSearchInput();
+  }
+
+  /** Лупа в статуслайне. */
+  function toggleSearch() {
+    if (searchShown()) closeSearch();
+    else { searchOpen = true; paintSearch(); }
+    focusSearch();
   }
 
   function closeMenu() {
@@ -10195,7 +10243,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       return;
     }
-    // `/` возвращает фокус в поиск — и только тогда, когда его там нет.
+    // `/` показывает спрятанную строку поиска пустой, а на видимой возвращает в
+    // неё фокус — и только тогда, когда его там нет.
     //
     // Обработчик клавиш висит на document, поэтому клавиши работают всегда, а
     // набранный текст уходит туда, где фокус. Клик по строке списка, по
@@ -10203,23 +10252,28 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // после этого проваливается в никуда, без единого признака, что что-то не
     // так. `/` — выход из этого состояния.
     //
-    // Проверка фокуса обязательна, и это не осторожность: `/` начинает все
-    // пять префиксов режимов (`/l`, `/r`, `/h`, `/p`, `/s`), и перехватывай
+    // Проверка фокуса на видимой строке обязательна, и это не осторожность: `/`
+    // начинает все пять префиксов режимов (`/l`, `/r`, `/h`, `/p`, `/s`), и перехватывай
     // ветка его безусловно — набрать `/p` стало бы нечем вовсе. Та же цена,
     // за которую `seen` уехал с `^V` на `^D`, и та же, по которой справочник
     // открывает F1, а не `?`.
     //
     // Символ при этом в строку не попадает (`preventDefault`): `/` здесь —
-    // команда «вернись в поиск», а не ввод. Иначе нажатие поверх набранного
-    // «foo» дало бы «foo/» — мусор, которого человек не просил.
+    // команда, а не ввод. Иначе нажатие поверх набранного «foo» дало бы
+    // «foo/» — мусор, которого человек не просил.
+    // `e.code` — та же клавиша в русской раскладке, где она даёт точку; только
+    // на спрятанной строке, в видимой точку набирают.
     // Режим ответов перехватывает свои клавиши раньше поиска: буквы и цифры —
     // ответ, а не запрос, Esc — назад к списку, Tab — соседняя ждущая. Ctrl-
     // сочетания (`^K` и соседи) режим не трогает.
     if (answersKeydown(e)) return;
-    if (e.key === '/' && !(e.ctrlKey || e.metaKey || e.altKey)
-      && document.activeElement !== search) {
+    const shown = searchShown();
+    if ((e.key === '/' || (!shown && !e.shiftKey && e.code === 'Slash'))
+      && !(e.ctrlKey || e.metaKey || e.altKey)
+      && (!shown || document.activeElement !== search)) {
       e.preventDefault();
       globalThis.used?.('list.focus-search');
+      if (!shown) { searchOpen = true; paintSearch(); }
       focusSearch();
       return;
     }
@@ -10393,6 +10447,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (!staleFound()) choose({ noAutoplace: window.OpenTransport.noAutoplaceWanted(e) });
     }
     else if (e.key === 'Escape') { e.preventDefault(); onEscape(); }
+    // Строка спрятана, а фокус ушёл с поля (клик по строке, по галке): поле
+    // берёт его в этом же keydown, и знак вписывается сам. Пробел остаётся тому,
+    // что под фокусом, — им переключают галку.
+    else if (e.key.length === 1 && e.key !== ' ' && !(e.ctrlKey || e.metaKey || e.altKey)
+      && !searchShown() && document.activeElement !== search) focusSearch();
   });
 
   // Движение мыши переносит обычное выделение `active` на строку под курсором,
@@ -10592,6 +10651,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (e.target === keysBackdrop) closeKeys();
   });
 
+  searchButton.addEventListener('click', toggleSearch);
+
   // Клик по `?` не должен всплывать до statusline: там висит смена сортировки,
   // и открытие справочника заодно крутило бы её.
   keysButton.addEventListener('click', (e) => {
@@ -10630,7 +10691,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     document.body.classList.remove('shift');
     if (ROLE === 'picker') {
       selectLater = '';
+      searchOpen = false;
       search.value = '';
+      paintSearch();
       active = 0;
       selectionReset = true;
       // Панель прошлого показа забывается: её может уже не быть на экране, а
@@ -10802,6 +10865,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Строка поиска здесь держит только префикс режима: стирать её некуда.
       search.readOnly = true;
     }
+    // Первый кадр списка — уже без строки поиска.
+    paintSearch();
     const { getCurrentWindow } = window.__TAURI__.window;
 
     // До первого опроса: без отметок список показал бы всё непрочитанным, и
