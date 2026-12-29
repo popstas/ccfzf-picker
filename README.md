@@ -253,7 +253,7 @@ and a session opens in the terminal of your choice.
   last answer: the steps and how long they took against the first forecast and by
   how much (`1.7× faster`) — hover the line, or tap it on the phone, for plan and
   fact step by step — then the time
-  (work, waiting for you, idle), the cost with the child sessions, the PRs as
+  (work, waiting for you, idle, and what was lost in the deploy queue), the cost with the child sessions, the PRs as
   links, who made the decisions, the review rounds and the models. A row with no
   data is left out. **Task summary** on the Answers settings tab turns it off
   (on by default). Also on the phone. Needs `claude-wt task summary` from a recent
