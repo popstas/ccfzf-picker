@@ -43,13 +43,14 @@ a Mac). Tabs on the left, the page on the right.
   your call.
   `answer` exists for `id` (off by default), `context`, `cache`, `prompts` (they
   start with the value `list` had when you upgraded), `last turn age`,
-  `autopilot`, `letters`, `last letter` and `steps` (on); it lives in `ui.json`
-  next to `list`.
+  `autopilot`, `letters`, `last letter`, `steps` and `step text` (on); it lives
+  in `ui.json` next to `list`.
   `steps` is the [steps of the task](interface.md#steps-of-the-task): the bar
   under a session (`list`) and the line with their names in Answer (`answer`),
-  both on. `step text` (`showStepText`, `list` only, on) is the
-  [step line](interface.md#steps-of-the-task) under the session name: current
-  step, share done, time and forecast. It does not depend on `steps`.
+  both on. `step text` (`showStepText`) is the
+  [step line](interface.md#steps-of-the-task): current step, share done, time and
+  forecast — under the session name (`list`) and under the Answer segments
+  (`answer`), both on. It does not depend on `steps`.
   `letters` and `last letter` (Windows only) are the
   [envelopes and the last-letter line](interface.md#letters-in-the-list); both
   are on in `list` and `answer`. Under the table, **Show letters in the list for,
