@@ -1645,3 +1645,42 @@ test('значок автопилота — только при autopilot: true'
   assert.ok(!/\bid=|url\(#/.test(html), html);
   for (const s of [{ autopilot: false }, {}, { autopilot: 'yes' }, null]) assert.strictEqual(autopilotNameHtml(s), '');
 });
+
+// ── Значок telegram-connect у имени (поле `telegram` от ccfzf) ──────────────
+
+test('значок telegram: самолётик 13px цветом подписи, без поля — пусто', () => {
+  const { telegramNameHtml } = require('../frontend-src/session-glyph');
+  const html = telegramNameHtml({ telegram: { title: 'Анна Тестова', chat: '@anna_test', topic: null } });
+  assert.match(html, /^<span class="tgname" title="[^"]*"><svg [^>]*aria-hidden="true"><path d="M16\.906 7\.224/, html);
+  assert.ok(html.includes('viewBox="5.2 5.8 13.6 13.6"'), html);
+  assert.ok(html.includes('width="13" height="13" fill="currentColor"'), html);
+  assert.ok(!/#[0-9a-f]{3,8}\b/i.test(html), html);
+  // Значков на странице несколько: id внутри svg повторился бы.
+  assert.ok(!/\bid=|url\(#/.test(html), html);
+  for (const s of [{ telegram: null }, {}, null]) assert.strictEqual(telegramNameHtml(s), '');
+});
+
+test('подсказка значка telegram: название, логин в скобках и топик', () => {
+  const { telegramNameHtml } = require('../frontend-src/session-glyph');
+  const tip = (title, chat, topic = null) =>
+    telegramNameHtml({ telegram: { title, chat, topic } }).match(/title="([^"]*)"/)[1];
+  assert.strictEqual(tip('Анна Тестова', '@anna_test'), 'Telegram: Анна Тестова (@anna_test)');
+  assert.strictEqual(tip('Проект', '@proj_test', 12), 'Telegram: Проект (@proj_test), topic 12');
+  // Подключён не логином — только название. `connect last` оставляет в поле
+  // само слово: логин telegram-resender обратно не пишет.
+  for (const chat of ['last', 'anna_test', '-100123', '123456', 'https://t.me/proj_test', 't.me/+AbCdEf', 'Проект Альфа', '']) {
+    assert.strictEqual(tip('Проект', chat), 'Telegram: Проект', chat);
+  }
+  // Названия нет — агрегатор ставит им чат, и повторять его в скобках незачем.
+  assert.strictEqual(tip('@anna_test', '@anna_test'), 'Telegram: @anna_test');
+  assert.strictEqual(tip('anna_test', 'anna_test'), 'Telegram: anna_test');
+  assert.strictEqual(tip('last', 'last'), 'Telegram: last');
+  assert.strictEqual(tip('-100123', '-100123', 7), 'Telegram: -100123, topic 7');
+});
+
+test('название чата пишут чужие люди: подсказка значка telegram экранирована', () => {
+  const { telegramNameHtml } = require('../frontend-src/session-glyph');
+  const html = telegramNameHtml({ telegram: { title: '"><img src=x>', chat: '"@<b>', topic: null } });
+  assert.ok(!html.includes('<img') && !html.includes('<b>'), html);
+  assert.ok(html.includes('title="Telegram: &quot;&gt;&lt;img src=x&gt;"'), html);
+});

@@ -1111,3 +1111,28 @@ test('поле stepsTime доезжает до строки разобранны
   assert.strictEqual(of(undefined), null);
   assert.strictEqual(of({ forecastMin: 40 }), null);
 });
+
+// ── telegram-connect: поле `telegram` от ccfzf ─────────────────────────────
+
+test('telegram доезжает до строки белым списком', () => {
+  const rows = buildSessionList({ sessions: [
+    state({ id: 'a', telegram: { title: ' Анна Тестова ', chat: '@anna_test', junk: 1 } }),
+    state({ id: 'b', telegram: { title: 'Проект\nальфа', chat: '-100123', topic: 12 } }),
+  ] });
+  assert.deepStrictEqual(rows.map(r => r.telegram), [
+    { title: 'Анна Тестова', chat: '@anna_test', topic: null },
+    { title: 'Проект альфа', chat: '-100123', topic: 12 },
+  ]);
+});
+
+test('без telegram и с мусором вместо него — null', () => {
+  for (const telegram of [undefined, null, 'строка', 5, [], {}, { title: '' }, { title: '  ' }, { title: 7 }, { chat: '@anna_test' }]) {
+    const rows = buildSessionList({ sessions: [state({ telegram })] });
+    assert.strictEqual(rows[0].telegram, null, JSON.stringify(telegram));
+  }
+  // Топик — только целое больше нуля; чат не строкой — пустой.
+  for (const topic of [0, -3, '12', 1.5, null]) {
+    const rows = buildSessionList({ sessions: [state({ telegram: { title: 'Проект', chat: 5, topic } })] });
+    assert.deepStrictEqual(rows[0].telegram, { title: 'Проект', chat: '', topic: null }, JSON.stringify(topic));
+  }
+});

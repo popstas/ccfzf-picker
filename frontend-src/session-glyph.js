@@ -1062,6 +1062,28 @@
     return session?.autopilot === true ? `<span class="apname" title="Autopilot">${AUTOPILOT_SVG}</span>` : '';
   }
 
+  // Самолётик из логотипа Telegram без круга (Стас 29.12: монохромный).
+  const TELEGRAM_SVG = '<svg viewBox="5.2 5.8 13.6 13.6" width="13" height="13" fill="currentColor" aria-hidden="true">'
+    + '<path d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>'
+    + '</svg>';
+
+  /**
+   * Значок `telegram-connect` у имени сессии — или ничего. Чат — в подсказке.
+   *
+   * `chat` — то, чем чат подключали: в скобки идёт только `@login`. Без `@`
+   * это не обязательно логин — `connect last` кладёт в поле само `last`, — а
+   * числовой id и ссылка ничего не называют. Без названия агрегатор ставит им
+   * сам `chat` — тогда логин не повторяется.
+   */
+  function telegramNameHtml(session) {
+    const tg = session?.telegram;
+    if (!tg) return '';
+    const login = /^@[A-Za-z]\w{3,31}$/.test(tg.chat) && tg.chat !== tg.title;
+    const name = login ? `${tg.title} (${tg.chat})` : tg.title;
+    const tip = `Telegram: ${name}${tg.topic ? `, topic ${tg.topic}` : ''}`;
+    return `<span class="tgname" title="${escapeHtml(tip)}">${TELEGRAM_SVG}</span>`;
+  }
+
   /**
    * Знак метки выкатки — `↑` (U+2191): «ветка уехала на машину». Решение
    * Стаса 05.12: сначала «символ в круге контекста, отдельный цвет, можно
@@ -1431,7 +1453,7 @@
     TERMINAL_GLYPHS, terminalOf,
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml,
-    autopilotNameHtml, worktreeNameHtml, vendorNameHtml, snapshotNameHtml,
+    telegramNameHtml, autopilotNameHtml, worktreeNameHtml, vendorNameHtml, snapshotNameHtml,
     DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
     docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
     taskStatusHtml, taskStatusBarHtml, taskStatusParts,
