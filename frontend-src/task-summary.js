@@ -31,18 +31,39 @@
   };
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-  /** Хвост заголовка: `4 steps · 34m of 60m forecast`. */
+  /** Прогноз до часа — в минутах, как его заявили (`60m`), больше — как прошедшее (`1h 30m`). */
+  const planText = min => (Math.round(min) > 60 ? duration(Math.round(min) * 60) : `${Math.round(min)}m`);
+  /** Прошедшее — вниз, как таймер шагов в списке. */
+  const factText = sec => duration(Math.floor(sec / 60) * 60);
+
+  /** `1.7× faster`: формула `ratio` из `claude-wt steps`; меньше 1.1 — `on forecast`, нечего сравнивать — пусто. */
+  function offText(planMin, factSec) {
+    if (!some(planMin) || !num(factSec)) return '';
+    const plan = planMin * 60;
+    const r = Math.max(plan, factSec) / Math.max(60, Math.min(plan, factSec));
+    return r < 1.1 ? 'on forecast' : `${r.toFixed(1)}× ${factSec < plan ? 'faster' : 'slower'}`;
+  }
+
+  /** Хвост заголовка: `4 steps · 34m of 60m forecast, 1.7× faster`. */
   function stepsText(steps) {
     if (!steps || !some(steps.count)) return '';
     const parts = [plural(Math.round(steps.count), 'step')];
     if (num(steps.seconds)) {
-      // Прогноз до часа — в минутах, как его заявили (`60m`), больше — как прошедшее (`1h 30m`);
-      // прошедшее — вниз, как таймер шагов в списке.
-      const min = some(steps.forecastMin) ? Math.round(steps.forecastMin) : 0;
-      const forecast = min ? ` of ${min > 60 ? duration(min * 60) : `${min}m`} forecast` : '';
-      parts.push(duration(Math.floor(steps.seconds / 60) * 60) + forecast);
+      const off = offText(steps.forecastMin, steps.seconds);
+      const forecast = some(steps.forecastMin) ? ` of ${planText(steps.forecastMin)} forecast` : '';
+      parts.push(factText(steps.seconds) + forecast + (off && `, ${off}`));
     }
     return parts.join(' · ');
+  }
+
+  /** Таблица «план — факт» по кускам шагов; названия писали агенты. Кусков нет — пусто. */
+  function piecesHtml(pieces) {
+    const rows = (Array.isArray(pieces) ? pieces : []).filter(p => Array.isArray(p?.names) && p.names.length)
+      .map(p => `<tr><td>${esc(p.names.join(' + '))}${p.added ? ' <i>added</i>' : ''}</td>`
+        + `<td>${some(p.planMin) ? planText(p.planMin) : ''}</td><td>${num(p.factSec) ? factText(p.factSec) : ''}</td>`
+        + `<td>${offText(p.planMin, p.factSec)}</td></tr>`)
+      .join('');
+    return rows && `<table class="tsum-table"><tr><th>Step</th><th>Plan</th><th>Fact</th><th></th></tr>${rows}</table>`;
   }
 
   function timeText(time) {
@@ -114,7 +135,11 @@
       .map(([label, html]) => `<div class="tsum-k">${label}</div><div class="tsum-v">${html}</div>`)
       .join('');
     const steps = stepsText(summary.steps);
-    return `<div class="tsum-head"><span class="tsum-mark"></span><b>Done</b>${steps ? `<span class="tsum-steps">${esc(steps)}</span>` : ''}</div>`
+    // Таблицу показывает поповер писем страницы: узел с `data-pair` — на что наводить.
+    const table = piecesHtml(summary.steps?.pieces);
+    const hover = table ? ' tsum-more" data-pair="tsum" data-session="tsum' : '';
+    return `<div class="tsum-head${hover}"><span class="tsum-mark"></span><b>Done</b>${steps ? `<span class="tsum-steps">${esc(steps)}</span>` : ''}</div>`
+      + (table && `<div class="tsum-pieces" hidden>${table}</div>`)
       + (rows ? `<div class="tsum-card">${rows}</div>` : '');
   }
 

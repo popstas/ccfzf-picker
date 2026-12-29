@@ -88,6 +88,14 @@
         #answers .tsum-mark { align-self: center; width: 0.7em; height: 0.7em; border-radius: 2px; background: var(--ok); }
         #answers .tsum-head b { color: var(--ok); }
         #answers .tsum-steps { color: var(--fg-dim); }
+        #answers .tsum-more { width: fit-content; cursor: pointer; }
+        .tsum-table { border-collapse: collapse; }
+        .tsum-table th, .tsum-table td { padding: 2px 6px; text-align: left; vertical-align: top; }
+        .tsum-table th { font-weight: normal; color: var(--fg-dim); }
+        .tsum-table td { overflow-wrap: anywhere; }
+        .tsum-table td + td, .tsum-table th + th { white-space: nowrap; text-align: right; }
+        .tsum-table td:last-child { text-align: left; color: var(--fg-muted); }
+        .tsum-table i { color: var(--fg-dim); }
         #answers .tsum-card { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 22px; padding: 10px 14px; background: var(--surface); border-radius: 8px; }
         #answers .tsum-k { color: var(--fg-dim); }
         #answers .tsum-v { color: var(--fg); overflow-wrap: anywhere; }
@@ -2771,9 +2779,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
   const lettersFeed = window.ChatPage.feed(loadLetters, showLetters, 15000);
   // Подсказка одна на страницу, поверх списка и Answer.
   const lettersPop = window.SessionLetters.popover({
-    nodes: () => [...document.querySelectorAll('.env')],
+    // `.tsum-more` — заголовок карточки итогов с таблицей шагов.
+    nodes: () => [...document.querySelectorAll('.env, .tsum-more')],
     pop: document.getElementById('letters-pop'),
     contentOf: (pair, session) => {
+      if (pair === 'tsum') return answersBody.querySelector('.tsum-pieces')?.innerHTML || '';
       const item = lettersFor(session, Date.now() / 1000).find(i => i.key === pair);
       return item ? window.SessionLetters.popHtml(item) : '';
     },
@@ -10619,7 +10629,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }, true);
   for (const type of ['mouseover', 'mousemove']) {
     document.addEventListener(type, (e) => {
-      const env = e.target.closest?.('.env');
+      // На телефоне сюда приводит нажатие: браузер шлёт за ним мышиные события.
+      const env = e.target.closest?.('.env, .tsum-more');
       if (env) lettersPop.over(env, e.clientX, e.clientY);
       else lettersPop.leave();
     });

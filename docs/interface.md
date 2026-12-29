@@ -960,8 +960,10 @@ the panel says so.
 When the task of a session is done, the last answer of the session has a card
 right under its text, above the key hints:
 
-- **Done** and the steps of the task: how many are finished, how long they took
-  and the forecast (`4 steps · 34m of 60m forecast`);
+- **Done** and the steps of the task: how many are finished, how long they took,
+  the first forecast and how far the fact is from it
+  (`4 steps · 34m of 60m forecast, 1.7× faster`; under 1.1× it reads
+  `on forecast`);
 - **Time** — the whole span, then work, waiting for you and idle;
 - **Cost** — the total, then the session itself and its child sessions; `≥` when
   only a lower bound is known;
@@ -969,6 +971,11 @@ right under its text, above the key hints:
 - **Decisions** — taken by the autopilot (or the head session) and by you;
 - **Review** — the review rounds;
 - **Models** — the session's model and, after the arrow, those of its children.
+
+Hovering that line (tapping it on the phone) opens a table of the pieces the
+steps were finished in: **Step**, **Plan**, **Fact** and the difference; a step
+added along the way is marked `added`. There is no table when `claude-wt` sends
+no pieces — the forecast was changed, or ccfzf is older.
 
 A row or a part with no data is left out. The card is shown on a finished
 session's answer, open or closed, and not on past answers (`Ctrl+↑`) or on

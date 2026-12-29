@@ -28,7 +28,7 @@ const row = (patch, label) => card(patch).find(l => l.startsWith(`${label} `)) ?
 
 test('карточка по образцу', () => {
   assert.deepStrictEqual(card({}), [
-    'Done 4 steps · 34m of 60m forecast',
+    'Done 4 steps · 34m of 60m forecast, 1.7× faster',
     'Time 44m: 25m of work, 5m waited for you, 14m idle',
     'Cost $12.8 ($5.2 + $7.6)',
     'PRs ccfzf #235, ccfzf-picker #314',
@@ -44,7 +44,7 @@ test('время', () => {
 });
 
 test('прогноз: до часа в минутах, больше — как прошедшее', () => {
-  const head = (seconds, forecastMin) => card({ steps: { count: 4, seconds, forecastMin } })[0];
+  const head = (seconds, forecastMin) => card({ steps: { count: 4, seconds, forecastMin } })[0].split(', ')[0];
   assert.strictEqual(head(2072, 60), 'Done 4 steps · 34m of 60m forecast');
   assert.strictEqual(head(2072, 45), 'Done 4 steps · 34m of 45m forecast');
   assert.strictEqual(head(2072, 61), 'Done 4 steps · 34m of 1h 1m forecast');
@@ -92,4 +92,40 @@ test('null-часть не рисуется, семейства codex и agy —
   assert.strictEqual(row({ time: { span_s: 2665, work_s: 1527, wait_s: null, idle_s: null } }, 'Time'), 'Time 44m: 25m of work');
   assert.strictEqual(row({ models: { head: 'opus', children: [{ model: 'codex', count: 1 }] } }, 'Models'), 'Models Opus → Codex');
   assert.strictEqual(row({ models: { head: 'codex', children: [{ model: 'agy', count: 2 }] } }, 'Models'), 'Models Codex → 2 × Agy');
+});
+
+test('расхождение с прогнозом в заголовке', () => {
+  const head = (seconds, forecastMin) => card({ steps: { count: 4, seconds, forecastMin } })[0];
+  assert.strictEqual(head(2072, 60), 'Done 4 steps · 34m of 60m forecast, 1.7× faster');
+  assert.strictEqual(head(3600, 26), 'Done 4 steps · 1h of 26m forecast, 2.3× slower');
+  assert.strictEqual(head(3900, 60), 'Done 4 steps · 1h 5m of 60m forecast, on forecast');
+  assert.strictEqual(head(3960, 60), 'Done 4 steps · 1h 6m of 60m forecast, 1.1× slower');
+  // Меньше минуты делитель не берёт: иначе `600× faster`.
+  assert.strictEqual(head(1, 10), 'Done 4 steps · &lt;1m of 10m forecast, 10.0× faster');
+  assert.strictEqual(head(2072, null), 'Done 4 steps · 34m');
+});
+
+test('таблица кусков: план, факт, расхождение, added; названия экранированы', () => {
+  const pieces = [
+    { names: ['Код', 'Стенд'], planMin: 42, factSec: 1701, added: false },
+    { names: ['Выкатка', '<img src=x>'], planMin: 18, factSec: 360, added: false },
+    { names: ['Правка'], planMin: null, factSec: 120, added: true },
+  ];
+  const html = render({ ...FULL, steps: { ...FULL.steps, pieces } });
+  const cells = [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<t[dh]>(.*?)<\/t[dh]>/g)].map(c => c[1]));
+  assert.deepStrictEqual(cells, [
+    ['Step', 'Plan', 'Fact', ''],
+    ['Код + Стенд', '42m', '28m', '1.5× faster'],
+    ['Выкатка + &lt;img src=x&gt;', '18m', '6m', '3.0× faster'],
+    ['Правка <i>added</i>', '', '2m', ''],
+  ]);
+  assert.ok(html.includes('class="tsum-head tsum-more" data-pair="tsum"'));
+  assert.ok(html.includes('<div class="tsum-pieces" hidden>'));
+});
+
+test('кусков нет (старый ccfzf, прогноз менялся) — ни таблицы, ни наведения', () => {
+  for (const pieces of [undefined, null, []]) {
+    const html = render({ ...FULL, steps: { ...FULL.steps, pieces } });
+    assert.ok(!html.includes('tsum-more') && !html.includes('tsum-table'), String(pieces));
+  }
 });
