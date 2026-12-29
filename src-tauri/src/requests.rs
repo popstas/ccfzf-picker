@@ -269,6 +269,19 @@ pub(crate) fn open_prompt_payload(cwd: &str, name: &str, prompt: &str, model: &s
     serde_json::Value::Object(body).to_string()
 }
 
+/// Тело задачи новому codex или agy. Действие своё, а не поле `agent` у
+/// `terminal-prompt`: его менеджер прежней версии выкинул бы и открыл Claude.
+pub(crate) fn open_agent_prompt_payload(cwd: &str, name: &str, prompt: &str, agent: &str, place: Placement) -> String {
+    let mut body = serde_json::Map::new();
+    body.insert("action".to_string(), "terminal-agent-prompt".into());
+    body.insert("cwd".to_string(), cwd.into());
+    body.insert("name".to_string(), name.into());
+    body.insert("prompt".to_string(), prompt.into());
+    body.insert("agent".to_string(), agent.into());
+    put_placement(&mut body, place);
+    serde_json::Value::Object(body).to_string()
+}
+
 /// Тело просьбы о восстановлении.
 ///
 /// Без `sessionIds` приёмник поднимает снимок целиком. Пустой массив он
@@ -330,7 +343,7 @@ pub(crate) fn group_payload(groups: &[Vec<String>], selected: Option<&str>) -> R
 mod tests {
     use super::{
         background_body, group_payload, open_new_payload, open_payload, open_project_payload,
-        open_prompt_payload, place_payload, project_type_body, restore_payload, terminal_name,
+        open_agent_prompt_payload, open_prompt_payload, place_payload, project_type_body, restore_payload, terminal_name,
         vendor_new_payload, Placement,
     };
     use crate::manager_http::vendor_new_route;
@@ -462,6 +475,17 @@ mod tests {
         assert_eq!(parsed["name"], "site-2");
         assert_eq!(parsed["prompt"], prompt);
         assert!(open_prompt_payload("/p/site", "s", "x", "", "", pinned(1.0, 2.0), false).contains("noAutoplace"));
+    }
+
+    /// Задача codex и agy — своё действие: менеджер прежней версии откажет на
+    /// незнакомом действии, а поле `agent` в `terminal-prompt` он бы выкинул.
+    #[test]
+    fn agent_prompt_body_names_its_own_action_and_agent() {
+        assert_eq!(
+            open_agent_prompt_payload("/p/site", "site-2", "hi", "codex", NOWHERE),
+            r#"{"action":"terminal-agent-prompt","agent":"codex","cwd":"/p/site","name":"site-2","prompt":"hi"}"#
+        );
+        assert!(open_agent_prompt_payload("/p", "s", "x", "agy", pinned(1.0, 2.0)).contains("noAutoplace"));
     }
 
     /// Скрытый запуск: ключ только когда просят — без него сессия обычная.

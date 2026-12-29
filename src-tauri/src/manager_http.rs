@@ -15,7 +15,7 @@
 use std::time::Duration;
 
 use crate::requests::{
-    focus_body, open_new_payload, open_payload, open_project_payload, open_prompt_payload, place_payload,
+    focus_body, open_new_payload, open_payload, open_project_payload, open_agent_prompt_payload, open_prompt_payload, place_payload,
     raise_body, restore_payload, vendor_new_payload, Placement,
 };
 
@@ -229,6 +229,20 @@ pub fn open_new(
 ) -> Result<(), String> {
     post(endpoint, "/claude-wt/session-open",
         open_new_payload(cwd, name, model, place),
+    )
+}
+
+/// Попросить новый codex или agy в каталоге с первым промптом.
+pub fn open_agent_prompt(
+    endpoint: &str,
+    cwd: &str,
+    name: &str,
+    prompt: &str,
+    agent: &str,
+    place: Placement,
+) -> Result<(), String> {
+    post(endpoint, "/claude-wt/session-open",
+        open_agent_prompt_payload(cwd, name, prompt, agent, place),
     )
 }
 
@@ -492,7 +506,7 @@ mod tests {
     #[test]
     fn every_public_request_carries_its_own_route() {
         let placement = Placement::default();
-        let cases: [(&str, Result<(), String>); 15] = [
+        let cases: [(&str, Result<(), String>); 16] = [
             ("/claude-wt/focus", focus("bad", "id", false)),
             ("/claude-wt/session-unread", unread("bad", "id")),
             ("/claude-wt/session-seen", seen("bad", "id")),
@@ -500,6 +514,7 @@ mod tests {
             ("/claude-wt/session-open", open_project("bad", "cwd", placement)),
             ("/claude-wt/session-open", open_new("bad", "cwd", "name", "", placement)),
             ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", "", "", placement, false)),
+            ("/claude-wt/session-open", open_agent_prompt("bad", "cwd", "name", "hi", "codex", placement)),
             ("/claude-wt/snapshot-restore", restore("bad", "id", &[])),
             ("/claude-wt/place", place("bad", "tile", &["id".to_string()])),
             ("/claude-wt/cache-warn", cache_warn("bad", "{}")),
