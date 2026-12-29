@@ -36,9 +36,9 @@ cd src-tauri && cargo test    # оболочка
 **До мержа Windows-ветка проверяется на тестовом стенде** (выбор стенда - с 2026-12-29).
 `claude-wt deploy claim --stand ccfzf-picker --branch <ветка>` берёт первый свободный - minipc, потом
 ноутбук - и отвечает `target` и `host`; выкатка туда: `TARGET_HOST=<host> BRANCH=<ветка>
-./data/scripts/deploy-win.sh`. Заняты оба - встать в очередь фоном: `claude-wt deploy claim --target
-minipc:ccfzf-picker --branch <ветка> --wait`. То, что на стенде не увидеть (несколько мониторов, зоны,
-масштаб), - сразу `--target nb:ccfzf-picker`.
+./data/scripts/deploy-win.sh`. Заняты оба - встать в очередь фоном командой из конца отказа `--stand`
+(`claim --target ... --wait`; занят экран - это цель соседа, потом `--stand` заново и `release` соседа).
+То, что на стенде не увидеть (несколько мониторов, зоны, масштаб), - сразу `--target nb:ccfzf-picker`.
 
 **Ноутбук - рабочая машина человека.** Брать его без вопроса, но клики - после 30 с простоя и с
 карточкой `claude-wt notify-card`, а ветку на нём не оставлять: проверка сорвалась или мерж ждёт
