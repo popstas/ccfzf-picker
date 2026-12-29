@@ -304,12 +304,12 @@
         { id: 'contextTokenLevels.bright', label: 'Light text from, k tokens', type: 'number',
           default: 150, hint: 'Context in thousands of tokens. 0 turns the step off.' },
         { id: 'contextTokenLevels.warn', label: 'Yellow from, k tokens', type: 'number', default: 200 },
-        { id: 'contextTokenLevels.hot', label: 'Red from, k tokens', type: 'number', default: 300,
+        { id: 'contextTokenLevels.hot', label: 'Orange from, k tokens', type: 'number', default: 300,
           hint: 'Each step must be higher than the one before it.' },
         { id: 'contextLevels.bright', label: 'Light text from, %', type: 'number', default: 15,
           hint: 'Only for sessions without a token count (an older ccfzf). Percent of the window.' },
         { id: 'contextLevels.warn', label: 'Yellow from, %', type: 'number', default: 20 },
-        { id: 'contextLevels.hot', label: 'Red from, %', type: 'number', default: 30,
+        { id: 'contextLevels.hot', label: 'Orange from, %', type: 'number', default: 30,
           hint: 'Each step must be higher than the one before it.' },
         // Не порог контекста, а соседний вопрос той же колонки usage — таймер
         // кеша. Своей вкладки на одно поле не заводим.
