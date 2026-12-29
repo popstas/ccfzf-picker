@@ -25,10 +25,29 @@ Windows — ноутбук (собранное ставится поверх р�
 пути — в самих скриптах.
 
 ```
-TARGET_HOST=minipc.popstas.pro BRANCH=<ветка> ./data/scripts/deploy-win.sh   # до мержа: стенд
+claude-wt deploy claim --stand ccfzf-picker --branch <ветка>                 # до мержа: target и host стенда
+TARGET_HOST=<host> BRANCH=<ветка> ./data/scripts/deploy-win.sh                # выкатка на него
 BRANCH=<ветка> ./data/scripts/deploy-mac.sh
 ./data/scripts/deploy-win.sh                                                 # после мержа: ноутбук, master
 ```
+
+### Ветка на ноутбуке
+
+`claim --stand` отдаёт ноутбук, когда minipc занят, выключен или на нём идёт чужая проверка менеджера.
+Это рабочая машина человека, и выкатка подменяет его живой пикер веткой.
+
+- **Перед кликами - 30 с его простоя:** сейчас минус `lastInputAt` (секунды) из
+  `~/.ccfzf/windows/popstas-nb.json` на pc-virt. Дольше не ждать.
+- **Карточка:** `claude-wt notify-card "Нужен nb на 2 мин" --type alert`, на время проверки `--type busy`,
+  в конце, и при сбое тоже, `"nb больше не нужен" --type success --for 30s`.
+- **Мерж сразу** - `claude-wt deploy merge`, потом обычная выкатка master.
+- **Проверка сорвалась или мерж ждёт ока** - `./data/scripts/deploy-win.sh --restore-master`: ставит
+  `ccfzf-picker.master.exe` (копия последней выкатки master) без сборки и GitHub, перезапускает пикер,
+  переключает репозиторий на master и отпускает захват. Копии нет - `BRANCH=master
+  ./data/scripts/deploy-win.sh`. Перед отложенным мержем снова взять стенд и выкатить туда ветку:
+  `deploy merge` требует её на цели.
+- **Сессия умерла, не вернув master:** захват считается свободным, а на ноутбуке остаётся ветка.
+  `claude-wt deploy status` показывает у такого держателя `[not live]` - выполнить `--restore-master`.
 
 Ветку называть явно: умолчание у скриптов `master`, и с ветки под ревью уехал бы
 чужой код. Выкатывать **после пуша** — скрипт первым делом делает `git pull` на
