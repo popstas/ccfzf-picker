@@ -61,8 +61,8 @@
         #answers .ans-steps { display: flex; gap: 2px; height: 20px; margin-bottom: 8px; font-size: 11px; line-height: 20px; user-select: none; }
         #answers .ans-steps[hidden] { display: none; }
         #answers .ans-steps > .step { flex-basis: 0; min-width: 14px; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-style: normal; color: var(--fg-muted); border-radius: 3px; }
-        #answers .ans-steps > .step.done { color: var(--fg-strong); background: color-mix(in srgb, var(--turn, var(--link)) 38%, var(--bg)); }
-        #answers .ans-steps > .step.now { color: var(--fg); background: color-mix(in srgb, var(--turn, var(--link)) 15%, var(--bg)); box-shadow: inset 0 0 0 1px var(--turn, var(--link)); }
+        #answers .ans-steps > .step.done { color: var(--fg-strong); background: color-mix(in srgb, var(--step-done) 38%, var(--bg)); }
+        #answers .ans-steps > .step.now { color: var(--fg); background: linear-gradient(90deg, color-mix(in srgb, var(--step-done) 38%, var(--bg)) var(--f, 0%), color-mix(in srgb, var(--step-done) 10%, var(--bg)) var(--f, 0%)); box-shadow: inset 0 0 0 1px var(--step-done); }
         /* Строка текущего шага под полосой — разметка та же, что в списке (`.step-line`). */
         #answers .ans-step-text { margin-bottom: 8px; user-select: none; }
         #answers .ans-step-text[hidden] { display: none; }
@@ -696,30 +696,31 @@
         .row:hover { background: var(--row-hover); }
         .row.active { background: var(--row-active); }
         /* Шаги задачи сессии (`claude-wt steps`): полоса по краю строки (по умолчанию
-           нижнему), высоту не меняет. Сделанный закрашен, идущий бледный, остальные
-           серые. Цвет — типа шага (turn-c-* из theme.css), без него голубой. */
+           нижнему), высоту не меняет. Сделанный закрашен, идущий приглушён и
+           заливается по времени от плана (доля `--f`, пишет `paintStepTimes`),
+           остальные серые. Два тона на тип шага — из theme.css, без типа голубой. */
         .row:has(> .step-strip) { position: relative; }
         .step-strip {
             position: absolute; left: var(--row-pad); right: var(--row-pad); bottom: 2px;
             display: flex; gap: 4px; height: 3px;
         }
         .step-strip > .step { flex-basis: 0; min-width: 2px; border-radius: 1px; }
-        .step { --step-off: color-mix(in srgb, var(--fg-dim) 28%, transparent); background: var(--step-off); }
-        .step-strip > .step.done { background: var(--turn, var(--link)); }
-        .step-strip > .step.now { background: color-mix(in srgb, var(--turn, var(--link)) var(--now-mix, 42%), var(--step-off)); }
-        .step[class*="turn-c-"] { --now-mix: 50%; }
-        /* Галка `Colour steps by type` снята: цвет сброшен, полоса голубая. */
-        .plain-steps .step { --turn: initial; --now-mix: initial; }
+        .step { --step-off: color-mix(in srgb, var(--fg-dim) 28%, transparent); background: var(--step-off); --step-done: var(--link); --step-dim: color-mix(in srgb, var(--link) 42%, var(--step-off)); }
+        .step-strip > .step.done { background: var(--step-done); }
+        .step-strip > .step.now { background: linear-gradient(var(--fill-to, 90deg), var(--step-done) var(--f, 0%), var(--step-dim) var(--f, 0%)); }
+        /* Галка `Colour steps by type` снята: тоны типа сброшены, полоса голубая. */
+        html.plain-steps .step { --step-done: var(--link); --step-dim: color-mix(in srgb, var(--link) 42%, var(--step-off)); }
         /* Полоса под строкой кружков детей head: сама строка растёт, иначе полоса легла бы
            на кружки, а поля — как у строки head, стоящей уровнем левее. */
         .row.child-strip:has(> .step-strip) { padding-bottom: 8px; }
         .row.child-strip > .step-strip { left: calc(var(--row-pad) - var(--dot-size) - var(--row-gap)); }
         /* Место полосы — настройка `stepStrip`, `data-steps` на списке; `bottom` правил
-           не требует. Боковая: сегменты сверху вниз, в низкой строке сжимаются. */
+           не требует. Боковая: сегменты сверху вниз, в низкой строке сжимаются,
+           идущий и заливается сверху вниз. */
         #list[data-steps="top"] .row > .step-strip { top: 2px; bottom: auto; }
         #list:is([data-steps="left"], [data-steps="right"]) .row > .step-strip {
             top: 3px; bottom: 3px; width: 4px; height: auto; flex-direction: column;
-            gap: clamp(1px, 4%, 4px); overflow: hidden;
+            gap: clamp(1px, 4%, 4px); overflow: hidden; --fill-to: 180deg;
         }
         #list[data-steps="left"] .row > .step-strip { left: 0; right: auto; }
         #list[data-steps="right"] .row > .step-strip { left: auto; right: 0; }
@@ -2716,7 +2717,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function rowSteps(session, place) {
     if (!toggles.showSteps || !session.live || session.found || session.kind === 'zellij') return '';
     if ((CONFIG.stepStrip === 'line') !== (place === 'line')) return '';
-    return window.SessionSteps.stripHtml(session.steps);
+    return window.SessionSteps.stripHtml(session.steps, session.stepsTime);
   }
 
   /** Строка текущего шага: там же, где полоса, но не у сжатой строки ребёнка head. */
@@ -2726,9 +2727,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Время в строках шагов списка и Answer — раз в секунду и сразу после отрисовки.
-   * Меняет только текст и класс `late`: строка не перерисовывается, выбор и
-   * наведение на месте. Скрытое окно не тикает.
+   * Время в строках шагов и заливка идущего шага, в списке и Answer — раз в
+   * секунду и сразу после отрисовки. Меняет только текст, класс `late` и
+   * переменную `--f`: строка не перерисовывается, выбор и наведение на месте.
+   * Скрытое окно не тикает.
    */
   function paintStepTimes() {
     if (document.visibilityState === 'hidden') return;
@@ -2740,12 +2742,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (el.textContent !== text) el.textContent = text;
       el.classList.toggle('late', late);
     }
+    for (const el of document.querySelectorAll('.step[data-since]')) {
+      const { since, plan } = el.dataset;
+      const fill = `${window.SessionSteps.fillPercent(Number(since), Number(plan), nowSec)}%`;
+      if (el.style.getPropertyValue('--f') !== fill) el.style.setProperty('--f', fill);
+    }
   }
 
   /** Полоса шагов под шапкой Answer: у живой сессии, по галке answer у `steps`. */
   function paintAnswersSteps(box, row) {
     const shown = window.UiState.answerColumns(uiToggles).showSteps && row?.live;
-    paintAboveText(box, shown ? window.SessionSteps.barHtml(row.steps) : '');
+    paintAboveText(box, shown ? window.SessionSteps.barHtml(row.steps, row.stepsTime) : '');
   }
 
   /** Строка текущего шага под полосой, по своей галке answer. */

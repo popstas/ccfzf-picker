@@ -2,7 +2,7 @@
 // Все названия выдуманы.
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { stepsOf, stripHtml, barHtml, timeOf, clock, timeText, lineHtml } = require('../frontend-src/session-steps.js');
+const { stepsOf, stripHtml, barHtml, timeOf, clock, timeText, fillPercent, lineHtml } = require('../frontend-src/session-steps.js');
 
 const raw = (...done) => done.map((d, i) => ({ name: `Step ${i + 1}`, percent: [30, 45, 25][i], done: d }));
 const states = list => stepsOf(list).map(s => s.state);
@@ -57,13 +57,14 @@ test('пустой список — пустая строка', () => {
   assert.strictEqual(barHtml([]), '');
 });
 
-test('timeOf: startedAt обязателен, негодные forecastMin и finishedAt — 0', () => {
-  assert.deepStrictEqual(timeOf({ startedAt: 1000, forecastMin: 40, finishedAt: 2000 }),
-    { startedAt: 1000, forecastMin: 40, finishedAt: 2000 });
-  assert.deepStrictEqual(timeOf({ startedAt: 1000 }), { startedAt: 1000, forecastMin: 0, finishedAt: 0 });
+test('timeOf: startedAt обязателен, негодные forecastMin, finishedAt и nowStartedAt — 0', () => {
+  assert.deepStrictEqual(timeOf({ startedAt: 1000, forecastMin: 40, finishedAt: 2000, nowStartedAt: 1500 }),
+    { startedAt: 1000, forecastMin: 40, finishedAt: 2000, nowStartedAt: 1500 });
+  assert.deepStrictEqual(timeOf({ startedAt: 1000 }),
+    { startedAt: 1000, forecastMin: 0, finishedAt: 0, nowStartedAt: 0 });
   for (const bad of ['40', 0, -1, 1.5, true, NaN, null]) {
-    assert.deepStrictEqual(timeOf({ startedAt: 1000, forecastMin: bad, finishedAt: bad }),
-      { startedAt: 1000, forecastMin: 0, finishedAt: 0 }, JSON.stringify(bad));
+    assert.deepStrictEqual(timeOf({ startedAt: 1000, forecastMin: bad, finishedAt: bad, nowStartedAt: bad }),
+      { startedAt: 1000, forecastMin: 0, finishedAt: 0, nowStartedAt: 0 }, JSON.stringify(bad));
     assert.strictEqual(timeOf({ startedAt: bad, forecastMin: 40 }), null, JSON.stringify(bad));
   }
   for (const bad of [undefined, null, 'x', 7, [], {}]) assert.strictEqual(timeOf(bad), null, JSON.stringify(bad));
@@ -93,6 +94,45 @@ test('timeText: без прогноза только прошедшее, finishe
     { text: '2:11', late: false });
   const done = { startedAt: 1000, forecastMin: 90, finishedAt: 5925 };
   assert.deepStrictEqual(timeText(done, 99999), { text: '1:22:05 из 1:30:00', late: false });
+});
+
+test('fillPercent: доля плана идущего шага, целая, от 0 до 90', () => {
+  const plan = 600;
+  assert.strictEqual(fillPercent(1000, plan, 1000), 0); // только начат
+  assert.strictEqual(fillPercent(1000, plan, 1300), 50);
+  assert.strictEqual(fillPercent(1000, plan, 1005), 0); // вниз: 0,8% ещё не процент
+  assert.strictEqual(fillPercent(1000, plan, 1540), 90);
+  assert.strictEqual(fillPercent(1000, plan, 1600), 90); // ровно план — не готово
+  assert.strictEqual(fillPercent(1000, plan, 99999), 90); // опоздание
+  assert.strictEqual(fillPercent(1000, plan, 400), 0); // часы пикера отстают
+});
+
+test('fillPercent: без начала или плана — 0', () => {
+  for (const [since, plan] of [[0, 600], [1000, 0], [NaN, 600], [1000, NaN]]) {
+    assert.strictEqual(fillPercent(since, plan, 2000), 0, `${since} ${plan}`);
+  }
+});
+
+const running = { startedAt: 1000, forecastMin: 20, finishedAt: 0, nowStartedAt: 1300 };
+const tags = html => [...html.matchAll(/<i [^>]*>/g)].map(m => m[0]);
+
+test('идущий сегмент несёт начало и план в секундах, остальные и саму долю — нет', () => {
+  const steps = stepsOf(raw(true, false, false)); // 45% от 20 минут — 540 с
+  for (const html of [stripHtml(steps, running), barHtml(steps, running)]) {
+    const [done, now, next] = tags(html);
+    assert.match(now, / class="step now"[^>]* data-since="1300" data-plan="540"/);
+    assert.doesNotMatch(done + next, /data-since|data-plan/);
+    assert.doesNotMatch(html, /--f/);
+  }
+});
+
+test('без прогноза или начала идущего шага разметка прежняя байт в байт', () => {
+  const steps = stepsOf(raw(true, false, false));
+  for (const time of [null, undefined, { ...running, forecastMin: 0 }, { ...running, nowStartedAt: 0 }]) {
+    assert.strictEqual(stripHtml(steps, time), stripHtml(steps), JSON.stringify(time));
+    assert.strictEqual(barHtml(steps, time), barHtml(steps), JSON.stringify(time));
+  }
+  assert.doesNotMatch(stripHtml(steps), /data-/);
 });
 
 const five = (...done) => stepsOf(done.map((d, i) => ({

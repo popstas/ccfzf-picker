@@ -4550,14 +4550,28 @@ test('полоса: стили строки кружков и приклеенн
   assert.match(SESSIONS_HTML, /#list\.cards :is\(\.row\.card, \.card-part\):has\(> \.step-strip\) \{ position: relative; overflow: hidden; \}/);
 });
 
-test('шаги: цвет типа берётся из --turn, без него полоса голубая, как прежде', () => {
-  assert.match(SESSIONS_HTML, /\.step-strip > \.step\.done \{ background: var\(--turn, var\(--link\)\); \}/);
-  assert.match(SESSIONS_HTML,
-    /\.step-strip > \.step\.now \{ background: color-mix\(in srgb, var\(--turn, var\(--link\)\) var\(--now-mix, 42%\), var\(--step-off\)\); \}/);
-  assert.match(SESSIONS_HTML, /\.step\[class\*="turn-c-"\] \{ --now-mix: 50%; \}/);
-  // Галка снята: цвета сброшены правилом, стоящим после добавляющего 50%.
-  const off = SESSIONS_HTML.indexOf('.plain-steps .step { --turn: initial; --now-mix: initial; }');
-  assert.ok(off > SESSIONS_HTML.indexOf('.step[class*="turn-c-"]'));
+test('шаги: два тона на шаг, без цвета типа и со снятой галкой полоса голубая', () => {
+  const plain = '--step-done: var(--link); --step-dim: color-mix(in srgb, var(--link) 42%, var(--step-off));';
+  for (const rule of [
+    // Умолчание (старый ccfzf, `color` нет) — палитра theme.css бьёт его специфичностью.
+    `.step { --step-off: color-mix(in srgb, var(--fg-dim) 28%, transparent); background: var(--step-off); ${plain} }`,
+    '.step-strip > .step.done { background: var(--step-done); }',
+    // Идущий залит до доли `--f`, без неё весь приглушённый.
+    '.step-strip > .step.now { background: linear-gradient(var(--fill-to, 90deg), var(--step-done) var(--f, 0%), var(--step-dim) var(--f, 0%)); }',
+    // Галка снята: `html` впереди, чтобы перебить правило палитры.
+    `html.plain-steps .step { ${plain} }`,
+  ]) assert.ok(SESSIONS_HTML.includes(rule), rule);
+});
+
+test('шаги: идущий несёт начало и план и без строки «Шаг N из M»', () => {
+  for (const cards of [false, true]) {
+    for (const stepStrip of ['bottom', 'left', 'line']) {
+      const html = stepped({ cards, stepStrip }, { showStepText: false },
+        { stepsTime: { startedAt: NOW - 600, forecastMin: 20, nowStartedAt: NOW - 300 } });
+      assert.doesNotMatch(html, /step-line/);
+      assert.match(html, new RegExp(`class="step now"[^>]* data-since="${NOW - 300}" data-plan="\\d+"`), `${stepStrip} ${cards}`);
+    }
+  }
 });
 
 test('шаги: галка Colour steps by type ставит класс на <html> с конфигом', () => {
@@ -4632,7 +4646,7 @@ test('полоса: стили краёв строки и карточки, по
     '#list[data-steps="top"] .row > .step-strip { top: 2px; bottom: auto; }',
     '#list:is([data-steps="left"], [data-steps="right"]) .row > .step-strip {\n'
       + '            top: 3px; bottom: 3px; width: 4px; height: auto; flex-direction: column;\n'
-      + '            gap: clamp(1px, 4%, 4px); overflow: hidden;\n        }',
+      + '            gap: clamp(1px, 4%, 4px); overflow: hidden; --fill-to: 180deg;\n        }',
     '#list[data-steps="left"] .row > .step-strip { left: 0; right: auto; }',
     '#list[data-steps="right"] .row > .step-strip { left: auto; right: 0; }',
     '#list[data-steps="left"] .row.has-bar > .step-strip { left: 6px; }',

@@ -223,7 +223,10 @@ and a session opens in the terminal of your choice.
   ahead, each as wide as its share of the task; in Answer the same segments carry
   their names. A segment takes the colour of the step's type — code, check,
   deploy and so on — so you see what a session is busy with; the types, their
-  colours and words are edited in Settings → **Step types**. A line under the name says where it is and how long it took —
+  colours and words are edited in Settings → **Step types**. The step in progress
+  starts muted and fills with its colour as the time planned for it goes by (its
+  share of the forecast): an overdue step stops at 90%, only marking it done
+  completes it. A line under the name says where it is and how long it took —
   `Шаг 3 из 5: Пикер, 50%, время: 12:34 из 20:00`: the current step, the share
   done, the time since the start and the forecast. The time ticks every second
   and turns amber past the forecast. Under a head with its child circles a bottom
@@ -232,7 +235,8 @@ and a session opens in the terminal of your choice.
   step line. In Answer the same line stands under
   the named segments. The `steps` and `step text` columns in Settings →
   **Columns** turn the bar and the line off, each for the list and for Answer
-  (`answer`). Needs a `ccfzf` that reports steps and their time.
+  (`answer`). Needs a `ccfzf` that reports steps and their time; with an older
+  one, or without a forecast, the step in progress stays muted.
 - **From a phone** — a small web service on the machine with the sessions serves
   three installable apps: **Answer** to reply to a waiting session, **Ask** to
   type a task and start a session on the PC and **Picker**, the session list.

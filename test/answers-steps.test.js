@@ -40,13 +40,14 @@ function page(axis = ON, textAxis = ON) {
   let written = '';
   /** Что стояло в строке на каждый вызов тика: время заполняется после записи строки. */
   const ticks = [];
+  const boxTicks = [];
   const ctx = {
     window: {
       PickerAnswers, UiState, SessionSteps, Vendors: require('../frontend-src/vendors.js'),
       PathMap: { vaultOf: () => '' },
     },
     uiToggles: { showSteps: axis, showStepText: textAxis },
-    paintStepTimes: () => ticks.push(line.html),
+    paintStepTimes: () => { ticks.push(line.html); boxTicks.push(box.html); },
     CONFIG: {},
     answersState: PickerAnswers.initialState(frame),
     answersHtml: '',
@@ -76,7 +77,7 @@ function page(axis = ON, textAxis = ON) {
   vm.createContext(ctx);
   vm.runInContext(['paintAboveText', 'paintAnswersSteps', 'paintAnswersStepText', 'renderAnswers'].map(sourceOf).join('\n'),
     ctx, { filename: 'sessions.html' });
-  return { ctx, box: () => box, line: () => line, writes: () => writes, ticks };
+  return { ctx, box: () => box, line: () => line, writes: () => writes, ticks, boxTicks };
 }
 
 test('узлы шагов стоят сразу под шапкой, до задачи и статуса', () => {
@@ -103,6 +104,23 @@ test('строка под полосой — та же, что в списке, 
   assert.strictEqual(p.line().html, SessionSteps.lineHtml(TIMED.steps, TIMED.stepsTime));
   assert.match(p.line().html, /Шаг 2 из 2: Step 2.*<span class="t" data-start="100" data-forecast="20"/);
   assert.strictEqual(p.ticks.at(-1), p.line().html);
+});
+
+test('идущий в Answer несёт начало и план, и тик идёт после записи полосы', () => {
+  for (const textAxis of [ON, OFF]) {
+    const p = page(ON, textAxis);
+    p.ctx.row = { ...TIMED, stepsTime: { ...TIMED.stepsTime, nowStartedAt: 160 } };
+    p.ctx.renderAnswers();
+    assert.match(p.box().html, /class="step now"[^>]* data-since="160" data-plan="600"/);
+    assert.strictEqual(p.boxTicks.at(-1), p.box().html);
+  }
+});
+
+test('идущий в Answer: заливка слева направо в цвет шага, рамка остаётся', () => {
+  for (const rule of [
+    '#answers .ans-steps > .step.done { color: var(--fg-strong); background: color-mix(in srgb, var(--step-done) 38%, var(--bg)); }',
+    '#answers .ans-steps > .step.now { color: var(--fg); background: linear-gradient(90deg, color-mix(in srgb, var(--step-done) 38%, var(--bg)) var(--f, 0%), color-mix(in srgb, var(--step-done) 10%, var(--bg)) var(--f, 0%)); box-shadow: inset 0 0 0 1px var(--step-done); }',
+  ]) assert.ok(SESSIONS_HTML.includes(rule), rule);
 });
 
 test('галки steps и step text независимы', () => {
