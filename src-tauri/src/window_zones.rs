@@ -378,4 +378,13 @@ mod tests {
         slot.answered((1, 1), Ok(RECT));
         assert_eq!(slot.answered((1, 1), gone()).1, Some("status 404".to_string()), "после удачи — снова");
     }
+
+    /// Без человека трей менеджера о непрочитанных не спрашивает, а зона нужна и
+    /// тогда: после перезапуска под замком первый показ шёл мимо неё.
+    #[test]
+    fn zones_are_asked_while_the_user_is_away() {
+        let tray = include_str!("tray_unread.rs").split_once("pub fn spawn(").unwrap().1;
+        let ask = tray.find("window_zones::on_state(").expect("on_state не зовётся");
+        assert!(ask < tray.find("user_idle::away(").unwrap(), "зону просят только при человеке");
+    }
 }
