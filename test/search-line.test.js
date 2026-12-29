@@ -274,3 +274,20 @@ test('лупа стоит первой в ряду кнопок и перекл�
   assert.match(SESSIONS_HTML, /searchButton\.addEventListener\('click', toggleSearch\)/);
   assert.match(SESSIONS_HTML, /body\.answers-window :is\([^)]*#search-button[^)]*\)/);
 });
+
+test('постоянное окно стоит без тени, и углы у `body` прямые', () => {
+  const corners = (ROLE, CONFIG) => {
+    const ctx = { ROLE, CONFIG, document: { body: { classList: classList() } } };
+    vm.createContext(ctx);
+    vm.runInContext(`${sourceOf('applyCorners')}\napplyCorners();`, ctx);
+    return ctx.document.body.classList.contains('square');
+  };
+  assert.ok(corners('picker', { listPersistent: true }));
+  assert.ok(corners('answers', { answersPersistent: true }));
+  assert.ok(!corners('picker', { answersPersistent: true }));
+  assert.ok(!corners('answers', { listPersistent: true }));
+  assert.ok(!corners('ask', { listPersistent: true, answersPersistent: true }));
+  assert.match(SESSIONS_HTML, /body\.square \{ border-radius: 0; \}/);
+  const start = sourceOf('start');
+  assert.strictEqual(start.match(/applyCorners\(\);/g)?.length, 2, 'загрузка конфига и config-changed');
+});
