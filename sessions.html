@@ -34,6 +34,7 @@
         /* Строка поиска списка спрятана (`paintSearch`). Не `display: none`: поле
            обязано оставаться в фокусе, иначе набирать некуда. */
         body.search-hidden #search { height: 0; padding: 0; border: 0; opacity: 0; }
+        body.square { border-radius: 0; }
         #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 0; }
         /* Панель режима ответов (`/a`, picker-answers.js) — на месте списка:
            вопросы показываются целиком, окна сессии за пикером не видно. */
@@ -8050,10 +8051,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return !searchHides() || searchOpen || search.value !== '';
   }
 
+  /** Ещё прячется строка `/a` окна Answer с `answersPersistent`: печатать в неё
+   * нечего, а под списком сверху она первой попадает на глаза. */
   function paintSearch() {
-    const shown = searchShown();
+    const shown = searchShown() && !(ROLE === 'answers' && CONFIG.answersPersistent);
     document.body.classList.toggle('search-hidden', !shown);
     searchButton.classList.toggle('on', shown);
+  }
+
+  /** Постоянное окно стоит без системной тени (`window_shadow` в main.rs), а без
+   * неё Windows не скругляет углы: рамка `body` тоже прямая. */
+  function applyCorners() {
+    const key = { picker: 'listPersistent', answers: 'answersPersistent' }[ROLE];
+    document.body.classList.toggle('square', CONFIG[key] === true);
   }
 
   function closeSearch() {
@@ -10973,6 +10983,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } catch (e) {
       error = String(e);
     }
+    paintSearch();
+    applyCorners();
     logAskProblems();
     applyStaleOpacity();
     applyAnswersSpacing();
@@ -11124,6 +11136,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       } catch (e) {
         error = String(e);
       }
+      paintSearch();
+      applyCorners();
       applyStaleOpacity();
       applyAnswersSpacing();
       applyTheme();
