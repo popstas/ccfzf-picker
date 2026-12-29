@@ -314,8 +314,9 @@
         .ask-proj .winicon { margin: 0; }
         .ask-dot { display: grid; place-items: center; width: 16px; height: 16px; font-size: 10px; font-weight: 700; color: var(--fg-strong); background: var(--row-active); border-radius: 3px; }
         /* Иконка клавиш — общая для окна ask и режима ответов. */
-        .ask-help { display: grid; place-items: center; width: 18px; height: 18px; align-self: flex-end; font-size: 11px; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 50%; cursor: help; }
+        .ask-help { display: grid; place-items: center; width: 18px; height: 18px; margin-left: auto; align-self: flex-end; font-size: 11px; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 50%; cursor: help; }
         .ask-agent { margin-left: auto; padding: 0 7px; }
+        .ask-agent + .ask-help { margin-left: 0; }
         .ask-agent img, .ask-a img { width: 14px; height: 14px; }
         /* В потоке, а не поверх: окно ask низкое, всплывающий список обрезался бы. */
         #ask-agents { flex: 0 0 auto; align-self: flex-end; width: calc(var(--ask-zoom, 1) * 180px); margin: 0 14px 10px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
@@ -2289,7 +2290,11 @@
   let askPreset = '';
   // Кому отдать задачу. Не в черновике и не в ui.json: каждое открытие — Claude.
   let askAgent = 'claude';
+  // Агент задачи codex или agy, которая не дошла: возвращается вместе с текстом,
+  // пока тот не отправлен и человек не выбрал другого. `{ cwd, agent }`.
+  let askRetry = null;
   let askAgentsOpen = false;
+  let askAgentsHtml = '';
   // Причина отказа — своего проекта: окно могли погасить до ответа менеджера.
   let askError = '';
   let askErrorCwd = '';
@@ -9583,6 +9588,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askBox.value = taken.returned.text;
     askError = 'The last task may not have started.';
     askErrorCwd = askCwd;
+    askRetry = taken.returned.agent ? { cwd: askCwd, agent: taken.returned.agent } : null;
+    askAgent = taken.returned.agent || 'claude';
     saveUi();
   }
 
@@ -9606,6 +9613,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askField.dismissed = -1;
     askField.typed = -1;
     returnLostTask();
+    if (askRetry?.cwd === cwd) {
+      // Текст стёрли — повторять нечего.
+      if (askBox.value) askAgent = askRetry.agent;
+      else askRetry = null;
+    }
     askPanel.hidden = false;
     document.body.classList.add('ask');
     // Окно могло стоять рамой списка; по скрытому Rust только запомнит.
@@ -9867,10 +9879,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function closeAsk() {
     if (!askOpen) return;
     flushAskDraft();
+    if (!askBox.value && askRetry?.cwd === askCwd) askRetry = null;
     askOpen = false;
     askMenu = false;
     askAgent = 'claude';
     askAgentsOpen = false;
+    // Отказ о модели — про нажатие в этом окне, а не про отправку задачи.
+    if (askError === window.PickerAsk.MODEL_REFUSAL) askError = '';
     askPanel.hidden = true;
     // У окна ask под полем ничего нет: без класса показался бы пустой список.
     if (ROLE !== 'ask') document.body.classList.remove('ask');
@@ -10052,7 +10067,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
         ...(!claude && { agent }),
       });
       askUi.drafts = A.clearDraft(askUi.drafts, cwd);
-      askUi.pending = askUi.pending.concat({ name, cwd, text, on, preset: presetName, at: Date.now() });
+      askUi.pending = askUi.pending.concat({ name, cwd, text, on, preset: presetName, ...(!claude && { agent }), at: Date.now() });
+      if (askRetry?.cwd === cwd) askRetry = null;
       if (askCwd === cwd) {
         askBox.value = '';
         askAgent = 'claude';
@@ -10065,6 +10081,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       issueName(name, false);
       askErrorCwd = cwd;
       askError = askFailure(e, chord);
+      askRetry = claude ? null : { cwd, agent };
+      // Окно успели открыть заново, и на нём уже Claude.
+      if (askOpen && askCwd === cwd) askAgent = agent;
     } finally {
       askSending = false;
       askBox.readOnly = false;
@@ -10113,6 +10132,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function pickAskAgent(id) {
     askAgentsOpen = false;
     if (askSending) return;
+    askRetry = null;
     if (id !== askAgent) {
       globalThis.used?.('ask.agent');
       askAgent = id;
@@ -10190,7 +10210,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (enter && e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       if (askAgent !== 'claude') {
-        askError = 'Model choice is for Claude only';
+        if (askSending) return true;
+        askError = window.PickerAsk.MODEL_REFUSAL;
         askErrorCwd = askCwd;
         paintAsk();
         return true;
@@ -10286,9 +10307,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     askPresetsEl.hidden = !column;
     askAgentsEl.hidden = !askAgentsOpen;
-    askAgentsEl.innerHTML = askAgentsOpen ? window.Vendors.askAgents().map(v =>
+    const agents = askAgentsOpen ? window.Vendors.askAgents().map(v =>
       `<button type="button" role="option" class="ask-a" data-agent="${v.id}" aria-selected="${v.id === askAgent}">`
       + `${agentImg(v.id)}<span>${escapeHtml(v.name)}</span></button>`).join('') : '';
+    // Только по смене: такт опроса иначе подменял бы кнопку под пальцем и терял фокус.
+    if (agents !== askAgentsHtml) {
+      askAgentsEl.innerHTML = agents;
+      askAgentsHtml = agents;
+    }
     askErr.textContent = askErrorCwd === askCwd ? askError : '';
     askErr.hidden = !askErr.textContent;
     askMenuEl.hidden = !askMenu;

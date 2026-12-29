@@ -235,7 +235,10 @@
     // Невидимый модификатор: сам head-session не зовёт.
     if (background) active.push({ text: '/head-session background', alone: '' });
     const head = line => line.split(/\s+/)[0];
-    const called = new Set([...active.filter(m => m.alone === undefined).map(m => m.text), ...task.split('\n')].map(head));
+    // Набранное у codex — с его знаком (`$head-session`), а команды кнопок ещё с `/`.
+    const slashed = word => (word.startsWith(sign) ? `/${word.slice(sign.length)}` : word);
+    const called = new Set([...active.filter(m => m.alone === undefined).map(m => m.text), ...task.split('\n')]
+      .map(line => slashed(head(line))));
     for (const m of active) {
       const add = m.alone === undefined || called.has(head(m.text)) ? m.text : m.alone;
       if (!add) continue;
@@ -258,15 +261,19 @@
     return [prompt ? filled(signed(prompt)) : typed, tail].filter(Boolean).join('\n\n');
   }
 
+  /** Отказ Ctrl+Enter у codex и agy. */
+  const MODEL_REFUSAL = 'Model choice is for Claude only';
+
   /**
    * Имя сессии codex и agy по имени каталога: менеджер пускает в командную
    * строку только буквы, цифры, `-_.└` (`sessionNameProblem`), прочее — `-`.
-   * Ничего не осталось — `fallback`; пустое имя так и остаётся пустым.
+   * Ничего не осталось — `fallback`; пустое имя так и остаётся пустым. Длина —
+   * 76: шина ccfzf режет имя на 80, а пикер ждёт сессию по имени с запасом на `-2`.
    */
   function agentSessionName(base, fallback) {
     const name = String(base || '').normalize('NFC');
     if (!name) return '';
-    return name.replace(/[^\p{L}\p{N}_.└]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 120) || fallback;
+    return name.replace(/[^\p{L}\p{N}_.└]+/gu, '-').replace(/^-+/, '').slice(0, 76).replace(/-+$/, '') || fallback;
   }
 
   function isBackground(modifiers, on) {
@@ -326,8 +333,11 @@
   function normalizePending(raw) {
     return (Array.isArray(raw) ? raw : [])
       .filter(p => p && isText(p.name) && isText(p.cwd) && isText(p.text) && Number.isFinite(p.at))
-      .map(p => ({ name: p.name, cwd: p.cwd, text: p.text, on: flags(p.on), ...presetOf(p.preset), at: p.at }));
+      .map(p => ({ name: p.name, cwd: p.cwd, text: p.text, on: flags(p.on), ...presetOf(p.preset), ...agentOf(p.agent), at: p.at }));
   }
+
+  /** Агент отправленной задачи; у Claude и у чужого слова поля нет. */
+  const agentOf = agent => (agent === 'codex' || agent === 'agy' ? { agent } : {});
 
   const PENDING_TIMEOUT_MS = 60000;
 
@@ -340,8 +350,8 @@
     const rest = pending.filter(p => !names.has(p.name));
     const i = rest.findIndex(p => now - p.at > PENDING_TIMEOUT_MS);
     if (i < 0) return { pending: rest, returned: null };
-    const [{ cwd, text, on, preset }] = rest.splice(i, 1);
-    return { pending: rest, returned: { cwd, text, on, ...presetOf(preset) } };
+    const [{ cwd, text, on, preset, agent }] = rest.splice(i, 1);
+    return { pending: rest, returned: { cwd, text, on, ...presetOf(preset), ...agentOf(agent) } };
   }
 
   /** Слово со знаком в начале, в конце которого стоит курсор, или null. */
@@ -440,7 +450,7 @@
     commandAt, mentionAt, matchCommands, matchMentions, mentionItems, matchNames, insertCommand,
     AUTOPILOT_SHAPE, ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, buildPrompt,
     EFFORTS, DEFAULT_PRESETS, normalizePresets, visiblePresets, presetOn, presetByCode,
-    isBackground, opensAnswer, modifierByCode, agentSessionName, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
+    isBackground, opensAnswer, modifierByCode, agentSessionName, MODEL_REFUSAL, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
     takePending,
   };
 });

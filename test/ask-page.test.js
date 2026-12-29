@@ -72,6 +72,8 @@ function page({ invoke, http = 'manager:9722', action = 'manager', os = 'windows
     askCwd: '',
     askOn: {},
     askPreset: '',
+    askAgentsHtml: '',
+    askRetry: null,
     askAgent: 'claude',
     askAgentsOpen: false,
     askAgentsEl: { hidden: true, innerHTML: '' },
@@ -647,7 +649,7 @@ test('ask.background: false — сессия открывается видимо
 /** Настоящий paintAsk на стенде: что уходит в панель и в колонку. */
 function paint(p) {
   Object.assign(p.ctx, {
-    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '',
+    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
     windowIcons: {}, windowIconHtml: () => '', fitAsk: () => {}, requestWindowIcons: () => {},
   });
   vm.runInContext(sourceOf('paintAsk'), p.ctx);
@@ -926,7 +928,7 @@ test('отказ зовёт повторить ту же клавишу и пр�
 function shownModels(p) {
   let reference;
   Object.assign(p.ctx, {
-    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '',
+    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
     windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
     trackerIsHere: () => false, answersHere: () => true, chatHere: () => false, hotkeysTaken: [], search: { blur() {} },
     keysRows: {}, keysBackdrop: { classList: { add() {} }, setAttribute() {} },
@@ -1672,7 +1674,7 @@ test('агент: смена проекта его держит, новое от
   p.ctx.pickAskAgent('agy');
   await p.ctx.submitAsk();
   assert.strictEqual(p.ctx.askAgent, 'claude');
-  assert.strictEqual(JSON.stringify(p.ctx.askUi).includes('agy'), false, 'в ui.json агент не пишется');
+  assert.strictEqual(JSON.stringify(p.ctx.askUi.drafts).includes('agy'), false, 'в черновик агент не пишется');
 });
 
 test('отказ отправки агента не меняет', async () => {
@@ -1728,4 +1730,113 @@ test('панель: значок агента перед «?», список и�
   assert.doesNotMatch(bar(), /data-mod="answer"|Ctrl\+Enter|Ctrl\+Shift\+Enter/);
   assert.doesNotMatch(p.ctx.askPresetsEl.innerHTML, /opus|sonnet|medium/);
   assert.match(p.ctx.askPresetsEl.innerHTML, /\^R/);
+});
+
+test('отказ о модели не переживает окно и не появляется во время отправки', async () => {
+  const p = agentPage('codex');
+  p.ctx.askKeydown(key('Enter', { ctrlKey: true }));
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(p.ctx.askError, '');
+
+  let release;
+  const slow = agentPage('codex', HOME, { invoke: cmd => cmd === 'new_session' ? new Promise(r => { release = r; }) : Promise.resolve() });
+  const sending = slow.ctx.submitAsk();
+  await tick();
+  slow.ctx.askKeydown(key('Enter', { ctrlKey: true }));
+  assert.strictEqual(slow.ctx.askError, '');
+  release();
+  await sending;
+});
+
+test('список агентов не перерисовывается тактом опроса: клик и фокус не теряются', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.ctx.toggleAskAgents();
+  paint(p);
+  let writes = 0;
+  let html = p.ctx.askAgentsEl.innerHTML;
+  Object.defineProperty(p.ctx.askAgentsEl, 'innerHTML', { get: () => html, set: v => { writes += 1; html = v; } });
+  p.ctx.paintAsk();
+  assert.strictEqual(writes, 0);
+});
+
+test('«?» прижат вправо и без кнопки агента — он же стоит в окне Answer', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '..', 'sessions.html'), 'utf8');
+  assert.match(css, /\.ask-help \{[^}]*margin-left: auto/);
+  assert.match(css, /\.ask-agent \+ \.ask-help \{ margin-left: 0; \}/);
+});
+
+/** Отправить задачу codex, погасить окно до ответа менеджера и получить отказ. */
+async function refusedWhileHidden() {
+  let reject;
+  let sends = 0;
+  const p = agentPage('codex', HOME, { invoke: (cmd) => {
+    if (cmd !== 'new_session') return Promise.resolve();
+    sends += 1;
+    return sends === 1 ? new Promise((_, r) => { reject = r; }) : Promise.resolve();
+  } });
+  const sending = p.ctx.submitAsk();
+  await tick();
+  p.ctx.closeAsk();
+  reject('boom');
+  await sending;
+  return p;
+}
+
+test('отказ при погашенном окне: агент возвращается с текстом, и Enter шлёт ему же', async () => {
+  const p = await refusedWhileHidden();
+  for (let i = 0; i < 2; i += 1) {
+    p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+    assert.deepStrictEqual([p.ctx.askAgent, p.box.value], ['codex', 'дело']);
+    p.ctx.closeAsk();
+  }
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.calls('new_session')[1].agent, 'codex');
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.deepStrictEqual([p.ctx.askAgent, p.box.value], ['claude', ''], 'после запуска - как обычно');
+});
+
+test('после отказа человек выбрал другого агента или стёр текст - дальше Claude', async () => {
+  const picked = await refusedWhileHidden();
+  picked.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  picked.ctx.pickAskAgent('claude');
+  picked.ctx.closeAsk();
+  picked.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(picked.ctx.askAgent, 'claude');
+
+  const erased = await refusedWhileHidden();
+  erased.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  erased.type('');
+  erased.ctx.closeAsk();
+  erased.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(erased.ctx.askAgent, 'claude');
+  erased.type('другое');
+  erased.ctx.closeAsk();
+  erased.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(erased.ctx.askAgent, 'claude', 'новый текст к прежнему агенту не привязан');
+});
+
+test('задача codex не появилась за минуту: текст и агент возвращаются, чужой проект - Claude', () => {
+  const p = page();
+  p.ctx.askUi.pending = [{ name: 'home', cwd: HOME, text: 'пропавшая', on: {}, agent: 'codex', at: Date.now() - 61000 }];
+  p.ctx.onPickerAsk({ cwd: PICKER, wasVisible: false });
+  assert.strictEqual(p.ctx.askAgent, 'claude');
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.deepStrictEqual([p.ctx.askAgent, p.box.value], ['codex', 'пропавшая']);
+  p.ctx.closeAsk();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(p.ctx.askAgent, 'codex', 'пока текст не отправлен, агент с ним');
+});
+
+test('успешная отправка codex кладёт агента в отправленное', async () => {
+  const p = agentPage('codex');
+  await p.ctx.submitAsk();
+  assert.strictEqual(p.ctx.askUi.pending[0].agent, 'codex');
+  const claude = agentPage('claude');
+  await claude.ctx.submitAsk();
+  assert.strictEqual('agent' in claude.ctx.askUi.pending[0], false);
 });

@@ -528,5 +528,24 @@ test('имя сессии codex и agy - только знаками, котор
   assert.strictEqual(name('--x', 'codex'), 'x');
   assert.strictEqual(name('()', 'agy'), 'agy');
   assert.strictEqual(name('', 'agy'), '');
-  assert.strictEqual(name('a'.repeat(200), 'codex').length, 120);
+  // Шина ccfzf режет имя на 80 знаках, а пикер ждёт сессию по имени: запас на `-2`.
+  assert.strictEqual(name('a'.repeat(200), 'codex'), 'a'.repeat(76));
+  assert.strictEqual(name(`${'a'.repeat(75)} b`, 'codex'), 'a'.repeat(75));
+});
+
+test('набранный $head-session зовёт head у codex так же, как /head-session у Claude', () => {
+  assert.strictEqual(
+    A.buildPrompt('$head-session сделай', DEFAULTS, on('autoclose'), { sign: '$' }),
+    '$head-session сделай\n\n$head-session autoclose');
+});
+
+test('агент отправленной задачи переживает ui.json и возвращается с текстом', () => {
+  const pending = A.normalizePending([
+    { name: 'n', cwd: '/a', text: 'x', on: {}, agent: 'codex', at: 0 },
+    { name: 'm', cwd: '/b', text: 'y', on: {}, agent: 'gemini', at: 0 },
+    { name: 'k', cwd: '/c', text: 'z', on: {}, agent: 'claude', at: 0 },
+  ]);
+  assert.deepStrictEqual(pending.map(p => p.agent), ['codex', undefined, undefined]);
+  assert.deepStrictEqual(A.takePending(pending, [], 61000).returned, { cwd: '/a', text: 'x', on: {}, agent: 'codex' });
+  assert.deepStrictEqual(A.setDraft({}, '/a', { text: 'x', on: {}, agent: 'codex' }), { '/a': { text: 'x', on: {} } });
 });

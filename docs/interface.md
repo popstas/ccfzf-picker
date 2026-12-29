@@ -1216,8 +1216,10 @@ reaches such a project.
   suggests sessions.
 - The **agent button** — an icon before `?` — lists **Claude**, **Codex** and
   **Antigravity**. The choice lasts until the window closes or the task starts;
-  every opening is Claude again, and the draft does not remember it. `Esc` closes
-  the list first. For Codex and Antigravity:
+  every opening is Claude again, and the draft does not remember it. The one
+  exception is a task that did not start — refused, or not showing up within a
+  minute: its agent comes back together with the text. `Esc` closes the list
+  first. For Codex and Antigravity:
   - there is no `answer` toggle and no background start, so Answer does not open
     by itself;
   - presets still set the toggles and the prompt template, but their model and
