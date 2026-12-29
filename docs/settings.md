@@ -77,6 +77,9 @@ a Mac). Tabs on the left, the page on the right.
   below (compact child rows in the wide view put it at the end of the columns
   line, right of the age); it needs the `task` column, and sessions without a
   task look the same.
+  Picker on the phone reads none of this: its **View** button keeps the
+  grouping and `Task as title` in the phone's browser (the `phone` key of its
+  stored UI state: `group` — `status`, `projectType` or `machine`; `title`).
   The former `compact children rows` checkbox is now the three-position child
   sessions button in the status line (the `childRows` key of `ui.json`: `full`,
   `compact`, `minimal`); a checkbox that was on is read as `compact`.

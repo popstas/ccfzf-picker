@@ -35,7 +35,7 @@ function fakeButton() {
   };
 }
 
-const PAGE_FUNCTIONS = ['bellModeOf', 'nextBellMode', 'applyBellMode', 'refreshBell', 'toggleBell', 'paintToggles'];
+const PAGE_FUNCTIONS = ['bellModeOf', 'nextBellMode', 'groupBy', 'applyBellMode', 'refreshBell', 'toggleBell', 'paintToggles'];
 
 /**
  * Прогнать названную функцию страницы.
@@ -228,11 +228,11 @@ test('при группировке по статусу смена режима 
   for (const [groupSessions, expected] of [['status', 'regroup'], ['machine', 'render']]) {
     const calls = [];
     const ctx = {
-      bellMode: 'all', CONFIG: { groupSessions }, paintToggles: () => {},
+      bellMode: 'all', CONFIG: { groupSessions }, paintToggles: () => {}, phoneList: () => false,
       regroup: () => calls.push('regroup'), render: () => calls.push('render'),
     };
     vm.createContext(ctx);
-    vm.runInContext(`${['bellModeOf', 'applyBellMode'].map(sourceOf).join('\n')}\napplyBellMode('off')`, ctx);
+    vm.runInContext(`${['bellModeOf', 'groupBy', 'applyBellMode'].map(sourceOf).join('\n')}\napplyBellMode('off')`, ctx);
     assert.deepStrictEqual(calls, [expected], groupSessions);
   }
 });

@@ -160,7 +160,7 @@ function page(frames = { s1: choices(), s2: review() }) {
     disk: {},
     ROLE: 'answers',
     sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false, cards: false,
-    wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
+    wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full', phonePrefs: {},
     answersDraft: null,
     answersLastOpt: null,
     replyShown: false,

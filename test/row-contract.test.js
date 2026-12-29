@@ -1133,6 +1133,7 @@ function saveUiWith(uiToggles, fullscreen, treeMode, wideSplit, pinMode) {
     tree: Boolean(treeMode),
     cards: false,
     childRows: 'full',
+    phonePrefs: { group: 'status', title: true },
     // Восьмой — доли ширины широкой раскладки; ставят его настройки, а пишет
     // и пикер — при каждой смене сортировки.
     wideSplit: wideSplit || 'equal',
@@ -1178,6 +1179,8 @@ test('saveUi пишет двухосный uiToggles, ось statusline не т�
     cards: false,
     // answersZoom, answersDrafts и ask пишут окна answers и ask.
     pin: 'off',
+    // Вид списка телефона: пикер возвращает его в файл как прочитал.
+    phone: { group: 'status', title: true },
   });
 });
 
@@ -1544,10 +1547,11 @@ function regroupWith(configOnlyLive, toggles, shown = { mode: 'sessions', query:
   const dimmedSource = SESSIONS_HTML.match(/\n {2}function dimmedAt\(nowSec\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(dimmedSource, 'dimmedAt не найден в sessions.html — тест сторожит не то');
   const snoozeSources = pageFunctions(
-    'refreshSnoozeResolved(nowSec, sourceRows)', 'snoozeOptsFor(row)');
+    'refreshSnoozeResolved(nowSec, sourceRows)', 'snoozeOptsFor(row)', 'groupBy()');
   let opts = null;
   const ctx = {
     phoneList: () => config.phone === true,
+    phonePrefs: { group: 'status', title: true },
     ROLE: 'picker',
     window: {
       StaleItems,
@@ -2772,6 +2776,7 @@ test('renderWide: номер строки в разметке совпадает
     // Субагентов у этих строк нет — их порядок сторожат тесты ниже по файлу.
     subagentItems: () => [],
     tree: false,
+    phoneList: () => false,
     childRows: 'full',
     applyPlan: () => {},
     sessionItem: stubItem,

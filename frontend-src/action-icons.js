@@ -193,6 +193,8 @@
    */
   function actionIcon(action, icons, theme) {
     const id = (action || {}).id;
+    // Пункт-выбор (меню View на телефоне): галка у выбранного, у прочих пусто.
+    if (String(id).startsWith('view:')) return { kind: 'glyph', text: action.checked ? '✓' : '' };
     const src = (icons || {})[id] || imagesFor(theme)[id];
     if (src) return { kind: 'img', src };
     const glyph = GLYPHS[id] || FALLBACK;

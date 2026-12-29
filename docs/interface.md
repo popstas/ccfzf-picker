@@ -488,6 +488,9 @@ head decides. Drag a group header to reorder the groups; the order is kept in `u
 works both with rows and with cards. `By project type` groups them by the
 project type instead, `By machine` — the default — by the machine.
 
+Picker on the phone does not read this setting: it groups by status from the
+start, and its **View** button changes that (see [web.md](web.md#picker)).
+
 ## Snooze
 
 **`Ctrl+S`** on the highlighted row (the one under the mouse), or **`Snooze…`**

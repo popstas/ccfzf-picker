@@ -67,7 +67,7 @@ function page({ config = {}, frames } = {}) {
     setTimeout: fn => timers.push(fn),
     clearTimeout: n => { if (n) timers[n - 1] = null; },
     ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false, cards: false,
-    wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full',
+    wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full', phonePrefs: {},
     answersBox: box(), answersReply: box(),
     paintAnswersSteps: () => {}, paintAnswersStepText: () => {},
     paintAnswersLetters: () => {},

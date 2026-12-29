@@ -56,9 +56,11 @@ const session = (id, title, extra = {}) => ({
 const STATE = {
   generated: NOW,
   sessions: [
-    session(UUID(1), 'asks-one', { agent: { state: 'question', asks: true }, window: { host: 'pc', pid: 7 } }),
+    session(UUID(1), 'asks-one', { agent: { state: 'question', asks: true }, window: { host: 'pc', pid: 7 },
+      task: { text: 'Ship the phone view', more: 1 } }),
     session(UUID(2), 'busy-one', { agent: { state: 'active' }, window: { host: 'pc', pid: 8 } }),
     session(UUID(3), 'closed-one', { live: false, pid: 0 }),
+    session(UUID(5), 'child-one', { headId: UUID(2), agent: { state: 'active' }, window: { host: 'pc', pid: 9 } }),
   ],
   projects: [{ path: '/srv/demo/web shop', name: 'web shop', sessions: 1, live: 0, mtime: NOW - 60 }],
   windowHosts: [{ host: 'pc', pid: 1, canFocus: true, http: { port: 9722 } }],
@@ -349,4 +351,114 @@ test('после запроса в прошлом показе выбор не �
   assert.strictEqual(p.run('rows[active].id'), UUID(5));
   p.run('regroup()');
   assert.strictEqual(p.run('rows[active].id'), UUID(5));
+});
+
+// ── вид списка: группы, задача заголовком, дерево head ──────────────────────
+
+const markup = p => p.run("rendered.html.join('')");
+/** Разметка строки сессии с этим именем. */
+const lineOf = (p, name) => p.run('rendered.html').find(h => h.includes('class="row session') && h.includes(name));
+const withPhone = phone => ({ stored: { 'answer.ui': JSON.stringify({ phone }) } });
+
+test('по умолчанию на телефоне — группы по статусу', async () => {
+  const p = await pickerPage();
+  assert.ok(markup(p).includes('Needs you') && markup(p).includes('Working'), markup(p));
+});
+
+test('задача встаёт заголовком, имя и проект — под ней; без задачи строка прежняя', async () => {
+  const p = await pickerPage();
+  const titled = lineOf(p, 'asks-one');
+  assert.match(titled, /class="row session task-title/);
+  assert.match(titled, /<span class="label ttl"[^>]*>Ship the phone view<\/span><span class="more">\+1<\/span>/);
+  assert.match(titled, /<div class="cwd">asks-one(<| · )/);
+  assert.ok(!titled.includes('class="task"'), titled);
+  const plainRow = lineOf(p, 'busy-one');
+  assert.match(plainRow, /<span class="label">busy-one<\/span>/);
+  assert.ok(!plainRow.includes('task-title') && !plainRow.includes('ttl'), plainRow);
+});
+
+test('дочерняя сессия стоит под родителем с отступом; без родителя в выдаче — без отступа', async () => {
+  const p = await pickerPage();
+  assert.match(lineOf(p, 'child-one'), /tree-child[^>]*style="--depth: 1"/);
+  assert.ok(p.run(`rows.findIndex(${bySession(5)}) > rows.findIndex(${bySession(2)})`));
+  await p.type('child-one');
+  assert.ok(!lineOf(p, 'child-one').includes('tree-child'), lineOf(p, 'child-one'));
+});
+
+test('выбор телефона: группы по машине и задача мелким', async () => {
+  const p = await pickerPage(withPhone({ group: 'machine', title: false }));
+  assert.ok(!markup(p).includes('Needs you') && !markup(p).includes(' ttl'), markup(p));
+  assert.match(lineOf(p, 'asks-one'), /<span class="label">asks-one<\/span>.*class="task"/);
+});
+
+test('мусор в выборе телефона — вид по умолчанию', async () => {
+  for (const phone of ['x', 7, { group: 'nope', title: 'no' }, null]) {
+    const p = await pickerPage(withPhone(phone));
+    assert.ok(markup(p).includes('Needs you') && lineOf(p, 'asks-one').includes(' ttl'), JSON.stringify(phone));
+  }
+});
+
+test('группы по типу проекта: сессии без типа и без задачи рисуются', async () => {
+  const p = await pickerPage(withPhone({ group: 'projectType', title: true }));
+  assert.ok(lineOf(p, 'busy-one') && !markup(p).includes('undefined'), markup(p));
+});
+
+// ── кнопка View ─────────────────────────────────────────────────────────────
+
+const VIEW_IDS = ['view:group:status', 'view:group:projectType', 'view:group:machine', 'view:title'];
+const menuText = p => p.byId('actions-list').innerHTML;
+/** Подписи пунктов с галкой. */
+const checked = p => [...menuText(p).matchAll(/<span class="action-icon">✓<\/span><span class="action-label">([^<]*)</g)].map(m => m[1]);
+const phoneUi = p => JSON.parse(p.store.get('answer.ui')).phone;
+
+test('View открывает меню: группировки с галкой у выбранной и задача заголовком', async () => {
+  const p = await pickerPage();
+  await p.bar('pb-view');
+  assert.strictEqual(p.byId('actions-title').textContent, 'View');
+  assert.deepStrictEqual(p.menu(), VIEW_IDS);
+  for (const label of ['Group by: Status', 'Group by: Project type', 'Group by: Machine', 'Task as title: on']) {
+    assert.ok(menuText(p).includes(label), label);
+  }
+  assert.deepStrictEqual(checked(p), ['Group by: Status']);
+  assert.match(HTML, /<button type="button" class="pb-view">View<\/button>/);
+});
+
+test('выбор группировки применяется сразу, запоминается и черновики не стирает', async () => {
+  const ui = { ask: { drafts: { '/srv/demo/x': { text: 'недописанное', at: Date.now() } } }, answersDrafts: { x: { text: 'ответ', at: Date.now() } } };
+  const p = await pickerPage({ stored: { 'answer.ui': JSON.stringify(ui) } });
+  await p.bar('pb-view');
+  await p.pick('view:group:machine');
+  assert.deepStrictEqual(p.menu(), []);
+  assert.ok(!markup(p).includes('Needs you'), markup(p));
+  assert.deepStrictEqual(phoneUi(p), { group: 'machine', title: true });
+  const saved = JSON.parse(p.store.get('answer.ui'));
+  assert.deepStrictEqual([saved.ask, saved.answersDrafts], [ui.ask, ui.answersDrafts]);
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+  // Перезагрузка страницы: выбор читается из того же хранилища.
+  const again = await pickerPage({ stored: Object.fromEntries(p.store) });
+  assert.ok(!markup(again).includes('Needs you'));
+  await again.bar('pb-view');
+  assert.deepStrictEqual(checked(again), ['Group by: Machine']);
+});
+
+test('Task as title переключает заголовок строки', async () => {
+  const p = await pickerPage();
+  await p.bar('pb-view');
+  await p.pick('view:title');
+  assert.ok(!markup(p).includes(' ttl'), markup(p));
+  assert.deepStrictEqual(phoneUi(p), { group: 'status', title: false });
+  await p.bar('pb-view');
+  assert.ok(menuText(p).includes('Task as title: off'));
+  await p.pick('view:title');
+  assert.ok(lineOf(p, 'asks-one').includes(' ttl'));
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+});
+
+test('опрос при открытом меню View его не закрывает и пункты не меняет', async () => {
+  const p = await pickerPage();
+  await p.bar('pb-view');
+  p.feed.state = { ...STATE, generated: NOW + 1, sessions: STATE.sessions.slice(1) };
+  await p.poll();
+  assert.deepStrictEqual(p.menu(), VIEW_IDS);
+  assert.strictEqual(p.byId('actions-title').textContent, 'View');
 });
