@@ -32,6 +32,7 @@ mod place_order;
 mod poller;
 mod proc;
 mod project_hotkeys;
+mod reopen;
 mod scrim;
 mod session_name;
 mod requests;
@@ -433,6 +434,7 @@ fn hide_window(app: &tauri::AppHandle, win: Win) {
         let _ = app.emit("pin-changed", pin_word(now));
     }
     let _ = app.emit_to(win.label(), "picker-hidden", ());
+    reopen::remember(app);
     if let Some(state) = app.try_state::<LastHidden>() {
         state.0.lock().unwrap()[win as usize] = Some(Instant::now());
     }
@@ -599,11 +601,37 @@ fn open_list(app: tauri::AppHandle, id: String) {
     let _ = app.emit_to(Win::Picker.label(), "picker-select", id);
 }
 
-/// Answer открыт сам и фокуса ещё не получал (`open_first_answer`).
-struct QuietAnswers(AtomicBool);
+/// Окна, открытые без фокуса и ещё не получавшие его, битами `Win`: Answer,
+/// открытый сам (`open_first_answer`), и открытые после перезапуска (`reopen.rs`).
+struct Quiet(AtomicU8);
 
 fn is_quiet(app: &tauri::AppHandle, win: Win) -> bool {
-    win == Win::Answers && app.try_state::<QuietAnswers>().is_some_and(|s| s.0.load(Ordering::Relaxed))
+    app.try_state::<Quiet>().is_some_and(|s| s.0.load(Ordering::Relaxed) & (1 << win as u8) != 0)
+}
+
+fn set_quiet(app: &tauri::AppHandle, win: Win, quiet: bool) {
+    let Some(state) = app.try_state::<Quiet>() else { return };
+    if quiet {
+        state.0.fetch_or(1 << win as u8, Ordering::Relaxed);
+    } else {
+        state.0.fetch_and(!(1 << win as u8), Ordering::Relaxed);
+    }
+}
+
+/// `show()` на маке — `makeKeyAndOrderFront`, то есть фокус ввода: тихий показ
+/// только выводит окно вперёд. `false` — не мак, показывает `show()`.
+#[cfg(target_os = "macos")]
+fn order_front(window: &tauri::WebviewWindow) -> bool {
+    let Ok(ptr) = window.ns_window() else { return false };
+    // safety: живой NSWindow этого окна; показ идёт с главного потока.
+    let Some(ns) = (unsafe { (ptr as *mut objc2_app_kit::NSWindow).as_ref() }) else { return false };
+    ns.orderFrontRegardless();
+    true
+}
+
+#[cfg(not(target_os = "macos"))]
+fn order_front(_window: &tauri::WebviewWindow) -> bool {
+    false
 }
 
 /// Такт опроса менеджера: первый ответ скрытой сессии открывает Answer — поверх
@@ -723,7 +751,7 @@ fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
         // Открытому самим ответу нужен только фокус: показ в режиме спросил бы
         // кадр заново, и первый ответ сменился бы чужим.
         Toggle::Raise => match mode {
-            Some(_) if !is_quiet(app, win) => show_window(app, win, mode, true),
+            Some(_) if !(win == Win::Answers && is_quiet(app, win)) => show_window(app, win, mode, true),
             _ => {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
@@ -742,9 +770,10 @@ fn toggle_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>) {
 /// — поле ввода. Режим `answers` значит «по хоткею»: кадр просится с сессией
 /// переднего окна.
 ///
-/// `focus: false` — только у открытого самим Answer (`open_first_answer`). Окно
-/// `answers` создано с `focus: false` (tauri.conf.json), поэтому `show()` его не
-/// активирует, и фокус обычному показу даёт `set_focus`.
+/// `focus: false` — у открытого самим Answer (`open_first_answer`) и у открытых
+/// после перезапуска (`reopen.rs`). Окно `answers` создано с `focus: false`
+/// (tauri.conf.json), а открываемое снова — так же из `build_window`, поэтому
+/// `show()` их не активирует, и фокус обычному показу даёт `set_focus`.
 fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool) {
     let Some(window) = win.window(app) else { return };
     // Раскладка на момент показа — та, что запомнена с прошлого раза
@@ -775,13 +804,11 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
     if let Some(poller) = &poller {
         poller.send_snapshot(app, win);
     }
-    let _ = window.show();
-    // До подложки: тихому Answer она не положена.
-    if win == Win::Answers {
-        if let Some(state) = app.try_state::<QuietAnswers>() {
-            state.0.store(!focus, Ordering::Relaxed);
-        }
+    if focus || !order_front(&window) {
+        let _ = window.show();
     }
+    // До подложки: тихо открытому окну она не положена.
+    set_quiet(app, win, !focus);
     // Подложка — после показа: монитор она берёт у самого окна пикера
     // (`scrim::monitor_rect`), а у скрытого его нет — та же слепота, из-за
     // которой геометрия считается выше по монитору приложения.
@@ -811,6 +838,7 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
         (Win::Picker, Some(mode)) => emit_mode(app, mode),
         _ => {}
     }
+    reopen::remember(app);
 }
 
 #[tauri::command]
@@ -1763,7 +1791,7 @@ fn apply_scrim(app: &tauri::AppHandle, fullscreen: bool) {
     // Pin спрашивается здесь, а не у вызывающих: подложку ставят показ,
     // `set_picker_size` и `set_pin`, и забудь один из них про pin — подложка
     // вернулась бы ровно на этой дороге.
-    // Тихо открытый Answer не в счёт: подложка накрыла бы чужое окно под ним.
+    // Тихо открытое окно не в счёт: подложка накрыла бы чужое окно под ним.
     let show = scrim_shown(scrim::scrim_wanted(fullscreen, narrow, wide), pin_now(app) != PinMode::Off)
         && Win::ALL.into_iter().any(|w| !is_quiet(app, w) && w.visible(app));
     if let Err(e) = scrim::set_visible(app, show) {
@@ -1788,6 +1816,7 @@ fn set_pin(app: tauri::AppHandle, mode: String) -> Result<(), String> {
         apply_scrim(&app, current_fullscreen(&app));
     }
     let _ = app.emit("pin-changed", pin_word(mode));
+    reopen::remember(&app);
     Ok(())
 }
 
@@ -4559,7 +4588,10 @@ fn tile_item_label(hotkey_registered: Option<bool>) -> &'static str {
 /// Окно из `tauri.conf.json` со своими обработчиками; `None` — такого там нет.
 fn build_window(app: &tauri::AppHandle, win: Win) -> tauri::Result<Option<tauri::WebviewWindow>> {
     let conf = app.config().app.windows.iter().find(|c| c.label == win.label()).cloned();
-    let Some(conf) = conf else { return Ok(None) };
+    let Some(mut conf) = conf else { return Ok(None) };
+    if reopen::wants(app, win) {
+        conf.focus = false;
+    }
     let mut builder = tauri::WebviewWindowBuilder::from_config(app, &conf)?
         .on_page_load(|window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
@@ -4589,10 +4621,8 @@ fn build_window(app: &tauri::AppHandle, win: Win) -> tauri::Result<Option<tauri:
             }
             if !*focused {
                 blur_later(&handle, win);
-            } else if win == Win::Answers {
-                if let Some(state) = handle.try_state::<QuietAnswers>() {
-                    state.0.store(false, Ordering::Relaxed);
-                }
+            } else {
+                set_quiet(&handle, win, false);
             }
         }
         // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
@@ -4643,7 +4673,8 @@ fn main() {
             set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, session_false_call, task_status, task_statuses, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press, manager_answers::answer_window,
-            claude_usage::claude_usage, claude_usage::claude_usage_refresh
+            claude_usage::claude_usage, claude_usage::claude_usage_refresh,
+            reopen::page_ready
         ])
         .setup(move |app| {
             // Пикер живёт в строке меню, а не в Dock: его вызывают хоткеем из
@@ -4690,7 +4721,7 @@ fn main() {
             // приезжает со страницы на её загрузке (`set_pin`).
             app.manage(Pin(AtomicU8::new(PinMode::Off as u8)));
             app.manage(PickerFocus::default());
-            app.manage(QuietAnswers(AtomicBool::new(false)));
+            app.manage(Quiet(AtomicU8::new(0)));
             app.manage(tray_unread::FirstAnswers::default());
             // Доли экрана — тем же приёмом и по той же причине: их
             // переставляет `apply_config`, а читает `apply_picker_size`.
@@ -4720,6 +4751,7 @@ fn main() {
             // следующее окно. Страница первого успевала прислать `set_pin` и
             // `set_picker_size` раньше `manage` выше, и просьбы молча пропадали.
             // View и переписка — не здесь: они создаются по требованию (`view.rs`).
+            reopen::init(app.handle(), &config);
             for win in Win::ALL.into_iter().filter(|w| !w.on_demand()) {
                 build_window(app.handle(), win)?;
             }

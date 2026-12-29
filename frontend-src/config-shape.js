@@ -60,6 +60,9 @@
     answersAfterSend: 'next',
     // Держать ли окно Answer открытым, когда разбирать больше нечего (Стас 28.12).
     answersPersistent: false,
+    // Открыть окно снова после перезапуска, если было открыто; только с
+    // persistent-галкой своего окна. Читает Rust (`reopen.rs`).
+    answersReopen: false,
     // Ходит ли режим ответов и по тем сессиям с вопросом, на которые уже
     // смотрели (решение Стаса 07.12 — по умолчанию да). Ждущих отбирает
     // менеджер, пикер только просит его флагом `includeSeen`.
@@ -114,6 +117,7 @@
     // страница), ни Answer, настройки и хоткеи раскладок и проектов (Rust,
     // `leave_picker`). Esc и свой хоткей закрывают как обычно.
     listPersistent: false,
+    listReopen: false,
     // Открывать список и Answer в закреплённой зоне FancyZones — только Windows,
     // прямоугольник считает менеджер, читает эти ключи Rust (`window_zones.rs`).
     listZoneOpen: false,
@@ -616,6 +620,7 @@
       answersAfterSend: ['next', 'close', 'stay'].includes(src.answersAfterSend)
         ? src.answersAfterSend : DEFAULTS.answersAfterSend,
       answersPersistent: src.answersPersistent === true,
+      answersReopen: src.answersReopen === true,
       answersIncludeSeen: typeof src.answersIncludeSeen === 'boolean'
         ? src.answersIncludeSeen : DEFAULTS.answersIncludeSeen,
       answersDimAnswered: typeof src.answersDimAnswered === 'boolean'
@@ -643,6 +648,7 @@
         src.groupByProjectType === true ? 'projectType' : DEFAULTS.groupSessions),
       hideOnBlur: typeof src.hideOnBlur === 'boolean' ? src.hideOnBlur : DEFAULTS.hideOnBlur,
       listPersistent: src.listPersistent === true,
+      listReopen: src.listReopen === true,
       listZoneOpen: src.listZoneOpen === true,
       listZone: zoneOr(src.listZone, DEFAULTS.listZone),
       answersZoneOpen: src.answersZoneOpen === true,

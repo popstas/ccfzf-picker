@@ -980,7 +980,7 @@ test('поведение после ответа выбирается из тр�
 
 test('вкладка Answers: настройки режима ответов, в Hotkeys их нет', () => {
   const ids = id => PAGES.find(p => p.id === id).fields.map(f => f.id);
-  const moved = ['answersAfterSend', 'answersPersistent', 'answersZoneOpen', 'answersZone', 'answersIncludeSeen', 'answersDimAnswered',
+  const moved = ['answersAfterSend', 'answersPersistent', 'answersReopen', 'answersZoneOpen', 'answersZone', 'answersIncludeSeen', 'answersDimAnswered',
     'answersAllowCommands', 'answersLineHeight', 'answersParagraphSpacing'];
   // Четыре поля рамы идут первыми (11.12), за ними — настройки поведения.
   assert.deepStrictEqual(ids('answers').slice(4), moved);
