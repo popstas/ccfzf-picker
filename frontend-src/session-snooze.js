@@ -45,8 +45,10 @@
   }
 
   /**
-   * Привести сырой объект из `snooze.json` к чистой форме `{ active, woken, last? }`;
-   * `last` — последний выбранный срок в секундах.
+   * Привести сырой объект из `snooze.json` к чистой форме
+   * `{ active, woken, snoozedAt?, last? }`; `last` — последний выбранный срок в
+   * секундах, `snoozedAt[id]` — когда отложили (только у id из `active`; нет
+   * записи — событиями не будится, см. `wakeByEvents`).
    *
    * Отбрасываются любые нечисловые, неположительные и невалидные записи: файл
    * живёт на диске и может быть правлен руками или оборван старой версией.
@@ -71,15 +73,25 @@
         }
       }
     }
-    return positiveFinite(src.last) ? { active, woken, last: src.last } : { active, woken };
+    const out = { active, woken };
+    const snoozedAt = Object.entries(Object(src.snoozedAt))
+      .filter(([id, at]) => Object.prototype.hasOwnProperty.call(active, id) && positiveFinite(at));
+    if (snoozedAt.length) out.snoozedAt = Object.fromEntries(snoozedAt);
+    if (positiveFinite(src.last)) out.last = src.last;
+    return out;
   }
 
   /**
    * Отложить сессию `id` на `durationSec` секунд от `nowSec`.
    * Прошлая запись пробуждения (`woken[id]`) снимается: повторный snooze
    * начинает новый срок и гасит прежний сигнал.
+   *
+   * `generatedSec` — время ответа агрегатора на экране. Отметки событий ставит
+   * его машина, а `nowSec` — часы пикера, и берётся позднее из двух: отстали
+   * часы пикера — увиденное в ответе не будит; устарел ответ — не будит и свой
+   * промпт, отправленный перед откладыванием.
    */
-  function snoozeSession(state, id, durationSec, nowSec) {
+  function snoozeSession(state, id, durationSec, nowSec, generatedSec) {
     const next = normalizeSnoozeState(state);
     if (typeof id !== 'string' || !id.trim()) return next;
     if (!positiveFinite(durationSec) || typeof nowSec !== 'number' || !Number.isFinite(nowSec) || nowSec < 0) {
@@ -88,6 +100,7 @@
     const until = nowSec + durationSec;
     if (!positiveFinite(until)) return next;
     next.active[id] = until;
+    next.snoozedAt = { ...next.snoozedAt, [id]: Math.max(nowSec, Number(generatedSec) || 0) };
     next.last = durationSec;
     delete next.woken[id];
     return next;
@@ -104,7 +117,8 @@
     if (positiveFinite(nowSec)) {
       next.woken[id] = { at: nowSec, blink: false };
     }
-    return next;
+    // Заодно уходит `snoozedAt` снятой записи.
+    return normalizeSnoozeState(next);
   }
 
   /**
@@ -148,7 +162,58 @@
       }
     }
 
-    return { state: { active, woken, ...rest }, changed };
+    return { state: normalizeSnoozeState({ active, woken, ...rest }), changed };
+  }
+
+  /**
+   * Самое позднее событие агента, которое будит отложенное (дизайн 29.12: что
+   * зовёт кнопкой, то и будит): промпт или ответ человека (`humanAt` двигает и
+   * промпт head, поэтому смотрится `turnFrom`), письмо извне, новый вопрос или
+   * запрос разрешения; у самой отложенной (`own`) — ещё и громкий итог хода.
+   * `0` — будить нечем.
+   */
+  function wakeEventAt(agent, own) {
+    return Math.max(
+      agent.turnFrom === 'human' ? Number(agent.humanAt) || 0 : 0,
+      Number(agent.mailAt) || 0,
+      Number(agent.askedAt) || 0,
+      own ? Number(agent.loudAt) || 0 : 0,
+    );
+  }
+
+  /**
+   * Разбудить отложенное событиями ответа. Событие позже `snoozedAt` записи у
+   * самой сессии или потомка снимает её и мигает, как по истечении срока.
+   * `rows` — строки списка (по ним дерево), `sessions` — сырые сессии ответа
+   * (по ним поля `agent`; фоновый форк идёт за родителя, своей строки у него нет).
+   */
+  function wakeByEvents(state, rows, sessions, nowSec) {
+    const next = normalizeSnoozeState(state);
+    const since = next.snoozedAt;
+    if (!since) return { state: next, changed: false };
+
+    const agents = new Map();
+    for (const s of sessions) {
+      if (!s || !s.agent) continue;
+      const id = s.kind === 'background' ? s.parent : s.id;
+      agents.set(id, [...(agents.get(id) || []), s.agent]);
+    }
+
+    const woke = new Set();
+    for (const node of treeApi.linkNodes(rows)) {
+      for (const agent of agents.get(node.row.id) || []) {
+        for (let cur = node; cur; cur = cur.parent) {
+          const at = since[cur.row.id];
+          if (at && wakeEventAt(agent, cur === node) > at) woke.add(cur.row.id);
+        }
+      }
+    }
+
+    for (const id of woke) {
+      delete next.active[id];
+      next.woken[id] = { at: nowSec, blink: true };
+    }
+    return { state: normalizeSnoozeState(next), changed: woke.size > 0 };
   }
 
   /**
@@ -282,6 +347,7 @@
     snoozeSession,
     unsnoozeSession,
     advanceSnooze,
+    wakeByEvents,
     resolveSnoozed,
     activeWakes,
     nextDeadlineSec,
