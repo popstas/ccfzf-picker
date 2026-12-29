@@ -162,7 +162,7 @@ and a session opens in the terminal of your choice.
   from a recent ccfzf there; a fork costs money, more when it misses the prompt
   cache. The reply and comment
   fields suggest `/` commands of the session's project (Claude Code only) and
-  `@` sessions (or Telegram usernames), as the task window does. A reply starting with `/` is run by Claude Code as a
+  `@` sessions (or Telegram usernames and vault tasks), as the task window does. A reply starting with `/` is run by Claude Code as a
   command only if you allow it on the Answers tab; `!` is always refused.
   With a deck board (windows11-manager and the streamdock-http-button plugin)
   the options and actions of Answer are on its keys while it is the active
@@ -287,6 +287,9 @@ and a session opens in the terminal of your choice.
   Typing `@` suggests the live sessions on the session host, with their tasks, and inserts `@name`.
   After a Telegram skill, `@` suggests Telegram usernames instead, from a file that
   `ccfzf` on the session host is set up to read.
+  After `/do-task`, `/close-task` or `/prepare-task` it suggests the open tasks of
+  the Obsidian vault the project is in, and types the task text instead of `@word`
+  (the same `ccfzf` setting).
   The session is named after the task (`picker-snooze`, `-head` for a
   `/head-session` one): `ccfzf --session-name` on the session host asks the
   Anthropic API, so the task text is sent there. Without it — no key, no answer

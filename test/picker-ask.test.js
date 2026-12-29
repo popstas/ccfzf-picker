@@ -465,6 +465,28 @@ test('mentionItems: несколько записей на одну команд
     ['petr_demo', 'ivan_test']);
 });
 
+const task = (text, section) => ({ name: text, description: section, insert: text });
+
+test('mentionItems: команда из `after` известна и без скилла в списке', () => {
+  // В подпапке вольта ccfzf скиллов вольта не видит, а задачи отдаёт.
+  const items = [task('Починить чайник', 'Week:')];
+  const mentions = [{ after: ['do-task'], items }];
+  const at = text => A.mentionItems(mentions, MENTION_SKILLS, text, text.length);
+  assert.deepStrictEqual(at('/do-task '), items);
+  assert.deepStrictEqual(A.mentionItems(mentions, undefined, '/do-task ', 9), items);
+  assert.deepStrictEqual(at('/do-task /create-task '), []);
+  assert.deepStrictEqual(at('смотри src/do-task '), []);
+});
+
+test('matchNames: задача ищется по тексту в любом месте, раздел не считается', () => {
+  const items = [task('Дождаться доставки коробки', 'Waiting'), task('Позвонить про доставку', 'Week:')];
+  const names = query => A.matchNames(items, query).map(i => i.name);
+  assert.deepStrictEqual(names('доставк'), ['Дождаться доставки коробки', 'Позвонить про доставку']);
+  assert.deepStrictEqual(names('коробки'), ['Дождаться доставки коробки']);
+  assert.deepStrictEqual(names('позв'), ['Позвонить про доставку']);
+  for (const query of ['waiting', 'week']) assert.deepStrictEqual(names(query), [], query);
+});
+
 test('matchNames: логин целиком, с начала, вхождение, потом имя; любая раскладка', () => {
   const names = (items, query) => A.matchNames(items, query).map(i => i.name);
   assert.deepStrictEqual(names(LOGINS, 'иван'), ['ivan_test', 'petr_demo']);
