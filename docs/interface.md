@@ -1214,6 +1214,24 @@ reaches such a project.
   quotes, and `Enter` does that even when the word is a whole task. Sub-tasks and
   checked tasks are not offered. Outside a vault, or when no task matches, `@`
   suggests sessions.
+- The **agent button** — an icon before `?` — lists **Claude**, **Codex** and
+  **Antigravity**. The choice lasts until the window closes or the task starts;
+  every opening is Claude again, and the draft does not remember it. `Esc` closes
+  the list first. For Codex and Antigravity:
+  - there is no `answer` toggle and no background start, so Answer does not open
+    by itself;
+  - presets still set the toggles and the prompt template, but their model and
+    effort are not shown and not sent — the agent takes them from its own config,
+    and `Ctrl+Enter` / `Ctrl+Shift+Enter` answer `Model choice is for Claude only`;
+  - Codex gets the commands of the toggles and of the preset template as
+    `$create-task`, Antigravity as `/create-task`; what you typed yourself is not
+    changed;
+  - in the session name, characters other than letters, digits, `-`, `_` and `.`
+    become `-` (a folder `My Project` gives `My-Project`).
+
+  It needs a `ccfzf` and a windows11-manager recent enough: an older manager
+  refuses and the text is kept. Codex may ask to trust a folder it has not seen
+  before it reads the task.
 - **`Ctrl+Enter`** starts the same task on the model named in
   [`projectHotkeyShiftModel`](settings.md), and the `?` tooltip names it
   (`Start it on opus`). A failed start of this kind is retried with `Ctrl+Enter`
