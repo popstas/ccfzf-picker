@@ -136,9 +136,18 @@ keyboard starts a new line.
 
 ## Picker
 
-The session list: state dot, name and age, under them the project and the
-task. The search field is at the top; the keyboard does not open by itself.
-**Refresh** and **+ Task** (opens Ask) are at the bottom.
+The session list: state dot, title and age. A session with a vault task shows
+the task as the title (up to two lines), with the session name and the project
+under it; without one the name is the title and the project is under it. Live
+sessions stand in groups by status (**Needs you**, **Working** and the rest), and
+child sessions are indented under their head. Tap a group header to fold it. The
+search field is at the top; the keyboard does not open by itself. **Refresh**,
+**View** and **+ Task** (opens Ask) are at the bottom.
+
+**View** changes the list: **Group by: Status**, **Project type** or
+**Machine**, and **Task as title: on** / **off** (off: the name is the title and
+the task stands next to the project). The choice is kept on the phone and
+changes nothing on the PC; the view settings of the PC windows are not read.
 
 - Tap a session: it opens in Answer, whatever its status. When there is nothing
   to answer, Answer says why.

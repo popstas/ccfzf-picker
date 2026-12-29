@@ -239,7 +239,9 @@ and a session opens in the terminal of your choice.
   one, or without a forecast, the step in progress stays muted.
 - **From a phone** — a small web service on the machine with the sessions serves
   three installable apps: **Answer** to reply to a waiting session, **Ask** to
-  type a task and start a session on the PC and **Picker**, the session list.
+  type a task and start a session on the PC and **Picker**, the session list:
+  grouped by status, with the task as the row title and child sessions under
+  their head (**View** changes the grouping and the title).
   Setup: [docs/web.md](docs/web.md).
 - **Task status** — in Answer, the vault task the session is signed with stands
   in larger type under the header, and the line below says whose move it is (the `Статус:` line of `tasks.md`; hidden

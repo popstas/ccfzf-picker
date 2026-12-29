@@ -402,3 +402,63 @@ test('группы по типу проекта: сессии без типа и
   const p = await pickerPage(withPhone({ group: 'projectType', title: true }));
   assert.ok(lineOf(p, 'busy-one') && !markup(p).includes('undefined'), markup(p));
 });
+
+// ── кнопка View ─────────────────────────────────────────────────────────────
+
+const VIEW_IDS = ['view:group:status', 'view:group:projectType', 'view:group:machine', 'view:title'];
+const menuText = p => p.byId('actions-list').innerHTML;
+/** Подписи пунктов с галкой. */
+const checked = p => [...menuText(p).matchAll(/<span class="action-icon">✓<\/span><span class="action-label">([^<]*)</g)].map(m => m[1]);
+const phoneUi = p => JSON.parse(p.store.get('answer.ui')).phone;
+
+test('View открывает меню: группировки с галкой у выбранной и задача заголовком', async () => {
+  const p = await pickerPage();
+  await p.bar('pb-view');
+  assert.strictEqual(p.byId('actions-title').textContent, 'View');
+  assert.deepStrictEqual(p.menu(), VIEW_IDS);
+  for (const label of ['Group by: Status', 'Group by: Project type', 'Group by: Machine', 'Task as title: on']) {
+    assert.ok(menuText(p).includes(label), label);
+  }
+  assert.deepStrictEqual(checked(p), ['Group by: Status']);
+  assert.match(HTML, /<button type="button" class="pb-view">View<\/button>/);
+});
+
+test('выбор группировки применяется сразу, запоминается и черновики не стирает', async () => {
+  const ui = { ask: { drafts: { '/srv/demo/x': { text: 'недописанное', at: Date.now() } } }, answersDrafts: { x: { text: 'ответ', at: Date.now() } } };
+  const p = await pickerPage({ stored: { 'answer.ui': JSON.stringify(ui) } });
+  await p.bar('pb-view');
+  await p.pick('view:group:machine');
+  assert.deepStrictEqual(p.menu(), []);
+  assert.ok(!markup(p).includes('Needs you'), markup(p));
+  assert.deepStrictEqual(phoneUi(p), { group: 'machine', title: true });
+  const saved = JSON.parse(p.store.get('answer.ui'));
+  assert.deepStrictEqual([saved.ask, saved.answersDrafts], [ui.ask, ui.answersDrafts]);
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+  // Перезагрузка страницы: выбор читается из того же хранилища.
+  const again = await pickerPage({ stored: Object.fromEntries(p.store) });
+  assert.ok(!markup(again).includes('Needs you'));
+  await again.bar('pb-view');
+  assert.deepStrictEqual(checked(again), ['Group by: Machine']);
+});
+
+test('Task as title переключает заголовок строки', async () => {
+  const p = await pickerPage();
+  await p.bar('pb-view');
+  await p.pick('view:title');
+  assert.ok(!markup(p).includes(' ttl'), markup(p));
+  assert.deepStrictEqual(phoneUi(p), { group: 'status', title: false });
+  await p.bar('pb-view');
+  assert.ok(menuText(p).includes('Task as title: off'));
+  await p.pick('view:title');
+  assert.ok(lineOf(p, 'asks-one').includes(' ttl'));
+  assert.deepStrictEqual(onlyRead(p.sent()), []);
+});
+
+test('опрос при открытом меню View его не закрывает и пункты не меняет', async () => {
+  const p = await pickerPage();
+  await p.bar('pb-view');
+  p.feed.state = { ...STATE, generated: NOW + 1, sessions: STATE.sessions.slice(1) };
+  await p.poll();
+  assert.deepStrictEqual(p.menu(), VIEW_IDS);
+  assert.strictEqual(p.byId('actions-title').textContent, 'View');
+});

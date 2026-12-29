@@ -1640,6 +1640,7 @@
   <button type="button" data-key="Tab">Next</button>
   <button type="button" data-key="q">Seen</button>
   <button type="button" class="pb-refresh">Refresh</button>
+  <button type="button" class="pb-view">View</button>
   <button type="button" class="pb-start">Start</button>
   <button type="button" class="pb-task">+ Task</button>
 </div>
@@ -8651,6 +8652,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     search.blur();
   }
 
+  /** Меню кнопки View на телефоне: группировка живых и задача заголовком. */
+  function openViewMenu() {
+    const groups = [['status', 'Status'], ['projectType', 'Project type'], ['machine', 'Machine']];
+    renderMenu({ key: 'view', actions: [
+      ...groups.map(([id, label]) =>
+        ({ id: `view:group:${id}`, label: `Group by: ${label}`, checked: phonePrefs.group === id })),
+      { id: 'view:title', label: `Task as title: ${phonePrefs.title ? 'on' : 'off'}`, checked: false },
+    ] });
+    menuSubmenu = 'view';
+    actionsTitle.textContent = 'View';
+  }
+
   /** «Назад» из подменю snooze: к меню строки, а без него — закрыть. */
   function menuBack() {
     if (menuMainData?.actions) renderMenu(menuMainData);
@@ -9398,6 +9411,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function runMenuAction() {
     const action = menuActions[menuActive];
     if (!action || !menuKey) return;
+    if (menuSubmenu === 'view') {
+      const [, what, group] = action.id.split(':');
+      phonePrefs = what === 'group' ? { ...phonePrefs, group } : { ...phonePrefs, title: !phonePrefs.title };
+      closeMenu();
+      saveUi();
+      regroup();
+      return;
+    }
     if (menuSubmenu === 'snooze') {
       if (action.id === 'snooze:back') {
         menuBack();
@@ -10675,6 +10696,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (ROLE === 'ask') submitAsk();
     else if (ROLE === 'picker') {
       if (button.classList.contains('pb-task')) invoke('open_ask', {});
+      else if (button.classList.contains('pb-view')) openViewMenu();
       else invoke('poll_now').then(applyState);
     } else if (button.dataset.key) pressAnswersKey(button.dataset.key);
     // Refresh: кадр этой сессии заново, после отказа без кадра — первой ждущей.

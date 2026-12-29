@@ -43,7 +43,7 @@ body.phone #phone-bar { display: flex; flex: 0 0 auto; gap: 8px; padding: 8px 10
 body.phone :is(#phone-bar, #phone-done) button { min-height: 48px; font: inherit; font-size: 16px; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 body.phone #phone-bar button { flex: 1 1 0; min-width: 0; }
 /* Открытое поле: только Send или Save (жмут Enter) и Cancel (Esc) — прочее при нём молчит. */
-body.phone #phone-bar :is(.pb-send, .pb-save, .pb-cancel, .pb-start, .pb-task),
+body.phone #phone-bar :is(.pb-send, .pb-save, .pb-cancel, .pb-start, .pb-view, .pb-task),
 body.phone:has(#ans-reply:not([hidden]), #ans-box:not([hidden])) #phone-bar button { display: none; }
 body.phone:has(#ans-reply:not([hidden])) #phone-bar .pb-send,
 body.phone:has(#ans-box:not([hidden])) #phone-bar .pb-save,
@@ -79,9 +79,9 @@ body.phone #ask-filter { box-sizing: border-box; flex: 0 0 auto; min-height: 44p
 body.phone #ask-projects { flex: 1 1 auto; max-height: none; }
 body.phone :is(#ask-projects, #ask-skills) div { box-sizing: border-box; min-height: 44px; align-items: center; font-size: 16px; }
 
-/* Picker: поиск, список и две кнопки. */
+/* Picker: поиск, список и три кнопки. */
 body.phone.picker #phone-bar button { display: none; }
-body.phone.picker #phone-bar :is(.pb-refresh, .pb-task) { display: block; }
+body.phone.picker #phone-bar :is(.pb-refresh, .pb-view, .pb-task) { display: block; }
 body.phone.picker #search { box-sizing: border-box; flex: 0 0 auto; min-height: 48px; }
 /* Долгое касание открывает меню, а не выделяет текст. */
 body.phone.picker :is(#list, #actions-menu) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
