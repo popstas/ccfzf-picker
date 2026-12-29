@@ -3218,8 +3218,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       vendorNameHtml(session, CONFIG.vendorMark, resolvedTheme()) +
       // К сессии подключён чат Telegram — см. telegramNameHtml.
       telegramNameHtml(session) +
-      // Автопилот head-сессии включён — см. autopilotNameHtml.
-      autopilotNameHtml(session) +
+      // Значок автопилота или, по настройке, его отсутствия — см. autopilotNameHtml.
+      autopilotNameHtml(session, CONFIG.autopilotMarkFor) +
       // Сессия из git worktree — значок вплотную к имени, ветка и путь в
       // подсказке: см. worktreeNameHtml.
       worktreeNameHtml(session) +
@@ -3283,7 +3283,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       windowHtml(session, toggles.showWindow, toggles.showTerminalIcon) +
       stateHtml(session, toggles.showEvent) +
       sizeAgeHtml(session, nowSec) +
-      (CONFIG.autopilotMark === 'hoverTime' ? autopilotNameHtml(session) : '') +
+      (CONFIG.autopilotMark === 'hoverTime' ? autopilotNameHtml(session, CONFIG.autopilotMarkFor) : '') +
       `</div></div>` +
       `<div class="l2"><span class="chip ${state.cls}"${state.hint ? ` title="${escapeHtml(state.hint)}"` : ''}>`
       + `${escapeHtml(state.label)}</span>` +
@@ -3457,7 +3457,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // подпись в строке имени, а не колонка.
       sizeAgeHtml(session, nowSec) +
       // Значок автопилота после времени — см. `.meta > .apname`.
-      (CONFIG.autopilotMark === 'hoverTime' ? autopilotNameHtml(session) : '') +
+      (CONFIG.autopilotMark === 'hoverTime' ? autopilotNameHtml(session, CONFIG.autopilotMarkFor) : '') +
       (subInMeta ? sub : '') +
       `</div>` + rowSteps(session) + `</div>`;
     return { key: rowKey(session), html };
@@ -6636,7 +6636,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Что показывать, решает ось `answer`; номер, если включён, стоит в `.meta`.
     const axes = window.UiState.answerColumns(uiToggles);
     const name = sessionNameHtml(
-      axes.showAutopilot === false ? { ...row, autopilot: null } : row, 0, '', '', '', false);
+      axes.showAutopilot === false ? { ...row, hideAutopilotMark: true } : row, 0, '', '', '', false);
     const shown = globalThis.document?.body?.classList?.contains('phone') ? name
       : name.replace('<span class="label">', '<span class="label ans-name" title="Show in the list">');
     return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${shown}`

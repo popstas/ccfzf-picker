@@ -346,6 +346,11 @@ vendorMark: icon   # icon | text
 # читает: там значок прячет галка answer строки autopilot (Settings → Columns).
 autopilotMark: always   # always | hoverName | hoverTime | never
 
+# Кому этот значок: autopilot — сессиям на автопилоте (перечёркнутый человек);
+# manual — наоборот, живым сессиям без автопилота (человек), кроме исполнителей и
+# coord head-сессии. autopilotMark действует в обоих режимах.
+autopilotMarkFor: autopilot   # autopilot | manual
+
 # Что делает клик и Ctrl+клик по строке сессии: terminal — открыть сессию (как
 # Enter; с Ctrl — на экране под мышью), answer — открыть окно Answer. answer
 # действует только там, где у строки есть пункт меню Answer (Windows); прочие

@@ -1646,6 +1646,40 @@ test('значок автопилота — только при autopilot: true'
   for (const s of [{ autopilot: false }, {}, { autopilot: 'yes' }, null]) assert.strictEqual(autopilotNameHtml(s), '');
 });
 
+test('autopilotMarkFor: manual — человек у живой сессии без автопилота', () => {
+  const { autopilotNameHtml } = require('../frontend-src/session-glyph');
+  const html = autopilotNameHtml({ live: true, autopilot: false }, 'manual');
+  assert.match(html, /^<span class="apname" title="No autopilot"><svg /, html);
+  assert.ok(html.includes('viewBox="0 0 16 16"'), html);
+  assert.ok(html.includes('d="M8 1.9A3 3 0 1 1 8 7.9'), html);
+  // Та же обёртка svg, что у перечёркнутого: размеры и видимость общие.
+  const crossed = autopilotNameHtml({ autopilot: true });
+  assert.strictEqual(html.match(/<svg [^>]*>/)[0], crossed.match(/<svg [^>]*>/)[0]);
+  // Обычная сессия (и codex, agy): поля нет, head у неё тоже нет.
+  assert.strictEqual(autopilotNameHtml({ live: true }, 'manual'), html);
+  assert.strictEqual(autopilotNameHtml({ live: true, headId: '', vendor: 'codex' }, 'manual'), html);
+  // Вложенная head — тоже head: у неё есть поле.
+  assert.strictEqual(autopilotNameHtml({ live: true, autopilot: false, headId: 'h' }, 'manual'), html);
+  for (const s of [
+    { live: true, autopilot: true },
+    { live: true, headId: 'h' },           // исполнитель или coord
+    { live: false, autopilot: false },     // закрытая
+    { autopilot: false }, {},
+    { live: true, kind: 'zellij' },        // не сессия агента
+    null,
+  ]) assert.strictEqual(autopilotNameHtml(s, 'manual'), '', JSON.stringify(s));
+});
+
+test('autopilotMarkFor: умолчание не изменилось; hideAutopilotMark прячет оба значка', () => {
+  const { autopilotNameHtml } = require('../frontend-src/session-glyph');
+  assert.strictEqual(autopilotNameHtml({ live: true, autopilot: false }), '');
+  assert.strictEqual(autopilotNameHtml({ live: true }, 'autopilot'), '');
+  assert.match(autopilotNameHtml({ autopilot: true }, 'autopilot'), /title="Autopilot"/);
+  for (const [s, markFor] of [[{ autopilot: true }, 'autopilot'], [{ live: true, autopilot: false }, 'manual']]) {
+    assert.strictEqual(autopilotNameHtml({ ...s, hideAutopilotMark: true }, markFor), '', markFor);
+  }
+});
+
 // ── Значок telegram-connect у имени (поле `telegram` от ccfzf) ──────────────
 
 test('значок telegram: самолётик 13px цветом подписи, без поля — пусто', () => {

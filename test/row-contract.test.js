@@ -319,7 +319,8 @@ const CONSUMERS = [
 // и колонки у неё тоже не осталось.
 // `found` есть только у строки выдачи поиска по транскриптам: его вешает
 // TranscriptSearch.rows поверх строки сборщика.
-const NO_SOURCE = new Set(['desktop', 'found']);
+// `hideAutopilotMark` вешает answersHeadHtml поверх строки, когда галка answer снята.
+const NO_SOURCE = new Set(['desktop', 'found', 'hideAutopilotMark']);
 
 function readsOfConsumers() {
   const names = new Set();
@@ -2165,6 +2166,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       vendorMark: extra.vendorMark,
       taskStatusList: extra.taskStatusList,
       autopilotMark: extra.autopilotMark,
+      autopilotMarkFor: extra.autopilotMarkFor,
     },
     // Им выбирается заливка значка вендора.
     resolvedTheme: () => extra.theme || 'dark',
@@ -4141,6 +4143,21 @@ test('значок автопилота после возраста — толь
     // В строке имени значок есть всегда: видимость решает CSS по `#list[data-apmark]`.
     assert.ok(nameLine(row(way)).includes('apname'), String(way));
   }
+});
+
+test('autopilotMarkFor: manual доходит до строки имени и до значка после возраста', () => {
+  const row = (autopilot, extra) => taskRow({ showAnswer: true }, { autopilot, live: true }, extra);
+  const manual = { autopilotMarkFor: 'manual', autopilotMark: 'hoverTime' };
+  assert.match(metaLine(row(false, manual)), /<div class="age">[^<]*<\/div><span class="apname" title="No autopilot"/);
+  assert.ok(nameLine(row(false, manual)).includes('title="No autopilot"'));
+  assert.ok(!row(true, manual).includes('apname'));
+  assert.ok(!row(false, { autopilotMark: 'hoverTime' }).includes('apname'), 'умолчание');
+});
+
+test('autopilotMarkFor доходит до всех трёх вызовов значка', () => {
+  const calls = SESSIONS_HTML.match(/autopilotNameHtml\(session[^)]*\)/g);
+  assert.strictEqual(calls.length, 3);
+  for (const call of calls) assert.strictEqual(call, 'autopilotNameHtml(session, CONFIG.autopilotMarkFor)');
 });
 
 test('значок автопилота в карточке при hoverTime не гаснет и не обрезается', () => {
