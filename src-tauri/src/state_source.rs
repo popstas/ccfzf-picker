@@ -649,14 +649,16 @@ fn task_status_remote(id: &str, mode: &str, write: bool, force: bool, min_confid
     Ok(format!("exec $SHELL -ic 'claude-wt task status --session-id {id}{flags}'"))
 }
 
-fn task_statuses_remote(action: &str) -> Result<String, String> {
+/// Команды списков на машине сессий (`task statuses`, `steps types`): без флага
+/// читают, `--save` берёт JSON из stdin, `--reset` возвращает исходный.
+fn list_remote(command: &'static str, action: &str) -> Result<String, String> {
     let flag = match action {
         "load" => "",
         "save" => " --save",
         "reset" => " --reset",
-        _ => return Err("unknown task statuses action".into()),
+        _ => return Err(format!("unknown {command} action")),
     };
-    Ok(format!("exec $SHELL -ic 'claude-wt task statuses{flag}'"))
+    Ok(format!("exec $SHELL -ic 'claude-wt {command}{flag}'"))
 }
 
 fn task_jev_key_remote(action: &str) -> Result<String, String> {
@@ -686,7 +688,16 @@ pub fn task_status(
 
 /// Список статусов: `load`, `save` (`body` — `{owner, statuses}`), `reset`.
 pub fn task_statuses(source: &Source, action: &str, body: &str) -> Result<serde_json::Value, String> {
-    let line = task_statuses_remote(action)?;
+    list_command(source, "task statuses", action, body)
+}
+
+/// Список типов шагов: `load`, `save` (`body` — `{types}`), `reset`.
+pub fn step_types(source: &Source, action: &str, body: &str) -> Result<serde_json::Value, String> {
+    list_command(source, "steps types", action, body)
+}
+
+fn list_command(source: &Source, command: &'static str, action: &str, body: &str) -> Result<serde_json::Value, String> {
+    let line = list_remote(command, action)?;
     let input = (action == "save").then_some(body);
     let (code, output) = run_remote(source, line, input, TASK_TIMEOUT)?;
     Ok(clarify_outcome(code, &output))
@@ -727,7 +738,7 @@ mod tests {
     use super::{
         auto_compact_args, clarify_outcome, clarify_question, clarify_remote, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, answers_args, json_outcome, messages_args, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
-        task_jev_key, task_jev_key_remote, task_summary, task_summary_remote, task_status, task_status_remote, task_statuses, task_statuses_remote,
+        task_jev_key, task_jev_key_remote, task_summary, task_summary_remote, task_status, task_status_remote, task_statuses, list_remote, step_types,
     };
 
     const SID: &str = "b5a54ce3-a022-4c9a-aa91-e306d75bdc76";
@@ -761,15 +772,26 @@ mod tests {
 
     #[test]
     fn task_statuses_i_jev_key_tolko_izvestnye_deistviya() {
-        assert_eq!(task_statuses_remote("load").unwrap(), "exec $SHELL -ic 'claude-wt task statuses'");
-        assert_eq!(task_statuses_remote("save").unwrap(), "exec $SHELL -ic 'claude-wt task statuses --save'");
-        assert_eq!(task_statuses_remote("reset").unwrap(), "exec $SHELL -ic 'claude-wt task statuses --reset'");
+        let statuses = |action| list_remote("task statuses", action);
+        assert_eq!(statuses("load").unwrap(), "exec $SHELL -ic 'claude-wt task statuses'");
+        assert_eq!(statuses("save").unwrap(), "exec $SHELL -ic 'claude-wt task statuses --save'");
+        assert_eq!(statuses("reset").unwrap(), "exec $SHELL -ic 'claude-wt task statuses --reset'");
         assert_eq!(task_jev_key_remote("save").unwrap(), "exec $SHELL -ic 'claude-wt task jev-key --save'");
         assert_eq!(task_jev_key_remote("test").unwrap(), "exec $SHELL -ic 'claude-wt task jev-key --test'");
-        assert!(task_statuses_remote("--save; rm").is_err());
+        assert!(statuses("--save; rm").is_err());
         assert!(task_jev_key_remote("show").is_err());
         assert!(task_statuses(&Source::Local, "load", "").is_err());
         assert!(task_jev_key(&Source::Local, "test", "").is_err());
+    }
+
+    #[test]
+    fn step_types_tolko_izvestnye_deistviya() {
+        let types = |action| list_remote("steps types", action);
+        assert_eq!(types("load").unwrap(), "exec $SHELL -ic 'claude-wt steps types'");
+        assert_eq!(types("save").unwrap(), "exec $SHELL -ic 'claude-wt steps types --save'");
+        assert_eq!(types("reset").unwrap(), "exec $SHELL -ic 'claude-wt steps types --reset'");
+        assert!(types("--reset; rm").is_err());
+        assert!(step_types(&Source::Local, "load", "").is_err());
     }
 
     #[test]

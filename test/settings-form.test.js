@@ -17,7 +17,7 @@ test('страницы перечисляют поля без повторов',
   const ids = PAGES.flatMap(p => p.fields.map(f => f.id));
   assert.deepStrictEqual([...new Set(ids)], ids);
   assert.deepStrictEqual(PAGES.map(p => p.id),
-    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'ask', 'view', 'taskStatus', 'paths', 'log']);
+    ['general', 'stale', 'context', 'autocompact', 'statusline', 'window', 'columns', 'panels', 'hotkeys', 'answers', 'ask', 'view', 'taskStatus', 'stepTypes', 'paths', 'log']);
 });
 
 test('windowHost живёт на General, pathMap — на своей вкладке', () => {
@@ -1216,6 +1216,13 @@ test('вкладка Task status: в config.yaml только показ, вид
     [['name', 'Label after the name'], ['answer', 'After the project name'], ['bar', 'Colour bar only']]);
   // Ключ едет только командой `task_jev_key`: полем формы он лёг бы в config.yaml.
   assert.ok(!page.fields.some(f => f.type === 'password'));
+});
+
+test('вкладка Step types: в config.yaml только галка цвета', () => {
+  const page = PAGES.find(p => p.id === 'stepTypes');
+  assert.strictEqual(page.title, 'Step types');
+  assert.deepStrictEqual(page.fields.map(f => [f.id, f.type, f.label, f.default]),
+    [['stepTypeColors', 'bool', 'Colour steps by type', true]]);
 });
 
 test('вкладка View: чем открывать и рама окна', () => {

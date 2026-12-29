@@ -4543,6 +4543,30 @@ test('полоса: стили строки кружков и приклеенн
   assert.match(SESSIONS_HTML, /#list\.cards :is\(\.row\.card, \.card-part\):has\(> \.step-strip\) \{ position: relative; overflow: hidden; \}/);
 });
 
+test('шаги: цвет типа берётся из --turn, без него полоса голубая, как прежде', () => {
+  assert.match(SESSIONS_HTML, /\.step-strip > \.step\.done \{ background: var\(--turn, var\(--link\)\); \}/);
+  assert.match(SESSIONS_HTML,
+    /\.step-strip > \.step\.now \{ background: color-mix\(in srgb, var\(--turn, var\(--link\)\) var\(--now-mix, 42%\), var\(--step-off\)\); \}/);
+  assert.match(SESSIONS_HTML, /\.step\[class\*="turn-c-"\] \{ --now-mix: 50%; \}/);
+  // Галка снята: цвета сброшены правилом, стоящим после добавляющего 50%.
+  const off = SESSIONS_HTML.indexOf('.plain-steps .step { --turn: initial; --now-mix: initial; }');
+  assert.ok(off > SESSIONS_HTML.indexOf('.step[class*="turn-c-"]'));
+});
+
+test('шаги: галка Colour steps by type ставит класс на <html> с конфигом', () => {
+  const flags = {};
+  const ctx = { CONFIG: { stepTypeColors: false }, document: { documentElement: { classList: { toggle: (c, on) => { flags[c] = on; } } } } };
+  vm.createContext(ctx);
+  vm.runInContext(`${pageFunctions('applyStepColors()')}\nvar run = applyStepColors;`, ctx, { filename: 'sessions.html' });
+  ctx.run();
+  assert.deepStrictEqual(flags, { 'plain-steps': true });
+  ctx.CONFIG.stepTypeColors = true;
+  ctx.run();
+  assert.deepStrictEqual(flags, { 'plain-steps': false });
+  // Обе дороги конфига: загрузка и config-changed.
+  assert.strictEqual(SESSIONS_HTML.match(/\n {4,6}applyStepColors\(\);/g)?.length, 2);
+});
+
 // ── строка текущего шага ─────────────────────────────────────────────────
 
 const lineOf = (extra = {}, toggles = {}, session = {}) => stepped(extra, { showStepText: true, ...toggles },

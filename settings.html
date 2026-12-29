@@ -57,6 +57,12 @@
   .ts-turn .hint { flex: 1; margin: 0; }
   .ts-swatch { flex: none; width: 18px; height: 18px; padding: 0; cursor: pointer; background: var(--turn); border: 1px solid var(--border); border-radius: 4px; }
   .ts-swatch[aria-pressed=true] { outline: 2px solid var(--link); outline-offset: 1px; }
+  /* Step types: строка типа — та же `.ts-turn`; название уже, слова тянутся. */
+  .ts-turn input[type=text].st-name { width: 110px; flex: none; }
+  .ts-turn .st-id { width: 72px; flex: none; overflow: hidden; text-overflow: ellipsis; color: var(--fg-muted); }
+  .ts-turn input[type=text].st-new { color: var(--fg); }
+  .ts-turn input[type=text].st-words, .ts-turn .st-words { flex: 1; width: 0; min-width: 0; color: var(--fg); }
+  .ts-turn .st-words.hint { color: var(--fg-dim); }
   #page .ts-palette { display: inline-flex; gap: 8px; margin-bottom: 4px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
   /* Свёрнутая подробность терминала — такое же поле формы, как соседние, и
      отбивка снизу у неё обязана быть та же: без неё следующая строка (выбор
@@ -641,6 +647,151 @@
     paintTaskKey();
   }
 
+  // Вкладка Step types: список типов лежит на машине сессий (`claude-wt steps types`).
+  const stepTab = {
+    // `words` здесь — строка из поля ввода, `isNew` — id ещё правится.
+    list: null, error: '', note: '', confirm: false, dirty: false, writing: false,
+    // Номер типа с открытой палитрой; `seq` отбрасывает чтение, начатое до записи.
+    palette: -1, seq: 0,
+  };
+
+  function stepTypeRowHtml(t, i) {
+    const colors = window.TurnColors.COLORS;
+    const color = colors.includes(t.color) ? t.color : 'grey';
+    const at = `data-st-i="${i}"`;
+    const other = t.id === 'other' && !t.isNew;
+    const id = t.isNew
+      ? `<input type="text" class="st-id st-new" data-st-edit="id" ${at} value="${esc(t.id)}" placeholder="id" aria-label="Type id">`
+      : `<code class="st-id">${esc(t.id)}</code>`;
+    const words = other
+      ? '<span class="hint st-words">Everything not recognized</span>'
+      : `<input type="text" class="st-words" data-st-edit="words" ${at} value="${esc(t.words)}" placeholder="words, comma separated" aria-label="Words">`;
+    const button = (act, label, off) => `<button type="button" data-st="${act}" ${at}${off ? ' disabled' : ''}>${label}</button>`;
+    const palette = stepTab.palette !== i ? '' : '<div class="ts-palette">' + colors.map(c =>
+      `<button type="button" class="ts-swatch turn-c-${c}" data-st="color" ${at} data-st-color="${c}"`
+      + ` aria-label="${c}" aria-pressed="${c === color}"></button>`).join('') + '</div>';
+    return `<div class="ts-turn"><button type="button" class="ts-swatch turn-c-${color}" data-st="palette" ${at}`
+      + ` aria-label="Colour of ${esc(t.name)}: ${color}"></button>`
+      + `<input type="text" class="st-name turn-c-${color}" data-st-edit="name" ${at} value="${esc(t.name)}" aria-label="Type name">`
+      + `${id}${words}${button('up', '↑')}${button('down', '↓')}${button('delete', 'Delete', other)}</div>${palette}`;
+  }
+
+  function stepTypesHtml() {
+    const l = stepTab.list;
+    const head = '<div class="field"><label><b>Types</b></label>';
+    // Без списка с той стороны ни строк, ни Save: пустое поверх настоящего не уедет.
+    if (!l) return `${head}<div class="hint">${esc(stepTab.error || 'loading…')}</div></div>`;
+    const button = (act, label) => `<button type="button" data-st="${act}">${label}</button>`;
+    const reset = stepTab.confirm
+      ? `Replace the types with the built-in ones? ${button('reset-yes', 'Reset')}${button('reset-no', 'Cancel')}`
+      : button('reset', 'Reset to defaults');
+    return `${head}<div class="hint">A step gets the type whose word starts a word of its name; agents can also `
+      + 'write the id, as in “45 code: Picker”. The earlier match wins, then the upper type.</div></div>'
+      + l.map(stepTypeRowHtml).join('')
+      + `<div class="field ts-actions">${button('add', '+ Add type')} ${reset} ${button('save', 'Save types')}`
+      + `${stepTab.note && ` <span class="hint">${esc(stepTab.note)}</span>`}</div>`
+      + '<div class="hint">One list for all machines and agents, stored on the session host.</div>';
+  }
+
+  function paintStepTypes() {
+    const box = page.querySelector('#step-types-list');
+    if (box) box.innerHTML = stepTypesHtml();
+  }
+
+  function applyStepTypes(reply) {
+    stepTab.list = reply.types.map(t => ({ ...t, words: (t.words || []).join(', ') }));
+    stepTab.error = '';
+    stepTab.palette = -1;
+  }
+
+  /** Список читается на каждый заход на вкладку; несохранённые правки он не трогает. */
+  async function loadStepTypes() {
+    if (!stepTab.dirty && !stepTab.writing) {
+      const seq = ++stepTab.seq;
+      const reply = await askTaskStatuses('step_types', { action: 'load', body: '' });
+      if (stepTab.dirty || seq !== stepTab.seq) return;
+      if (reply.ok && reply.types) applyStepTypes(reply);
+      else {
+        stepTab.list = null;
+        stepTab.error = reply.why || reply.error || 'update ccfzf';
+      }
+    }
+    paintStepTypes();
+  }
+
+  function stepTypeEdit(prop, value, i) {
+    if (!stepTab.list) return;
+    stepTab.list[i][prop] = value;
+    stepTab.dirty = true;
+    stepTab.note = '';
+  }
+
+  async function stepTypeAction(act, i, color) {
+    const l = stepTab.list;
+    if (!l) return;
+    if (act === 'up' || act === 'down') {
+      const j = i + (act === 'up' ? -1 : 1);
+      if (j < 0 || j >= l.length) return;
+      [l[i], l[j]] = [l[j], l[i]];
+      stepTab.palette = -1;
+      stepTab.dirty = true;
+    } else if (act === 'delete') {
+      // `other` — запасной тип, без него список не берётся.
+      if (l[i].id === 'other' && !l[i].isNew) return;
+      l.splice(i, 1);
+      stepTab.palette = -1;
+      stepTab.dirty = true;
+    } else if (act === 'add') {
+      const other = l.findIndex(t => t.id === 'other' && !t.isNew);
+      l.splice(other < 0 ? l.length : other, 0, { id: '', name: '', color: 'grey', words: '', isNew: true });
+      stepTab.palette = -1;
+      stepTab.dirty = true;
+    } else if (act === 'palette') {
+      stepTab.palette = stepTab.palette === i ? -1 : i;
+    } else if (act === 'color') {
+      l[i].color = color;
+      stepTab.palette = -1;
+      stepTab.dirty = true;
+    } else if (act === 'reset' || act === 'reset-no') {
+      stepTab.confirm = act === 'reset';
+    } else if ((act === 'save' || act === 'reset-yes') && !stepTab.writing) {
+      const id = t => (t.isNew ? t.id.trim().toLowerCase() : t.id);
+      // id нового типа пишут агенты приставкой `id:`; прочее проверяет claude-wt.
+      if (act === 'save' && !l.every(t => !t.isNew || /^[a-z0-9-]{1,40}$/.test(id(t)))) {
+        stepTab.note = 'id: 1–40 latin letters, digits or -';
+        return paintStepTypes();
+      }
+      const body = act !== 'save' ? '' : JSON.stringify({ types: l.map(t => ({
+        id: id(t), name: t.name, color: t.color,
+        words: id(t) === 'other' ? [] : t.words.split(',').map(w => w.trim()).filter(Boolean),
+      })) });
+      const wasDirty = stepTab.dirty;
+      stepTab.dirty = false;
+      stepTab.writing = true;
+      stepTab.seq++;
+      const reply = await askTaskStatuses('step_types', { action: act === 'save' ? 'save' : 'reset', body });
+      stepTab.writing = false;
+      stepTab.confirm = false;
+      if (!reply.ok || !reply.types) {
+        stepTab.dirty = stepTab.dirty || wasDirty;
+        stepTab.note = reply.why || reply.error || 'failed';
+      } else if (!stepTab.dirty) {
+        applyStepTypes(reply);
+        stepTab.note = 'saved';
+      }
+    }
+    paintStepTypes();
+  }
+
+  page.addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-st]');
+    if (button) stepTypeAction(button.dataset.st, Number(button.dataset.stI), button.dataset.stColor);
+  });
+  page.addEventListener('input', (e) => {
+    const el = e.target.closest('[data-st-edit]');
+    if (el) stepTypeEdit(el.dataset.stEdit, el.value, Number(el.dataset.stI));
+  });
+
   // Узлы вкладки перерисовываются, а `page` остаётся — обработчики на нём, разом.
   page.addEventListener('click', (e) => {
     const summary = e.target.closest('.ts-row summary');
@@ -692,6 +843,7 @@
         renderTabs();
         renderPage();
         if (current === 'taskStatus') loadTaskStatuses();
+        if (current === 'stepTypes') loadStepTypes();
       });
     }
   }
@@ -1553,6 +1705,8 @@
       : current === 'taskStatus' ? def.fields.map(fieldHtml).join('')
         + `<div id="task-status-detect">${taskDetectHtml()}</div>`
         + `<div id="task-status-key">${taskKeyHtml()}</div><hr><div id="task-status-list">${taskListHtml()}</div>`
+      : current === 'stepTypes' ? def.fields.map(fieldHtml).join('')
+        + `<hr><div id="step-types-list">${stepTypesHtml()}</div>`
       : shown.map(fieldHtml).join('')
         + (current === 'paths' ? actionsListHtml() : '');
     page.innerHTML = body

@@ -131,3 +131,31 @@ test('lineHtml: название шага экранировано', () => {
   assert.ok(html.includes('Шаг 1 из 1: &lt;img x=&quot;1&quot;&gt; &amp; co</span>'), html);
   assert.doesNotMatch(html, /<img/);
 });
+
+// ── цвета типов шагов ────────────────────────────────────────────────────
+
+const coloured = [{ name: 'A', percent: 60, done: true, type: 'code', color: 'blue' },
+  { name: 'B', percent: 40, done: false, type: 'deploy', color: 'crimson' }];
+
+test('цвет шага — классом turn-c-* на сегменте полосы и Answer', () => {
+  const steps = stepsOf(coloured);
+  assert.deepStrictEqual(steps.map(s => s.color), ['blue', 'crimson']);
+  for (const html of [stripHtml(steps), barHtml(steps)]) {
+    assert.deepStrictEqual([...html.matchAll(/<i class="([^"]*)"/g)].map(m => m[1]),
+      ['step done turn-c-blue', 'step now turn-c-crimson']);
+  }
+});
+
+test('цвета нет или он не из палитры — разметка прежняя байт в байт', () => {
+  const bare = '<i class="step now" style="flex-grow: 100" title="1. A · 100% · now"></i>';
+  for (const color of [undefined, null, '', 'pink', 'constructor', 'blue x', 7]) {
+    const steps = stepsOf([{ name: 'A', percent: 100, done: false, color }]);
+    assert.strictEqual('color' in steps[0], false, String(color));
+    assert.strictEqual(stripHtml(steps), `<span class="step-strip">${bare}</span>`, String(color));
+  }
+});
+
+test('строка текущего шага от цвета не меняется', () => {
+  const plain = coloured.map(({ type, color, ...s }) => s);
+  assert.strictEqual(lineHtml(stepsOf(coloured), TIME), lineHtml(stepsOf(plain), TIME));
+});

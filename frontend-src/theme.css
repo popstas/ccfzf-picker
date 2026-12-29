@@ -153,15 +153,18 @@
 html {
     --deploy: #c2185b;
     --deploy-fg: #ffffff;
+    /* Малиновый палитры turn-c-*: шаг выкатки, один на обе темы. */
+    --crimson: #d6266b;
 }
 
-/* Цвет статуса задачи — по ответственному (turn-colors.js); один в строке
+/* Палитра turn-colors.js: статус задачи (по ответственному) и тип шага; в строке
    списка, в Answer и в настройках. `project` — цвет названия проекта. */
 .turn-c-project { --turn: var(--fg-soft); }
 .turn-c-grey { --turn: var(--idle); }
 .turn-c-amber { --turn: var(--warn); }
 .turn-c-orange { --turn: var(--review); }
 .turn-c-red { --turn: var(--danger); }
+.turn-c-crimson { --turn: var(--crimson); }
 .turn-c-green { --turn: var(--ok); }
 .turn-c-cyan { --turn: var(--shell); }
 .turn-c-blue { --turn: var(--link); }
