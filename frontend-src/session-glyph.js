@@ -1070,16 +1070,16 @@
   /**
    * Значок `telegram-connect` у имени сессии — или ничего. Чат — в подсказке.
    *
-   * `chat` — то, чем чат подключали: в скобки идёт только логин (с `@` или
-   * без); числовой id и ссылка ничего не называют. Без названия агрегатор
-   * ставит им сам `chat` — тогда логин не повторяется.
+   * `chat` — то, чем чат подключали: в скобки идёт только `@login`. Без `@`
+   * это не обязательно логин — `connect last` кладёт в поле само `last`, — а
+   * числовой id и ссылка ничего не называют. Без названия агрегатор ставит им
+   * сам `chat` — тогда логин не повторяется.
    */
   function telegramNameHtml(session) {
     const tg = session?.telegram;
     if (!tg) return '';
-    const login = /^@?([A-Za-z]\w{3,31})$/.exec(tg.chat)?.[1];
-    const name = !login ? tg.title
-      : tg.title === tg.chat ? `@${login}` : `${tg.title} (@${login})`;
+    const login = /^@[A-Za-z]\w{3,31}$/.test(tg.chat) && tg.chat !== tg.title;
+    const name = login ? `${tg.title} (${tg.chat})` : tg.title;
     const tip = `Telegram: ${name}${tg.topic ? `, topic ${tg.topic}` : ''}`;
     return `<span class="tgname" title="${escapeHtml(tip)}">${TELEGRAM_SVG}</span>`;
   }

@@ -535,9 +535,10 @@ sessions of Claude Code; an older ccfzf does not report it at all).
 A session with a Telegram chat connected to it (`claude-wt telegram connect`,
 the `/telegram-connect` skill) carries a paper plane next to its name — in the
 list, on a card and in the Answer header. Hovering it names the chat:
-`Telegram: Anna Example (@anna_example)`, plus `, topic 12` for a forum topic; a
-chat connected by a numeric id or a link shows its title only. There is nothing
-to click and no setting. The mark follows the `telegram` field of
+`Telegram: Anna Example (@anna_example)`, plus `, topic 12` for a forum topic. The
+login is there only for a chat connected as `@login`; one connected by a numeric
+id, a link or `last` shows its title only. There is nothing to click and no
+setting. The mark follows the `telegram` field of
 `ccfzf --state`: an older ccfzf does not report it, and a closed session has
 none.
 

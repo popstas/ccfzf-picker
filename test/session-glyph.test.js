@@ -1665,15 +1665,16 @@ test('подсказка значка telegram: название, логин в 
   const tip = (title, chat, topic = null) =>
     telegramNameHtml({ telegram: { title, chat, topic } }).match(/title="([^"]*)"/)[1];
   assert.strictEqual(tip('Анна Тестова', '@anna_test'), 'Telegram: Анна Тестова (@anna_test)');
-  assert.strictEqual(tip('Анна Тестова', 'anna_test'), 'Telegram: Анна Тестова (@anna_test)');
   assert.strictEqual(tip('Проект', '@proj_test', 12), 'Telegram: Проект (@proj_test), topic 12');
-  // Подключён по числовому id или ссылке — только название.
-  for (const chat of ['-100123', '123456', 'https://t.me/proj_test', 't.me/+AbCdEf', 'Проект Альфа', '']) {
+  // Подключён не логином — только название. `connect last` оставляет в поле
+  // само слово: логин telegram-resender обратно не пишет.
+  for (const chat of ['last', 'anna_test', '-100123', '123456', 'https://t.me/proj_test', 't.me/+AbCdEf', 'Проект Альфа', '']) {
     assert.strictEqual(tip('Проект', chat), 'Telegram: Проект', chat);
   }
   // Названия нет — агрегатор ставит им чат, и повторять его в скобках незачем.
   assert.strictEqual(tip('@anna_test', '@anna_test'), 'Telegram: @anna_test');
-  assert.strictEqual(tip('anna_test', 'anna_test'), 'Telegram: @anna_test');
+  assert.strictEqual(tip('anna_test', 'anna_test'), 'Telegram: anna_test');
+  assert.strictEqual(tip('last', 'last'), 'Telegram: last');
   assert.strictEqual(tip('-100123', '-100123', 7), 'Telegram: -100123, topic 7');
 });
 
