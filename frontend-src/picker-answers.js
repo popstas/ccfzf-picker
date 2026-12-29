@@ -1204,6 +1204,37 @@
     return COMPACT_RE.test(before) && PROMPT_RE.test(before) ? blockText(unesc(text)) : '';
   }
 
+  /**
+   * Compact перед выполнением плана (Стас 29.12): на вопрос `(ок)` выбран первый
+   * вариант, а в сообщении лежит промпт после compact — вместо обычной отправки
+   * `/compact`, затем ответ и промпт одним сообщением. `send` — то, что ушло бы
+   * без этого, `from` — настройка `autoCompact.beforeRun`, 0 выключает.
+   * `{ prompt, body }` или null — отправка идёт как обычно.
+   */
+  function compactBeforeRun(frame, send, row, from) {
+    if (!from || row?.autoCompact === false || !(row?.agentContextTokens >= from)) return null;
+    if (frame?.kind !== 'choices' || !frame.compactOk || frame.readOnly) return null;
+    // Прошлый ответ истории и отправка с комментарием (правкой) — как обычно.
+    if (frame.history?.index < frame.history?.total || send.notes) return null;
+    const qs = questionsOf(frame);
+    const picked = new Map(send.picks.map(p => [p.n, p.letter]));
+    const confirms = qs.filter(q => CONFIRM_RE.test(q.text || ''));
+    if (!confirms.length || !qs.every(q => picked.has(q.n))) return null;
+    if (!confirms.every(q => picked.get(q.n) === String(q.options?.[0]?.letter).toLowerCase())) return null;
+    const prompts = [];
+    markdown(frame.message || '', undefined, undefined, undefined, undefined, prompt => {
+      if (prompt) prompts.push(prompt);
+      return '';
+    });
+    if (prompts.length !== 1) return null;
+    // Первая строка — как печатает менеджер (`1a 2b!`), затем пустая: по ней
+    // такие отправки находят в транскриптах.
+    const line = send.picks.map(p => `${p.n}${p.letter}${p.auto ? '!' : ''}`).join(' ');
+    const notes = `${line}\n\n${prompts[0]}`;
+    if (notes.length > NOTES_LIMIT) return null;
+    return { prompt: prompts[0], body: { ...send, picks: [], notes, compactFirst: true } };
+  }
+
   // Строки блока вопроса: номер и вариант.
   const QUESTION_LINE = /^(?:\*\*\d+\.\*\*|- [a-z]\) )/;
 
@@ -1534,7 +1565,7 @@
     return out.join('');
   }
 
-  return { answersArmed, allAnswered, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, COPY_BUTTON, reasonText,
+  return { answersArmed, allAnswered, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, compactBeforeRun, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter };
 });

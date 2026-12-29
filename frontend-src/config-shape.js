@@ -234,6 +234,10 @@
     autoCompact: {
       enabled: false, threshold: 16, after: 58, extend: false, extendParents: false, extendAfter: 52,
       extendThreshold: 10,
+      // Compact перед выполнением плана: от скольких токенов контекста ответ
+      // «да» на план из Answer сперва шлёт `/compact` (решение Стаса 29.12.2026).
+      // Ноль выключает. От `enabled` не зависит, читает только страница.
+      beforeRun: 250000,
     },
     // Блоки слева в статуслайне — переключатель сортировки и подсказка про
     // меню строки. Оба показаны, пока человек не выключил: так статуслайн
@@ -554,6 +558,7 @@
       extendParents: src.extendParents === true,
       extendAfter: wholeIn(src.extendAfter, 1, 55, d.extendAfter),
       extendThreshold: wholeIn(src.extendThreshold, 1, 100, d.extendThreshold),
+      beforeRun: wholeIn(src.beforeRun, 0, Number.MAX_SAFE_INTEGER, d.beforeRun),
     };
   }
 

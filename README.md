@@ -110,6 +110,11 @@ and a session opens in the terminal of your choice.
   A child silent for the **dim stale** hours (2) no longer counts, so a
   forgotten background server does not hold the head forever; a minimized child
   window does not matter, a snoozed branch is not kept warm.
+- **Compact before running a plan** — when an agent asks to approve a plan
+  (`(ok)` / `(ок)`) and puts a prompt to continue after `/compact` in the same
+  message, answering with the first option in Answer sends `/compact`, then the
+  answer and that prompt. From 250,000 tokens of context
+  (`autoCompact.beforeRun`, `0` turns it off).
 - **`^O` opens the folder in your editor** — Zed, VS Code or Cursor, whichever
   is installed, or the one you pick in settings. With Zed, **Use SSH Remote**
   opens remote sessions over SSH instead of a network drive, so Zed notices

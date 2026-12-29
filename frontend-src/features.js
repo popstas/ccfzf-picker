@@ -112,6 +112,7 @@
     f('answers.zoom', 'Answer: text size'), f('answers.refresh', 'Answer: refresh'),
     f('answers.allow', 'Answer: allow a command'), f('answers.copy', 'Answer: copy code'),
     f('answers.compact', 'Answer: compact and send a prompt'),
+    f('answers.compact-before-run', 'Answer: compact before running a plan'),
     f('answers.link', 'Answer: open a link'), f('answers.summary', 'Answer: open a PR from the task summary'), f('answers.command', 'Answer: / skill suggestion'),
     f('answers.mention', 'Answer: @ session mention'), f('answers.login', 'Answer: @ Telegram login'), f('answers.task', 'Answer: @ vault task'),
     f('answers.deck', 'Answer: action from the deck'),

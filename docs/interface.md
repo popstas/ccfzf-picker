@@ -836,6 +836,34 @@ refusal (a dialog there, a non-empty input box, no window) sends nothing, shows 
 reason under the questions and can be retried. If you leave the question while
 the command is going out, it is still sent but the question stays unanswered.
 
+### Compact before running a plan
+
+When an agent asks to approve a plan and its context is large, it can add a line
+with the words `compact` and `prompt` (or `промпт`) and a code block with a
+prompt to continue after compacting — the same block that gets the compact
+button. Answering such a message then sends `/compact` first, and the answer with
+that prompt as one message after it:
+
+```
+1a
+
+<the prompt>
+```
+
+All of this has to hold, otherwise the answer goes out as usual: it is the latest
+answer of a Claude Code session (not a history item); every
+question is answered and there is no comment or own answer; at least one question
+says `(ок)` or `(ok)` and each of those got its first option; the message holds
+exactly one such block; the session's context is at least
+[`autoCompact.beforeRun`](settings.md) tokens (250000, `0` turns it off) and
+Auto-compact is not turned off for it in `^K`.
+
+While the session is in the middle of a turn the manager refuses and nothing is
+typed; send again when it stops. If the second half fails, the answer with the prompt is copied to the clipboard
+and the hint says whether `/compact` went out; sending again from the same frame
+types the plain answer. Answers from Telegram or from the deck are sent without
+compacting.
+
 Questions already answered, by an option or in your own words, fade, so the ones
 left stand out. The current question never fades: move to an answered one or click
 it to read it at full strength. **Dim answered questions** on the Answers settings
