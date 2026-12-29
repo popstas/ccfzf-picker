@@ -571,15 +571,15 @@ test('hideDimmedFromTaskbar: умолчание false, только строго
 // Автокомпакт: те же правила, что `settings_from` в src-tauri/src/auto_compact.rs
 // — таймер живёт по Rust, форма показывает по этому файлу, и разойтись им
 // значило бы показывать человеку не то, по чему шлётся `/compact`.
-test('autoCompact: умолчание — выключен, 16% и 58 минут', () => {
+test('autoCompact: умолчание — выключен, 16% и 58 минут; перед планом от 250K', () => {
   assert.deepStrictEqual(normalizeConfig({}).autoCompact,
-    { enabled: false, threshold: 16, after: 58, extend: false, extendParents: false, extendAfter: 52, extendThreshold: 10 });
+    { enabled: false, threshold: 16, after: 58, extend: false, extendParents: false, extendAfter: 52, extendThreshold: 10, beforeRun: 250000 });
 });
 
 test('autoCompact: правильные значения проходят как есть', () => {
   assert.deepStrictEqual(
-    normalizeConfig({ autoCompact: { enabled: true, threshold: 30, after: '50', extend: true, extendParents: true, extendAfter: '40', extendThreshold: '12' } }).autoCompact,
-    { enabled: true, threshold: 30, after: 50, extend: true, extendParents: true, extendAfter: 40, extendThreshold: 12 },
+    normalizeConfig({ autoCompact: { enabled: true, threshold: 30, after: '50', extend: true, extendParents: true, extendAfter: '40', extendThreshold: '12', beforeRun: '1000' } }).autoCompact,
+    { enabled: true, threshold: 30, after: 50, extend: true, extendParents: true, extendAfter: 40, extendThreshold: 12, beforeRun: 1000 },
   );
 });
 
@@ -600,6 +600,10 @@ test('autoCompact: мусор берёт умолчания, включает т
     assert.strictEqual(normalizeConfig({ autoCompact: { after: bad } }).autoCompact.after, 58, String(bad));
   }
   assert.strictEqual(normalizeConfig({ autoCompact: { enabled: 'yes' } }).autoCompact.enabled, false);
+  assert.strictEqual(normalizeConfig({ autoCompact: { beforeRun: 0 } }).autoCompact.beforeRun, 0);
+  for (const bad of [-1, 'x', 1000.5]) {
+    assert.strictEqual(normalizeConfig({ autoCompact: { beforeRun: bad } }).autoCompact.beforeRun, 250000, String(bad));
+  }
   // На 56-й минуте Claude Code сжимает сам — позже 55-й точку не шлют.
   for (const bad of [0, 56, 52.5, 'x']) {
     assert.strictEqual(normalizeConfig({ autoCompact: { extendAfter: bad } }).autoCompact.extendAfter, 52, String(bad));

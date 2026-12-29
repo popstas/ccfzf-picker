@@ -36,6 +36,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     window: { PickerAnswers, getSelection: () => selection },
     answersState: PickerAnswers.initialState(frame),
     answersByHotkey: false,
+    CONFIG: {},
     answersLog: null, answersBusy: false, answersReopening: new Set(),
     answersDone: new Set(),
     answersNotes: new Map(),

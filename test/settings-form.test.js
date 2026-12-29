@@ -877,7 +877,7 @@ test('autoCompact: своя вкладка, умолчания совпадаю�
   assert.deepStrictEqual(page.fields.map(f => f.id),
     ['autoCompact.enabled', 'autoCompact.threshold', 'autoCompact.after',
       'autoCompact.extend', 'autoCompact.extendParents', 'autoCompact.extendAfter',
-      'autoCompact.extendThreshold']);
+      'autoCompact.extendThreshold', 'autoCompact.beforeRun']);
   const fields = configToFields({});
   const shape = normalizeConfig({}).autoCompact;
   assert.strictEqual(fields['autoCompact.enabled'], shape.enabled);
@@ -887,6 +887,16 @@ test('autoCompact: своя вкладка, умолчания совпадаю�
   assert.strictEqual(fields['autoCompact.extendParents'], shape.extendParents);
   assert.strictEqual(fields['autoCompact.extendAfter'], shape.extendAfter);
   assert.strictEqual(fields['autoCompact.extendThreshold'], shape.extendThreshold);
+  assert.strictEqual(fields['autoCompact.beforeRun'], shape.beforeRun);
+});
+
+test('autoCompact: compact перед выполнением - целые токены, 0 выключает', () => {
+  const base = { ...configToFields({}), sshHost: 'host' };
+  const bad = v => validate({ ...base, 'autoCompact.beforeRun': v }).some(p => p.startsWith('autoCompact.beforeRun'));
+  assert.ok(!bad('0'));
+  assert.ok(!bad('250000'));
+  assert.ok(bad('-1'));
+  assert.ok(bad('1000.5'));
 });
 
 test('autoCompact: порог 1…100 и минуты 1…59, только целые', () => {

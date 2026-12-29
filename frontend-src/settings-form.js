@@ -362,6 +362,9 @@
           hint: 'From 1 to 55: Claude Code compacts on its own at minute 56.' },
         { id: 'autoCompact.extendThreshold', label: 'Send "." from context used, %', type: 'number', default: 10,
           hint: 'Below the compact threshold a session only gets "." and is never compacted.' },
+        { id: 'autoCompact.beforeRun', label: 'Compact before running a plan, from (tokens)', type: 'number', default: 250000,
+          hint: 'When you answer yes to a plan in Answer and it carries a prompt to continue after compacting, '
+            + '/compact goes first. 0 turns this off; Auto-compact above need not be on.' },
       ],
     },
     // Строка внизу пикера: блоки слева и usage лимитов Claude. Выключатели
@@ -1039,7 +1042,8 @@
     validNumber('autoCompact.after', 1, 59, 'must be from 1 to 59');
     validNumber('autoCompact.extendAfter', 1, 55, 'must be from 1 to 55');
     validNumber('autoCompact.extendThreshold', 1, 100, 'must be from 1 to 100');
-    for (const id of ['autoCompact.threshold', 'autoCompact.after', 'autoCompact.extendAfter', 'autoCompact.extendThreshold']) {
+    validNumber('autoCompact.beforeRun', 0, Infinity, 'must be 0 or more');
+    for (const id of ['autoCompact.threshold', 'autoCompact.after', 'autoCompact.extendAfter', 'autoCompact.extendThreshold', 'autoCompact.beforeRun']) {
       wholeNumber(id);
     }
     // Ступени идут вверх. Перепутанные не ломают отрисовку (`contextLevel`

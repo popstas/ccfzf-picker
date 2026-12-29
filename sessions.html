@@ -5994,14 +5994,27 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const frame = answersState.frame || {};
     // Порядок в `<pre>`: эта кнопка, копирование, код.
     const text = A.blockText(button.nextElementSibling.nextElementSibling.textContent);
-    const key = A.compactKey(frame, text);
-    if (answersCompacted.has(key)) return;
+    if (answersCompacted.has(A.compactKey(frame, text))) return;
     globalThis.used?.('answers.compact');
+    await sendCompacted({ ...A.sendOf(frame), picks: [], notes: text, compactFirst: true }, text);
+  }
+
+  /**
+   * `/compact`, затем `body.notes`; `block` — текст блока кода, по нему состояние
+   * его кнопки. `outcome` получает `sent`, `unclear` или `refused`.
+   */
+  async function sendCompacted(body, block, { stay, outcome } = {}) {
+    // Пока уходит другое, `sendAnswers` молча вышел бы, а кнопка осталась бы `busy`.
+    if (answersBusy || answersReopening.has(body.id)) return;
+    const A = window.PickerAnswers;
+    const frame = answersState.frame || {};
+    const key = A.compactKey(frame, block);
     answersCompacted.set(key, 'busy');
     // Причина неясного исхода; `null` — исход ясен.
     let unclear = null;
-    await sendAnswers({ ...A.sendOf(frame), picks: [], notes: text, compactFirst: true }, {
+    await sendAnswers(body, {
       generated: true,
+      stay,
       settled: (reply, error) => {
         // 400 — менеджер отказал до печати.
         if (error && !/status 400\b/.test(String(error))) unclear = String(error);
@@ -6009,12 +6022,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
         if (unclear !== null) answersCompacted.set(key, 'fail');
         else if (reply?.result === 'sent') answersCompacted.set(key, 'done');
         else answersCompacted.delete(key);
+        outcome?.(unclear !== null ? 'unclear' : reply?.result === 'sent' ? 'sent' : 'refused');
       },
     });
     if (unclear === null) return;
     // `try`, а не `then`: в веб-версии по http `navigator.clipboard` нет.
     let copied = true;
-    try { await navigator.clipboard.writeText(text); } catch { copied = false; }
+    try { await navigator.clipboard.writeText(body.notes); } catch { copied = false; }
     const note = A.compactNote(unclear, copied);
     showNotice(note);
     if (answersState?.frame?.id !== frame.id) return;
@@ -6982,7 +6996,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
       seenFromAnswers(out.seen);
     }
     if (out.falseCall) reportFalseCall(out.seen, out.falseCall);
-    if (out.send) sendAnswers(out.send, { stay });
+    // План с промптом после compact, выбран первый вариант — сперва `/compact` (Стас 29.12).
+    const from = out.send && CONFIG.autoCompact?.beforeRun;
+    const row = from && answersRow(id);
+    const run = row && window.PickerAnswers.compactBeforeRun(frame, out.send, row, from);
+    // Промпт этого блока уже уходил (кнопкой или прошлой попыткой) — второй раз не сжимаем.
+    if (run && !answersCompacted.has(window.PickerAnswers.compactKey(frame, run.prompt))) {
+      sendCompacted(run.body, run.prompt, {
+        stay,
+        outcome: result => {
+          globalThis.used?.('answers.compact-before-run');
+          invoke('page_log', { line: `compact-before-run: ${id} context ${row.agentContextTokens} ${result}` }).catch(() => {});
+        },
+      });
+    } else if (out.send) sendAnswers(out.send, { stay });
     else if (out.end) endFromAnswers(out.end);
     else if (out.snooze) openAnswersSnooze(out.snooze);
     else if (out.status) taskStatusT();

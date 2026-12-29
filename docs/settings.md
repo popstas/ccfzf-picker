@@ -130,6 +130,12 @@ a Mac). Tabs on the left, the page on the right.
   [snoozed](interface.md#snooze) branch does not, and a child waiting for your
   answer is not working. The two switches are independent; `extendAfter`,
   `extendThreshold` and the fallback to `/compact` are shared.
+  **Compact before running a plan, from (tokens)** (`beforeRun`, 250000, `0`
+  turns it off) — when you [answer yes to a plan](interface.md#compact-before-running-a-plan)
+  in Answer and the session holds at least that much context, `/compact` goes
+  first. It does not need **Auto-compact** to be on; a session with
+  Auto-compact off in `^K` is left alone. The phone view reads no `config.yaml`
+  and uses the default.
 - **Statusline** — whether to show the sort switch and the session menu hint on
   the left of the statusline (both on by default, applied at once), and the URL
   of a JSON with Claude usage limits (`claudeUsageUrl`). With a URL the

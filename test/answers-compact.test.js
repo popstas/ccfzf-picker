@@ -10,7 +10,7 @@ const PickerAnswers = require('../frontend-src/picker-answers.js');
 const UiState = require('../frontend-src/ui-state.js');
 const ActionHotkey = require('../frontend-src/action-hotkey.js');
 const Vendors = require('../frontend-src/vendors.js');
-const { compactPrompt, compactNote, initialState, render, markdown } = PickerAnswers;
+const { compactPrompt, compactNote, compactBeforeRun, initialState, render, markdown } = PickerAnswers;
 
 const block = s => '```\n' + s + '\n```';
 const ask = 'Промпт для продолжения после compact:';
@@ -99,16 +99,19 @@ const COMPACT = { id: 's1', version: 'v1', picks: [], notes: 'go', compactFirst:
 const SECOND = { result: 'unclear', reason: SECOND_HALF, frame: s1 };
 
 /** `press()` — ответ менеджера; промис или исключение — тоже ответ. */
-function page({ press = () => ({ result: 'sent', frame: { kind: 'none', id: 's1', waiting: [] } }), clipboard = true } = {}) {
+function page({ press = () => ({ result: 'sent', frame: { kind: 'none', id: 's1', waiting: [] } }), clipboard = true, first = s1, rows = [], config = {} } = {}) {
   const sent = [];
+  const logged = [];
+  const features = [];
   const copied = [];
   const notices = [];
   const ctx = {
     window: { PickerAnswers, ActionHotkey, UiState, Vendors, PathMap: { mapTextPath: () => null, vaultOf: () => '' }, getSelection: () => ({ removeAllRanges: () => {}, toString: () => '' }) },
     navigator: { clipboard: { writeText: async (t) => { if (!clipboard) throw new Error('denied'); copied.push(t); } } },
     document: { activeElement: null },
-    CONFIG: { answersAfterSend: 'stay' },
-    answersState: initialState(s1),
+    CONFIG: { answersAfterSend: 'stay', ...config },
+    used: id => features.push(id),
+    answersState: initialState(first),
     answersSeq: 0, answersLog: null, answersBusy: false, answersReopening: new Set(), answersEnding: false, answersDone: new Set(),
     answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(), answersAsks: new Map(),
     answersAllowed: new Map(), answersCompacted: new Map(), obsidianVaults: [],
@@ -122,11 +125,12 @@ function page({ press = () => ({ result: 'sent', frame: { kind: 'none', id: 's1'
     answersPanel: { querySelector: () => null, scrollTop: 0, style: {} },
     shownQuestions: () => ({ querySelector: () => null }),
     ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',
-    lastState: { sessions: [] }, rowsOf: state => state.sessions, answersHeadHtml: () => '', taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml, answersSessionOf: () => null,
+    lastState: { sessions: rows }, rowsOf: state => state.sessions, answersHeadHtml: () => '', taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml, answersSessionOf: () => null,
     syncAgain: () => {}, placeQuoted: () => {}, paintNotes: () => {}, focusSearch: () => {}, leaveAnswers: () => {}, requestWindowIcons: () => {},
     showNotice: text => notices.push(text),
     press,
     invoke: (cmd, args) => {
+      if (cmd === 'page_log') logged.push(args.line);
       if (cmd !== 'answers_press') return Promise.resolve({});
       sent.push(plain(args.body));
       return new Promise(resolve => resolve(ctx.press()));
@@ -136,7 +140,7 @@ function page({ press = () => ({ result: 'sent', frame: { kind: 'none', id: 's1'
   ctx.showLast = () => {};
   vm.runInContext(['notesNow', 'sendingThis', 'closeDraft', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
     'answersClick', 'answersMouseDown', 'syncReplyBox', 'goToNeighbour', 'lastInQueue', 'keepDraft', 'keepDraftSoon', 'flushAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers', 'hasLog',
-    'clarifyRefusal', 'askable', 'allowStateKey', 'compactFromAnswers'].map(sourceOf).join('\n')
+    'clarifyRefusal', 'askable', 'allowStateKey', 'compactFromAnswers', 'sendCompacted'].map(sourceOf).join('\n')
     + '\nfunction render() { renderAnswers(); }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.render();
   const button = { nextElementSibling: { nextElementSibling: { textContent: 'go' } } };
@@ -145,7 +149,12 @@ function page({ press = () => ({ result: 'sent', frame: { kind: 'none', id: 's1'
   /** Тот же кадр ещё раз: как вернуться на сообщение. */
   const show = (over) => { ctx.answersState = initialState({ ...s1, ...over }); ctx.render(); };
   const state = () => /class="ans-compact ?(\w*)"/.exec(ctx.answersBody.innerHTML)?.[1];
-  return { ctx, sent, copied, notices, click, show, state, target, hint: () => ctx.answersState.hint };
+  /** Клавиши окна: тот же путь, что у нажатия — `onKey`, затем `applyAnswers`. */
+  const press_ = async (...keys) => {
+    for (const key of keys) ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, { key }, ctx.notesNow()));
+    await settle();
+  };
+  return { ctx, sent, copied, notices, logged, features, click, keys: press_, show, state, target, hint: () => ctx.answersState.hint };
 }
 
 test('клик шлёт compactFirst один раз: ни пока идёт отправка, ни после sent', async () => {
@@ -268,4 +277,133 @@ test('то же сообщение после обновления кадра - 
     await p.click();
     assert.strictEqual(p.sent.length, 1);
   }
+});
+
+// ── compact перед выполнением плана (Стас 29.12) ────────────────────────────
+
+const PROMPT = 'имя: head\nследующий шаг: запуск';
+const yes = [{ letter: 'a', text: 'Да' }, { letter: 'b', text: 'Нет' }];
+const PLAN = { n: 1, text: 'Выполнять план? (ок)', options: yes };
+const OTHER = { n: 2, text: 'Где?', options: yes };
+const planText = `План.\n\n${ask}\n${block(PROMPT)}`;
+const plan = frame('', { kind: 'choices', questions: [PLAN], message: planText });
+const two = { ...plan, questions: [PLAN, OTHER] };
+const row = { id: 's1', agentContextTokens: 250000, autoCompact: true };
+const picksOf = (...p) => ({ id: 's1', version: 'v1', picks: p.map(([n, letter, auto]) => ({ n, letter, ...(auto && { auto }) })) });
+const run = (over = {}) => compactBeforeRun(
+  'frame' in over ? over.frame : plan,
+  over.send || picksOf([1, 'a']),
+  'row' in over ? over.row : row,
+  'from' in over ? over.from : 250000);
+
+test('compact перед выполнением: /compact, затем ответ и промпт; порог равен контексту', () => {
+  assert.deepStrictEqual(run(), { prompt: PROMPT, body: { id: 's1', version: 'v1', picks: [], notes: `1a\n\n${PROMPT}`, compactFirst: true } });
+});
+
+test('compact перед выполнением: первая строка - ответ, как у менеджера, затем пустая строка', () => {
+  const out = run({ frame: two, send: picksOf([1, 'a'], [2, 'b', true]) });
+  assert.deepStrictEqual(out.body.notes.split('\n').slice(0, 3), ['1a 2b!', '', 'имя: head']);
+});
+
+test('compact перед выполнением: пункт истории называет entry отправки', () => {
+  const latest = { ...plan, entry: 'e1', history: { index: 3, total: 3 } };
+  assert.strictEqual(run({ frame: latest, send: { ...picksOf([1, 'a']), entry: 'e1' } }).body.entry, 'e1');
+});
+
+test('compact перед выполнением: каждое условие по отдельности', () => {
+  const no = (over, why) => assert.strictEqual(run(over), null, why);
+  no({ frame: { ...plan, kind: 'review' } }, 'не вопросы');
+  no({ frame: { ...plan, compactOk: undefined } }, 'без compactOk');
+  no({ frame: { ...plan, readOnly: true } }, 'отвеченный пункт');
+  no({ frame: { ...plan, state: 'active' } }, 'посреди хода по кадру: ответ встаёт в очередь');
+  no({ row: { ...row, agentState: 'active' } }, 'посреди хода по строке списка');
+  no({ frame: { ...plan, history: { index: 2, total: 3 } } }, 'не последний ответ');
+  no({ frame: { ...plan, questions: [{ ...PLAN, text: 'Выполнять план?' }] } }, 'нет вопроса с (ок)');
+  no({ send: picksOf([1, 'b']) }, 'не первый вариант');
+  no({ frame: two, send: picksOf([1, 'a']) }, 'отвечены не все');
+  no({ frame: two, send: picksOf([2, 'a']) }, 'вопрос с (ок) не отвечен');
+  no({ frame: { ...two, questions: [PLAN, { ...OTHER, text: 'Мержить? (ok)' }] }, send: picksOf([1, 'a'], [2, 'b']) }, 'у второго (ок) не первый вариант');
+  no({ send: { ...picksOf([1, 'a']), notes: 'поправь' } }, 'есть комментарий');
+  no({ frame: { ...plan, message: 'План без блока.' } }, 'нет блока');
+  no({ frame: { ...plan, message: `${planText}\n\n${ask}\n${block('ещё')}` } }, 'два блока');
+  no({ frame: { ...plan, message: `${ask}\n> \`\`\`\n> go\n> \`\`\`` } }, 'блок в цитате');
+  no({ frame: { ...plan, message: `${ask}\n${block('x'.repeat(8000))}` } }, 'длиннее, чем берёт менеджер');
+  no({ row: { ...row, agentContextTokens: 249999 } }, 'контекст меньше порога');
+  no({ row: { id: 's1' } }, 'контекст неизвестен');
+  no({ row: undefined }, 'строки нет');
+  no({ row: { ...row, autoCompact: false } }, 'автокомпакт сессии выключен');
+  no({ from: 0 }, 'настройка 0');
+  no({ from: undefined }, 'настройки нет');
+});
+
+test('compact перед выполнением: сессия ждёт - состояние не мешает', () => {
+  assert.ok(run({ frame: { ...plan, state: 'review' }, row: { ...row, agentState: 'idle' } }));
+});
+
+test('compact перед выполнением: вопрос не с первым вариантом без (ок) не мешает', () => {
+  assert.ok(run({ frame: two, send: picksOf([1, 'a'], [2, 'b']) }));
+});
+
+const RUN = { id: 's1', version: 'v1', picks: [], notes: `1a\n\n${PROMPT}`, compactFirst: true };
+const planPage = (over = {}) => page({ first: plan, rows: [{ id: 's1' }], config: { autoCompact: { beforeRun: 1000 } }, ...over });
+/** Строка списка с контекстом — мимо `buildSessionList`: он проверен своими тестами. */
+const withContext = (over, tokens = 300000) => {
+  const p = planPage(over);
+  p.ctx.rowsOf = () => [{ id: 's1', agentContextTokens: tokens, autoCompact: true }];
+  return p;
+};
+
+test('страница: выбор первого варианта шлёт compactFirst, строка в журнал и фича', async () => {
+  const p = withContext();
+  await p.keys('a', 'Enter');
+  assert.deepStrictEqual(p.sent, [RUN]);
+  assert.deepStrictEqual(p.logged, ['compact-before-run: s1 context 300000 sent']);
+  assert.deepStrictEqual(p.features, ['answers.compact-before-run']);
+  assert.deepStrictEqual(p.copied, []);
+  assert.strictEqual(p.ctx.answersPicks.size, 0, 'выборы убраны, как после обычного ответа');
+});
+
+test('страница: вариант b и контекст меньше порога - обычная отправка', async () => {
+  for (const [keys, tokens, letter] of [[['b', 'Enter'], 300000, 'b'], [['a', 'Enter'], 999, 'a']]) {
+    const p = withContext({}, tokens);
+    await p.keys(...keys);
+    assert.deepStrictEqual(p.sent, [{ id: 's1', version: 'v1', picks: [{ n: 1, letter }] }]);
+    assert.deepStrictEqual(p.logged, []);
+    assert.deepStrictEqual(p.features, []);
+  }
+});
+
+test('страница: сбой после /compact - ответ с промптом в буфер, повтор шлёт обычный ответ', async () => {
+  const p = withContext({ press: () => ({ result: 'unclear', reason: SECOND_HALF, frame: plan }) });
+  await p.keys('a', 'Enter');
+  assert.deepStrictEqual(p.copied, [RUN.notes]);
+  assert.strictEqual(p.hint(), '/compact sent, the prompt is in the clipboard');
+  assert.strictEqual(p.notices.at(-1), '/compact sent, the prompt is in the clipboard');
+  assert.deepStrictEqual(p.logged, ['compact-before-run: s1 context 300000 unclear']);
+  await p.keys('Enter');
+  assert.deepStrictEqual(p.sent.at(-1), { id: 's1', version: 'v1', picks: [{ n: 1, letter: 'a' }] });
+});
+
+test('страница: refused и 400 - в журнал refused, буфер цел, повтор снова с compact', async () => {
+  const replies = [
+    () => ({ result: 'refused', reason: 'агент работает', frame: plan }),
+    () => { throw 'manager refused press: status 400: Reply starts with /'; },
+  ];
+  for (const press of replies) {
+    const p = withContext({ press });
+    await p.keys('a', 'Enter');
+    await p.keys('Enter');
+    assert.deepStrictEqual(p.sent, [RUN, RUN], String(press));
+    assert.deepStrictEqual(p.copied, []);
+    assert.deepStrictEqual(p.logged, Array(2).fill('compact-before-run: s1 context 300000 refused'));
+  }
+});
+
+test('страница: пока уходит другой ответ, compact не начинается и не помечается', async () => {
+  const p = withContext();
+  p.ctx.answersBusy = { id: 's2', version: 'v9' };
+  await p.keys('a', 'Enter');
+  assert.deepStrictEqual(p.sent, []);
+  assert.deepStrictEqual(p.logged, []);
+  assert.strictEqual(p.ctx.answersCompacted.size, 0);
 });
