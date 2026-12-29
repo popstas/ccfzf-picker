@@ -297,6 +297,17 @@ test('session_answers: id — только uuid', async (t) => {
   assert.deepStrictEqual(ccfzf.calls[0].args, ['--answers', UUID]);
 });
 
+test('task_summary: claude-wt этой машины, id только uuid, отказ команды — ответом', async (t) => {
+  const claude = fakeCcfzf(() => ({ code: 1, stdout: '{"ok":false,"error":"unknown-session"}\n', stderr: '' }));
+  const { port, ccfzf } = await setup(t, { runClaudeWt: claude.run });
+  assert.strictEqual((await invoke(port, 'task_summary', { id: 'x; rm' })).json.ok, false);
+  assert.strictEqual(claude.calls.length, 0);
+  const res = await invoke(port, 'task_summary', { id: UUID, source: 'other' });
+  assert.deepStrictEqual(res.json, { ok: true, value: { ok: false, error: 'unknown-session' } });
+  assert.deepStrictEqual(claude.calls[0].args, ['task', 'summary', '--session-id', UUID]);
+  assert.strictEqual(ccfzf.calls.length, 0);
+});
+
 test('list_skills отдаёт каталог на stdin', async (t) => {
   const { port, ccfzf } = await setup(t, { ccfzf: fakeCcfzf(() => ({ code: 0, stdout: '{"skills":[]}', stderr: '' })) });
   const res = await invoke(port, 'list_skills', { cwd: '/srv/project' });

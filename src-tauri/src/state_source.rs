@@ -604,6 +604,17 @@ pub fn clarify_question(source: &Source, id: &str, body: &str) -> Result<serde_j
     Ok(clarify_outcome(code, &output))
 }
 
+/// Итоги закрытой задачи для карточки Answer: только чтение, в шелл уезжает один id.
+fn task_summary_remote(id: &str) -> String {
+    format!("exec $SHELL -ic 'claude-wt task summary --session-id {id}'")
+}
+
+/// `claude-wt task summary` на машине агрегатора; ответ команды — как есть.
+pub fn task_summary(source: &Source, id: &str) -> Result<serde_json::Value, String> {
+    let (code, output) = run_bounded(source, id, task_summary_remote(id), None, TASK_TIMEOUT)?;
+    Ok(clarify_outcome(code, &output))
+}
+
 /// Удалённая команда записи ложного вызова; текст кадра — через stdin.
 fn false_call_remote(id: &str) -> String {
     format!("exec $SHELL -ic 'claude-wt session false-call --session-id {id}'")
@@ -716,7 +727,7 @@ mod tests {
     use super::{
         auto_compact_args, clarify_outcome, clarify_question, clarify_remote, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, answers_args, json_outcome, messages_args, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
-        task_jev_key, task_jev_key_remote, task_status, task_status_remote, task_statuses, task_statuses_remote,
+        task_jev_key, task_jev_key_remote, task_summary, task_summary_remote, task_status, task_status_remote, task_statuses, task_statuses_remote,
     };
 
     const SID: &str = "b5a54ce3-a022-4c9a-aa91-e306d75bdc76";
@@ -765,6 +776,16 @@ mod tests {
     fn task_status_staryy_claude_wt_prosit_obnovit_ccfzf() {
         let out = "\nclaude-wt: unknown option: --session-id\nusage: claude-wt <group> <action>\n";
         assert_eq!(clarify_outcome(Some(0), out)["why"], "update ccfzf");
+    }
+
+    #[test]
+    fn task_summary_id_v_stroke_i_otkaz_do_ssh() {
+        assert_eq!(
+            task_summary_remote(SID),
+            format!("exec $SHELL -ic 'claude-wt task summary --session-id {SID}'")
+        );
+        assert!(task_summary(&Source::Local, SID).is_err());
+        assert!(task_summary(&Source::Ssh("h".into()), "x; rm -rf ~").is_err());
     }
 
     #[test]

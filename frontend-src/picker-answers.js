@@ -1495,6 +1495,8 @@
       out.push(typeof f.text === 'string' && f.text.trim()
         ? `<div class="ans-msg ans-review">${turnHtml(f.text)}</div>`
         : '<div class="ans-note">no text</div>');
+      // Карточка итогов закрытой задачи: наполняет страница, как `.ans-letters`.
+      out.push('<div class="ans-tsum" hidden></div>');
       // Alt+Q при открытом поле не работает (replyKeydown раньше него): в подсказке его нет.
       const replying = !!state.reply;
       const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${noteKey} comment` : '';

@@ -50,7 +50,7 @@
   /** Булевы ключи `config.yaml`, о которых говорит отчёт. Прочее из конфига не печатается. */
   const CONFIG_FLAGS = [
     'localSource', 'onlyLive', 'hideOnBlur', 'listPersistent', 'listZoneOpen', 'backgroundRefresh', 'editorSshRemote',
-    'answersPersistent', 'answersZoneOpen', 'answersIncludeSeen', 'answersDimAnswered', 'answersAllowCommands', 'taskStatusShow', 'taskStatusAuto',
+    'answersPersistent', 'answersZoneOpen', 'answersIncludeSeen', 'answersDimAnswered', 'answersAllowCommands', 'answersTaskSummary', 'taskStatusShow', 'taskStatusAuto',
     'autoCompact.enabled', 'autoCompact.extend', 'autoCompact.extendParents', 'statusline.sortControl', 'statusline.menuHint',
     'scrim.narrow', 'scrim.wide',
   ];
@@ -112,7 +112,7 @@
     f('answers.zoom', 'Answer: text size'), f('answers.refresh', 'Answer: refresh'),
     f('answers.allow', 'Answer: allow a command'), f('answers.copy', 'Answer: copy code'),
     f('answers.compact', 'Answer: compact and send a prompt'),
-    f('answers.link', 'Answer: open a link'), f('answers.command', 'Answer: / skill suggestion'),
+    f('answers.link', 'Answer: open a link'), f('answers.summary', 'Answer: open a PR from the task summary'), f('answers.command', 'Answer: / skill suggestion'),
     f('answers.mention', 'Answer: @ session mention'), f('answers.login', 'Answer: @ Telegram login'),
     f('answers.deck', 'Answer: action from the deck'),
     f('answers.child-dot', 'Answer: child dot click'), f('answers.name', 'Answer: show in the list'),

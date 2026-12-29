@@ -67,6 +67,9 @@
     // Затемнять отвеченные вопросы, кроме текущего: пропущенный виден сразу
     // (решение Стаса 23.12 — по умолчанию да).
     answersDimAnswered: true,
+    // Карточка итогов под последним постом сессии с закрытой задачей
+    // (решение Стаса 29.12). Выключена — `claude-wt task summary` не зовётся.
+    answersTaskSummary: true,
     // Ответ с `/` в начале без выбранных вариантов Claude Code выполнит
     // командой. Менеджер такое отвергает, пока пикер не попросит флагом
     // `allowCommands` (Стас 22.12, умолчание — нет).
@@ -620,6 +623,7 @@
         ? src.answersIncludeSeen : DEFAULTS.answersIncludeSeen,
       answersDimAnswered: typeof src.answersDimAnswered === 'boolean'
         ? src.answersDimAnswered : DEFAULTS.answersDimAnswered,
+      answersTaskSummary: src.answersTaskSummary !== false,
       answersAllowCommands: src.answersAllowCommands === true,
       answersLineHeight: decimalIn(src.answersLineHeight, 0.8, 3, DEFAULTS.answersLineHeight),
       answersParagraphSpacing: decimalIn(src.answersParagraphSpacing, 0, 4, DEFAULTS.answersParagraphSpacing),

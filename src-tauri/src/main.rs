@@ -2025,6 +2025,14 @@ async fn task_status(
     .map_err(|e| format!("task status failed: {e}"))?
 }
 
+/// Итоги закрытой задачи (карточка Answer): `claude-wt task summary` на машине
+/// источника. Ответ команды — странице как есть.
+#[tauri::command]
+async fn task_summary(source: String, id: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    blocking("task summary", move || state_source::task_summary(&source, &id)).await
+}
+
 /// Список статусов для вкладки Task status: `claude-wt task statuses`.
 #[tauri::command]
 async fn task_statuses(source: String, action: String, body: String) -> Result<serde_json::Value, String> {
@@ -4640,7 +4648,7 @@ fn main() {
             restore_snapshot, place_windows, set_picker_selection, open_session, open_project,
             new_session, vendor_new,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
-            set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, session_false_call, task_status, task_statuses, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
+            set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, session_false_call, task_status, task_summary, task_statuses, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press, manager_answers::answer_window,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh

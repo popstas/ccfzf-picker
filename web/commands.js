@@ -22,7 +22,7 @@ function refused(route, code, body) {
   return new Error(`manager refused ${route}: status ${code}${reason && `: ${reason}`}`);
 }
 
-function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs = 5000, pressTimeoutMs = 10000, resumeTimeoutMs = 30000, openTimeoutMs = 10000 }) {
+function createCommands({ managerPort, runCcfzf, runClaudeWt, windowHost = '', frameTimeoutMs = 5000, pressTimeoutMs = 10000, resumeTimeoutMs = 30000, openTimeoutMs = 10000 }) {
   /** Один запрос к менеджеру, без повторов: второй раз напечатал бы ответ дважды. */
   function send(route, payload, ms) {
     return new Promise((resolve, reject) => {
@@ -148,6 +148,17 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
       return ccfzf(['--answers', id]);
     },
 
+    async task_summary({ id }) {
+      if (!UUID_RE.test(id)) throw new Error('not a session id');
+      const out = await runClaudeWt(['task', 'summary', '--session-id', id]);
+      // Отказ команды — тоже JSON (`ok: false`, код 1): страница по нему карточку не рисует.
+      try {
+        return JSON.parse(out.stdout);
+      } catch {
+        throw new Error(`claude-wt exited with ${out.code ?? 'signal'}: ${String(out.stderr).trim()}`);
+      }
+    },
+
     async list_skills({ cwd }) {
       return ccfzf(['--skills'], `${cwd}\n`);
     },
@@ -182,10 +193,10 @@ function createCommands({ managerPort, runCcfzf, windowHost = '', frameTimeoutMs
   };
 }
 
-/** `ccfzf` этой машины. Снимок состояния уже под мегабайт — буфер execFile по умолчанию мал. */
-function runCcfzf(args, stdin) {
+/** Команда этой машины из PATH. Снимок состояния уже под мегабайт — буфер execFile по умолчанию мал. */
+const run = bin => function (args, stdin) {
   return new Promise((resolve) => {
-    const child = execFile('ccfzf', args, { maxBuffer: 64 * 1024 * 1024, timeout: 20000 }, (err, stdout, stderr) => {
+    const child = execFile(bin, args, { maxBuffer: 64 * 1024 * 1024, timeout: 20000 }, (err, stdout, stderr) => {
       resolve({
         code: err ? (typeof err.code === 'number' ? err.code : null) : 0,
         stdout,
@@ -196,6 +207,9 @@ function runCcfzf(args, stdin) {
     child.stdin.on('error', () => {});
     child.stdin.end(stdin);
   });
-}
+};
 
-module.exports = { createCommands, runCcfzf };
+const runCcfzf = run('ccfzf');
+const runClaudeWt = run('claude-wt');
+
+module.exports = { createCommands, runCcfzf, runClaudeWt };

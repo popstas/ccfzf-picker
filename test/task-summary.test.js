@@ -1,0 +1,86 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const { duration, render } = require('../frontend-src/task-summary');
+
+const FULL = {
+  ok: true, session: 'x',
+  steps: { count: 4, seconds: 2072, forecastMin: 60 },
+  time: { span_s: 2665, work_s: 1527, wait_s: 292, idle_s: 846 },
+  cost: { totalUsd: 12.76, headUsd: 5.19, childrenUsd: 7.57, lowerBound: false },
+  prs: [
+    { repo: 'popstas/ccfzf', number: 235, url: 'https://github.com/popstas/ccfzf/pull/235' },
+    { repo: 'popstas/ccfzf-picker', number: 314, url: 'https://github.com/popstas/ccfzf-picker/pull/314' },
+  ],
+  decisions: { by: 'autopilot', agents: 3, stas: 2 },
+  reviews: { rounds: 2 },
+  models: { head: 'opus', children: [{ model: 'sonnet', count: 3 }, { model: 'haiku', count: 1 }] },
+};
+
+/** Видимый текст: заголовок и пары «метка значение» по строке. */
+const text = html => html
+  .replace(/<\/div><div class="tsum-v">/g, ' ')
+  .replace(/<\/div>/g, '\n')
+  .replace(/<span class="tsum-steps">/g, ' ')
+  .replace(/<[^>]*>/g, '')
+  .split('\n').filter(Boolean);
+const card = patch => text(render({ ...FULL, ...patch }));
+const row = (patch, label) => card(patch).find(l => l.startsWith(`${label} `)) ?? null;
+
+test('карточка по образцу', () => {
+  assert.deepStrictEqual(card({}), [
+    'Done 4 steps · 34m of 60m forecast',
+    'Time 44m: 25m of work, 5m waited for you, 14m idle',
+    'Cost $12.8 ($5.2 + $7.6)',
+    'PRs ccfzf #235, ccfzf-picker #314',
+    'Decisions autopilot 3, you 2',
+    'Review codex, 2 rounds',
+    'Models Opus → 3 × Sonnet, Haiku',
+  ]);
+});
+
+test('время', () => {
+  assert.deepStrictEqual([0, 20, 2640, 3600, 4800].map(duration), ['<1m', '<1m', '44m', '1h', '1h 20m']);
+  assert.strictEqual(row({ time: { span_s: 120, work_s: 120, wait_s: 0, idle_s: 10 } }, 'Time'), 'Time 2m: 2m of work');
+});
+
+test('нет данных — нет строки', () => {
+  assert.deepStrictEqual(card({
+    steps: null, time: null, cost: null, prs: [], decisions: null, reviews: null, models: null,
+  }), ['Done']);
+  assert.ok(!render({ ...FULL, time: null, cost: null, prs: [], decisions: null, reviews: null, models: null }).includes('tsum-card'));
+  assert.strictEqual(row({ decisions: { by: 'autopilot', agents: 0, stas: 0 } }, 'Decisions'), null);
+  assert.strictEqual(row({ reviews: { rounds: 0 } }, 'Review'), null);
+});
+
+test('без детей, без прогноза, один шаг и один раунд', () => {
+  assert.strictEqual(card({ steps: { count: 1, seconds: 2040, forecastMin: null } })[0], 'Done 1 step · 34m');
+  assert.strictEqual(row({ cost: { totalUsd: 5.19, headUsd: 5.19, childrenUsd: null } }, 'Cost'), 'Cost $5.2');
+  assert.strictEqual(row({ cost: { totalUsd: 5.19, headUsd: 5.19, childrenUsd: null, lowerBound: true } }, 'Cost'), 'Cost ≥$5.2');
+  assert.strictEqual(row({ models: { head: 'opus', children: [] } }, 'Models'), 'Models Opus');
+  assert.strictEqual(row({ reviews: { rounds: 1 } }, 'Review'), 'Review codex, 1 round');
+  assert.strictEqual(row({ decisions: { by: 'head', agents: 3, stas: 2 } }, 'Decisions'), 'Decisions head 3, you 2');
+  assert.strictEqual(row({ decisions: { by: 'autopilot', agents: 0, stas: 2 } }, 'Decisions'), 'Decisions you 2');
+});
+
+test('PR — ссылка только на http(s), значения экранированы', () => {
+  assert.ok(render(FULL).includes('<span class="md-link" data-url="https://github.com/popstas/ccfzf/pull/235"'));
+  const bad = render({ ...FULL, prs: [{ repo: 'a/<b>', number: 1, url: 'javascript:alert(1)' }], models: { head: '<img>', children: [] } });
+  assert.ok(!bad.includes('data-url'));
+  assert.ok(!bad.includes('<b> #1'));
+  assert.ok(bad.includes('&lt;b&gt; #1'));
+  assert.ok(!bad.includes('<img>'));
+  const quoted = render({ ...FULL, prs: [{ repo: 'a', number: 2, url: 'https://x/"onmouseover="y' }] });
+  assert.ok(quoted.includes('data-url="https://x/&quot;onmouseover=&quot;y"'));
+});
+
+test('отказ и пустой ответ — карточки нет', () => {
+  assert.strictEqual(render({ ok: false, error: 'unknown-session' }), '');
+  assert.strictEqual(render(null), '');
+  assert.strictEqual(render({}), '');
+});
+
+test('null-часть не рисуется, семейства codex и agy — как остальные', () => {
+  assert.strictEqual(row({ time: { span_s: 2665, work_s: 1527, wait_s: null, idle_s: null } }, 'Time'), 'Time 44m: 25m of work');
+  assert.strictEqual(row({ models: { head: 'opus', children: [{ model: 'codex', count: 1 }] } }, 'Models'), 'Models Opus → Codex');
+  assert.strictEqual(row({ models: { head: 'codex', children: [{ model: 'agy', count: 2 }] } }, 'Models'), 'Models Codex → 2 × Agy');
+});

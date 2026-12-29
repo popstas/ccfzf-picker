@@ -954,6 +954,28 @@ oldest first; those whose questions you have already looked at are included
 unless `answersIncludeSeen` is off. The frame and the typing are done by windows11-manager on this machine; without its http address
 the panel says so.
 
+### Task summary card
+
+When the task of a session is done, the last answer of the session has a card
+right under its text, above the key hints:
+
+- **Done** and the steps of the task: how many are finished, how long they took
+  and the forecast (`4 steps · 34m of 60m forecast`);
+- **Time** — the whole span, then work, waiting for you and idle;
+- **Cost** — the total, then the session itself and its child sessions; `≥` when
+  only a lower bound is known;
+- **PRs** — links, opened in the browser like the links in the answer;
+- **Decisions** — taken by the autopilot (or the head session) and by you;
+- **Review** — the review rounds;
+- **Models** — the session's model and, after the arrow, those of its children.
+
+A row or a part with no data is left out. The card is shown on a finished
+session's answer, open or closed, and not on past answers (`Ctrl+↑`) or on
+questions. It is read once per message from `claude-wt task summary` on the
+session host; `^R` asks again when nothing came. A refusal, a timeout or an older
+ccfzf leave the answer without a card and without an error. **Task summary** on
+the Answers settings tab (`answersTaskSummary`) turns it off.
+
 ### Nobody is waiting
 
 The window closes by itself when there is nothing left to go to: you sent the

@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { createCommands, runCcfzf } = require('./commands.js');
+const { createCommands, runCcfzf, runClaudeWt } = require('./commands.js');
 
 const PORT = 5791;
 // Порт туннеля на loopback машины менеджера (`deploy/ccfzf-web-tunnel.service`).
@@ -213,7 +213,7 @@ if (require.main === module) {
   createWebServer({
     key: WEB_KEY,
     origin: WEB_ORIGIN.replace(/\/+$/, ''),
-    commands: createCommands({ managerPort: TUNNEL_PORT, runCcfzf, windowHost: process.env.WINDOW_HOST || '' }),
+    commands: createCommands({ managerPort: TUNNEL_PORT, runCcfzf, runClaudeWt, windowHost: process.env.WINDOW_HOST || '' }),
     frontendDir: path.join(__dirname, '..', 'frontend'),
   }).listen(PORT, '127.0.0.1', () => console.log(`phone web on 127.0.0.1:${PORT}`));
 }
