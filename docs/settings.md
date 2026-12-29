@@ -241,7 +241,8 @@ a Mac). Tabs on the left, the page on the right.
   It is a setting of this machine: the phone always shows the colours. The list
   of types is not in `config.yaml`, but on the session host
   (`claude-wt steps types`, one for all machines and agents). A type has a colour
-  (click the square and pick one of ten), a name, an id — what agents write as
+  (click the square and pick one of ten; the squares and names show the
+  [tones of the bar](interface.md#step-types), not those of task statuses), a name, an id — what agents write as
   the `id:` prefix — and words, comma separated: a step gets the type whose word
   starts a word of its name (a word of up to three letters only as a whole), the
   earlier match first, then the upper type, so **↑** and **↓** matter. **+ Add

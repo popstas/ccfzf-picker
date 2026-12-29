@@ -12,6 +12,7 @@ const SETTINGS_HTML = read('settings.html');
 const MAIN_RS = read('src-tauri/src/main.rs');
 
 const { THEMES } = require('../frontend-src/config-shape');
+const { COLORS } = require('../frontend-src/turn-colors');
 
 /** Тело правила, начинающегося названным селектором. */
 function block(css, selector) {
@@ -165,4 +166,19 @@ test('выбор цвета значка: окно настроек и Rust со
   assert.strictEqual(field.id, 'trayIconColor');
   assert.strictEqual(field.default, 'system');
   assert.deepStrictEqual(field.options.map(o => [o.value, o.label]), expected);
+});
+
+// Палитра шагов своя: у каждого ключа тона, а у статусов задач — прежние цвета.
+test('палитра шагов: тон на каждый ключ, статусы задач её не получают', () => {
+  for (const key of COLORS) {
+    assert.ok(THEME_CSS.includes(`:is(.step, .step-tones *).turn-c-${key} {`), key);
+    assert.match(THEME_CSS, new RegExp(`\\n\\.turn-c-${key} \\{ --turn: var\\(--[a-z-]+\\); \\}`), key);
+  }
+  assert.match(THEME_CSS, /:is\(\.step, \.step-tones \*\)\[class\*="turn-c-"\] \{\s*--step-done: oklch\(var\(--step-lc\) var\(--step-h\)\);\s*--step-dim: oklch\(var\(--step-dim-lc\) var\(--step-h\)\);/);
+});
+
+test('палитра шагов: вкладка Step types красит квадраты и названия тоном шага, Task status — нет', () => {
+  assert.strictEqual(SETTINGS_HTML.match(/step-tones" id=|id="step-types-list" class="step-tones"/g)?.length, 1);
+  assert.ok(SETTINGS_HTML.includes('.step-tones .ts-swatch { background: var(--step-done); }'));
+  assert.ok(SETTINGS_HTML.includes('.step-tones .ts-turn input[type=text].st-name { color: var(--step-done); }'));
 });

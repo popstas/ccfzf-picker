@@ -327,12 +327,19 @@ time).
 
 - **Bar in the list** — by default 3 px along the bottom of a row, and of a card
   from edge to edge. A segment per step, as wide as its share: a done step is
-  filled, the one in progress (the first not done) is pale, the rest are grey. The colour is
-  that of the [step type](#step-types), so the bar shows what the session is busy
-  with. Hovering a
-  segment shows its number, name, share and state. A finished list stays full
+  filled, the one in progress (the first not done) is muted and fills with time
+  (below), the rest are grey. The colour is that of the
+  [step type](#step-types), so the bar shows what the session is busy with.
+  Hovering a segment shows its number, name, share and state. A finished list stays full
   until a new one is declared. The row keeps its height. Compact child rows have
   the bar too.
+- **Fill of the step in progress** — the time since the step began (the latest
+  `steps done`, or the start of the list) against its plan (its share of the
+  forecast), in whole percents up to 90: an overdue step does not look finished,
+  only `steps done` completes it. It moves once a second without redrawing the
+  row, with the `step text` column off too. Left to right; at the left and right
+  edges top to bottom. Without a forecast, or with a `ccfzf` that sends no
+  `nowStartedAt`, the whole segment stays muted.
 - **Where it stands** — **Step progress bar** in Settings → **Columns**
   (`stepStrip` in `config.yaml`): **Top edge**, **Left edge**, **Right edge**,
   **Under the step line** or **Bottom edge**, the default. At the left and right
@@ -363,7 +370,8 @@ time).
   time ticking; both scroll with the text. A name that does not fit ends with `…`
   and is whole on hover. Shown on the phone too. Neither is shown for a closed
   session. Marking a step done does not disturb what you are typing. A segment
-  is coloured as in the list, and the one in progress has a frame of its colour.
+  is coloured as in the list; the one in progress has a frame of its colour and
+  fills left to right.
 - In Settings → **Columns** the checkboxes `list` and `answer` of `steps` turn
   off the bar in the list and the named segments in Answer; those of `step text`
   turn off the step line in the list and in Answer. All four are independent.
@@ -375,9 +383,13 @@ check (amber), deploy (crimson), text (green) and other (grey). `ccfzf` decides
 it: an `id:` prefix an agent wrote (`claude-wt steps set '45 code: Picker'`),
 else the first word of the name that starts with a word of some type, else
 `other`. The step line has no colour of its own. The list of types — colours,
-names, words, order — is edited in [Settings → Step types](settings.md). The
-bar is blue with **Colour steps by type** off, and with a `ccfzf` that sends no
-colours.
+names, words, order — is edited in [Settings → Step types](settings.md). Each of
+the ten colours has two tones for steps, a bright one for what is done and a
+muted one for the rest of the step in progress, about equally bright across the
+colours; `project` is white (near black in the light theme). Task statuses share
+the names of the colours, not these tones. The bar is blue with **Colour steps by
+type** off, and with a `ccfzf` that sends no colours; the step in progress fills
+in blue too.
 
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. A session is not dimmed

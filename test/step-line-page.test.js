@@ -33,11 +33,30 @@ function slot(startedAt, forecastMin, finishedAt = 0) {
   return Object.seal(el);
 }
 
-function ticker(slots, visibilityState = 'visible') {
+/** Идущий сегмент: писать в него можно только переменную `--f`. */
+function segment(since, plan) {
+  const vars = new Map();
+  const el = {
+    writes: 0,
+    dataset: { since: String(since), plan: String(plan) },
+    style: {
+      getPropertyValue: name => vars.get(name) ?? '',
+      setProperty: (name, value) => { vars.set(name, value); el.writes += 1; },
+    },
+    fill: () => vars.get('--f'),
+  };
+  return Object.seal(el);
+}
+
+function ticker(slots, visibilityState = 'visible', segments = []) {
   const ctx = {
     window: { SessionSteps },
     // Один поиск на весь документ: строка есть и в списке, и под шапкой Answer.
-    document: { visibilityState, querySelectorAll: sel => (sel === '.step-line .t' ? slots : assert.fail(sel)) },
+    document: {
+      visibilityState,
+      querySelectorAll: sel => (sel === '.step-line .t' ? slots
+        : sel === '.step[data-since]' ? segments : assert.fail(sel)),
+    },
     Date: { now: () => ctx.now * 1000 },
     now: NOW,
   };
@@ -68,6 +87,21 @@ test('скрытое окно не тикает', () => {
   const slots = [slot(NOW - 754, 20)];
   ticker(slots, 'hidden').tick();
   assert.strictEqual(slots[0].writes, 0);
+});
+
+test('тик заливает идущий шаг долей плана и пишет только сменившийся процент', () => {
+  // Без строки «Шаг N из M» (галка `step text` снята) заливка идёт так же.
+  const segments = [segment(NOW - 300, 600), segment(NOW - 1500, 600), segment(NOW + 60, 600)];
+  const page = ticker([], 'visible', segments);
+  page.tick();
+  assert.deepStrictEqual(segments.map(s => s.fill()), ['50%', '90%', '0%']);
+  page.now = NOW + 1; // ещё тот же процент
+  page.tick();
+  assert.deepStrictEqual(segments.map(s => s.writes), [1, 1, 1]);
+  page.now = NOW + 6;
+  page.tick();
+  assert.deepStrictEqual(segments.map(s => s.fill()), ['51%', '90%', '0%']);
+  assert.deepStrictEqual(segments.map(s => s.writes), [2, 1, 1]);
 });
 
 test('тик идёт раз в секунду и сразу после отрисовки списка', () => {

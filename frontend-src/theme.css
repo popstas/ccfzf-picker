@@ -71,6 +71,17 @@
     --purple: #a371f7;
     /* Фон прокомментированного в режиме ответов. */
     --note-mark: rgba(210, 153, 34, .35);
+
+    /* Палитра шагов, части oklch: светлота и насыщенность готового и
+       приглушённого; тон — у ключа ниже. `project` и `grey` — без тона. */
+    --step-lc: .76 .14;
+    --step-dim-lc: .42 .05;
+    --step-crimson: .66 .22 4;
+    --step-orange: .7 .18 48;
+    --step-white: .93;
+    --step-white-dim: .47;
+    --step-grey: .66;
+    --step-grey-dim: .5;
 }
 
 @media (prefers-color-scheme: light) {
@@ -104,6 +115,15 @@
         --shell: #1b7c83;
         --purple: #8250df;
         --note-mark: rgba(255, 212, 0, .4);
+
+        --step-lc: .56 .16;
+        --step-dim-lc: .83 .055;
+        --step-crimson: .56 .21 2;
+        --step-orange: .64 .18 48;
+        --step-white: .32;
+        --step-white-dim: .76;
+        --step-grey: .58;
+        --step-grey-dim: .79;
     }
 }
 
@@ -137,6 +157,15 @@
     --shell: #1b7c83;
     --purple: #8250df;
     --note-mark: rgba(255, 212, 0, .4);
+
+    --step-lc: .56 .16;
+    --step-dim-lc: .83 .055;
+    --step-crimson: .56 .21 2;
+    --step-orange: .64 .18 48;
+    --step-white: .32;
+    --step-white-dim: .76;
+    --step-grey: .58;
+    --step-grey-dim: .79;
 }
 
 /* Цвета вне темы — залитые метки с белым знаком. Круг виден одинаково на
@@ -157,8 +186,9 @@ html {
     --crimson: #d6266b;
 }
 
-/* Палитра turn-colors.js: статус задачи (по ответственному) и тип шага; в строке
-   списка, в Answer и в настройках. `project` — цвет названия проекта. */
+/* Палитра turn-colors.js: статус задачи (по ответственному), в строке списка, в
+   Answer и в настройках. `project` — цвет названия проекта. Те же ключи у типов
+   шагов, но тона у них свои — ниже. */
 .turn-c-project { --turn: var(--fg-soft); }
 .turn-c-grey { --turn: var(--idle); }
 .turn-c-amber { --turn: var(--warn); }
@@ -169,6 +199,24 @@ html {
 .turn-c-cyan { --turn: var(--shell); }
 .turn-c-blue { --turn: var(--link); }
 .turn-c-purple { --turn: var(--purple); }
+
+/* Палитра шагов задачи (полоса, Answer, вкладка Step types) — своя: статусов
+   задач она не касается. У ключа два тона, готовый и приглушённый, яркость у
+   всех близкая. Темы меняют только части в блоках выше. */
+:is(.step, .step-tones *)[class*="turn-c-"] {
+    --step-done: oklch(var(--step-lc) var(--step-h));
+    --step-dim: oklch(var(--step-dim-lc) var(--step-h));
+}
+:is(.step, .step-tones *).turn-c-project { --step-done: oklch(var(--step-white) 0 0); --step-dim: oklch(var(--step-white-dim) 0 0); }
+:is(.step, .step-tones *).turn-c-grey { --step-done: oklch(var(--step-grey) 0 0); --step-dim: oklch(var(--step-grey-dim) 0 0); }
+:is(.step, .step-tones *).turn-c-amber { --step-h: 82; }
+:is(.step, .step-tones *).turn-c-orange { --step-h: 48; --step-done: oklch(var(--step-orange)); }
+:is(.step, .step-tones *).turn-c-red { --step-h: 25; }
+:is(.step, .step-tones *).turn-c-crimson { --step-h: 4; --step-done: oklch(var(--step-crimson)); }
+:is(.step, .step-tones *).turn-c-green { --step-h: 148; }
+:is(.step, .step-tones *).turn-c-cyan { --step-h: 200; }
+:is(.step, .step-tones *).turn-c-blue { --step-h: 255; }
+:is(.step, .step-tones *).turn-c-purple { --step-h: 302; }
 
 /* Шесть цветов переписки: имена в окне переписки и конверты в списке. */
 .c0 { color: var(--link); }

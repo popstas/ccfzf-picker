@@ -34,14 +34,23 @@
     }));
   }
 
-  const segments = (steps, named) => steps.map((s, i) =>
-    `<i class="step ${s.state}${s.color ? ` turn-c-${s.color}` : ''}" style="flex-grow: ${s.percent}" title="${i + 1}. ${esc(s.name)} · ${s.percent}% · ${s.state}">`
+  /**
+   * Начало и план идущего шага для заливки по времени: план в секундах — доля
+   * шага от прогноза всей задачи. Самой доли в разметке нет, её пишет страница
+   * раз в секунду (`fillPercent`): иначе строка списка менялась бы с каждым
+   * процентом. Без прогноза или начала (старый ccfzf) атрибутов нет.
+   */
+  const fillData = (s, time) => (s.state === 'now' && time?.forecastMin && time.nowStartedAt
+    ? ` data-since="${time.nowStartedAt}" data-plan="${Math.round(s.percent * time.forecastMin * 60 / 100)}"` : '');
+
+  const segments = (steps, time, named) => steps.map((s, i) =>
+    `<i class="step ${s.state}${s.color ? ` turn-c-${s.color}` : ''}" style="flex-grow: ${s.percent}" title="${i + 1}. ${esc(s.name)} · ${s.percent}% · ${s.state}"${fillData(s, time)}>`
     + `${named ? esc(s.name) : ''}</i>`).join('');
 
   /** Полоса по низу строки списка и карточки. */
-  const stripHtml = steps => (steps?.length ? `<span class="step-strip">${segments(steps, false)}</span>` : '');
+  const stripHtml = (steps, time) => (steps?.length ? `<span class="step-strip">${segments(steps, time, false)}</span>` : '');
   /** Сегменты с названиями — содержимое `.ans-steps` в Answer. */
-  const barHtml = steps => (steps?.length ? segments(steps, true) : '');
+  const barHtml = (steps, time) => (steps?.length ? segments(steps, time, true) : '');
 
   const seconds = v => (Number.isInteger(v) && v > 0 ? v : 0);
 
@@ -49,7 +58,20 @@
   function timeOf(raw) {
     const startedAt = seconds(raw?.startedAt);
     if (!startedAt) return null;
-    return { startedAt, forecastMin: seconds(raw.forecastMin), finishedAt: seconds(raw.finishedAt) };
+    return {
+      startedAt, forecastMin: seconds(raw.forecastMin), finishedAt: seconds(raw.finishedAt),
+      nowStartedAt: seconds(raw.nowStartedAt),
+    };
+  }
+
+  /**
+   * Сколько процентов идущего шага залить: прошедшее от его начала к плану.
+   * Не выше 90 — шаг дольше плана готовым не выглядит, до конца его доводит
+   * только `steps done`.
+   */
+  function fillPercent(sinceSec, planSec, nowSec) {
+    if (!(sinceSec > 0 && planSec > 0)) return 0;
+    return Math.min(90, Math.max(0, Math.floor((nowSec - sinceSec) * 100 / planSec)));
   }
 
   /** `0:07`, `12:34`, `1:12:34`; меньше нуля (часы пикера отстают) — `0:00`. */
@@ -90,5 +112,5 @@
     return `<div class="step-line"><span class="nm">${label}</span><span class="tm">, ${percent}%${span}</span></div>`;
   }
 
-  return { stepsOf, stripHtml, barHtml, timeOf, clock, timeText, lineHtml };
+  return { stepsOf, stripHtml, barHtml, timeOf, clock, timeText, fillPercent, lineHtml };
 });

@@ -57,6 +57,9 @@
   .ts-turn .hint { flex: 1; margin: 0; }
   .ts-swatch { flex: none; width: 18px; height: 18px; padding: 0; cursor: pointer; background: var(--turn); border: 1px solid var(--border); border-radius: 4px; }
   .ts-swatch[aria-pressed=true] { outline: 2px solid var(--link); outline-offset: 1px; }
+  /* Step types: цвета — тона шага (theme.css), те же, что на полосе. */
+  .step-tones .ts-swatch { background: var(--step-done); }
+  .step-tones .ts-turn input[type=text].st-name { color: var(--step-done); }
   /* Step types: строка типа — та же `.ts-turn`; название уже, слова тянутся. */
   .ts-turn input[type=text].st-name { width: 110px; flex: none; }
   .ts-turn .st-id { width: 72px; flex: none; overflow: hidden; text-overflow: ellipsis; color: var(--fg-muted); }
@@ -1706,7 +1709,7 @@
         + `<div id="task-status-detect">${taskDetectHtml()}</div>`
         + `<div id="task-status-key">${taskKeyHtml()}</div><hr><div id="task-status-list">${taskListHtml()}</div>`
       : current === 'stepTypes' ? def.fields.map(fieldHtml).join('')
-        + `<hr><div id="step-types-list">${stepTypesHtml()}</div>`
+        + `<hr><div id="step-types-list" class="step-tones">${stepTypesHtml()}</div>`
       : shown.map(fieldHtml).join('')
         + (current === 'paths' ? actionsListHtml() : '');
     page.innerHTML = body
