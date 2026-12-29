@@ -36,11 +36,10 @@ function slot(startedAt, forecastMin, finishedAt = 0) {
 function ticker(slots, visibilityState = 'visible') {
   const ctx = {
     window: { SessionSteps },
-    document: { visibilityState },
+    // Один поиск на весь документ: строка есть и в списке, и под шапкой Answer.
+    document: { visibilityState, querySelectorAll: sel => (sel === '.step-line .t' ? slots : assert.fail(sel)) },
     Date: { now: () => ctx.now * 1000 },
     now: NOW,
-    // Ничего, кроме поиска мест под время, тику от списка не нужно.
-    list: Object.freeze({ querySelectorAll: sel => (sel === '.step-line .t' ? slots : assert.fail(sel)) }),
   };
   vm.createContext(ctx);
   vm.runInContext(`${body('paintStepTimes()')}\nvar tick = paintStepTimes;`, ctx, { filename: 'sessions.html' });

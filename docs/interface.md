@@ -338,12 +338,13 @@ time).
   the percentage. No line on closed sessions, search hits, zellij rows, compact
   child rows and on the phone.
 - **Answer** — the same segments with their names in a line under the pinned
-  first line; it scrolls with the text. A name that does not fit ends with `…`
-  and is whole on hover. Shown on the phone too. Marking a step done does not
-  disturb what you are typing.
-- The `steps` checkboxes `list` and `answer` of Settings → **Columns** turn the
-  bar and the Answer line off; `step text` turns the step line off. They are
-  independent.
+  first line, and under them the step line, the same text as in the list, with the
+  time ticking; both scroll with the text. A name that does not fit ends with `…`
+  and is whole on hover. Shown on the phone too. Neither is shown for a closed
+  session. Marking a step done does not disturb what you are typing.
+- In Settings → **Columns** the checkboxes `list` and `answer` of `steps` turn
+  off the bar in the list and the named segments in Answer; those of `step text`
+  turn off the step line in the list and in Answer. All four are independent.
 
 Stale sessions are dimmed — and so are the ones whose window is minimized on
 this machine; the `dim stale` checkbox turns that off. A session is not dimmed
