@@ -361,6 +361,25 @@ fn list_persistent(config: &serde_json::Value) -> bool {
     config.get("listPersistent").and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
+/// Постоянный список или Answer (`listPersistent`, `answersPersistent`) стоит
+/// без системной тени: лежащее сверху затеняло бы соседнее под ним.
+fn window_shadow(config: &serde_json::Value, win: Win) -> bool {
+    let key = match win {
+        Win::Picker => "listPersistent",
+        Win::Answers => "answersPersistent",
+        _ => return true,
+    };
+    config.get(key).and_then(|v| v.as_bool()) != Some(true)
+}
+
+fn apply_shadows(app: &tauri::AppHandle, config: &serde_json::Value) {
+    for win in [Win::Picker, Win::Answers] {
+        if let Some(window) = app.get_webview_window(win.label()) {
+            let _ = window.set_shadow(window_shadow(config, win));
+        }
+    }
+}
+
 fn list_persistent_now(app: &tauri::AppHandle) -> bool {
     app.try_state::<ListPersistent>()
         .map(|s| s.0.load(Ordering::Relaxed))
@@ -2941,6 +2960,7 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
     if let Some(state) = app.try_state::<ListPersistent>() {
         state.0.store(list_persistent(&config), Ordering::Relaxed);
     }
+    apply_shadows(app, &config);
     // Изменившаяся зона спрашивается сразу, и видимое окно переезжает с ответом.
     window_zones::configure(app, &config);
 
@@ -4763,6 +4783,7 @@ fn main() {
             for win in Win::ALL.into_iter().filter(|w| !w.on_demand()) {
                 build_window(app.handle(), win)?;
             }
+            apply_shadows(app.handle(), &config);
             view_pipe::serve(app.handle().clone());
 
             // Хоткей пикера ставится общей с `apply_config` функцией: раньше
@@ -5523,6 +5544,18 @@ mod tests {
         assert!(!list_persistent(&serde_json::json!({"listPersistent": "true"})));
         assert!(!list_persistent(&serde_json::json!({"listPersistent": false})));
         assert!(list_persistent(&serde_json::json!({"listPersistent": true})));
+    }
+
+    #[test]
+    fn a_persistent_window_has_no_shadow() {
+        let none = serde_json::json!({});
+        let list = serde_json::json!({"listPersistent": true});
+        let answers = serde_json::json!({"answersPersistent": true});
+        for win in Win::ALL {
+            assert!(window_shadow(&none, win), "без галок тень на месте: {}", win.label());
+            assert_eq!(window_shadow(&list, win), !matches!(win, Win::Picker), "{}", win.label());
+            assert_eq!(window_shadow(&answers, win), !matches!(win, Win::Answers), "{}", win.label());
+        }
     }
 
     #[test]

@@ -106,7 +106,8 @@ messages windows are Windows only.
   the same row stays
   selected. The selection then follows that row when the list is refreshed or
   re-sorted (without the setting it stays at the same position). `Esc` and the
-  list hotkey close it as usual.
+  list hotkey close it as usual. The list window stands without the system
+  shadow, so that it does not shade a window next to it.
 - With **Reopen after restart** (General for the list, `listReopen`; Answers for
   Answer, `answersReopen`; both off by default and only together with the “keep
   open” setting of the same window) a window that was open when the picker was
@@ -1012,6 +1013,10 @@ within 5 seconds, without taking the focus. Sessions you have already gone throu
 with `q`, `w` or `s` do not come back by themselves, even though they are still
 listed as seen; one that leaves the queue and asks again does. `Esc`, the hotkey
 and the pin work as usual, and *Close the window* after sending still closes.
+
+With the same setting the Answer window stands without the system shadow and
+without the `/a` line at the top: there is nothing to type in it, and keys work
+as before.
 
 ### Closed sessions
 

@@ -8050,8 +8050,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return !searchHides() || searchOpen || search.value !== '';
   }
 
+  /** Ещё прячется строка `/a` окна Answer с `answersPersistent`: печатать в неё
+   * нечего, а под списком сверху она первой попадает на глаза. */
   function paintSearch() {
-    const shown = searchShown();
+    const shown = searchShown() && !(ROLE === 'answers' && CONFIG.answersPersistent);
     document.body.classList.toggle('search-hidden', !shown);
     searchButton.classList.toggle('on', shown);
   }
@@ -10973,6 +10975,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } catch (e) {
       error = String(e);
     }
+    paintSearch();
     logAskProblems();
     applyStaleOpacity();
     applyAnswersSpacing();
@@ -11124,6 +11127,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       } catch (e) {
         error = String(e);
       }
+      paintSearch();
       applyStaleOpacity();
       applyAnswersSpacing();
       applyTheme();
