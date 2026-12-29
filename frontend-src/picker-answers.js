@@ -1415,11 +1415,11 @@
     // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
     head.push('<span class="ans-waiting ans-queue"></span>');
-    // `.ans-steps` (шаги задачи) и `.ans-letters` (переписка) наполняет страница мимо
+    // `.ans-steps`, `.ans-step-text` (шаги задачи) и `.ans-letters` (переписка) наполняет страница мимо
     // этой разметки, иначе отметка шага или новое письмо переписывали бы панель
     // вместе с набранным.
     const out = [`<div class="ans-head">${head.join('')}</div>`, '<div class="ans-steps" hidden></div>',
-      taskHtml && `<div class="ans-task">${taskHtml}</div>`, statusHtml, '<div class="ans-letters" hidden></div>'];
+      '<div class="ans-step-text" hidden></div>', taskHtml && `<div class="ans-task">${taskHtml}</div>`, statusHtml, '<div class="ans-letters" hidden></div>'];
     // Кнопка compact — на кадре с `compactOk`, а после нажатия — по своему состоянию.
     const compact = prompt => {
       const sent = prompt ? compacted(prompt) : '';

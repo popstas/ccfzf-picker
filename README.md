@@ -221,9 +221,10 @@ and a session opens in the terminal of your choice.
   `Шаг 3 из 5: Пикер, 50%, время: 12:34 из 20:00`: the current step, the share
   done, the time since the start and the forecast. The time ticks every second
   and turns amber past the forecast. Under a head with its child circles the bar
-  runs along the bottom of the whole block. The `steps` and `step text` columns
-  in Settings → **Columns** turn the bar and the line off. Needs a `ccfzf` that
-  reports steps and their time.
+  runs along the bottom of the whole block. In Answer the same line stands under
+  the named segments. The `steps` and `step text` columns in Settings →
+  **Columns** turn the bar and the line off, each for the list and for Answer
+  (`answer`). Needs a `ccfzf` that reports steps and their time.
 - **From a phone** — a small web service on the machine with the sessions serves
   three installable apps: **Answer** to reply to a waiting session, **Ask** to
   type a task and start a session on the PC and **Picker**, the session list.
