@@ -371,3 +371,82 @@ test('причины отказа и unclear у resumable переводятся
   ];
   for (const [from, want] of to) assert.strictEqual(PickerAnswers.reasonText(from), want);
 });
+
+test('закрытые agy и codex попадают в Closed (перед Snoozed), живут с onlyLive, считаются в waitingNow и получают контролы closed + resumable', () => {
+  const closedVendors = [
+    { id: 'v-agy', title: 'agy-done', cwd: '/p/a', live: false, vendor: 'agy' },
+    { id: 'v-codex', title: 'codex-done', cwd: '/p/b', live: false, vendor: 'codex' },
+  ];
+  const snoozedLive = { id: 's-live', title: 'snoozed', cwd: '/p/c', live: true, window: {}, windowHost: '' };
+  const ids = closedVendors.map(s => s.id);
+  const res = { ok: true, sessions: [...closedVendors, snoozedLive], seen: {}, unread: {} };
+  const isClosed = r => ids.includes(r.id);
+  const isSnoozed = r => r.id === snoozedLive.id;
+
+  // При onlyLive: true и группировке по умолчанию обе строки попадают в live.closed, а отложенная — в live.snoozed.
+  const def = SessionGroups.buildSessionsPayload(res, 'name', {
+    onlyLive: true, hideStale: true, isDimmed: r => !r.live, isClosed, isSnoozed,
+  });
+  assert.deepStrictEqual(def.groups.map(g => g.key), ['live']);
+  assert.deepStrictEqual(def.groups[0].closed.map(s => [s.id, s.vendor]), [
+    ['v-agy', 'agy'],
+    ['v-codex', 'codex'],
+  ]);
+  assert.deepStrictEqual(def.groups[0].snoozed.map(s => s.id), ['s-live']);
+
+  // При группировке по статусу/типу проекта секция Closed стоит перед Snoozed.
+  for (const groupBy of ['status', 'projectType']) {
+    const typed = SessionGroups.buildSessionsPayload(res, 'name', {
+      onlyLive: true, hideStale: true, isDimmed: r => !r.live, isClosed, isSnoozed, groupBy,
+    });
+    assert.deepStrictEqual(typed.groups.map(g => g.key), ['closed', 'snoozed'], groupBy);
+    assert.deepStrictEqual(typed.groups[0].sessions.map(s => s.id), ids, groupBy);
+  }
+
+  // Через настоящий regroup() страницы: строки не-живых agy/codex сохраняются при onlyLive: true.
+  const ctx = {
+    ROLE: 'picker',
+    shownModeAndQuery: () => ({ mode: 'sessions', query: '' }),
+    CONFIG: { onlyLive: true, windowHost: '' },
+    toggles: { showAll: false, onlyWindow: false, showDesktop: true, hideStale: true },
+    window: { SessionGroups, SessionWindows },
+    refreshSnoozeResolved: () => {},
+    dimmedAt: () => r => !r.live,
+    snoozeResolved: { snoozedIds: new Set(['s-live']) },
+    closedIds: new Set(ids),
+    lastState: { sessions: [...closedVendors, snoozedLive] },
+    seen: {}, localUnread: {}, sortMode: 'name', order: {}, groups: [], bellMode: null, cards: false, phoneList: () => false,
+    paintSort: () => {}, paintToggles: () => {}, render: () => {},
+  };
+  run(['groupBy', 'regroup'], 'regroup()', ctx);
+  assert.deepStrictEqual(ctx.groups.map(g => g.key), ['live']);
+  assert.deepStrictEqual(ctx.groups[0].closed.map(s => s.id), ids);
+  assert.deepStrictEqual(ctx.groups[0].snoozed.map(s => s.id), ['s-live']);
+
+  // waitingNow() считает закрытые agy и codex так же, как Claude.
+  assert.strictEqual(count([], ids), 2);
+  assert.strictEqual(count([LIVE], ids), 3);
+
+  // PickerAnswers отдаёт одинаковые контролы closed и resumable для agy и codex.
+  for (const vendor of ['agy', 'codex']) {
+    const closedState = closed({ id: `v-${vendor}`, vendor });
+    assert.match(PickerAnswers.render(closedState), /<span class="ans-waiting ans-closed">closed<\/span>/);
+    assert.strictEqual(keysOf(PickerAnswers.render(closedState, 0, { noteKey: 'Alt+Q', statusKey: true })),
+      `${KEYS} · Shift+Q false call`);
+    for (const key of ['w', 's', 't', 'r', 'Enter']) {
+      assert.deepStrictEqual(PickerAnswers.onKey(closedState, key),
+        { state: { ...closedState, hint: 'the session is closed' }, handled: true }, `${vendor}:${key}`);
+    }
+
+    const resState = resumable({ id: `v-${vendor}`, vendor });
+    assert.match(PickerAnswers.render(resState), /<span class="ans-waiting ans-closed">closed<\/span>/);
+    assert.strictEqual(PickerAnswers.sendingText(resState.frame), 'reopening the session…');
+    assert.deepStrictEqual(PickerAnswers.onKey(resState, 'r').state.reply, { text: '' }, `${vendor}:r`);
+    assert.deepStrictEqual(PickerAnswers.onKey(PickerAnswers.setReply(resState, 'go on'), 'Enter').send,
+      { id: `v-${vendor}`, version: 'v1', picks: [], notes: 'go on' }, `${vendor}:send`);
+    for (const key of ['w', 's', 't']) {
+      assert.deepStrictEqual(PickerAnswers.onKey(resState, key),
+        { state: { ...resState, hint: 'the session is closed' }, handled: true }, `${vendor}:res:${key}`);
+    }
+  }
+});

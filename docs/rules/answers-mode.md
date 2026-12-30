@@ -1026,7 +1026,8 @@ windows11-manager, раздел «Контракт».
   Сторожа — `test/task-status.test.js`, `test/answers-task-status.test.js`,
   `test/settings-task-status.test.js`.
 - **Самозакрытая сессия — кадр `closed` (Стас 26.12).** Список ведёт ccfzf
-  (`self-closed.json`), очередь и «прочитано» — windows11-manager: кадр приходит
+  (`self-closed.json`, Claude Code, Codex и `agy`), очередь и «прочитано» —
+  windows11-manager: кадр приходит
   `kind: 'review'`, `readOnly`, `reason: 'сессия закрыта'`, элемент `waiting` —
   с `closed: true`. Пикер только подписывает: метка и своя строка клавиш, `w`,
   `s`, `t`, `r`, Enter отвечают `the session is closed` до всякой команды (иначе
@@ -1036,8 +1037,10 @@ windows11-manager, раздел «Контракт».
   id): второго опроса менеджера не заводить. По тому же списку строится группа
   `Closed` списка (`layouts.md`). Сторож — `test/answers-closed.test.js`.
 - **Кадр `resumable` — отправка поднимает закрытую сессию (Стас 26.12).** Менеджер
-  ставит `resumable: true` у последнего пункта закрытой сессии Claude: тогда нет
-  `readOnly` и `reason`, есть `notesOk`, тело `press` прежнее. Отвечают как
+  ставит `resumable: true` у последнего пункта закрытой сессии Claude Code,
+  Codex или `agy`: тогда нет
+  `readOnly` и `reason`, есть `notesOk`, тело `press` прежнее (ответы с `/` в
+  начале у Codex и `agy` менеджер по-прежнему отклоняет 400). Отвечают как
   обычно; `w`, `s`, `t` — `the session is closed`. Что легко сломать:
   отправка идёт до 30 с и общий `answersBusy` не занимает — сессии в
   `answersReopening`, другим отвечают. `refused` и `unclear` с кадром без поля
