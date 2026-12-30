@@ -410,10 +410,10 @@ orange: it finished and the result has not been looked at; grey: idle;
 transparent: the session is closed.
 
 **Row columns** — the letter of the terminal the window is open in (`k` — kitty,
-`i` — iTerm2, `z` — WezTerm), the machine, the short session id, the share of
-context used, the minutes left on the one-hour prompt cache (yellow under 30, red
-under 15; empty while the agent works and once the cache is cold), the age of the
-last activity. Which columns to draw is a setting.
+`i` — iTerm2, `z` — WezTerm), the machine, the short session id, the minutes
+left on the one-hour prompt cache (yellow under 30, red under 15; empty while
+the agent works and once the cache is cold), the share of context used, the age
+of the last activity. Which columns to draw is a setting.
 
 **PR link** — `↗ #19` on the session it was opened from.
 
@@ -466,7 +466,7 @@ column is off) with its badges and the columns on the right; a status label —
 `Working`, the task status, `Question`, `Unseen` or `Idle` — and next to it the
 question, or what the session waits for, or the agent's reply; then the request,
 the reply (when the line above holds something else), the background command and
-your note; and the name, project, window host, cost, model and id. The column
+your note; and the name, project, window host, model, id and cost. The column
 checkboxes are the same as in the list. A card that needs you is tinted yellow,
 an unseen result orange.
 
@@ -599,14 +599,18 @@ new state.
 Settings → Columns) picks which sessions are marked. `Sessions on autopilot
 (crossed-out person)` is the default and is what is described above. `Sessions
 without autopilot (person)` turns it around: a person stands next to every live
-session that is not on autopilot, and autopilot sessions have no mark. Ordinary,
-Codex and agy sessions count as not on autopilot; closed sessions, zellij rows
-and executors and coords of a head have no mark. A nested head with autopilot
-off does. Both settings of the `autopilot` row work on either mark.
+session that is not on autopilot, and autopilot sessions have no mark. Ordinary
+sessions (Claude, Codex and agy without a head role) count as not on autopilot,
+while head sessions of all three follow their `autopilot` field; closed
+sessions, zellij rows and executors and coords of a head have no mark. A nested
+head with autopilot off does. Both settings of the `autopilot` row work on
+either mark.
 
 The item is there on Windows only, for a live session with a window on this
-machine, and only when `ccfzf --state` reports the `autopilot` field (head
-sessions of Claude Code; an older ccfzf does not report it at all).
+machine, and only when `ccfzf --state` reports the `autopilot` field (Claude,
+Codex and agy head sessions; an older ccfzf does not report it at all). For
+Codex and agy, toggling via `^K` works while the session is waiting (while it
+is working, the manager rejects it).
 
 ## Telegram mark
 
@@ -743,7 +747,7 @@ If the text is not saved, the status line says why (`update ccfzf` for an older
 one), and the session is seen anyway; if the window has already closed on the
 last session, the reason shows the next time Answer opens.
 The panel header is the session's list row: its name and marks, and on the right
-the context used, the prompt cache timer, the message count and the age, with the
+the prompt cache timer, the context used, the message count and the age, with the
 colours and the `context` / `cache` / `prompts` switches of the list (a session
 that is not in the list gets only its name and state; the session id is not shown). In a narrow window the
 name is cut, not these figures.
@@ -1003,19 +1007,26 @@ or comment field is open the click does nothing. There is no hotkey for it.
 
 File paths in the same text are links too. A path counts when `pathMap` can
 translate it to this machine: an absolute one under the mapped root (`~/…` is
-that root), or a relative one with a folder and an extension, taken from the
-session's folder. It has to be in inline code or be the target of a
-`[text](path)` link; an absolute one also works as plain text. A `:12` line
-suffix is ignored. Click opens a picture or markdown in the
-[View window](#view-window), another file in PowerToys Peek and a folder in
-Explorer. `Shift`+click opens a file that lies in an Obsidian vault in Obsidian,
-in a new tab: the vault is matched by the last two folders of its path, so a
-local synced copy of the remote vault works, and the picker waits up to 3 s for
-the file to arrive. A missing file says `not found: …`, a file outside every
-vault says so too. Without PowerToys the file's folder opens instead — the file
-is never handed to its default program, because the path comes from the agent's
-text. Masks (`*.png`), paths with `..`, a bare file name, code blocks and the
-text of questions and options are not links.
+that root, and `file:///…` / `file://localhost/…` URIs are mapped the same way),
+a relative one with `../` resolved from the session's folder (including folders
+and extensionless files, as long as there is a real segment after `../`), or a
+relative one with a folder and an extension. Absolute paths and `file:///…`
+URIs work in `[text](path)` links, inline code, and plain text; `../` paths
+work in `[text](path)` links and inline code (not as plain text). An explicit
+`[text](path)` link also accepts relative paths without an extension, strips
+`#fragment`, and decodes `%`-encoding. A `:12` line suffix is ignored. Click
+opens a picture or markdown in the [View window](#view-window), another file in
+PowerToys Peek and a folder in Explorer (`file:///…` links never go to the
+browser / `open_url`). `Shift`+click opens a file that lies in an Obsidian vault
+in Obsidian, in a new tab: the vault is matched by the last two folders of its
+path, so a local synced copy of the remote vault works, and the picker waits up
+to 3 s for the file to arrive. A missing file says `not found: …`, a file
+outside every vault says so too. Without PowerToys the file's folder opens
+instead — the file is never handed to its default program, because the path
+comes from the agent's text. Masks (`*.png`), bare `..`/`../`, plain `a/b` in
+inline code without an extension, a bare file name, paths escaping above
+`pathMap` or root, non-localhost `file://` hosts, code blocks, and the text of
+questions and options are not links.
 
 In a session whose folder is inside an Obsidian vault of this machine,
 `[[Note]]` in the agent's text (`Details` too) is a link as well, shown without
@@ -1214,8 +1225,10 @@ reaches such a project.
   quotes, and `Enter` does that even when the word is a whole task. Sub-tasks and
   checked tasks are not offered. Outside a vault, or when no task matches, `@`
   suggests sessions.
-- The **agent button** — an icon before `?` — lists **Claude**, **Codex** and
-  **Antigravity**. The choice lasts until the window closes or the task starts;
+- The **agent button** — an icon at the right end of the button row — lists
+  **Claude**, **Codex** and **Antigravity**. The list opens upwards over the
+  window and does not change its height; in the lowest window it covers the
+  button row. The choice lasts until the window closes or the task starts;
   every opening is Claude again, and the draft does not remember it. The one
   exception is a task that did not start — refused, or not showing up within a
   minute: its agent comes back together with the text. `Esc` closes the list
@@ -1285,8 +1298,8 @@ reaches such a project.
   after a start the window goes back to `default`. In a window up to 640 px wide
   the presets are a wrapping row under the field. The list is edited on the
   [Task window tab](settings.md#task-window).
-- The keys are not written on the window: hover the **`?`** in its bottom right
-  corner to see them all.
+- The keys are not written on the window: hover the **`?`** in the top right
+  corner of the text field to see them all.
 - **The text is never lost by hiding**: each project keeps its own draft. It is
   cleared only when the manager confirms the start; a refusal or a timeout
   leaves it in place and names the reason. If the session does not show up in

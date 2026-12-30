@@ -4229,7 +4229,7 @@ test('карточка: строки по порядку макета', () => {
   const order = ['Разобрать папку', 'class="more">+2', 'class="pr"', 'class="docs"', 'class="meta"',
     'class="todo', 'class="ctx', 'class="prompts"', 'class="l2"', 'class="chip turn-c-green', '>ждём Юлю<',
     'class="prompt"', 'class="summary">сделал', 'class="bgshell"', 'class="comment"', 'class="l3"',
-    'class="who">demo-session', 'class="cost"', 'class="sid"'];
+    'class="who">demo-session', 'class="sid"', 'class="cost"'];
   let at = 0;
   for (const piece of order) {
     const next = html.indexOf(piece, at);
@@ -4237,6 +4237,26 @@ test('карточка: строки по порядку макета', () => {
     at = next;
   }
   assert.ok(!html.includes('tstat'), 'taskStatusList на карточку не влияет');
+});
+
+test('карточка: правый блок нижней строки в порядке model → id → cost', () => {
+  const html = render(cardSession({
+    leaf: true,
+    headId: 'head-1',
+    agent: {
+      state: 'idle', updated: NOW - 60, prompt: 'сделай', summary: 'сделал', costUsd: 6,
+      contextPct: 40, contextTokens: 98000, model: 'claude-sonnet-4-5', modelFamily: 'sonnet',
+    },
+  }));
+  const r = html.match(/<span class="r">([\s\S]*?)<\/span><\/div>/);
+  assert.ok(r, `нет блока .r в карточке: ${html}`);
+  const order = ['class="model"', 'class="sid"', 'class="cost"'];
+  let at = 0;
+  for (const piece of order) {
+    const next = r[1].indexOf(piece, at);
+    assert.ok(next >= 0, `${piece} нет после позиции ${at}: ${r[1]}`);
+    at = next;
+  }
 });
 
 test('карточка: статус всегда, ответ не повторяет строку 2, без задачи имя в первой', () => {

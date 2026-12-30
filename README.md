@@ -29,10 +29,10 @@ and a session opens in the terminal of your choice.
   **dim stale** turns that off. Age and an old compaction do not dim a session
   while another one down its head tree is working.
 - **Status at a glance** — a colored circle per session (working, asking,
-  finished-unread, background command running, idle, closed), the terminal it is open in, context used
+  finished-unread, background command running, idle, closed), the terminal it is open in,
+  minutes left on the prompt cache (yellow under 30, red under 15), context used
   (lighter from 150k tokens, yellow from 200k, orange from 300k; percentages and
-  thresholds in settings),
-  minutes left on the prompt cache (yellow under 30, red under 15), and the age
+  thresholds in settings), and the age
   of the last activity.
 - **The vault task as the row title** — with the `task title` column on, a
   session that has a task is listed by it, larger than the session name, which
@@ -182,7 +182,8 @@ and a session opens in the terminal of your choice.
   `/compact` and then the block to the session.
   `http://` and `https://` links in the agent's text (not in questions or
   options) open in your browser on click. A path to a file
-  there (`~/tmp/shot.png`, `docs/notes.md`) that `pathMap` can reach from this
+  there (`~/tmp/shot.png`, `docs/notes.md`, `../../path` in code or
+  `[text](path)`, and `file:///…` links) that `pathMap` can reach from this
   machine opens on click — a picture or markdown in the View window (below),
   another file in PowerToys Peek, a folder in Explorer — and in Obsidian on
   `Shift`+click. In a session of an Obsidian vault, `[[Note]]` in that text is
@@ -282,7 +283,7 @@ and a session opens in the terminal of your choice.
   it does what `q` does and saves the message to a file on the aggregator machine
   (`claude-wt session false-call`, needs a recent ccfzf).
   The keys of the panel are listed under the `?` icon at its bottom right.
-  The panel header is the session's list row, with its context, cache timer,
+  The panel header is the session's list row, with its cache timer, context,
   message count and age on the right. A dot for each running child session
   follows the name (a click raises its window), and a click on the name shows
   the session in the list.
@@ -329,7 +330,7 @@ and a session opens in the terminal of your choice.
   `projectHotkeyBackupModel` is used instead. `Ctrl+Shift+Enter` starts it on the
   model in `ask.strongModel`, e.g. `fable`, with no backup; without the key it
   does nothing.
-  The icon button before `?` picks who gets the task: **Claude**, **Codex** or
+  The icon button at the right of the button row picks who gets the task: **Claude**, **Codex** or
   **Antigravity**; every opening starts with Claude. For Codex and Antigravity
   there is no `answer` toggle. Both use their own model and effort
   settings (`Ctrl+Enter` answers `Model choice is for Claude
@@ -347,7 +348,7 @@ and a session opens in the terminal of your choice.
   one starts the task; edit them on the **Task window** settings tab. The new
   session starts in the background for all three agents (`ask.background`, on by default). `Alt+P`
   changes the project, and hovering
-  the `?` in the corner lists every key of the window. A combination the picker's
+  the `?` in the top right corner of the field lists every key of the window. A combination the picker's
   own hotkey already uses stays with the picker — reach that project through
   `Alt+P`. The text is cleared only after
   the manager confirms the start. Needs windows11-manager with its http address.

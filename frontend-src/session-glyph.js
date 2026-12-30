@@ -484,7 +484,11 @@
   }
 
   /**
-   * Контекст и кеш: «13% · 42m».
+   * Кеш и контекст: «42m · 13%».
+   *
+   * Таймер кеша идёт перед контекстом (решение Стаса 30.12.2026): во время
+   * хода таймера нет, и при выравнивании `.meta` вправо контекст остаётся на
+   * месте справа, а таймер появляется и исчезает слева без сдвига контекста.
    *
    * Деньги отсюда ушли в правый угол строки, под id (`costHtml`, решение
    * Стаса 06.12): справка, нужная нечасто, не должна стоять в поле зрения
@@ -512,6 +516,13 @@
     const pct = Number.isFinite(session?.agentContextPct) ? session.agentContextPct : 0;
     const tokens = listApi.wholeCount(session?.agentContextTokens);
     const parts = [];
+    // Таймер кеша — первым: по нему решают «не пора ли вернуться», и пока
+    // агент работает, его нет — контекст справа от этого не сдвигается.
+    const left = showCache ? cacheRemainingSec(session, nowSec) : null;
+    if (left !== null) {
+      const cacheLvl = cacheLevel(left);
+      parts.push(`<span class="cache${cacheLvl ? ` ${cacheLvl}` : ''}">${cacheText(left)}</span>`);
+    }
     // Цвет по токенам, когда они есть, — в обоих режимах: единица меняет
     // цифру, а не тревогу. Нет токенов (старый ccfzf) — по проценту.
     const level = tokens
@@ -525,13 +536,6 @@
     // session-list.js: два места об одном факте разошлись бы молча.
     const knowsContext = showContext && listApi.knowsContext(session);
     if (knowsContext) parts.push(`<span class="ctx${level ? ` ${level}` : ''}">${text}</span>`);
-    // Таймер кеша — вторым: по контексту решают «не пора ли заново», по
-    // кешу — «не пора ли вернуться», и читаются они рядом.
-    const left = showCache ? cacheRemainingSec(session, nowSec) : null;
-    if (left !== null) {
-      const cacheLvl = cacheLevel(left);
-      parts.push(`<span class="cache${cacheLvl ? ` ${cacheLvl}` : ''}">${cacheText(left)}</span>`);
-    }
     // Разделитель тот же, что у stateText: это две независимые величины, а не
     // одно число из двух частей, и пробела для такого мало.
     //

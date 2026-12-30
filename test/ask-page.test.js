@@ -649,7 +649,7 @@ test('ask.background: false — сессия открывается видимо
 /** Настоящий paintAsk на стенде: что уходит в панель и в колонку. */
 function paint(p) {
   Object.assign(p.ctx, {
-    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
+    askBar: { innerHTML: '' }, askCorner: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
     windowIcons: {}, windowIconHtml: () => '', fitAsk: () => {}, requestWindowIcons: () => {},
   });
   vm.runInContext(sourceOf('paintAsk'), p.ctx);
@@ -928,7 +928,7 @@ test('отказ зовёт повторить ту же клавишу и пр�
 function shownModels(p) {
   let reference;
   Object.assign(p.ctx, {
-    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
+    askBar: { innerHTML: '' }, askCorner: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
     windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
     trackerIsHere: () => false, answersHere: () => true, chatHere: () => false, hotkeysTaken: [], search: { blur() {} },
     keysRows: {}, keysBackdrop: { classList: { add() {} }, setAttribute() {} },
@@ -937,7 +937,7 @@ function shownModels(p) {
   vm.runInContext(['paintAsk', 'openKeys'].map(sourceOf).join('\n'), p.ctx);
   p.ctx.paintAsk();
   p.ctx.openKeys();
-  return [p.ctx.askBar.innerHTML.match(/Ctrl\+Enter — Start it on ([^\n"]+)/)?.[1], reference];
+  return [p.ctx.askCorner.innerHTML.match(/Ctrl\+Enter — Start it on ([^\n"]+)/)?.[1], reference];
 }
 
 test('альтернативная совпала с основной — Ctrl+Enter берёт запасную, и подсказка с ней же', async () => {
@@ -963,10 +963,10 @@ test('альтернативная совпала с основной — Ctrl+E
 /** Подсказка знака «?» построчно и весь HTML панели. */
 function help(p) {
   paint(p);
-  const html = p.ctx.askBar.innerHTML;
+  const html = p.ctx.askCorner.innerHTML;
   const [, title, label] = html.match(/class="ask-help" role="img" title="([^"]*)" aria-label="([^"]*)">\?</) || [];
   assert.strictEqual(label, title, html);
-  return { html, lines: title.split('\n') };
+  return { html: p.ctx.askBar.innerHTML + html, lines: title.split('\n') };
 }
 
 test('клавиши окна названы подсказкой знака «?», на панели их нет', () => {
@@ -1747,7 +1747,8 @@ test('панель: значок агента перед «?», список и�
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
   paint(p);
   const bar = () => p.ctx.askBar.innerHTML;
-  assert.match(bar(), /data-agent-menu title="Agent: Claude"[^>]*>.*<\/button><span class="ask-help"/);
+  assert.match(bar(), /data-agent-menu title="Agent: Claude"[^>]*>.*<\/button>$/);
+  assert.match(p.ctx.askCorner.innerHTML, /class="ask-help"/);
   assert.match(bar(), /data-mod="answer"/);
   assert.strictEqual(p.ctx.askAgentsEl.hidden, true);
 
@@ -1794,10 +1795,25 @@ test('список агентов не перерисовывается такт
   assert.strictEqual(writes, 0);
 });
 
-test('«?» прижат вправо и без кнопки агента — он же стоит в окне Answer', () => {
+test('«?» — в углу поля, текст под него не заезжает; в окне Answer он прижат вправо', () => {
   const css = fs.readFileSync(path.resolve(__dirname, '..', 'sessions.html'), 'utf8');
   assert.match(css, /\.ask-help \{[^}]*margin-left: auto/);
-  assert.match(css, /\.ask-agent \+ \.ask-help \{ margin-left: 0; \}/);
+  assert.match(css, /#ask-corner \{ position: absolute; top: \d+px; right: 20px; \}/);
+  assert.match(css, /#ask-text \{[^}]*padding: 12px 44px 10px 14px/);
+});
+
+test('список агентов — поверх окна: раскрытие не меняет его высоту', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  Object.assign(p.ctx, {
+    askErr: { hidden: true }, askBar: { hidden: false, offsetHeight: 36 }, askMenuEl: { hidden: true },
+    askSkillsEl: { hidden: true }, askAgentsEl: { hidden: false, offsetHeight: 75 },
+    askPresetsEl: { hidden: true }, getComputedStyle: () => ({ marginBottom: '0px' }),
+  });
+  Object.assign(p.box, { style: {}, scrollHeight: 44 });
+  vm.runInContext(sourceOf('fitAsk'), p.ctx);
+  p.ctx.fitAsk();
+  assert.deepStrictEqual(p.calls('set_ask_height'), [{ height: 82 }]);
 });
 
 /** Отправить задачу codex, погасить окно до ответа менеджера и получить отказ. */
@@ -1892,4 +1908,83 @@ test('подсказка `/` у codex показывает и вставляет
   p.type('$telegram-connect @');
   p.ctx.paintAskSkills();
   assert.deepStrictEqual(names(p), ['ivan_test', 'petr_demo']);
+});
+
+function tickRacePage(now) {
+  let resolveStateNow;
+  const p = page({
+    invoke: (cmd) => cmd === 'state_now'
+      ? new Promise((resolve) => { resolveStateNow = resolve; })
+      : Promise.resolve(),
+  });
+  const none = () => {};
+  Object.assign(p.ctx, {
+    drag: null,
+    heldState: null,
+    missedPatch: false,
+    askingFull: null,
+    askAgain: null,
+    stateRev: 1,
+    rustError: '',
+    error: '',
+    answerError: '',
+    selectLater: '',
+    shownDimmed: '',
+    dimmedKey: () => '',
+    advanceSnoozeNow: () => false,
+    closedSnoozeIds: () => [],
+    sendWindowSets: none,
+    regroup: none,
+    countReopenAnswer: none,
+    selectSession: none,
+    lastSessions: [],
+    lastState: { generated: (now - 90_000) / 1000, sessions: [] },
+    askUi: {
+      zoom: 100,
+      drafts: {},
+      pending: [{ name: 'my-task', cwd: HOME, text: 'hello', on: {}, at: now - 90_000 }],
+    },
+  });
+  p.ctx.window.StateShape = {
+    validateState: () => [],
+    projectProblems: () => [],
+    snapshotProblems: () => [],
+  };
+  p.ctx.window.ProjectList = {
+    buildProjectList: () => p.ctx.projectRows,
+  };
+  p.ctx.window.PickerSnapshots = {
+    snapshotsHere: () => [],
+  };
+  vm.runInContext(['applyTick', 'applyState', 'askFull', 'applyFull'].map(sourceOf).join('\n'),
+    p.ctx, { filename: 'sessions.html' });
+  return { p, resolveStateNow: (payload) => resolveStateNow(payload) };
+}
+
+test('повторное открытие Ask во время state_now: tick с новым rev не возвращает задачу до ответа', async () => {
+  for (const [label, sessions, want] of [
+    ['живая сессия есть', [{ title: 'my-task', live: true }], { text: '', error: '' }],
+    ['сессии нет', [], { text: 'hello', error: 'The last task may not have started.' }],
+  ]) {
+    const now = Date.now();
+    const { p, resolveStateNow } = tickRacePage(now);
+    p.ctx.applyFull({ rev: 5, error: '', generated: now / 1000 });
+    p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+
+    // До ответа state_now прилетает tick с rev: 5 — он не должен трогать generated или вызывать returnLostTask.
+    p.ctx.applyTick({ rev: 5, generated: now / 1000 });
+    assert.strictEqual(p.box.value, '', `${label}: до ответа поле пустое`);
+    assert.strictEqual(p.ctx.askError, '', `${label}: до ответа ошибки нет`);
+    assert.strictEqual(p.ctx.askUi.pending.length, 1, `${label}: до ответа pending на месте`);
+    assert.strictEqual(p.ctx.lastState.generated, (now - 90_000) / 1000, `${label}: generated не убежал вперёд`);
+
+    resolveStateNow({ rev: 5, error: '', state: { generated: now / 1000, sessions } });
+    await tick();
+    await tick();
+
+    assert.strictEqual(p.box.value, want.text, `${label}: текст`);
+    assert.strictEqual(p.ctx.askError, want.error, `${label}: ошибка`);
+    assert.deepStrictEqual(plain(p.ctx.askUi.pending), [], `${label}: pending очищен`);
+    assert.strictEqual(p.calls('state_now').length, 1, `${label}: лишний state_now не ушёл`);
+  }
 });

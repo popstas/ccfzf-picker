@@ -1095,8 +1095,8 @@
         const [url, tail] = splitUrlTail(match);
         return isHttpUrl(url) ? keep(linkHtml(url, url)) + tail : match;
       })
-      // Голый путь: от `~/` или от корня, не из середины слова и не после схемы.
-      .replace(/(?<![\p{L}\p{N}_./~:-])~?\/(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000«»“”…])+/gu, (match, at, line) => {
+      // Голый путь: `file:///…`, `~/…` или от корня, не из середины слова и не после схемы.
+      .replace(/(?<![\p{L}\p{N}_./~:-])(?:file:\/\/(?:localhost)?\/|~?\/)(?:&amp;|(?!&(?:lt|gt|quot|#39);)[^\s\u0000«»“”…])+/giu, (match, at, line) => {
         const [path, tail] = splitTail(match, at, line);
         const html = pathHtml(path, path, pathOf);
         return html ? keep(html) + tail : match;
