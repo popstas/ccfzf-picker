@@ -410,10 +410,10 @@ orange: it finished and the result has not been looked at; grey: idle;
 transparent: the session is closed.
 
 **Row columns** — the letter of the terminal the window is open in (`k` — kitty,
-`i` — iTerm2, `z` — WezTerm), the machine, the short session id, the share of
-context used, the minutes left on the one-hour prompt cache (yellow under 30, red
-under 15; empty while the agent works and once the cache is cold), the age of the
-last activity. Which columns to draw is a setting.
+`i` — iTerm2, `z` — WezTerm), the machine, the short session id, the minutes
+left on the one-hour prompt cache (yellow under 30, red under 15; empty while
+the agent works and once the cache is cold), the share of context used, the age
+of the last activity. Which columns to draw is a setting.
 
 **PR link** — `↗ #19` on the session it was opened from.
 
@@ -466,7 +466,7 @@ column is off) with its badges and the columns on the right; a status label —
 `Working`, the task status, `Question`, `Unseen` or `Idle` — and next to it the
 question, or what the session waits for, or the agent's reply; then the request,
 the reply (when the line above holds something else), the background command and
-your note; and the name, project, window host, cost, model and id. The column
+your note; and the name, project, window host, model, id and cost. The column
 checkboxes are the same as in the list. A card that needs you is tinted yellow,
 an unseen result orange.
 
@@ -743,7 +743,7 @@ If the text is not saved, the status line says why (`update ccfzf` for an older
 one), and the session is seen anyway; if the window has already closed on the
 last session, the reason shows the next time Answer opens.
 The panel header is the session's list row: its name and marks, and on the right
-the context used, the prompt cache timer, the message count and the age, with the
+the prompt cache timer, the context used, the message count and the age, with the
 colours and the `context` / `cache` / `prompts` switches of the list (a session
 that is not in the list gets only its name and state; the session id is not shown). In a narrow window the
 name is cut, not these figures.

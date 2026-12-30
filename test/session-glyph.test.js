@@ -404,11 +404,16 @@ test('cacheText: целые минуты вверх, последняя мину
   assert.strictEqual(cacheText(30), '1m');
 });
 
-test('usageHtml ставит таймер кеша вторым, после контекста', () => {
+test('usageHtml ставит таймер кеша первым, перед контекстом', () => {
   assert.strictEqual(
     usageHtml({ agentContextPct: 13, agentCostUsd: 2, agentCacheAt: 1000 }, {}, 3000),
-    '<div class="usage"><span class="ctx">13%</span>'
-      + ' · <span class="cache warn">27m</span></div>'
+    '<div class="usage"><span class="cache warn">27m</span>'
+      + ' · <span class="ctx">13%</span></div>'
+  );
+  // Во время хода таймера нет — остаётся один контекст без лишнего разделителя.
+  assert.strictEqual(
+    usageHtml({ agentState: 'active', agentContextPct: 13, agentCacheAt: 1000 }, {}, 3000),
+    '<div class="usage"><span class="ctx">13%</span></div>'
   );
 });
 
