@@ -10164,6 +10164,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     askBox.focus();
   }
 
+  function cycleAskAgent() {
+    if (askSending) return;
+    askMenu = false;
+    const agents = window.Vendors.askAgents();
+    const next = agents[(agents.findIndex(v => v.id === askAgent) + 1) % agents.length];
+    if (next) pickAskAgent(next.id);
+  }
+
   /** Модель Ctrl+Enter на сейчас — для запуска, подсказки и справочника клавиш. */
   function altModel() {
     return window.OpenStrategy.altModel(CONFIG.projectHotkeyShiftModel, CONFIG.projectHotkeyBackupModel, lastState.defaultModel);
@@ -10192,6 +10200,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (e.altKey && !ctrl && !e.shiftKey && e.code === 'KeyP') {
       e.preventDefault();
       toggleAskMenu();
+      return true;
+    }
+    if (e.altKey && !ctrl && !e.shiftKey && e.code === 'KeyA') {
+      e.preventDefault();
+      if (!e.repeat) cycleAskAgent();
       return true;
     }
     if (askMenu) {

@@ -34,7 +34,7 @@ const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'askPresets', 'restoreAskToggles', 'applyAskPreset',
-  'askKeydown', 'altModel', 'askAgentModifiers', 'toggleAskAgents', 'pickAskAgent',
+  'askKeydown', 'altModel', 'askAgentModifiers', 'toggleAskAgents', 'pickAskAgent', 'cycleAskAgent',
   'issueName', 'loadSkills', 'loadAskSkills', 'suggestField', 'suggestTyped', 'suggestFor', 'paintSuggest', 'paintAskSkills',
   'insertSuggest', 'suggestKeydown', 'askLiveRows', 'rowsOf', 'requestWindowIcons', 'onPhone',
 ];
@@ -979,6 +979,7 @@ test('клавиши окна названы подсказкой знака «?
       '/ — Suggest a skill of the project (Tab or Enter inserts)', '@ — Mention a live session (Tab or Enter inserts)',
     'Esc — Close the open list, then hide (the text is kept)',
       'Alt+P — Change the project',
+      'Alt+A — Next agent',
       'Alt+1 — create-task', 'Alt+2 — brainstorming', 'Alt+3 — autopilot', 'Alt+4 — autoclose', 'Alt+6 — answer',
       'Ctrl+O — Preset quick', 'Ctrl+R — Preset router', 'Ctrl+N — Preset new-task', 'Ctrl+F — Preset full',
       'Ctrl+D — Preset default',
@@ -1962,4 +1963,79 @@ test('повторное открытие Ask во время state_now: tick с
     assert.deepStrictEqual(plain(p.ctx.askUi.pending), [], `${label}: pending очищен`);
     assert.strictEqual(p.calls('state_now').length, 1, `${label}: лишний state_now не ушёл`);
   }
+});
+
+test('Alt+A переключает агента по кругу и в русской раскладке без раскрытия списка', () => {
+  const p = page();
+  const logged = [];
+  p.ctx.used = id => logged.push(id);
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  assert.strictEqual(p.ctx.askAgent, 'claude');
+  for (const want of ['codex', 'agy', 'claude']) {
+    const focused = p.box.focused;
+    const e = key('KeyA', { key: 'ф', altKey: true });
+    assert.strictEqual(p.ctx.askKeydown(e), true);
+    assert.strictEqual(e.prevented, true, want);
+    assert.strictEqual(p.ctx.askAgent, want);
+    assert.strictEqual(p.ctx.askAgentsOpen, false);
+    assert.ok(p.box.focused > focused, `${want}: фокус возвращён в поле`);
+  }
+  assert.deepStrictEqual(logged, ['ask.agent', 'ask.agent', 'ask.agent']);
+});
+
+test('Alt+A с repeat или во время отправки гасит клавишу и агента не меняет', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  const rep = key('KeyA', { key: 'ф', altKey: true, repeat: true });
+  assert.strictEqual(p.ctx.askKeydown(rep), true);
+  assert.strictEqual(rep.prevented, true);
+  assert.strictEqual(p.ctx.askAgent, 'claude');
+
+  p.ctx.askSending = true;
+  const sending = key('KeyA', { key: 'a', altKey: true });
+  assert.strictEqual(p.ctx.askKeydown(sending), true);
+  assert.strictEqual(sending.prevented, true);
+  assert.strictEqual(p.ctx.askAgent, 'claude');
+});
+
+test('Alt+A закрывает открытые меню проектов или агентов и возвращает фокус в поле', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.ctx.toggleAskMenu();
+  assert.strictEqual(p.ctx.askMenu, true);
+  const focusedAfterMenu = p.box.focused;
+  p.ctx.askKeydown(key('KeyA', { altKey: true }));
+  assert.strictEqual(p.ctx.askMenu, false);
+  assert.strictEqual(p.ctx.askAgent, 'codex');
+  assert.ok(p.box.focused > focusedAfterMenu);
+
+  p.ctx.toggleAskAgents();
+  assert.strictEqual(p.ctx.askAgentsOpen, true);
+  const focusedAfterAgents = p.box.focused;
+  p.ctx.askKeydown(key('KeyA', { altKey: true }));
+  assert.strictEqual(p.ctx.askAgentsOpen, false);
+  assert.strictEqual(p.ctx.askAgent, 'agy');
+  assert.ok(p.box.focused > focusedAfterAgents);
+});
+
+test('Ctrl+Alt+A и Alt+Shift+A агента не переключают', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  for (const extra of [{ ctrlKey: true }, { shiftKey: true }, { metaKey: true }]) {
+    p.ctx.askKeydown(key('KeyA', { altKey: true, ...extra }));
+    assert.strictEqual(p.ctx.askAgent, 'claude', JSON.stringify(extra));
+  }
+});
+
+test('Alt+A при открытой подсказке `/` сразу меняет знак команд (/ ↔ $)', async () => {
+  const p = await withLogins('', TASKS);
+  p.type('/do-t');
+  p.ctx.paintAskSkills();
+  assert.ok(p.ctx.askSkillsEl.innerHTML.includes('<span>/do-task</span>'));
+  p.ctx.askKeydown(key('KeyA', { key: 'ф', altKey: true }));
+  assert.strictEqual(p.ctx.askAgent, 'codex');
+  assert.ok(p.ctx.askSkillsEl.innerHTML.includes('<span>$do-task</span>'));
+  p.ctx.askKeydown(key('KeyA', { altKey: true }));
+  assert.strictEqual(p.ctx.askAgent, 'agy');
+  assert.ok(p.ctx.askSkillsEl.innerHTML.includes('<span>/do-task</span>'));
 });

@@ -70,6 +70,7 @@
       row('@', 'Mention a live session (Tab or Enter inserts)'),
       row('Esc', 'Close the open list, then hide (the text is kept)'),
       row('Alt+P', 'Change the project'),
+      row('Alt+A', 'Next agent'),
       ...(modifiers || []).filter(m => m.key).map(m => row(m.key, m.name)),
       ...(presets || []).filter(p => p.key).map(p => row(p.key, `Preset ${p.name}`)),
       ...((presets || []).length ? [row('Double click', 'Start with the preset')] : []),
