@@ -4934,7 +4934,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     );
     // До первого ответа строк нет — ни просьб, ни событий.
     const allRows = lastState.sessions ? rowsOf(lastState) : [];
-    const asked = window.SessionSnooze.applyRequests(snoozeState, allRows, nowSec);
+    // Телефон `snooze.json` не хранит: просьба применялась бы на каждой загрузке
+    // заново и слала бы отметки за уже снятое на компьютере.
+    const asked = window.SessionSnooze.applyRequests(snoozeState, onPhone() ? [] : allRows, nowSec);
+    // `closedIds` посчитаны до просьб: ожившую отложенную закрытую они сняли бы заново.
+    for (const id of asked.appliedIds) closedIds?.delete(id);
     const res = window.SessionSnooze.advanceSnooze(asked.state, nowSec, { pruneAfterSec, closedIds });
     const woke = window.SessionSnooze.wakeByEvents(res.state, allRows, lastState.sessions || [], nowSec);
     const changed = asked.changed || res.changed || woke.changed;

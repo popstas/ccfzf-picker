@@ -57,7 +57,7 @@ test('отложенные по часам пишет только окно сп
     } },
     saveSnoozeState: () => written.push(role), scheduleSnoozeTimer: () => {},
     regroup: () => {}, resendWindowSets: () => {},
-  }, 'advanceSnoozeNow').advanceSnoozeNow({ silent: true });
+  }, 'advanceSnoozeNow', 'onPhone').advanceSnoozeNow({ silent: true });
   ctx('picker'); ctx('answers'); ctx('ask');
   assert.deepStrictEqual(written, ['picker']);
 });

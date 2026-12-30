@@ -510,7 +510,7 @@ function snoozePage(over = {}) {
   };
   vm.createContext(ctx);
   vm.runInContext([
-    'closedSnoozeIds', 'advanceSnoozeNow', 'snoozeRow', 'unsnoozeRow',
+    'closedSnoozeIds', 'advanceSnoozeNow', 'onPhone', 'snoozeRow', 'unsnoozeRow',
     'markSeenNow', 'seenFromAnswers', 'openAnswersSnooze', 'snoozeFromMenu',
   ].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, log, setNow: s => { clockSec = s; } };

@@ -133,7 +133,7 @@ function page(over = {}) {
     ...over,
   };
   vm.createContext(ctx);
-  vm.runInContext(['advanceSnoozeNow', 'snoozeRow'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['advanceSnoozeNow', 'snoozeRow', 'onPhone'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, calls };
 }
 
@@ -232,4 +232,23 @@ test('страница: снятие просьбой и истёкшая про
     assert.deepStrictEqual(ctx.snoozeState.active, {});
     assert.deepStrictEqual(marks, []);
   }
+});
+
+// Телефон `snooze.json` не хранит: просьба применялась бы на каждой загрузке
+// заново и слала бы менеджеру отметки за уже снятое на компьютере.
+test('страница: на телефоне просьба не применяется и отметок не шлёт', () => {
+  const { ctx, calls, marks } = requestPage({
+    lastState: request(NOW, NOW + 600),
+    document: { body: { classList: { contains: name => name === 'phone' } } },
+  });
+  assert.strictEqual(ctx.advanceSnoozeNow(), false);
+  assert.deepStrictEqual(ctx.snoozeState.active, {});
+  assert.deepStrictEqual([calls, marks], [[], []]);
+});
+
+test('страница: просьба ожившей отложенной закрытой переживает отсев closedIds', () => {
+  const closed = snoozeSession(null, 'head', 7200, NOW - 600, 0, { closed: true });
+  const { ctx } = requestPage({ snoozeState: closed, lastState: request(NOW, NOW + 600) });
+  ctx.advanceSnoozeNow({ closedIds: new Set(['head']), silent: true });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.snoozeState.active)), { head: NOW + 600 });
 });
