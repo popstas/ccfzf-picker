@@ -265,7 +265,7 @@
   модели из `ask.strongModel`, например `fable`, без подмены на запасную; без
   ключа клавиша ничего не делает.
   Кнопка со значком справа в ряду кнопок выбирает, кому отдать задачу: **Claude**,
-  **Codex** или **Antigravity**; каждое открытие начинается с Claude. У Codex и
+  **Codex** или **Antigravity** (`Alt+A` переключает их по кругу без раскрытия списка); каждое открытие начинается с Claude. У Codex и
   Antigravity нет переключателя `answer` и запуска в фоне, модель и effort — из
   их собственного конфига (`Ctrl+Enter` отвечает `Model choice is for Claude
   only`), а Codex получает команды вида `$create-task` (`brainstorming` — как

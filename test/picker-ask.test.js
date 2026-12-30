@@ -257,12 +257,14 @@ test('кривые записи выброшены с причиной, оста
     { name: 'samekey', text: '/k', key: 'alt+1' },
     { name: 'badkey', text: '/k', key: 'Ctrl+1' },
     { name: 'switcher', text: '/k', key: 'Alt+P' },
+    { name: 'agentkey', text: '/k', key: 'Alt+A' },
     { name: 'badprojects', text: '/k', projects: 'home' },
     { name: 'last', text: '/last', key: 'Alt+Q', on: true, icon: 'нет такой' },
   ]);
   assert.deepStrictEqual(modifiers.map(m => m.name), ['ok', 'last']);
-  assert.strictEqual(problems.length, 8, problems.join('; '));
+  assert.strictEqual(problems.length, 9, problems.join('; '));
   assert.ok(problems.some(p => p.includes('samekey')), problems.join('; '));
+  assert.ok(problems.some(p => p.includes('agentkey') && p.includes('Alt+A')), problems.join('; '));
   assert.deepStrictEqual(modifiers[1], {
     name: 'last', text: '/last', key: 'Alt+Q', on: true, projects: null,
     turnsOff: [], background: false, answer: false, icon: '',

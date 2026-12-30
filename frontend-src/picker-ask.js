@@ -44,8 +44,8 @@
     modifier('answer', '', 'Alt+6', { background: true, answer: true }),
   ];
 
-  // Alt+P занят сменой проекта.
-  const KEY_PATTERN = /^alt\+([a-oq-z0-9])$/i;
+  // Alt+P занят сменой проекта, Alt+A — сменой агента.
+  const KEY_PATTERN = /^alt\+([b-oq-z0-9])$/i;
 
   const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
@@ -93,7 +93,7 @@
       if (names.has(name)) return drop('this name is already taken');
       const key = isText(src.key) ? src.key.trim() : '';
       const code = key.toLowerCase();
-      if (key && !KEY_PATTERN.test(key)) return drop(`key ${key} must be Alt+<letter or digit>, not Alt+P`);
+      if (key && !KEY_PATTERN.test(key)) return drop(`key ${key} must be Alt+<letter or digit>, not Alt+A or Alt+P`);
       if (key && keys.has(code)) return drop(`key ${key} is already taken`);
       for (const field of ['projects', 'turnsOff']) {
         if (src[field] !== undefined && src[field] !== null && !isList(src[field])) {
