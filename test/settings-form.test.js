@@ -841,6 +841,46 @@ test('пороги контекста: вне 0–100 и не по возрас�
     .some(p => p.startsWith('contextLevels')));
 });
 
+test('пороги prompts: умолчания формы совпадают с config-shape и session-glyph', () => {
+  const { PROMPT_LEVELS } = require('../frontend-src/session-glyph.js');
+  const fields = configToFields({});
+  const config = normalizeConfig({});
+  assert.deepStrictEqual(config.prompts, { showFrom: 10, warn: 30, hot: 50 });
+  assert.deepStrictEqual({ ...PROMPT_LEVELS }, config.prompts);
+  for (const key of Object.keys(config.prompts)) {
+    assert.strictEqual(fields[`prompts.${key}`], config.prompts[key], key);
+  }
+  const colFields = PAGES.find(p => p.id === 'columns').fields;
+  assert.deepStrictEqual(
+    colFields.slice(4).map(f => f.id),
+    ['prompts.showFrom', 'prompts.warn', 'prompts.hot'],
+  );
+});
+
+test('пороги prompts: точечный патч и валидация', () => {
+  const original = { prompts: { showFrom: 10, warn: 30, hot: 50 }, ...NO_PICKER_SIZE };
+  const fields = configToFields(original);
+  assert.deepStrictEqual(
+    fieldsToPatch({ ...fields, 'prompts.showFrom': '5' }, original),
+    { prompts: { showFrom: 5 } },
+  );
+  const base = { ...configToFields({}), sshHost: 'host' };
+  const problems = (patch) => validate({ ...base, ...patch }).filter(p => p.startsWith('prompts.'));
+  assert.deepStrictEqual(problems({}), []);
+  assert.deepStrictEqual(problems({ 'prompts.showFrom': '0' }), []);
+  // showFrom >= warn разрешено: показывать только уже жёлтые/красные.
+  assert.deepStrictEqual(problems({ 'prompts.showFrom': '30', 'prompts.warn': '30', 'prompts.hot': '50' }), []);
+  // Выключение одной или обеих ступеней подсветки разрешено.
+  assert.deepStrictEqual(problems({ 'prompts.warn': '0', 'prompts.hot': '50' }), []);
+  assert.deepStrictEqual(problems({ 'prompts.warn': '30', 'prompts.hot': '0' }), []);
+  assert.deepStrictEqual(problems({ 'prompts.warn': '0', 'prompts.hot': '0' }), []);
+  assert.ok(problems({ 'prompts.showFrom': '-1' }).some(p => p.includes('prompts.showFrom must be from 0 to 100000')));
+  assert.ok(problems({ 'prompts.hot': '100001' }).some(p => p.includes('prompts.hot must be from 0 to 100000')));
+  assert.ok(problems({ 'prompts.warn': '10.5' }).some(p => p.includes('prompts.warn must be a whole number')));
+  assert.ok(problems({ 'prompts.warn': '50', 'prompts.hot': '50' }).some(p => p.includes('prompts.hot must be higher than prompts.warn')));
+  assert.ok(problems({ 'prompts.warn': '60', 'prompts.hot': '50' }).some(p => p.includes('prompts.hot must be higher than prompts.warn')));
+});
+
 test('cacheWarnMinutes: поле во вкладке context, умолчание совпадает с config-shape', () => {
   const page = PAGES.find(p => p.id === 'context');
   assert.ok(page.fields.some(f => f.id === 'cacheWarnMinutes'), 'поля cacheWarnMinutes нет во вкладке context');

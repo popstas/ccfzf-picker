@@ -446,6 +446,13 @@
       // Четвёртым, под таблицей.
       { id: 'stepStrip', label: 'Step progress bar', type: 'choice', default: 'bottom', options: STEP_STRIPS,
         hint: 'Where the list shows the bar of task steps. The steps column turns it on and off.' },
+      // Пятым–седьмым, под таблицей: пороги показа и подсветки колонки prompts.
+      { id: 'prompts.showFrom', label: 'Show prompts from', type: 'number', default: 10,
+        hint: 'Hide the message count below this number in the list and Answer. 0 shows every session.' },
+      { id: 'prompts.warn', label: 'Prompts yellow from', type: 'number', default: 30,
+        hint: '0 turns yellow highlight off.' },
+      { id: 'prompts.hot', label: 'Prompts red from', type: 'number', default: 50,
+        hint: '0 turns red highlight off. Must be higher than yellow when both are set.' },
     ] },
     // Полей у неё нет по той же причине, что и у `columns`: правит она
     // ui.json, а не config.yaml, и рисуется своим кодом в settings.html —
@@ -1031,8 +1038,13 @@
       decimal(fields.answersParagraphSpacing));
     const LEVELS = ['contextLevels.bright', 'contextLevels.warn', 'contextLevels.hot'];
     const TOKEN_LEVELS = ['contextTokenLevels.bright', 'contextTokenLevels.warn', 'contextTokenLevels.hot'];
+    const PROMPT_LEVELS = ['prompts.warn', 'prompts.hot'];
     for (const id of LEVELS) validNumber(id, 0, 100, 'must be between 0 and 100');
     for (const id of TOKEN_LEVELS) validNumber(id, 0, 10000, 'must be between 0 and 10000');
+    for (const id of ['prompts.showFrom', ...PROMPT_LEVELS]) {
+      validNumber(id, 0, 100000, 'must be from 0 to 100000');
+      wholeNumber(id);
+    }
     // Целое: служба windows11-manager принимает только целые минуты 0…59, а
     // дробь, пропущенная формой, молча обернулась бы умолчанием.
     validNumber('cacheWarnMinutes', 0, 59, 'must be from 0 to 59');
@@ -1050,7 +1062,7 @@
     // берёт самую тревожную из достигнутых), но младшая тогда не показалась
     // бы никогда — а человек, ставивший её, ждёт обратного. Выключенные
     // (ноль) в сравнении не участвуют.
-    for (const ids of [LEVELS, TOKEN_LEVELS]) {
+    for (const ids of [LEVELS, TOKEN_LEVELS, PROMPT_LEVELS]) {
       const set = ids
         .filter(id => fields[id] !== undefined)
         .map(id => ({ id, value: Number(fields[id]) }))
