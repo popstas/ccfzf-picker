@@ -219,18 +219,27 @@
    * Команду «зовёт» включённый модификатор без `alone` или строка задачи, что с
    * неё начинается; иначе вместо `text` модификатора с `alone` идёт `alone`.
    * `background` — настройка скрытого старта: head по слову прячет своих детей.
+   * `sign` — чем агент зовёт скилл (`skillSign` в vendors.js): знак меняется у
+   * команд кнопок и шаблона пресета, набранное человеком не трогается. `names` —
+   * так же про имена (`skillNames`).
    */
-  function buildPrompt(text, modifiers, on, { prompt = '', background = false } = {}) {
+  function buildPrompt(text, modifiers, on, { prompt = '', background = false, sign = '/', names = {} } = {}) {
     const lines = [];
     const commands = new Map();
     const typed = String(text || '').trim();
     // Функцией: в строке замены `$&` и подобное из текста подставились бы.
-    const task = prompt ? prompt.replaceAll('<text>', () => typed) : typed;
+    const filled = template => template.replaceAll('<text>', () => typed);
+    // Знак — только у команды в начале строки шаблона; `/srv/x` — путь.
+    const signed = template => template.replace(/^\/([^\s/]+)(?=\s|$)/gm, (_, name) => sign + (names[name] || name));
+    const task = prompt ? filled(prompt) : typed;
     const active = modifiers.filter(m => on[m.name] && m.text);
     // Невидимый модификатор: сам head-session не зовёт.
     if (background) active.push({ text: '/head-session background', alone: '' });
     const head = line => line.split(/\s+/)[0];
-    const called = new Set([...active.filter(m => m.alone === undefined).map(m => m.text), ...task.split('\n')].map(head));
+    // Набранное у codex — с его знаком (`$head-session`), а команды кнопок ещё с `/`.
+    const slashed = word => (word.startsWith(sign) ? `/${word.slice(sign.length)}` : word);
+    const called = new Set([...active.filter(m => m.alone === undefined).map(m => m.text), ...task.split('\n')]
+      .map(line => slashed(head(line))));
     for (const m of active) {
       const add = m.alone === undefined || called.has(head(m.text)) ? m.text : m.alone;
       if (!add) continue;
@@ -248,8 +257,24 @@
       const joined = args.join(' ');
       if (joined && !line.args.includes(joined)) line.args.push(joined);
     }
-    const tail = lines.map(l => l.text || [l.command, ...l.args].join(' ')).join('\n');
-    return [task, tail].filter(Boolean).join('\n\n');
+    // Команды здесь ещё с `/`: по ним выше решался `alone`.
+    const tail = signed(lines.map(l => l.text || [l.command, ...l.args].join(' ')).join('\n'));
+    return [prompt ? filled(signed(prompt)) : typed, tail].filter(Boolean).join('\n\n');
+  }
+
+  /** Отказ Ctrl+Enter у codex и agy. */
+  const MODEL_REFUSAL = 'Model choice is for Claude only';
+
+  /**
+   * Имя сессии codex и agy по имени каталога: менеджер пускает в командную
+   * строку только буквы, цифры, `-_.└` (`sessionNameProblem`), прочее — `-`.
+   * Ничего не осталось — `fallback`; пустое имя так и остаётся пустым. Длина —
+   * 76: шина ccfzf режет имя на 80, а пикер ждёт сессию по имени с запасом на `-2`.
+   */
+  function agentSessionName(base, fallback) {
+    const name = String(base || '').normalize('NFC');
+    if (!name) return '';
+    return name.replace(/[^\p{L}\p{N}_.└]+/gu, '-').replace(/^-+/, '').slice(0, 76).replace(/-+$/, '') || fallback;
   }
 
   function isBackground(modifiers, on) {
@@ -309,8 +334,11 @@
   function normalizePending(raw) {
     return (Array.isArray(raw) ? raw : [])
       .filter(p => p && isText(p.name) && isText(p.cwd) && isText(p.text) && Number.isFinite(p.at))
-      .map(p => ({ name: p.name, cwd: p.cwd, text: p.text, on: flags(p.on), ...presetOf(p.preset), at: p.at }));
+      .map(p => ({ name: p.name, cwd: p.cwd, text: p.text, on: flags(p.on), ...presetOf(p.preset), ...agentOf(p.agent), at: p.at }));
   }
+
+  /** Агент отправленной задачи; у Claude и у чужого слова поля нет. */
+  const agentOf = agent => (agent === 'codex' || agent === 'agy' ? { agent } : {});
 
   const PENDING_TIMEOUT_MS = 60000;
 
@@ -323,8 +351,8 @@
     const rest = pending.filter(p => !names.has(p.name));
     const i = rest.findIndex(p => now - p.at > PENDING_TIMEOUT_MS);
     if (i < 0) return { pending: rest, returned: null };
-    const [{ cwd, text, on, preset }] = rest.splice(i, 1);
-    return { pending: rest, returned: { cwd, text, on, ...presetOf(preset) } };
+    const [{ cwd, text, on, preset, agent }] = rest.splice(i, 1);
+    return { pending: rest, returned: { cwd, text, on, ...presetOf(preset), ...agentOf(agent) } };
   }
 
   /** Слово со знаком в начале, в конце которого стоит курсор, или null. */
@@ -373,11 +401,13 @@
    * Свои списки `@` (логины, задачи): по последней `/команде` перед `start`.
    * Команда — имя из `skills` или из `after` списка в начале строки или после
    * пробела, так что `/tmp` не она. `after` нужен сам по себе: в подпапке
-   * вольта ccfzf его скиллов не видит, а задачи отдаёт.
+   * вольта ccfzf его скиллов не видит, а задачи отдаёт. `sign` — знак скилла
+   * агента: у codex команда — и `$имя`.
    */
-  function mentionItems(mentions, skills, text, start) {
+  function mentionItems(mentions, skills, text, start, sign = '/') {
     const known = new Set([...(skills || []).map(s => s.name), ...(mentions || []).flatMap(m => m.after)]);
-    const command = [...text.slice(0, start).matchAll(/(?:^|\s)\/([^\s/]+)(?=\s|$)/g)]
+    const marked = sign === '$' ? /(?:^|\s)[/$]([^\s/$]+)(?=\s|$)/g : /(?:^|\s)\/([^\s/]+)(?=\s|$)/g;
+    const command = [...text.slice(0, start).matchAll(marked)]
       .map(m => m[1]).filter(name => known.has(name)).pop();
     // Повтор логина в двух записях дал бы две строки с одним ключом, и стрелки застревали бы.
     const seen = new Set();
@@ -423,7 +453,7 @@
     commandAt, mentionAt, matchCommands, matchMentions, mentionItems, matchNames, insertCommand,
     AUTOPILOT_SHAPE, ICONS, DEFAULT_MODIFIERS, normalizeModifiers, visibleModifiers, defaultsOn, toggle, buildPrompt,
     EFFORTS, DEFAULT_PRESETS, normalizePresets, visiblePresets, presetOn, presetByCode,
-    isBackground, opensAnswer, modifierByCode, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
+    isBackground, opensAnswer, modifierByCode, agentSessionName, MODEL_REFUSAL, normalizeDrafts, setDraft, clearDraft, moveDraft, normalizePending,
     takePending,
   };
 });

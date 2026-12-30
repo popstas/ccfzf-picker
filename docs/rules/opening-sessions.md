@@ -550,6 +550,29 @@
   шеллов с подставным claude — в `test/open-strategy.test.js` и
   `src/claude-wt/prompt-launch.test.js` у windows11-manager.
 
+- **Задача из окна ask агенту codex и agy — своё действие
+  `terminal-agent-prompt`.** `new_session` с `agent: 'codex'|'agy'`
+  (`session_agent` в `main.rs`, то же в `web/commands.js`) шлёт `{action,
+  cwd, name, prompt, agent, cursor?, noAutoplace?}` вместо `terminal-prompt`;
+  `model`, `effort`, `background` у этих агентов не берутся, `openAnswer` —
+  `false`. Действие своё по той же причине, что у `terminal-prompt` выше:
+  поле `agent` менеджер прежней версии выкинул бы и открыл Claude. Просьбы
+  Claude не менялись, ключа `agent` в них нет. Агент окна (`askAgent` в
+  `sessions.html`) в черновик не пишется: каждое открытие — Claude. Кроме
+  повтора: при отказе и при вернувшейся потерянной задаче агент приезжает
+  вместе с текстом (`askRetry`; у отправленного — поле `agent` в `ui.json`),
+  иначе Enter отдал бы задачу codex Claude-у (решение head 30.12). Знак скилла — поле `skillSign` таблицы вендоров: меняется у команд
+  кнопок и шаблона пресета и у выбранного из подсказки `/` (`mentionItems`
+  узнаёт команду и с `$`), набранное человеком не трогается. Скиллы плагина
+  codex знает только с именем плагина — поле `skillNames` там же
+  (`brainstorming` → `superpowers:brainstorming`; agy по `/brainstorming`
+  читает скилл сам). Имя менеджер
+  пускает в командную строку по белому списку (`sessionNameProblem`), поэтому
+  для codex и agy пикер заменяет прочие знаки на `-` (`agentSessionName` в
+  `picker-ask.js`) до поиска свободного имени; у Claude имя прежнее. Требует
+  ccfzf с `--name` / `--prompt-b64` и менеджер с этим действием. Сторожа —
+  `test/ask-page.test.js`, `test/web-server.test.js`, тесты `requests.rs`.
+
 - **Путь с `;` отвергается одной проверкой у всех, кто кладёт каталог в
   командную строку терминала, — и отказ человеку называется.** Windows Terminal
   режет свою командную строку по `;` на панели до всякого шелла, и `q` его не

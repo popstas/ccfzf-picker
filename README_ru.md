@@ -262,6 +262,14 @@
   берётся `projectHotkeyBackupModel`. `Ctrl+Shift+Enter` запускает задачу на
   модели из `ask.strongModel`, например `fable`, без подмены на запасную; без
   ключа клавиша ничего не делает.
+  Кнопка со значком перед `?` выбирает, кому отдать задачу: **Claude**,
+  **Codex** или **Antigravity**; каждое открытие начинается с Claude. У Codex и
+  Antigravity нет переключателя `answer` и запуска в фоне, модель и effort — из
+  их собственного конфига (`Ctrl+Enter` отвечает `Model choice is for Claude
+  only`), а Codex получает команды вида `$create-task` (`brainstorming` — как
+  `$superpowers:brainstorming`), в том числе выбранные
+  из подсказки `/`. Нужны `ccfzf` и
+  windows11-manager того же выпуска.
   Переключатели под полем (`Alt+1`…) дописывают команды вроде `/create-task` или
   `/brainstorming`. `/head-session` зовёт только `autopilot`: без него
   `autoclose` дописывает `/session-close autoclose`. С `answer` (`Alt+6`) первый

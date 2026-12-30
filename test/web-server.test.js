@@ -421,6 +421,25 @@ test('new_session везёт model и effort, пустые — без ключе
   }
 });
 
+test('new_session агенту codex и agy - своё действие без model, effort и background', async (t) => {
+  const { port, manager } = await setup(t, { managerReply: () => [200, { ok: true }] });
+  const extra = { model: 'opus', effort: 'low', background: true };
+  for (const agent of ['codex', 'agy']) {
+    assert.strictEqual((await invoke(port, 'new_session', { ...PROMPT, ...extra, agent })).json.ok, true);
+    assert.deepStrictEqual(JSON.parse(manager.seen.at(-1).body), { action: 'terminal-agent-prompt', ...PROMPT, agent });
+  }
+  // claude и пусто - прежнее тело.
+  for (const agent of ['claude', '', undefined]) {
+    await invoke(port, 'new_session', { ...PROMPT, agent });
+    assert.deepStrictEqual(JSON.parse(manager.seen.at(-1).body), { action: 'terminal-prompt', ...PROMPT });
+  }
+  const sent = manager.seen.length;
+  for (const agent of ['gemini', 'constructor', 5]) {
+    assert.match((await invoke(port, 'new_session', { ...PROMPT, agent })).json.error, /unknown agent/);
+  }
+  assert.strictEqual(manager.seen.length, sent);
+});
+
 test('new_session без cwd, имени или промпта до менеджера не доходит', async (t) => {
   const { port, manager } = await setup(t);
   for (const field of ['cwd', 'name', 'prompt']) {

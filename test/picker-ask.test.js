@@ -499,3 +499,63 @@ test('matchNames: логин целиком, с начала, вхождение
   ];
   assert.deepStrictEqual(names(items, 'ann'), ['ann', 'anna', 'joann', 'by_name']);
 });
+
+test('codex зовёт скиллы знаком $: команды кнопок и шаблона, набранное не меняется', () => {
+  const codex = { sign: '$' };
+  assert.strictEqual(
+    A.buildPrompt('сделай /x', DEFAULTS, on('create-task', 'autopilot', 'autoclose'), codex),
+    'сделай /x\n\n$create-task\n$head-session autopilot autoclose');
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on('autoclose'), codex), 'x\n\n$session-close autoclose');
+  assert.strictEqual(
+    A.buildPrompt('/x "y"', DEFAULTS, on(), { ...codex, prompt: '/router-sessions <text>' }),
+    '$router-sessions /x "y"');
+  // alone считается по тем же командам, что и у Claude: задача, начатая с /head-session, их зовёт.
+  assert.strictEqual(
+    A.buildPrompt('/head-session a', DEFAULTS, on('autoclose'), codex),
+    '/head-session a\n\n$head-session autoclose');
+  // Путь в шаблоне - не команда.
+  assert.strictEqual(A.buildPrompt('x', DEFAULTS, on(), { ...codex, prompt: '/srv/a <text>' }), '/srv/a x');
+});
+
+test('имя сессии codex и agy - только знаками, которые пропустит менеджер', () => {
+  const name = A.agentSessionName;
+  assert.strictEqual(name('My Project', 'codex'), 'My-Project');
+  assert.strictEqual(name('c++', 'codex'), 'c');
+  assert.strictEqual(name('site (old)', 'agy'), 'site-old');
+  assert.strictEqual(name('проект', 'codex'), 'проект');
+  assert.strictEqual(name('мои\u0306 сайт', 'codex'), 'мой-сайт', 'разложенная «й» остаётся буквой');
+  assert.strictEqual(name('refexp.com_x└y', 'codex'), 'refexp.com_x└y');
+  assert.strictEqual(name('--x', 'codex'), 'x');
+  assert.strictEqual(name('()', 'agy'), 'agy');
+  assert.strictEqual(name('', 'agy'), '');
+  // Шина ccfzf режет имя на 80 знаках, а пикер ждёт сессию по имени: запас на `-2`.
+  assert.strictEqual(name('a'.repeat(200), 'codex'), 'a'.repeat(76));
+  assert.strictEqual(name(`${'a'.repeat(75)} b`, 'codex'), 'a'.repeat(75));
+});
+
+test('набранный $head-session зовёт head у codex так же, как /head-session у Claude', () => {
+  assert.strictEqual(
+    A.buildPrompt('$head-session сделай', DEFAULTS, on('autoclose'), { sign: '$' }),
+    '$head-session сделай\n\n$head-session autoclose');
+});
+
+test('агент отправленной задачи переживает ui.json и возвращается с текстом', () => {
+  const pending = A.normalizePending([
+    { name: 'n', cwd: '/a', text: 'x', on: {}, agent: 'codex', at: 0 },
+    { name: 'm', cwd: '/b', text: 'y', on: {}, agent: 'gemini', at: 0 },
+    { name: 'k', cwd: '/c', text: 'z', on: {}, agent: 'claude', at: 0 },
+  ]);
+  assert.deepStrictEqual(pending.map(p => p.agent), ['codex', undefined, undefined]);
+  assert.deepStrictEqual(A.takePending(pending, [], 61000).returned, { cwd: '/a', text: 'x', on: {}, agent: 'codex' });
+  assert.deepStrictEqual(A.setDraft({}, '/a', { text: 'x', on: {}, agent: 'codex' }), { '/a': { text: 'x', on: {} } });
+});
+
+test('mentionItems у codex: команда и с $, и с /; у остальных $ - не команда', () => {
+  const mentions = [{ after: ['telegram-connect'], items: LOGINS }];
+  const at = (text, sign) => A.mentionItems(mentions, MENTION_SKILLS, text, text.length, sign);
+  assert.deepStrictEqual(at('$telegram-connect ', '$'), LOGINS);
+  assert.deepStrictEqual(at('/telegram-connect ', '$'), LOGINS);
+  assert.deepStrictEqual(at('$telegram-connect $HOME $tmp ', '$'), LOGINS);
+  assert.deepStrictEqual(at('$telegram-connect '), []);
+  assert.deepStrictEqual(at('$telegram-connect ', '/'), []);
+});

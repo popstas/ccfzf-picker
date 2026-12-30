@@ -2505,6 +2505,17 @@ fn session_effort(effort: Option<String>) -> Result<String, String> {
     Ok(effort)
 }
 
+/// Кому задача окна ввода: `None` — Claude, прежним путём; codex и agy — своим
+/// действием менеджера и только с промптом, чужое слово — отказ.
+fn session_agent(agent: Option<String>, has_prompt: bool) -> Result<Option<String>, String> {
+    match agent.as_deref() {
+        None | Some("" | "claude") => Ok(None),
+        Some("codex" | "agy") if has_prompt => Ok(agent),
+        Some("codex" | "agy") => Err("a prompt is required".to_string()),
+        Some(other) => Err(format!("unknown agent: {other}")),
+    }
+}
+
 /// Попросить менеджера завести новую сессию в каталоге.
 ///
 /// Отдельная команда, а не флаг у `open_project`: на мосту в webview флаг
@@ -2518,6 +2529,9 @@ fn session_effort(effort: Option<String>) -> Result<String, String> {
 /// `model` — модель Ctrl+Enter окна ввода (`session_model`), с промптом и без.
 ///
 /// `effort` — уровень пресета (`session_effort`), только вместе с промптом.
+///
+/// `agent` — `codex` или `agy` из окна ввода (`session_agent`); `model`, `effort`
+/// и `background` у них не берутся.
 #[tauri::command]
 async fn new_session(
     app: tauri::AppHandle,
@@ -2530,6 +2544,7 @@ async fn new_session(
     no_autoplace: Option<bool>,
     background: Option<bool>,
     open_answer: Option<bool>,
+    agent: Option<String>,
     poller: tauri::State<'_, poller::Poller>,
     first: tauri::State<'_, tray_unread::FirstAnswers>,
 ) -> Result<(), String> {
@@ -2542,12 +2557,16 @@ async fn new_session(
     let place = placement(&app, &raw, no_autoplace.unwrap_or(false));
     let endpoint = http.unwrap_or_default();
     let prompt = prompt.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+    let agent = session_agent(agent, prompt.is_some())?;
     // Только вместе с промптом: скрытой открывают задачу из окна ввода.
     let background = background.unwrap_or(false);
     // Имя уходит в замыкание, а ждать ответа сессии нужно только после удачи.
     let awaited = open_answer.unwrap_or(false).then(|| tray_unread::FirstAnswer::new(&name));
     let result = blocking("new_session", move || match prompt {
-        Some(prompt) => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, &effort, place, background),
+        Some(prompt) => match agent {
+            Some(agent) => manager_http::open_agent_prompt(&endpoint, &cwd, &name, &prompt, &agent, place),
+            None => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, &effort, place, background),
+        },
         None => manager_http::open_new(&endpoint, &cwd, &name, &model, place),
     }).await;
     if result.is_ok() {
@@ -5087,6 +5106,18 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn session_agent_takes_only_the_vendors_it_can_start_with_a_prompt() {
+        for claude in [None, Some(""), Some("claude")] {
+            assert_eq!(super::session_agent(claude.map(String::from), true), Ok(None));
+        }
+        assert_eq!(super::session_agent(Some("codex".into()), true), Ok(Some("codex".into())));
+        assert_eq!(super::session_agent(Some("agy".into()), true), Ok(Some("agy".into())));
+        assert!(super::session_agent(Some("gemini".into()), true).unwrap_err().contains("unknown agent"));
+        assert!(super::session_agent(Some("codex".into()), false).unwrap_err().contains("prompt"));
+        assert_eq!(super::session_agent(None, false), Ok(None));
+    }
+
     /// Негодная модель из просьбы окна ввода — отказ, а не сессия на модели по
     /// умолчанию; без модели — пустая строка, и ключ в тело не попадает.
     #[test]

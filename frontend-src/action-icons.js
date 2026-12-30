@@ -127,11 +127,16 @@
     `<path fill="${fill(theme)}" d="M8 1.5a4.5 4.5 0 0 0-4.5 4.5v2.6L2 10.8v.7h12v-.7l-1.5-2.2V6A4.5 4.5 0 0 0 8 1.5Zm0 13a1.8 1.8 0 0 0 1.7-1.3H6.3A1.8 1.8 0 0 0 8 14.5Z"/>`,
   );
 
+  /** Знак Claude для окна ask — звёздочка своим рисунком, в цвете агента. */
+  const CLAUDE_MARK = svgUri(24, '<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>',
+    ' fill="none" stroke="#d97757" stroke-width="2.6" stroke-linecap="round"');
+
   /** Картинки, которые не нужно ни у кого спрашивать. */
   const imagesFor = (theme) => {
     const openai = openaiMark(theme);
     return {
       pr: githubMark(theme),
+      'claude-new': CLAUDE_MARK,
       'codex-new': openai,
       'codex-continue': openai,
       'agy-new': ANTIGRAVITY_MARK,
