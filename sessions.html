@@ -972,7 +972,10 @@
         #list.cards .l3 .winhost:empty { display: none; }
         #list.cards .l3 .winhost:not(:empty)::before { content: '\00a0·\00a0'; }
         #list.cards .l3 .nm:empty + .winhost::before { content: none; }
-        #list.cards .l3 .r { display: flex; gap: 12px; margin-left: auto; padding-left: 12px; }
+        #list.cards .l3 .r {
+            display: flex; gap: 12px; margin-left: auto; padding-left: 12px;
+            font-variant-numeric: tabular-nums;
+        }
         #list.cards .l3 .model { font-weight: 600; }
         /* Части карточки: те же поля слева, что у текста карточки (12 + кружок + 12). */
         #list.cards .card-part { padding-left: 33px; padding-right: 14px; border-top: 0; border-radius: 0 0 8px 8px; }
@@ -3420,9 +3423,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       `<div class="l3"><span class="nm">${who}</span>` +
       windowHostHtml(session, toggles.showWindowHost) +
       `<span class="r">` +
-      costHtml(session, toggles.showCost) +
       modelNameHtml(session, toggles.showModel) +
       sessionIdHtml(session, toggles.showId) +
+      costHtml(session, toggles.showCost) +
       `</span></div>` + rowStepLine(session, compact) + rowSteps(session, 'line') + `</div>` +
       rowSteps(session, 'edge') + `</div>`;
   }

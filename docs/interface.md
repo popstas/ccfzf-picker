@@ -466,7 +466,7 @@ column is off) with its badges and the columns on the right; a status label —
 `Working`, the task status, `Question`, `Unseen` or `Idle` — and next to it the
 question, or what the session waits for, or the agent's reply; then the request,
 the reply (when the line above holds something else), the background command and
-your note; and the name, project, window host, cost, model and id. The column
+your note; and the name, project, window host, model, id and cost. The column
 checkboxes are the same as in the list. A card that needs you is tinted yellow,
 an unseen result orange.
 
