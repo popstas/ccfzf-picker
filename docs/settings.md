@@ -195,7 +195,8 @@ a Mac). Tabs on the left, the page on the right.
   when the last waiting session is answered, marked seen (`q`, `Shift+Q`), closed (`w`) or
   snoozed (`s`), the window stays on a `nobody is waiting` panel instead of closing;
   see [Answers](interface.md#nobody-is-waiting). **Close the window** after sending still
-  closes. With it the window also has no system shadow and no `/a` line at the
+  closes. It also removes the `answer` button and its key from the
+  [task window](interface.md#task-window); presets that switch `answer` on still do. With it the window also has no system shadow and no `/a` line at the
   top. **Reopen after restart** (`answersReopen`, off by default, only with the
   previous one) does for Answer what the General checkbox does for the list.
   **Open in a fixed zone** and **Zone (monitor-position)** (Windows;

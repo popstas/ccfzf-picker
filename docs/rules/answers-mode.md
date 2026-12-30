@@ -725,6 +725,12 @@ windows11-manager, раздел «Контракт».
   последней — как прежде, подсказка `nobody else is waiting`. `й` — та же `q`:
   `keyOfEvent` берёт букву по `code` (`KeyQ`), раскладка не важна; `ц` — `w`.
 
+- **С `answersPersistent` в окне Ask нет кнопки `answer`** (Стас 30.12): ни кнопки,
+  ни `Alt+6`, ни строки в подсказке `?` — `askShownModifiers`. Флаг при этом живёт:
+  `submitAsk` берёт его из пресета, а не из черновика и не из щелчка до смены
+  настройки, так что `quick` и `router` по-прежнему прячут старт и просят Answer.
+  Решает настройка, а не то, открыто ли окно Answer сейчас.
+
 - **`answersPersistent` — вместо закрытия из-за пустой очереди панель «nobody is
   waiting»** (Стас 28.12; умолчание — нет). Все такие закрытия идут через
   `lastInQueue` (`sessions.html`): `goToNeighbour` с `closeOnLast` (`q`,

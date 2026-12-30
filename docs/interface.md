@@ -1298,8 +1298,12 @@ reaches such a project.
   text has no line of its own starting with `/head-session`), `autoclose` adds
   `/session-close autoclose` instead. `answer` adds nothing to the text: it
   starts the session in the background and
-  [opens Answer on its first reply](#answer-opens-by-itself). They return to
-  their defaults after a start. The list is set by
+  [opens Answer on its first reply](#answer-opens-by-itself). With **Keep the
+  window open when nobody is waiting**
+  ([`answersPersistent`](settings.md#settings-window)) on, there is no
+  `answer` button and no `Alt+6`: the chosen preset alone decides it, so `quick`
+  and `router` still do it. The buttons return to their defaults after a start.
+  The list is set by
   [`ask.modifiers`](settings.md#task-window) in `config.yaml`.
 - A session started from this window **does not take the front**
   ([`ask.background`](settings.md#task-window), on by default for all three agents). A Claude prompt that
