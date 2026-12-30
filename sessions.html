@@ -7300,7 +7300,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       statusHtml: status.html,
       statusKey: status.key,
       notes: notesShown(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
-      pathOf: raw => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap),
+      pathOf: (raw, explicit) => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap, { explicit }),
       sessionOf: answersSessionOf,
       vault: window.PathMap.vaultOf(row, obsidianVaults),
       asks: answersAsks.get(window.PickerAnswers.draftKey(answersState.frame)),
