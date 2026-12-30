@@ -9609,6 +9609,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return askModifiers().filter(m => askAgent === 'claude' || !m.answer);
   }
 
+  /**
+   * Кнопки на виду. С `answersPersistent` окно Answer и так открыто, поэтому
+   * `answer` спрятана, а работает по пресету (submitAsk).
+   */
+  function askShownModifiers() {
+    return askAgentModifiers().filter(m => !(CONFIG.answersPersistent && m.answer));
+  }
+
   /** Пресеты проекта окна ask. */
   function askPresets() {
     return window.PickerAsk.visiblePresets(CONFIG.ask.presets, askCwd);
@@ -10106,6 +10114,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const modifiers = askAgentModifiers();
     const presetName = askPreset;
     const preset = askPresets().find(p => p.name === presetName);
+    // Спрятанную кнопку не задают ни черновик, ни щелчок до смены настройки.
+    const byPreset = preset ? A.presetOn(modifiers, preset) : A.defaultsOn(modifiers);
+    for (const m of modifiers) if (CONFIG.answersPersistent && m.answer) on[m.name] = byPreset[m.name];
     // Ctrl+Enter главнее модели пресета; effort остаётся от пресета. У codex и
     // agy модель и effort — из их конфига.
     const runModel = claude && (model || preset?.model);
@@ -10352,7 +10363,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (preset) applyAskPreset(preset);
     }
     if (e.altKey && !ctrl && !e.shiftKey) {
-      const modifier = window.PickerAsk.modifierByCode(askAgentModifiers(), e.code);
+      const modifier = window.PickerAsk.modifierByCode(askShownModifiers(), e.code);
       if (modifier) {
         e.preventDefault();
         toggleAskModifier(modifier.name);
@@ -10381,14 +10392,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const theme = resolvedTheme();
     const agentImg = id => `<img src="${window.ActionIcons.imagesFor(theme)[`${id}-new`]}" alt="">`;
     const agentName = escapeHtml(window.Vendors.vendorOf(askAgent).name);
-    const buttons = askAgentModifiers().map(m => {
+    const buttons = askShownModifiers().map(m => {
       const svg = m.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${window.PickerAsk.ICONS[m.icon]}</svg>` : '';
       return `<button type="button" class="ask-t" data-mod="${escapeHtml(m.name)}" aria-pressed="${Boolean(askOn[m.name])}">`
         + `${svg}${escapeHtml(m.name)}</button>`;
     }).join('');
     // title, а не свой блок: окно низкое, блок внутри него обрезался бы.
     const presets = askPresets();
-    const keys = escapeHtml(window.KeyReference.askKeys(claude ? altModel() : '', askAgentModifiers(), claude ? CONFIG.ask.strongModel : '', presets)
+    const keys = escapeHtml(window.KeyReference.askKeys(claude ? altModel() : '', askShownModifiers(), claude ? CONFIG.ask.strongModel : '', presets)
       .map(r => `${r.key} — ${r.label}`).join('\n'));
     const bar = `<button type="button" class="ask-proj" data-project title="Change project">${icon}${escapeHtml(row.label)}</button>`
       + `${buttons}<button type="button" class="ask-t ask-agent" data-agent-menu title="Agent: ${agentName}" aria-label="Agent: ${agentName}" aria-haspopup="listbox" aria-expanded="${askAgentsOpen}">${agentImg(askAgent)}</button>`;

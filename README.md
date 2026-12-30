@@ -342,7 +342,9 @@ and a session opens in the terminal of your choice.
   Toggles under the field (`Alt+1`…) append commands such as `/create-task` or
   `/brainstorming`. Only `autopilot` starts `/head-session`: without it
   `autoclose` appends `/session-close autoclose`. `answer` (`Alt+6`) makes the
-  first reply open the Answer window by itself, without taking the keyboard.
+  first reply open the Answer window by itself, without taking the keyboard;
+  with **Keep the window open when nobody is waiting** on, that button and its
+  key are gone, and the preset decides.
   Presets on the right set the toggles, a prompt template, the model and the
   effort at once — `quick` (`Ctrl+O`), `router` (`Ctrl+R`), `new-task`
   (`Ctrl+N`), `full` (`Ctrl+F`), `default` (`Ctrl+D`) — and a double click on
