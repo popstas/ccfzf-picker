@@ -553,8 +553,9 @@
 - **Задача из окна ask агенту codex и agy — своё действие
   `terminal-agent-prompt`.** `new_session` с `agent: 'codex'|'agy'`
   (`session_agent` в `main.rs`, то же в `web/commands.js`) шлёт `{action,
-  cwd, name, prompt, agent, cursor?, noAutoplace?}` вместо `terminal-prompt`;
-  `model`, `effort`, `background` у этих агентов не берутся, `openAnswer` —
+  cwd, name, prompt, agent, background?, cursor?, noAutoplace?}` вместо `terminal-prompt`;
+  `background` передаётся только при `ask.background: true`, без изменения промпта.
+  `model` и `effort` у этих агентов не берутся, `openAnswer` —
   `false`. Действие своё по той же причине, что у `terminal-prompt` выше:
   поле `agent` менеджер прежней версии выкинул бы и открыл Claude. Просьбы
   Claude не менялись, ключа `agent` в них нет. Агент окна (`askAgent` в

@@ -1235,7 +1235,7 @@ reaches such a project.
   exception is a task that did not start — refused, or not showing up within a
   minute: its agent comes back together with the text. `Esc` closes the list
   first. For Codex and Antigravity:
-  - there is no `answer` toggle and no background start, so Answer does not open
+  - there is no `answer` toggle, so Answer does not open
     by itself;
   - presets still set the toggles and the prompt template, but their model and
     effort are not shown and not sent — the agent takes them from its own config,
@@ -1277,7 +1277,7 @@ reaches such a project.
   their defaults after a start. The list is set by
   [`ask.modifiers`](settings.md#task-window) in `config.yaml`.
 - A session started from this window **does not take the front**
-  ([`ask.background`](settings.md#task-window), on by default). A prompt that
+  ([`ask.background`](settings.md#task-window), on by default for all three agents). A Claude prompt that
   calls `/head-session` also gets the word `background`, so the head hides its
   child sessions too.
 - **Presets** are the column on the right: a set of toggles, a prompt template, a

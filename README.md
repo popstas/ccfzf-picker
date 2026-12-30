@@ -332,8 +332,8 @@ and a session opens in the terminal of your choice.
   does nothing.
   The icon button at the right of the button row picks who gets the task: **Claude**, **Codex** or
   **Antigravity** (`Alt+A` cycles through them directly without opening the list); every opening starts with Claude. For Codex and Antigravity
-  there is no `answer` toggle and no background start, the model and effort are
-  those of their own config (`Ctrl+Enter` answers `Model choice is for Claude
+  there is no `answer` toggle. Both use their own model and effort
+  settings (`Ctrl+Enter` answers `Model choice is for Claude
   only`), and Codex gets the commands as `$create-task` (`brainstorming` as
   `$superpowers:brainstorming`), including the ones
   picked from the `/` list. Needs a `ccfzf` and a
@@ -346,7 +346,7 @@ and a session opens in the terminal of your choice.
   effort at once — `quick` (`Ctrl+O`), `router` (`Ctrl+R`), `new-task`
   (`Ctrl+N`), `full` (`Ctrl+F`), `default` (`Ctrl+D`) — and a double click on
   one starts the task; edit them on the **Task window** settings tab. The new
-  session does not take the front (`ask.background`, on by default). `Alt+P`
+  session starts in the background for all three agents (`ask.background`, on by default). `Alt+P`
   changes the project, and hovering
   the `?` in the top right corner of the field lists every key of the window. A combination the picker's
   own hotkey already uses stays with the picker — reach that project through

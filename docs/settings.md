@@ -294,9 +294,10 @@ The [Messages window](interface.md#messages-window) has no tab here either.
 The **Task window** tab sets up the [task window](interface.md#task-window).
 
 - **Start sessions in the background** (`ask.background`, on by default) — a
-  session started with a prompt from the task window does not take the front,
-  and a prompt that calls `/head-session` gets the word `background`. When off,
-  only toggles with `background: true` (the built-in `answer`) still hide the new
+  Claude, Codex or Antigravity session started from Ask on desktop or phone
+  leaves focus where it is. Only a Claude prompt that calls `/head-session`
+  gets the word `background`. When off,
+  only Claude toggles with `background: true` (the built-in `answer`) still hide the new
   window. An empty new session (`^N`, a project hotkey) is not affected.
 - **Presets** (`ask.presets`) — one row per preset: **Preset** (the name),
   **Key** (`Ctrl+<letter>`, not `A`, `C`, `V`, `X`, `Y` or `Z`; empty — mouse

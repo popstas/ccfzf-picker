@@ -271,13 +271,16 @@ pub(crate) fn open_prompt_payload(cwd: &str, name: &str, prompt: &str, model: &s
 
 /// Тело задачи новому codex или agy. Действие своё, а не поле `agent` у
 /// `terminal-prompt`: его менеджер прежней версии выкинул бы и открыл Claude.
-pub(crate) fn open_agent_prompt_payload(cwd: &str, name: &str, prompt: &str, agent: &str, place: Placement) -> String {
+pub(crate) fn open_agent_prompt_payload(cwd: &str, name: &str, prompt: &str, agent: &str, place: Placement, background: bool) -> String {
     let mut body = serde_json::Map::new();
     body.insert("action".to_string(), "terminal-agent-prompt".into());
     body.insert("cwd".to_string(), cwd.into());
     body.insert("name".to_string(), name.into());
     body.insert("prompt".to_string(), prompt.into());
     body.insert("agent".to_string(), agent.into());
+    if background {
+        body.insert("background".to_string(), true.into());
+    }
     put_placement(&mut body, place);
     serde_json::Value::Object(body).to_string()
 }
@@ -482,10 +485,17 @@ mod tests {
     #[test]
     fn agent_prompt_body_names_its_own_action_and_agent() {
         assert_eq!(
-            open_agent_prompt_payload("/p/site", "site-2", "hi", "codex", NOWHERE),
+            open_agent_prompt_payload("/p/site", "site-2", "hi", "codex", NOWHERE, false),
             r#"{"action":"terminal-agent-prompt","agent":"codex","cwd":"/p/site","name":"site-2","prompt":"hi"}"#
         );
-        assert!(open_agent_prompt_payload("/p", "s", "x", "agy", pinned(1.0, 2.0)).contains("noAutoplace"));
+        for agent in ["codex", "agy"] {
+            for background in [false, true] {
+                let payload = open_agent_prompt_payload("/p", "s", "x", agent, pinned(1.0, 2.0), background);
+                let body: serde_json::Value = serde_json::from_str(&payload).unwrap();
+                assert_eq!(body["noAutoplace"], true);
+                assert_eq!(body.get("background"), background.then_some(&serde_json::Value::Bool(true)));
+            }
+        }
     }
 
     /// Скрытый запуск: ключ только когда просят — без него сессия обычная.

@@ -266,7 +266,8 @@
   ключа клавиша ничего не делает.
   Кнопка со значком справа в ряду кнопок выбирает, кому отдать задачу: **Claude**,
   **Codex** или **Antigravity** (`Alt+A` переключает их по кругу без раскрытия списка); каждое открытие начинается с Claude. У Codex и
-  Antigravity нет переключателя `answer` и запуска в фоне, модель и effort — из
+  Antigravity нет переключателя `answer`. Фоновый запуск доступен всем трём.
+  Модель и effort у Codex и Antigravity — из
   их собственного конфига (`Ctrl+Enter` отвечает `Model choice is for Claude
   only`), а Codex получает команды вида `$create-task` (`brainstorming` — как
   `$superpowers:brainstorming`), в том числе выбранные

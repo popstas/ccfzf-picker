@@ -2530,8 +2530,7 @@ fn session_agent(agent: Option<String>, has_prompt: bool) -> Result<Option<Strin
 ///
 /// `effort` — уровень пресета (`session_effort`), только вместе с промптом.
 ///
-/// `agent` — `codex` или `agy` из окна ввода (`session_agent`); `model`, `effort`
-/// и `background` у них не берутся.
+/// `agent` — `codex` или `agy` из окна ввода (`session_agent`); `model` и `effort` у них не берутся.
 #[tauri::command]
 async fn new_session(
     app: tauri::AppHandle,
@@ -2564,7 +2563,7 @@ async fn new_session(
     let awaited = open_answer.unwrap_or(false).then(|| tray_unread::FirstAnswer::new(&name));
     let result = blocking("new_session", move || match prompt {
         Some(prompt) => match agent {
-            Some(agent) => manager_http::open_agent_prompt(&endpoint, &cwd, &name, &prompt, &agent, place),
+            Some(agent) => manager_http::open_agent_prompt(&endpoint, &cwd, &name, &prompt, &agent, place, background),
             None => manager_http::open_prompt(&endpoint, &cwd, &name, &prompt, &model, &effort, place, background),
         },
         None => manager_http::open_new(&endpoint, &cwd, &name, &model, place),
