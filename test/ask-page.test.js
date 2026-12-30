@@ -1521,6 +1521,21 @@ test('два нажатия Start подряд — один new_session, пок�
   assert.strictEqual(p.ctx.askStart.disabled, false);
 });
 
+test('Start на телефоне передаёт настройку фона для codex и agy', async () => {
+  for (const agent of ['codex', 'agy']) {
+    for (const background of [true, false]) {
+      const p = phonePage();
+      p.ctx.CONFIG.ask.background = background;
+      p.ctx.pickAskAgent(agent);
+      p.type('дело');
+      phoneBarClick(p)();
+      await tick();
+      const [sent] = p.calls('new_session');
+      assert.deepStrictEqual([sent.agent, sent.background, sent.openAnswer], [agent, background, false]);
+    }
+  }
+});
+
 test('на телефоне отказ называет кнопку Start, а timed out велит проверить список', async () => {
   for (const [error, expected] of [
     ['the PC is not reachable', 'Not started: the PC is not reachable. The text is kept, Start tries again.'],
@@ -1613,14 +1628,14 @@ async function sentBy(p) {
   return plain(p.calls('new_session')[0]);
 }
 
-test('codex: команды с $, без модели, effort, background и answer, агент в просьбе', async () => {
+test('codex: команды с $, без модели, effort и answer, агент в просьбе', async () => {
   const p = agentPage('codex');
   p.ctx.applyAskPreset(p.ctx.askPresets().find(x => x.name === 'new-task'));
   p.ctx.toggleAskModifier('autopilot');
   assert.deepStrictEqual(await sentBy(p), {
     cwd: HOME, name: 'home', http: 'manager:9722', noAutoplace: false,
     prompt: 'дело\n\n$create-task\n$head-session autopilot autoclose',
-    background: false, openAnswer: false, agent: 'codex',
+    background: true, openAnswer: false, agent: 'codex',
   });
 });
 
@@ -1635,7 +1650,17 @@ test('brainstorming у codex — под именем плагина, у agy и C
 test('agy: команды как у Claude, но без /head-session background', async () => {
   const sent = await sentBy(agentPage('agy'));
   assert.strictEqual(sent.prompt, 'дело\n\n/create-task\n/head-session autopilot autoclose');
-  assert.deepStrictEqual([sent.agent, sent.background, sent.openAnswer], ['agy', false, false]);
+  assert.deepStrictEqual([sent.agent, sent.background, sent.openAnswer], ['agy', true, false]);
+});
+
+test('codex и agy учитывают отключённый фон даже с пресетом quick', async () => {
+  for (const agent of ['codex', 'agy']) {
+    const p = presetPage('дело', { ask: { background: false } });
+    p.ctx.pickAskAgent(agent);
+    p.ctx.applyAskPreset(p.ctx.askPresets().find(x => x.name === 'quick'));
+    const sent = await sentBy(p);
+    assert.deepStrictEqual([sent.agent, sent.background, sent.openAnswer], [agent, false, false]);
+  }
 });
 
 test('пресет с answer, выбранный при codex, у Claude снова с answer', async () => {

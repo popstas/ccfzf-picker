@@ -10022,7 +10022,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // agy модель и effort — из их конфига.
     const runModel = claude && (model || preset?.model);
     const effort = claude && preset?.effort;
-    const background = claude && (CONFIG.ask.background || A.isBackground(modifiers, on));
+    const background = CONFIG.ask.background || (claude && A.isBackground(modifiers, on));
     const prompt = A.buildPrompt(text, modifiers, on, {
       prompt: preset?.prompt, background: claude && CONFIG.ask.background,
       sign: window.Vendors.vendorOf(agent).skillSign, names: window.Vendors.vendorOf(agent).skillNames,

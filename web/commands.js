@@ -169,15 +169,16 @@ function createCommands({ managerPort, runCcfzf, runClaudeWt, windowHost = '', f
 
     async new_session({ cwd, name, prompt, background, model, effort, agent }) {
       if (![cwd, name, prompt].every(v => typeof v === 'string' && v.trim())) throw new Error('cwd, name and prompt are required');
-      // Codex и agy — своим действием: модель, effort и скрытый запуск у них не берутся.
+      // Codex и agy — своим действием: модель и effort у них не берутся.
+      const hidden = background === true ? { background } : {};
       if (agent && agent !== 'claude') {
         if (agent !== 'codex' && agent !== 'agy') throw new Error(`unknown agent: ${agent}`);
-        await ask(OPEN_ROUTE, { action: 'terminal-agent-prompt', cwd, name, prompt, agent }, openTimeoutMs);
+        await ask(OPEN_ROUTE, { action: 'terminal-agent-prompt', cwd, name, prompt, agent, ...hidden }, openTimeoutMs);
         return;
       }
       // model и effort — непустые строки, годность проверяет менеджер.
       const named = Object.entries({ model, effort }).filter(([, v]) => typeof v === 'string' && v);
-      await ask(OPEN_ROUTE, { action: 'terminal-prompt', cwd, name, prompt, ...Object.fromEntries(named), ...(background === true && { background }) }, openTimeoutMs);
+      await ask(OPEN_ROUTE, { action: 'terminal-prompt', cwd, name, prompt, ...Object.fromEntries(named), ...hidden }, openTimeoutMs);
     },
 
     async suggest_session_name({ text, head }) {

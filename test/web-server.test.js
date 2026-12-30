@@ -421,12 +421,17 @@ test('new_session везёт model и effort, пустые — без ключе
   }
 });
 
-test('new_session агенту codex и agy - своё действие без model, effort и background', async (t) => {
+test('new_session агенту codex и agy - своё действие с фоном, без model и effort', async (t) => {
   const { port, manager } = await setup(t, { managerReply: () => [200, { ok: true }] });
   const extra = { model: 'opus', effort: 'low', background: true };
   for (const agent of ['codex', 'agy']) {
     assert.strictEqual((await invoke(port, 'new_session', { ...PROMPT, ...extra, agent })).json.ok, true);
-    assert.deepStrictEqual(JSON.parse(manager.seen.at(-1).body), { action: 'terminal-agent-prompt', ...PROMPT, agent });
+    const expected = { action: 'terminal-agent-prompt', ...PROMPT, agent };
+    assert.deepStrictEqual(JSON.parse(manager.seen.at(-1).body), { ...expected, background: true });
+    for (const background of [false, undefined, 'true']) {
+      await invoke(port, 'new_session', { ...PROMPT, agent, background });
+      assert.deepStrictEqual(JSON.parse(manager.seen.at(-1).body), expected);
+    }
   }
   // claude и пусто - прежнее тело.
   for (const agent of ['claude', '', undefined]) {

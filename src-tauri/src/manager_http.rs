@@ -240,9 +240,10 @@ pub fn open_agent_prompt(
     prompt: &str,
     agent: &str,
     place: Placement,
+    background: bool,
 ) -> Result<(), String> {
     post(endpoint, "/claude-wt/session-open",
-        open_agent_prompt_payload(cwd, name, prompt, agent, place),
+        open_agent_prompt_payload(cwd, name, prompt, agent, place, background),
     )
 }
 
@@ -514,7 +515,7 @@ mod tests {
             ("/claude-wt/session-open", open_project("bad", "cwd", placement)),
             ("/claude-wt/session-open", open_new("bad", "cwd", "name", "", placement)),
             ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", "", "", placement, false)),
-            ("/claude-wt/session-open", open_agent_prompt("bad", "cwd", "name", "hi", "codex", placement)),
+            ("/claude-wt/session-open", open_agent_prompt("bad", "cwd", "name", "hi", "codex", placement, false)),
             ("/claude-wt/snapshot-restore", restore("bad", "id", &[])),
             ("/claude-wt/place", place("bad", "tile", &["id".to_string()])),
             ("/claude-wt/cache-warn", cache_warn("bad", "{}")),
