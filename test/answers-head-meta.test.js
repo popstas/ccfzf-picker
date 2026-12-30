@@ -83,11 +83,11 @@ function page() {
 
 const now = () => Math.floor(Date.now() / 1000);
 
-test('в шапке контекст, кеш, промпты и возраст — теми же функциями и в том же порядке, что в списке', () => {
+test('в шапке кеш, контекст, промпты и возраст — теми же функциями и в том же порядке, что в списке', () => {
   const p = page();
   p.ctx.row = { ...p.ctx.row, agentCacheAt: now() - 60, lastActivity: now() - 360 };
   p.ctx.renderAnswers();
-  assert.match(p.meta(), /class="usage".*91k.*class="cache.*class="prompts".*2.*class="age">6m/);
+  assert.match(p.meta(), /class="usage".*class="cache.*91k.*class="prompts".*2.*class="age">6m/);
 });
 
 test('задача строки списка стоит своей строкой под шапкой; без задачи строки нет', () => {
@@ -140,7 +140,7 @@ function headMeta(file) {
   return p.meta().replace(/cache[^<]*">\d+/, 'cache">N');
 }
 
-test('файл прежней версии даёт ту же шапку: context, cache, prompts — как в списке, возраст есть', () => {
+test('файл прежней версии даёт ту же шапку: cache, context, prompts — как в списке, возраст есть', () => {
   const same = (file, shown) => {
     const p = page();
     p.ctx.row = { ...p.ctx.row, id: 'abcd1234', agentCacheAt: now() - 60, lastActivity: now() - 360 };
