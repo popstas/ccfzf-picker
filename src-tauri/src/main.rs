@@ -3834,6 +3834,22 @@ fn save_snooze(
     Ok(())
 }
 
+/// Ручное продление кеша (auto extend), `~/.config/ccfzf-picker/auto-extend.json`.
+#[tauri::command]
+fn load_auto_extend() -> Result<serde_json::Value, String> {
+    load_json("auto-extend.json")
+}
+
+#[tauri::command]
+fn save_auto_extend(
+    state: serde_json::Value,
+    poller: tauri::State<'_, poller::Poller>,
+) -> Result<(), String> {
+    save_json("auto-extend.json", &state)?;
+    poller.refresh_marks();
+    Ok(())
+}
+
 /// Какие проектные хоткеи не встали — то же тело, что несёт событие
 /// `project-hotkeys`, но спрошенное один раз при загрузке страницы.
 ///
@@ -4738,7 +4754,7 @@ fn main() {
         // шлёт событие, и перепутать их нечем.
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            usage::feature_used, hide_picker, open_answers, open_list, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, state_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, view::view_file, view::view_current, view::view_preload, chat::chat_open, chat::chat_messages, chat::chat_focus, chat::chat_current, load_seen, save_seen, load_snooze, save_snooze, load_config,
+            usage::feature_used, hide_picker, open_answers, open_list, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, state_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, view::view_file, view::view_current, view::view_preload, chat::chat_open, chat::chat_messages, chat::chat_focus, chat::chat_current, load_seen, save_seen, load_snooze, save_snooze, load_auto_extend, save_auto_extend, load_config,
             terminal_helper, manager_terminal, window_icons,
             copy_to_clipboard, load_ui, save_ui, focus_window, unread_session, seen_session, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
             restore_snapshot, place_windows, set_picker_selection, open_session, open_project,

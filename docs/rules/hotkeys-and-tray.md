@@ -573,6 +573,15 @@
   только `Enter`, `Esc` (обратно к списку сроков) и `Tab`, остальное уходит в
   поле. Разбор — `parseSnoozeDuration` (`2h30m`, `2h 30m`, `90m`, `3h`; голое целое
   число — часы; дни, дроби и ноль — ошибка, меню не закрывается).
+- **Ручной `Auto extend…` в `^K` — сразу после `Auto-compact: on/off`, работает
+  при `Auto-compact: off` и без галок `extend`/`extendParents`.** Условия показа
+  совпадают с `auto-compact` (живая ssh Claude-сессия при `autoCompact.enabled`);
+  когда срок активен (`auto-extend.json`), перед `Auto extend…` встаёт
+  `Stop auto extend`. Второй экран (`menuSubmenu = 'auto-extend'`) повторяет
+  `Snooze…`: последний срок на `e`, `1h`–`8h` на `1`–`8`, `Custom…` на `c`
+  (`#auto-extend-custom-input` с тем же `parseSnoozeDuration`), `← Back` на
+  `Esc`/`←`/`Backspace`. Запись `save_auto_extend` будит поллер (`refresh_marks`),
+  чтобы `autoExtend` и набор `cache-warn` обновились сразу без 30-секундной паузы.
 - **`TrayIcon` в состоянии приложения не хранить, только `TrayIconId`.** Значок
   в Windows снимает `Drop` последней ссылки (`NIM_DELETE`), а `app.exit` (tauri
   2.11.5, `cleanup_before_exit`) роняет лишь свою, из `resources_table`: копия в

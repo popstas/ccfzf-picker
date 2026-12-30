@@ -63,6 +63,7 @@ const FILES = [
   'frontend-src/session-tree.js',
   // После session-tree: берёт SessionTree.linkNodes из globalThis на загрузке.
   'frontend-src/session-snooze.js',
+  'frontend-src/session-auto-extend.js',
   'frontend-src/claude-usage.js',
   'frontend-src/picker-selection.js',
   'frontend-src/terminal-presets.js',

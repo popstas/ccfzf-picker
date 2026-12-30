@@ -64,8 +64,8 @@ test('у pr значок GitHub, а не глиф', () => {
   assert.ok(icon.src.includes('viewBox'), 'в data-URI должен лежать разобранный svg');
 });
 
-test('у snooze, unsnooze и background монохромные SVG-значки под тему', () => {
-  for (const id of ['snooze', 'unsnooze', 'background']) {
+test('у snooze, unsnooze, auto-extend, auto-extend-stop и background монохромные SVG-значки под тему', () => {
+  for (const id of ['snooze', 'unsnooze', 'auto-extend', 'auto-extend-stop', 'background']) {
     const dark = actionIcon({ id }, {}, 'dark');
     const light = actionIcon({ id }, {}, 'light');
     assert.strictEqual(dark.kind, 'img', `${id} (dark) должен приезжать картинкой`);

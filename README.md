@@ -110,6 +110,13 @@ and a session opens in the terminal of your choice.
   A child silent for the **dim stale** hours (2) no longer counts, so a
   forgotten background server does not hold the head forever; a minimized child
   window does not matter, a snoozed branch is not kept warm.
+  For any single live Claude session, `^K` → **Auto extend…** (right after
+  **Auto-compact**) keeps its prompt cache warm for a chosen duration (`1h`–`8h`
+  or `Custom…`), regardless of parent-child trees, **Keep child/parent sessions
+  warm**, `extendThreshold`, or **Auto-compact: off** (`Stop auto extend` cancels
+  it early; remaining time shows next to the name and in **Session info**). All
+  auto-extended sessions (manual and parent-child) are also reported to
+  windows11-manager so its dashboard and StreamDock do not mark their cache red.
 - **Compact before running a plan** — when an agent asks to approve a plan
   (`(ok)` / `(ок)`) and puts a prompt to continue after `/compact` in the same
   message, answering with the first option in Answer sends `/compact`, then the

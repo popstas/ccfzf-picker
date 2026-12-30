@@ -127,6 +127,17 @@
     `<path fill="${fill(theme)}" d="M8 1.5a4.5 4.5 0 0 0-4.5 4.5v2.6L2 10.8v.7h12v-.7l-1.5-2.2V6A4.5 4.5 0 0 0 8 1.5Zm0 13a1.8 1.8 0 0 0 1.7-1.3H6.3A1.8 1.8 0 0 0 8 14.5Z"/>`,
   );
 
+  /** Пламя для пункта `auto-extend` («Auto extend…») — монохромный по теме. */
+  const autoExtendMark = (theme) => svgUri(16,
+    `<path fill="${fill(theme)}" d="M8.7 1.3c.2 2.2-1.2 3.6-2.3 4.8C5.1 7.4 4.2 8.7 4.2 10.3a3.8 3.8 0 0 0 7.6 0c0-2-1-3.5-2.1-4.8-.1 1-.6 1.7-1.4 2.1.4-1.7.8-3.7.4-6.3Z"/>`,
+  );
+
+  /** Перечёркнутое пламя для пункта `auto-extend-stop` («Stop auto extend») — монохромный по теме. */
+  const autoExtendStopMark = (theme) => svgUri(16,
+    `<path fill="${fill(theme)}" d="M8.7 1.3c.2 2.2-1.2 3.6-2.3 4.8-.4.4-.8.9-1.1 1.4l5.8 5.8a3.8 3.8 0 0 0 .7-3c0-2-1-3.5-2.1-4.8-.1 1-.6 1.7-1.4 2.1.4-1.7.8-3.7.4-6.3ZM4.2 10.3a3.8 3.8 0 0 0 5.3 3.5l-5-5a3.7 3.7 0 0 0-.3 1.5Z"/>`
+    + `<path stroke="${fill(theme)}" stroke-width="1.6" stroke-linecap="round" d="M2.2 2.2l11.6 11.6"/>`,
+  );
+
   /** Знак Claude для окна ask — звёздочка своим рисунком, в цвете агента. */
   const CLAUDE_MARK = svgUri(24, '<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>',
     ' fill="none" stroke="#d97757" stroke-width="2.6" stroke-linecap="round"');
@@ -143,6 +154,8 @@
       'agy-continue': ANTIGRAVITY_MARK,
       snooze: snoozeMark(theme),
       unsnooze: unsnoozeMark(theme),
+      'auto-extend': autoExtendMark(theme),
+      'auto-extend-stop': autoExtendStopMark(theme),
       background: strokeMark(theme, askApi.ICONS.background),
       autopilot: autopilotMark(theme),
       answer: strokeMark(theme, askApi.ICONS.answer),

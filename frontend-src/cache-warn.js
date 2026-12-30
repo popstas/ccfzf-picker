@@ -56,18 +56,31 @@
    * с дашборда, а отложенная head без окна на его машине тоже прячет детей.
    * Поле `wakes` попадает в `body` только когда не пусто, отсортировано по `id`.
    *
-   * `from` — имя этой машины (`windowHost`): служба хранит `wakes` по
-   * отправителям, и набор без них не стирает чужие. Пустое — поля нет.
+   * `autoExtend` (`string[]`) — все уникальные `row.id` с `row.autoExtend === true`
+   * (ручные и автоматические родитель-ребёнок), отсортированные по `id`: уходят
+   * всем трекерам из `state.windowHosts` тем же путём, что `wakes` (включая
+   * `warnMin === 0`), чтобы дашборд и доска не красили их красным. Когда список
+   * пуст, ключа `autoExtend` в `body` нет.
    *
-   * `warnMin` 0 без `wakes` — пустая карта: погасить уже мигающее — дело
-   * отправителя, он шлёт пустой список целям, которых в карте не стало.
+   * `from` — имя этой машины (`windowHost`): служба хранит `wakes` и
+   * `autoExtend` по отправителям, и набор без них не стирает чужие. Пустое — поля нет.
+   *
+   * `warnMin` 0 без `wakes` и без `autoExtend` — пустая карта: погасить уже
+   * мигающее и снять старые списки — дело отправителя, он шлёт пустой список
+   * целям, которых в карте не стало.
    *
    * `from` — `windowHost` отправителя: им же своей машине выбирается loopback.
    */
   function cacheWarnSets(rows, state, warnMin, wakes = [], from = '') {
     const out = new Map();
     const warnOn = warnMin > 0;
-    if (!warnOn && !wakes.length) return out;
+    const list = Array.isArray(rows) ? rows : [];
+    const autoExtendSet = new Set();
+    for (const row of list) {
+      if (row && row.id && row.autoExtend === true) autoExtendSet.add(row.id);
+    }
+    const autoExtend = [...autoExtendSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    if (!warnOn && !wakes.length && !autoExtend.length) return out;
     const normalizedWarnMin = warnOn ? warnMin : 0;
     const sender = from ? { from } : {};
     const ensure = (target) => {
@@ -76,7 +89,7 @@
       return out.get(key);
     };
     const seen = new Set();
-    for (const row of Array.isArray(rows) ? rows : []) {
+    for (const row of list) {
       if (!row || !row.id) continue;
       if (warnOn) {
         const at = Number(row.agentCacheAt) || 0;
@@ -88,12 +101,18 @@
         }
       }
     }
-    if (wakes.length) {
-      const all = [...wakes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    if (wakes.length || autoExtend.length) {
       // Запись машины называет host так же, как окно, и адрес выходит тот же:
       // ключ совпадает с целью строк, второго набора тому же трекеру нет.
       const hosts = { sessionWindows: (state || {}).windowHosts || [] };
-      for (const target of windowsApi.unreadTargets(hosts, state, from)) ensure(target).body.wakes = all;
+      const allWakes = wakes.length
+        ? [...wakes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        : null;
+      for (const target of windowsApi.unreadTargets(hosts, state, from)) {
+        const entry = ensure(target);
+        if (allWakes) entry.body.wakes = allWakes;
+        if (autoExtend.length) entry.body.autoExtend = autoExtend;
+      }
     }
     for (const set of out.values()) {
       set.body.sessions.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

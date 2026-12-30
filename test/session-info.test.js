@@ -214,3 +214,14 @@ test('строка task status в карточке', () => {
   assert.strictEqual(row?.value, 'Решить · 0.93');
   assert.ok(!buildSessionInfoRows({ taskStatus: null }, 0).some(r => r.label === 'task status'));
 });
+
+test('карточка показывает строку auto extend с остатком и часами окончания', () => {
+  const now = 1_800_000_000;
+  const until = now + 3 * 3600 + 40 * 60;
+  const rows = buildSessionInfoRows(session, now, { autoExtendUntil: until });
+  assert.match(valueOf(rows, 'auto extend'), /^3h 40m \(until \d{2}:\d{2}\)$/);
+
+  // Истёкший или нулевой срок строки не рисует.
+  assert.ok(!buildSessionInfoRows(session, now, { autoExtendUntil: now }).some(r => r.label === 'auto extend'));
+  assert.ok(!buildSessionInfoRows(session, now).some(r => r.label === 'auto extend'));
+});

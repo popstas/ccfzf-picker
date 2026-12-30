@@ -122,6 +122,7 @@
       write('seen', all);
     },
     load_snooze: () => ({}),
+    load_auto_extend: () => ({}),
     copy_to_clipboard: ({ text }) => navigator.clipboard.writeText(text),
     open_url: ({ url }) => {
       if (!/^https?:\/\//i.test(url)) throw 'only web links open on the phone';
@@ -145,7 +146,7 @@
     'app_version', 'set_picker_size', 'resize_picker', 'set_ask_height', 'set_picker_selection', 'set_pin',
     'page_log', 'wezterm_bell', 'set_wezterm_bell', 'window_icons', 'window_background', 'action_icons',
     'editor_info', 'obsidian_vaults', 'claude_usage', 'project_hotkeys_taken', 'cache_warn_send',
-    'taskbar_hide_send', 'save_snooze', 'page_ready',
+    'taskbar_hide_send', 'save_snooze', 'save_auto_extend', 'page_ready',
     // Учёт фич на телефоне не ведётся.
     'feature_used',
   ]) local[cmd] = () => {};

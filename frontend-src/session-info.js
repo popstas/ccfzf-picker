@@ -39,9 +39,25 @@
     return `${p(d.getHours())}:${p(d.getMinutes())} · ${age}`;
   }
 
+  // session-snooze.js стоит в sessions.html ниже этого файла: берём при вызове.
+  const snoozeApi = () => (typeof module === 'object' && module.exports
+    ? require('./session-snooze')
+    : globalThis.SessionSnooze);
+
   function cacheCell(s, nowSec) {
     const left = SessionGlyph.cacheRemainingSec(s, nowSec);
     return left === null ? '' : SessionGlyph.cacheText(left);
+  }
+
+  function autoExtendCell(nowSec, opts) {
+    const until = Number(opts && opts.autoExtendUntil) || 0;
+    if (!(until > 0) || typeof nowSec !== 'number' || !Number.isFinite(nowSec) || until <= nowSec) return '';
+    const api = snoozeApi();
+    if (!api) return '';
+    const rem = api.formatSnoozeRemaining(until, nowSec);
+    if (!rem) return '';
+    const clock = api.formatUntilClock(until);
+    return clock ? `${rem} (${clock})` : rem;
   }
 
   /** Задача вольта одной строкой карточки: «✓ текст · вольт · +N more». */
@@ -61,7 +77,7 @@
    * Пустые пропускаются: пустая строка в таблице выглядит как поломка, а не как
    * «данных нет». Порядок — от опознания сессии к подробностям агента.
    */
-  function buildSessionInfoRows(session, nowSec) {
+  function buildSessionInfoRows(session, nowSec, opts) {
     const s = session ?? {};
     const rows = [
       ['id', s.id ?? ''],
@@ -90,6 +106,7 @@
       // Остаток кеша промпта — тем же текстом, что и в строке списка. Нет
       // таймера там — нет и здесь: пустая клетка выпадает фильтром ниже.
       ['cache', cacheCell(s, nowSec)],
+      ['auto extend', autoExtendCell(nowSec, opts)],
       ['branch', s.branch ?? ''],
       ['pr_url', s.pr_url ?? ''],
       // Цели выкатки, которые держит сессия, — по строке на захват: одна

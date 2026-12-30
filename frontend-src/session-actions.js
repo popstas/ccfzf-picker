@@ -417,6 +417,12 @@
         id: 'auto-compact',
         label: row.autoCompact === false ? 'Auto-compact: off' : 'Auto-compact: on',
       });
+      // Ручной force Auto extend на выбранное время — сразу после Auto-compact,
+      // независимо от галок extend/extendParents и флага autoCompact: false.
+      if (Number((opts || {}).autoExtendUntil) > 0) {
+        actions.push({ id: 'auto-extend-stop', label: 'Stop auto extend' });
+      }
+      actions.push({ id: 'auto-extend', label: 'Auto extend…' });
     }
     // Закрыть живую ssh-сессию (`claude-wt session end`). Работает для Claude,
     // Codex и agy на машине агрегатора; локальный источник и Claude Desktop

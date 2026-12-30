@@ -137,6 +137,12 @@ a Mac). Tabs on the left, the page on the right.
   [snoozed](interface.md#snooze) branch does not, and a child waiting for your
   answer is not working. The two switches are independent; `extendAfter`,
   `extendThreshold` and the fallback to `/compact` are shared.
+  For any single live remote Claude session, `^K` → **Auto extend…**
+  ([details](interface.md#auto-extend)) forces `.` for a chosen duration (`1h`–`8h`
+  or `Custom…`), independent of `extend`/`extendParents`, `extendThreshold` and
+  **Auto-compact: off** (never falling back to `/compact` when Auto-compact is
+  off). All auto-extended sessions are also sent to windows11-manager so its
+  dashboard and StreamDock do not highlight them red.
   **Compact before running a plan, from (tokens)** (`beforeRun`, 250000, `0`
   turns it off) — when you [answer yes to a plan](interface.md#compact-before-running-a-plan)
   in Answer and the session holds at least that much context, `/compact` goes
@@ -414,7 +420,8 @@ rest write `~/.config/ccfzf-picker/config.yaml`. Changes apply at once, hotkeys
 included: no restart needed.
 
 Snoozed sessions are not a setting: the picker keeps them next to these files,
-in `snooze.json` (see [Snooze](interface.md#snooze)).
+in `snooze.json` (see [Snooze](interface.md#snooze)). Timed manual auto extends
+live next to it in `auto-extend.json` (see [Auto extend](interface.md#auto-extend)).
 
 **`config.yaml` loses its comments after the first save from the window.** The
 file is rewritten in full, and there is nothing to preserve the notes with. The

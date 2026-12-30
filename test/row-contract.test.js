@@ -24,6 +24,7 @@ const StaleItems = require('../frontend-src/stale-items');
 const SessionWindows = require('../frontend-src/session-windows');
 const SessionTree = require('../frontend-src/session-tree');
 const SessionSnooze = require('../frontend-src/session-snooze');
+const SessionAutoExtend = require('../frontend-src/session-auto-extend');
 
 // Форма — с живого ответа `ccfzf --state` (см. scripts/check-state.js), поля
 // в том же порядке и с теми же именами.
@@ -2130,6 +2131,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
   // разошлась бы с настоящим правилом молча.
   const source = pageFunctions(
     'markToggleId(row)', 'rowKey(session)', 'snoozeOptsFor(row)', 'snoozeBadgeHtml(session, nowSec)',
+    'autoExtendUntilOf(session, nowSec)', 'autoExtendBadgeHtml(session, nowSec)',
     'nameTagsHtml(session, depth)', "sessionNameHtml(session, depth, tail = '', title = '', mark = '', showId = toggles.showId)",
     'sessionItem(session, nowSec)', 'sizeAgeHtml(session, nowSec, shown = toggles)', 'subheadItem(row)',
     'sublistGroupItem(row)', 'subagentItems(session, index, depth, nowSec)', 'dimmedAt(nowSec)',
@@ -2157,6 +2159,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       SessionWindows,
       SessionTree,
       SessionSnooze,
+      SessionAutoExtend,
       StatusGroups: require('../frontend-src/status-groups'),
       SessionLetters: require('../frontend-src/session-letters'),
       SessionSteps: require('../frontend-src/session-steps'),
@@ -2164,6 +2167,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       SessionGroups: Groups,
     },
     snoozeResolved: extra.snoozeResolved || { snoozedIds: new Set(), rootOf: new Map(), untilOf: new Map(), wakeAtOf: new Map() },
+    autoExtendState: extra.autoExtendState || SessionAutoExtend.normalizeAutoExtendState(null),
     sublistCollapsed: extra.sublistCollapsed || {},
     CONFIG: {
       stale: staleConfig,
@@ -4038,6 +4042,47 @@ test('snooze: второй экран меню, команды сохранен�
   assert.ok(custom > 0 && custom < SESSIONS_HTML.indexOf("if (e.key === 'ArrowDown') { e.preventDefault(); moveMenu(1); }"));
   // На заголовке sublist-group контекстное меню не открывается.
   assert.match(SESSIONS_HTML, /session\.kind === 'section' \|\| session\.kind === 'sublist-group'/);
+});
+
+test('auto extend: бейдж оставшегося времени рисуется для ручного срока и не рисуется для автоматического', () => {
+  const until = NOW + 3 * 3600 + 40 * 60;
+  const state = {
+    ok: true,
+    seen: {},
+    sessions: [
+      aggregatorSession({ id: 'ae-manual', title: 'manual', live: true, source: 'remote-host', autoExtend: true }),
+      aggregatorSession({ id: 'ae-auto', title: 'auto-child', live: true, source: 'remote-host', autoExtend: true }),
+    ],
+  };
+  const autoExtendState = SessionAutoExtend.normalizeAutoExtendState({ active: { 'ae-manual': until } });
+  const { items } = renderSessionRows(state, '', { showPaths: true }, null, false, { autoExtendState });
+  const manualRow = items.find(i => i.key === 's:ae-manual');
+  const autoRow = items.find(i => i.key === 's:ae-auto');
+  assert.ok(manualRow.html.includes('class="extend-until"'), manualRow.html);
+  assert.ok(manualRow.html.includes('3h 40m'), manualRow.html);
+  assert.ok(manualRow.html.includes('title="Auto extend until '), manualRow.html);
+  assert.ok(!autoRow.html.includes('class="extend-until"'), 'автоматический родитель-ребёнок метку срока не рисует');
+
+  // В карточках метка тоже рисуется.
+  const { items: cardItems } = renderSessionRows(state, '', { showPaths: true }, null, false, {
+    autoExtendState,
+    cards: true,
+  });
+  const manualCard = cardItems.find(i => i.key === 's:ae-manual');
+  assert.ok(manualCard.html.includes('class="extend-until"'), manualCard.html);
+});
+
+test('auto extend: второй экран меню, команды сохранения и sendWindowSets связаны на странице', () => {
+  assert.match(SESSIONS_HTML, /invoke\('load_auto_extend'\)/);
+  assert.match(SESSIONS_HTML, /invoke\('save_auto_extend'/);
+  assert.match(SESSIONS_HTML, /function renderAutoExtendMenu\(data\)/);
+  assert.match(SESSIONS_HTML, /function openAutoExtendCustom\(\)/);
+  assert.match(SESSIONS_HTML, /actionsList\.querySelector\('#auto-extend-custom-input'\)/);
+  // Ветка custom-ввода стоит раньше стрелок и навигации меню.
+  const custom = SESSIONS_HTML.indexOf("actionsList.querySelector('#auto-extend-custom-input')");
+  assert.ok(custom > 0 && custom < SESSIONS_HTML.indexOf("if (e.key === 'ArrowDown') { e.preventDefault(); moveMenu(1); }"));
+  // sendWindowSets строит rows и при cacheWarnMinutes === 0, если есть autoExtend.
+  assert.match(SESSIONS_HTML, /CONFIG\.cacheWarnMinutes > 0 \|\| wakes\.length > 0 \|\| hideOn \|\| hasAutoExtend/);
 });
 
 // Статус задачи в списке (`taskStatus` из --state, вид - `taskStatusList`).

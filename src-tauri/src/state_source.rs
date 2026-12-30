@@ -413,9 +413,11 @@ fn compact_remote(id: &str, min_idle: i64) -> String {
 }
 
 /// Удалённая команда продления кеша — та же форма, что у `compact_remote`.
-/// Набирается `.`, и текст фиксирован на той стороне.
-fn extend_remote(id: &str, min_idle: i64) -> String {
-    format!("exec $SHELL -ic 'claude-wt session extend {id} --min-idle {min_idle} --json'")
+/// Набирается `.`, и текст фиксирован на той стороне. При `force` добавляется
+/// `--force`, чтобы ручной `Auto extend` работал и при `Auto-compact: off`.
+fn extend_remote(id: &str, min_idle: i64, force: bool) -> String {
+    let force_flag = if force { " --force" } else { "" };
+    format!("exec $SHELL -ic 'claude-wt session extend {id} --min-idle {min_idle}{force_flag} --json'")
 }
 
 /// Послать сессии `/compact` через `claude-wt session compact` на машине
@@ -429,8 +431,8 @@ pub fn run_compact(source: &Source, id: &str, min_idle: i64) -> Result<(Option<i
 }
 
 /// Продлить кеш: `claude-wt session extend`, разбор — `auto_compact::extend_outcome`.
-pub fn run_extend(source: &Source, id: &str, min_idle: i64) -> Result<(Option<i32>, String), String> {
-    run_on_aggregator(source, id, extend_remote(id, min_idle))
+pub fn run_extend(source: &Source, id: &str, min_idle: i64, force: bool) -> Result<(Option<i32>, String), String> {
+    run_on_aggregator(source, id, extend_remote(id, min_idle, force))
 }
 
 /// Общее у двух отправок таймера: проверка id и источника, ssh, склейка вывода.
@@ -1039,18 +1041,28 @@ mod tests {
 
     #[test]
     fn extend_remote_idyot_cherez_interaktivnyy_shell() {
-        let line = extend_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52);
+        let line = extend_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, false);
         assert_eq!(
             line,
             "exec $SHELL -ic 'claude-wt session extend b5a54ce3-a022-4c9a-aa91-e306d75bdc76 --min-idle 52 --json'"
         );
         assert!(!line.contains(';'), "`;` для Windows Terminal — разделитель панелей");
+        assert!(!line.contains("--force"), "автоматический extend без --force");
+
+        let forced = extend_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, true);
+        assert_eq!(
+            forced,
+            "exec $SHELL -ic 'claude-wt session extend b5a54ce3-a022-4c9a-aa91-e306d75bdc76 --min-idle 52 --force --json'"
+        );
+        assert!(!forced.contains(';'), "`;` для Windows Terminal — разделитель панелей");
     }
 
     #[test]
     fn run_extend_ne_hodit_s_krivym_id_i_mestnym_istochnikom() {
-        assert!(run_extend(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 52).is_err());
-        assert!(run_extend(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52).is_err());
+        assert!(run_extend(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 52, false).is_err());
+        assert!(run_extend(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, false).is_err());
+        assert!(run_extend(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 52, true).is_err());
+        assert!(run_extend(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, true).is_err());
     }
 
     #[test]
