@@ -363,7 +363,7 @@ saving from this window keeps them.
     modifiers:
       - name: create-task        # button label, unique
         text: /create-task       # appended after the task, on its own line
-        key: Alt+1               # Alt+letter or digit; Alt+P is taken
+        key: Alt+1               # Alt+letter or digit; Alt+A and Alt+P are taken
         on: true                 # default state
         projects: [home]         # only there (folder name or full path)
         icon: create-task        # create-task, brainstorming, autopilot, autoclose, background, answer

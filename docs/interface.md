@@ -1226,9 +1226,11 @@ reaches such a project.
   checked tasks are not offered. Outside a vault, or when no task matches, `@`
   suggests sessions.
 - The **agent button** — an icon at the right end of the button row — lists
-  **Claude**, **Codex** and **Antigravity**. The list opens upwards over the
-  window and does not change its height; in the lowest window it covers the
-  button row. The choice lasts until the window closes or the task starts;
+  **Claude**, **Codex** and **Antigravity**. **`Alt+A`** cycles through
+  **Claude → Codex → Antigravity** directly without opening the list (keeping
+  focus in the text field); clicking the button still opens the list upwards
+  over the window and does not change its height; in the lowest window it covers
+  the button row. The choice lasts until the window closes or the task starts;
   every opening is Claude again, and the draft does not remember it. The one
   exception is a task that did not start — refused, or not showing up within a
   minute: its agent comes back together with the text. `Esc` closes the list

@@ -177,6 +177,7 @@ test('окно ввода задачи — своим разделом и тол
   const text = section.rows.map(r => `${r.key} — ${r.label}`).join('\n');
   assert.match(text, /Win\+project hotkey — Open the task window/);
   assert.match(text, /Alt\+P — Change the project/);
+  assert.match(text, /Alt\+A — Next agent/);
   assert.match(text, /Alt\+2 — brainstorming/);
   // Без пресетов строк про них нет.
   assert.doesNotMatch(text, /Ctrl\+|Double click/);

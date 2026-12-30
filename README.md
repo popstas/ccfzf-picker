@@ -331,7 +331,7 @@ and a session opens in the terminal of your choice.
   model in `ask.strongModel`, e.g. `fable`, with no backup; without the key it
   does nothing.
   The icon button at the right of the button row picks who gets the task: **Claude**, **Codex** or
-  **Antigravity**; every opening starts with Claude. For Codex and Antigravity
+  **Antigravity** (`Alt+A` cycles through them directly without opening the list); every opening starts with Claude. For Codex and Antigravity
   there is no `answer` toggle. Both use their own model and effort
   settings (`Ctrl+Enter` answers `Model choice is for Claude
   only`), and Codex gets the commands as `$create-task` (`brainstorming` as
