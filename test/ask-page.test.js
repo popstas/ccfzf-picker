@@ -34,7 +34,7 @@ const FUNCTIONS = [
   'askRow', 'askModifiers', 'returnLostTask', 'flushAskDraft', 'saveAskDraftSoon', 'askSeenNames', 'forgetSentTasks',
   'openAsk', 'closeAsk', 'switchAsk', 'onPickerAsk', 'askFailure', 'askSessionName', 'submitAsk', 'askProjects',
   'pickAskProject', 'toggleAskMenu', 'toggleAskModifier', 'askPresets', 'restoreAskToggles', 'applyAskPreset',
-  'askKeydown', 'altModel', 'askAgentModifiers', 'toggleAskAgents', 'pickAskAgent', 'cycleAskAgent',
+  'askKeydown', 'altModel', 'askAgentModifiers', 'askShownModifiers', 'toggleAskAgents', 'pickAskAgent', 'cycleAskAgent',
   'issueName', 'loadSkills', 'loadAskSkills', 'suggestField', 'suggestTyped', 'suggestFor', 'paintSuggest', 'paintAskSkills',
   'insertSuggest', 'suggestKeydown', 'askLiveRows', 'rowsOf', 'requestWindowIcons', 'onPhone',
 ];
@@ -393,6 +393,66 @@ test('answer нет на маке и телефоне, черновик с не�
 
 const enabled = p => Object.keys(p.ctx.askOn).filter(name => p.ctx.askOn[name]);
 const DEFAULT_ON = ['create-task', 'autopilot', 'autoclose'];
+
+/**
+ * Окно с `answersPersistent`: черновик — как оставил прошлый раз. `ask.background`
+ * выключен, чтобы скрытый старт задавала только `answer`.
+ */
+function persistentPage(draft) {
+  const p = page();
+  p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', answersPersistent: true, ask: { background: false } });
+  if (draft) p.ctx.askUi.drafts = { [HOME]: { text: 'дело', ...draft } };
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  return p;
+}
+
+test('answersPersistent: кнопки answer нет, ни в подсказке, ни по Alt+6', () => {
+  const p = persistentPage();
+  const { html, lines } = help(p);
+  assert.doesNotMatch(html, /data-mod="answer"/);
+  assert.match(html, /data-mod="autoclose"/);
+  assert.ok(!lines.includes('Alt+6 — answer'));
+  const six = key('Digit6', { key: '6', altKey: true });
+  p.ctx.askKeydown(six);
+  assert.strictEqual(six.prevented, false);
+  assert.strictEqual(p.ctx.askOn.answer, false);
+});
+
+test('answersPersistent: quick и router по-прежнему прячут старт и просят Answer', async () => {
+  for (const [code, ru] of [['KeyO', 'щ'], ['KeyR', 'к']]) {
+    const p = persistentPage();
+    ctrl(p, code, ru);
+    p.ctx.askKeydown(key('Enter'));
+    await tick();
+    const [sent] = p.calls('new_session');
+    assert.strictEqual(sent.background, true, code);
+    assert.strictEqual(sent.openAnswer, true, code);
+  }
+});
+
+test('answersPersistent: answer берётся из пресета, а не из черновика', async () => {
+  for (const [preset, answer] of [['quick', true], ['default', false]]) {
+    const p = persistentPage({ preset, on: { answer: !answer } });
+    p.ctx.askKeydown(key('Enter'));
+    await tick();
+    const [sent] = p.calls('new_session');
+    assert.strictEqual(sent.openAnswer, answer, preset);
+    assert.strictEqual(Boolean(sent.background), answer, preset);
+  }
+});
+
+test('answersPersistent, включённый при открытом окне, отменяет нажатую answer', async () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  p.type('дело');
+  p.ctx.askKeydown(key('Digit6', { key: '6', altKey: true }));
+  assert.strictEqual(p.ctx.askOn.answer, true);
+  p.ctx.CONFIG = normalizeConfig({ windowHost: 'pc', answersPersistent: true });
+  p.ctx.askKeydown(key('Enter'));
+  await tick();
+  assert.strictEqual(p.calls('new_session')[0].openAnswer, false);
+});
 
 test('Ctrl+O, R, N, F и D выбирают пресет и в русской раскладке, черновик его помнит', () => {
   const p = page();

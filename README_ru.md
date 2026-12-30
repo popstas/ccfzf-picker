@@ -278,7 +278,9 @@
   Переключатели под полем (`Alt+1`…) дописывают команды вроде `/create-task` или
   `/brainstorming`. `/head-session` зовёт только `autopilot`: без него
   `autoclose` дописывает `/session-close autoclose`. С `answer` (`Alt+6`) первый
-  ответ сам открывает окно Answer, не забирая клавиатуру. Пресеты справа разом
+  ответ сам открывает окно Answer, не забирая клавиатуру; при включённой
+  **Keep the window open when nobody is waiting** этой кнопки и её клавиши нет,
+  а решает пресет. Пресеты справа разом
   ставят переключатели, шаблон промпта, модель и effort — `quick` (`Ctrl+O`),
   `router` (`Ctrl+R`), `new-task` (`Ctrl+N`), `full` (`Ctrl+F`), `default`
   (`Ctrl+D`), — а двойной щелчок по пресету запускает задачу; правятся они на
