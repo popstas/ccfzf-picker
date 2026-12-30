@@ -232,25 +232,38 @@
   соседнего пикера (оконный трекер windows11-manager) — пока у неё есть окно
   Windows Terminal. Побочное: поиск идёт по нескольким живым строкам, а не по
   сотням; давнюю сессию находит только `onlyLive: false`.
-- **Отложенные сессии (`snooze.json`) гасятся вместе со всеми потомками, а
-  подсписок `Snoozed` остаётся виден одной строкой и при `hide dimmed`.**
-  Решение Стаса 21.12.2026: отложенная локальная живая сессия и всё её дерево
-  потомков (`resolveSnoozed` через `SessionTree.linkNodes`) считаются `dimmed`
-  (`StaleItems.isStale` и `place_order::Stale`), поэтому их кнопки прячутся
-  при `hide dimmed windows` и пропускаются плиткой — но сигналы (`question` и
-  непросмотренный `review`) продолжают звать, как у обычных `dimmed`. Сам
-  snooze помечает сессию просмотренной (Стас 22.12), так что непросмотренный
-  итог у отложенной — только законченный уже во время срока. В
-  `buildSessionsPayload` при `hideStale` отложенные локальные живые проходят
-  мимо отсева, чтобы свёрнутый подсписок `Snoozed` оставался на виду одной
-  строкой. По истечении срока `snoozed` снимается со всего дерева, а возрастной
-  и compact-`dimmed` (через сдвиг свежести от `wakeAt`) — только с главной
-  сессии, не трогая `minimized` и детей; главная получает жёлтое мигание на
-  панели задач через `wakes: [{ id, at }]` в `claude-cache-warn` (всем
-  трекерам, и без окна сессии на них; в том числе при `cacheWarnMinutes: 0`, TTL `SNOOZE_BLINK_TTL_SEC = 3600`). Ручной
-  `Unsnooze` снимает `snoozed` и `dimmed` без мигания (`blink: false`).
+- **Отложенные сессии (`snooze.json`) гасятся вместе со всеми потомками, убираются из очереди Answer, а
+  подсписок `Snoozed` остаётся виден одной строкой и при `only live` и `hide dimmed`.**
+  Решения Стаса 21.12.2026 и 30.12.2026 (`1a` + `2a`): отложенная локальная живая
+  сессия и всё её дерево живых потомков (`resolveSnoozed` через
+  `SessionTree.linkNodes`; неживые дети snooze не наследуют), а также отложенная
+  непрочитанная самозакрытая сессия (`snoozeState.closed`) убираются из очереди
+  Answer, счётчика трея, строки `N sessions waiting` (`waitsForAnswer` с
+  `snoozed`) и «Ждёт меня» на доске, независимо от `hide dimmed windows`.
+  Отложенные живые считаются `dimmed` (`StaleItems.isStale` и `place_order::Stale`),
+  поэтому их кнопки прячутся при `hide dimmed windows` и пропускаются плиткой.
+  Сам snooze помечает живую сессию просмотренной (Стас 22.12), а закрытую — нет
+  (чтобы не писать `closed-seen.json`). Если живая была ждущей/непрочитанной
+  или отложена из Answer по `s`, в `snooze.json` пишется `returnUnread[id]: true`,
+  и в `wakes` (`claude-cache-warn`) едет `{ id, at, unread: true }`: по истечении
+  срока `advanceSnooze` переносит `unread: true` в `woken[id]` и возвращает id в
+  `expiredLiveUnreadIds` (`advanceSnoozeNow` зовёт `markUnread` в окне списка),
+  а `unsnoozeRow` возвращает живую в непрочитанные без жёлтого мигания. У
+  истёкшей или снятой закрытой запись удаляется без `woken` (`dropSnooze`); при
+  `q` / Mark seen или повторном открытии (`live: true` в `closedSnoozeIds` или
+  `sent` на `resumable`) закрытая снимается из `snooze.json`. В
+  `buildSessionsPayload` при `onlyLive` и `hideStale` отложенные проходят мимо
+  отсева, чтобы свёрнутый подсписок `Snoozed` оставался на виду одной строкой.
+  По истечении срока живой `snoozed` снимается со всего дерева, а возрастной и
+  compact-`dimmed` (через сдвиг свежести от `wakeAt`) — только с главной сессии,
+  не трогая `minimized` и детей; главная получает жёлтое мигание на панели задач
+  через `wakes: [{ id, at, unread?: true }]` в `claude-cache-warn` (всем трекерам,
+  и без окна сессии на них; в том числе при `cacheWarnMinutes: 0`, TTL
+  `SNOOZE_BLINK_TTL_SEC = 3600`). `cache_warn_send` после успеха будит
+  `tray_unread::Wake`, чтобы значок трея и `closed-waiting` обновлялись сразу.
   Очистка закрытых id (`closedIds`) идёт только по чистому ответу без ошибки
-  поллера, а `pruneAfterSec` не меньше максимума из `SNOOZE_BLINK_TTL_SEC` и
+  поллера (для `snoozeState.closed` — наоборот, снимает только ставшие `live`),
+  а `pruneAfterSec` не меньше максимума из `SNOOZE_BLINK_TTL_SEC` и
   `stale.sessionHours`.
 - **Отложенное будит новое событие, а не только срок** (Стас 29.12: что зовёт
   кнопкой, то и будит; `wakeByEvents` в `session-snooze.js`, зовётся из

@@ -46,9 +46,14 @@
 
   /**
    * Привести сырой объект из `snooze.json` к чистой форме
-   * `{ active, woken, snoozedAt?, last? }`; `last` — последний выбранный срок в
-   * секундах, `snoozedAt[id]` — когда отложили (только у id из `active`; нет
-   * записи — событиями не будится, см. `wakeByEvents`).
+   * `{ active, woken, snoozedAt?, closed?, returnUnread?, last? }`:
+   * - `last` — последний выбранный срок в секундах;
+   * - `snoozedAt[id]` — когда отложили (только у id из `active`; нет записи —
+   *   событиями не будится, см. `wakeByEvents`);
+   * - `closed[id]: true` — отложенная непрочитанная самозакрытая сессия (только у id из `active`);
+   * - `returnUnread[id]: true` — живая ждущая/непрочитанная сессия, которую вернуть
+   *   в непрочитанные при пробуждении (только у id из `active`, без `closed[id]`);
+   * - `woken[id].unread?: true` — флаг возврата в непрочитанные для проснувшейся живой.
    *
    * Отбрасываются любые нечисловые, неположительные и невалидные записи: файл
    * живёт на диске и может быть правлен руками или оборван старой версией.
@@ -69,7 +74,11 @@
       for (const [id, entry] of Object.entries(src.woken)) {
         if (typeof id !== 'string' || !id.trim() || Object.prototype.hasOwnProperty.call(active, id)) continue;
         if (entry && typeof entry === 'object' && positiveFinite(entry.at)) {
-          woken[id] = { at: entry.at, blink: entry.blink === true };
+          woken[id] = {
+            at: entry.at,
+            blink: entry.blink === true,
+            ...(entry.unread === true ? { unread: true } : {}),
+          };
         }
       }
     }
@@ -77,6 +86,13 @@
     const snoozedAt = Object.entries(Object(src.snoozedAt))
       .filter(([id, at]) => Object.prototype.hasOwnProperty.call(active, id) && positiveFinite(at));
     if (snoozedAt.length) out.snoozedAt = Object.fromEntries(snoozedAt);
+    const closed = Object.entries(Object(src.closed))
+      .filter(([id, flag]) => Object.prototype.hasOwnProperty.call(active, id) && flag === true);
+    if (closed.length) out.closed = Object.fromEntries(closed);
+    const returnUnread = Object.entries(Object(src.returnUnread))
+      .filter(([id, flag]) => Object.prototype.hasOwnProperty.call(active, id)
+        && flag === true && !(out.closed && out.closed[id]));
+    if (returnUnread.length) out.returnUnread = Object.fromEntries(returnUnread);
     if (positiveFinite(src.last)) out.last = src.last;
     return out;
   }
@@ -90,8 +106,11 @@
    * его машина, а `nowSec` — часы пикера, и берётся позднее из двух: отстали
    * часы пикера — увиденное в ответе не будит; устарел ответ — не будит и свой
    * промпт, отправленный перед откладыванием.
+   *
+   * `opts`: `{ closed = false, returnUnread = false }` — при переоткладывании
+   * того же id не указанные явно флаги сохраняются из прошлого состояния.
    */
-  function snoozeSession(state, id, durationSec, nowSec, generatedSec) {
+  function snoozeSession(state, id, durationSec, nowSec, generatedSec, opts = {}) {
     const next = normalizeSnoozeState(state);
     if (typeof id !== 'string' || !id.trim()) return next;
     if (!positiveFinite(durationSec) || typeof nowSec !== 'number' || !Number.isFinite(nowSec) || nowSec < 0) {
@@ -99,36 +118,72 @@
     }
     const until = nowSec + durationSec;
     if (!positiveFinite(until)) return next;
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const isClosed = o.closed !== undefined ? o.closed === true : Boolean(next.closed && next.closed[id]);
+    const wantUnread = !isClosed && (
+      o.returnUnread !== undefined ? o.returnUnread === true : Boolean(next.returnUnread && next.returnUnread[id])
+    );
     next.active[id] = until;
     next.snoozedAt = { ...next.snoozedAt, [id]: Math.max(nowSec, Number(generatedSec) || 0) };
+    if (isClosed) {
+      next.closed = { ...next.closed, [id]: true };
+      if (next.returnUnread) delete next.returnUnread[id];
+    } else {
+      if (next.closed) delete next.closed[id];
+      if (wantUnread) next.returnUnread = { ...next.returnUnread, [id]: true };
+      else if (next.returnUnread) delete next.returnUnread[id];
+    }
     next.last = durationSec;
     delete next.woken[id];
-    return next;
+    return normalizeSnoozeState(next);
   }
 
   /**
-   * Разбудить сессию вручную: снять `active[id]` и записать `woken[id]` с
-   * `blink: false`, чтобы снять `dimmed` с главной сессии без жёлтого мигания.
+   * Полностью убрать `id` из всех словарей snooze без записи в `woken` и без
+   * жёлтого мигания (для `q` / Mark seen закрытой или её повторного открытия).
+   */
+  function dropSnooze(state, id) {
+    const next = normalizeSnoozeState(state);
+    if (typeof id !== 'string' || !id.trim()) return next;
+    delete next.active[id];
+    delete next.woken[id];
+    if (next.snoozedAt) delete next.snoozedAt[id];
+    if (next.closed) delete next.closed[id];
+    if (next.returnUnread) delete next.returnUnread[id];
+    return normalizeSnoozeState(next);
+  }
+
+  /**
+   * Разбудить сессию вручную: для закрытой — полностью убрать (`dropSnooze`,
+   * окна и возрастного `dimmed` у неё нет); для живой — снять `active[id]` и
+   * записать `woken[id]` с `blink: false`, чтобы снять `dimmed` без мигания.
    */
   function unsnoozeSession(state, id, nowSec) {
     const next = normalizeSnoozeState(state);
     if (typeof id !== 'string' || !id.trim()) return next;
+    if (next.closed && next.closed[id]) return dropSnooze(next, id);
     delete next.active[id];
     if (positiveFinite(nowSec)) {
       next.woken[id] = { at: nowSec, blink: false };
     }
-    // Заодно уходит `snoozedAt` снятой записи.
+    // Заодно уходят `snoozedAt` и `returnUnread` снятой записи.
     return normalizeSnoozeState(next);
   }
 
   /**
    * Продвинуть часы snooze до `nowSec`:
-   * - закрытые сессии (`closedIds`) убираются из обоих словарей без пробуждения;
-   * - истёкшие `active[id] <= nowSec` переходят в `woken[id] = { at: until, blink: true }`;
+   * - ушедшие из слежения (`closedIds`) убираются из обоих словарей без пробуждения;
+   * - истёкшие `closed`-записи (`active[id] <= nowSec`) убираются без `woken` и
+   *   возвращаются в `expiredClosedIds`;
+   * - истёкшие живые `active[id] <= nowSec` переходят в `woken[id] = { at: until, blink: true }`
+   *   (с `unread: true`, если стоял `returnUnread[id]`, и попадают в `expiredLiveUnreadIds`);
    * - старые `woken` (`nowSec - at >= pruneAfterSec`) вычищаются.
    */
   function advanceSnooze(state, nowSec, opts = {}) {
-    const { active, woken, ...rest } = normalizeSnoozeState(state);
+    const norm = normalizeSnoozeState(state);
+    const { active, woken, ...rest } = norm;
+    const closedMap = norm.closed || {};
+    const returnUnreadMap = norm.returnUnread || {};
     const closed = opts && opts.closedIds
       ? (opts.closedIds instanceof Set ? opts.closedIds : new Set(opts.closedIds))
       : null;
@@ -136,6 +191,8 @@
     const now = typeof nowSec === 'number' && Number.isFinite(nowSec) ? nowSec : 0;
 
     let changed = false;
+    const expiredLiveUnreadIds = [];
+    const expiredClosedIds = [];
 
     for (const [id, until] of Object.entries(active)) {
       if (closed && closed.has(id)) {
@@ -145,7 +202,13 @@
       }
       if (now > 0 && until <= now) {
         delete active[id];
-        woken[id] = { at: until, blink: true };
+        if (closedMap[id]) {
+          expiredClosedIds.push(id);
+        } else {
+          const wasReturnUnread = returnUnreadMap[id] === true;
+          woken[id] = { at: until, blink: true, ...(wasReturnUnread ? { unread: true } : {}) };
+          if (wasReturnUnread) expiredLiveUnreadIds.push(id);
+        }
         changed = true;
       }
     }
@@ -162,7 +225,12 @@
       }
     }
 
-    return { state: normalizeSnoozeState({ active, woken, ...rest }), changed };
+    return {
+      state: normalizeSnoozeState({ active, woken, ...rest }),
+      changed,
+      expiredLiveUnreadIds,
+      expiredClosedIds,
+    };
   }
 
   /**
@@ -203,8 +271,10 @@
     for (const node of treeApi.linkNodes(rows)) {
       for (const agent of agents.get(node.row.id) || []) {
         for (let cur = node; cur; cur = cur.parent) {
-          const at = since[cur.row.id];
-          if (at && wakeEventAt(agent, cur === node) > at) woke.add(cur.row.id);
+          const curId = cur.row.id;
+          if (next.closed && next.closed[curId]) continue;
+          const at = since[curId];
+          if (at && wakeEventAt(agent, cur === node) > at) woke.add(curId);
         }
       }
     }
@@ -261,6 +331,9 @@
     for (const node of nodes) {
       const id = node && node.row && typeof node.row.id === 'string' ? node.row.id : '';
       if (!id) continue;
+      // Закрытые строки не наследуют snooze живого head-предка: в Snoozed попадают
+      // только закрытые, отложенные напрямую (засеяны выше).
+      if (node.row.live === false) continue;
       let topRoot = '';
       let maxUntil = 0;
       for (let cur = node; cur; cur = cur.parent) {
@@ -282,7 +355,7 @@
   }
 
   /**
-   * Сроки пробуждения для `claude-cache-warn` (`wakes: [{ id, at }]`):
+   * Сроки пробуждения для `claude-cache-warn` (`wakes: [{ id, at, unread?: true }]`):
    * все активные snooze (`at = until`) и все проснувшиеся с `blink: true` в
    * пределах `SNOOZE_BLINK_TTL_SEC`, отсортировано по `id`.
    */
@@ -291,11 +364,12 @@
     const now = typeof nowSec === 'number' && Number.isFinite(nowSec) ? nowSec : 0;
     const out = [];
     for (const [id, until] of Object.entries(norm.active)) {
-      out.push({ id, at: until });
+      const unread = Boolean(norm.returnUnread && norm.returnUnread[id]);
+      out.push({ id, at: until, ...(unread ? { unread: true } : {}) });
     }
     for (const [id, entry] of Object.entries(norm.woken)) {
       if (entry.blink === true && now < entry.at + SNOOZE_BLINK_TTL_SEC) {
-        out.push({ id, at: entry.at });
+        out.push({ id, at: entry.at, ...(entry.unread === true ? { unread: true } : {}) });
       }
     }
     out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -345,6 +419,7 @@
     parseSnoozeDuration,
     normalizeSnoozeState,
     snoozeSession,
+    dropSnooze,
     unsnoozeSession,
     advanceSnooze,
     wakeByEvents,

@@ -602,6 +602,13 @@
     return { kind: f.kind, text: parts.filter(Boolean).join('\n\n') || 'no text' };
   }
 
+  /** Можно ли отложить кадр (`s`, кнопка на доске): живую всегда, закрытую — только непрочитанную самозакрытую. */
+  function canSnoozeFrame(frame) {
+    if (!frame || frame.loading || !frame.id) return false;
+    if (frame.closed || frame.resumable) return frame.closedUnread === true;
+    return true;
+  }
+
   function onKey(state, raw, all = []) {
     const { key, shift, ctrl } = normKey(raw);
     const notes = notesFor(all, state.frame);
@@ -615,8 +622,10 @@
 
     const frame = state.frame || {};
     // У закрытой сессии окна и процесса нет: закрывать и спрашивать статус нечего. Отвечать —
-    // только на кадре `resumable`: отправка поднимает сессию.
-    const dead = frame.resumable ? ['w', 's', 't'] : frame.closed ? ['w', 's', 't', 'r', 'Enter'] : [];
+    // только на кадре `resumable`: отправка поднимает сессию. Отложить (`s`) можно
+    // только непрочитанную самозакрытую (`closedUnread: true`).
+    const dead = frame.resumable ? ['w', 't'] : frame.closed ? ['w', 't', 'r', 'Enter'] : [];
+    if ((frame.closed || frame.resumable) && !canSnoozeFrame(frame)) dead.push('s');
     if (dead.includes(key)) {
       return { state: { ...state, hint: 'the session is closed' }, handled: true };
     }
@@ -794,7 +803,7 @@
     if (latest && next.kind !== 'none' && contentOf(was) !== contentOf(next)) frame.newer = true;
     if (shut(next) || shut(was)) {
       // Прошлому ответу права последнего не раздаются: только метка.
-      if (latest) for (const k of ['closed', 'resumable', 'readOnly', 'reason', 'notesOk']) frame[k] = next[k];
+      if (latest) for (const k of ['closed', 'resumable', 'readOnly', 'reason', 'notesOk', 'closedUnread']) frame[k] = next[k];
       else if (shut(next)) frame.closed = true;
     }
     return out();
@@ -1460,7 +1469,7 @@
       return prompt && (sent || f.compactOk) ? compactButton(sent) : '';
     };
     const turnHtml = text => markdown(text, pathOf, sessionOf, vault, undefined, compact);
-    const act = closed ? 'q seen · e reopen · ^R refresh' : keysAct(statusKey);
+    const act = closed ? `q seen · e reopen · ${canSnoozeFrame(f) ? 's snooze · ' : ''}^R refresh` : keysAct(statusKey);
     const falseKey = !state.reply && falseCallOf(f) ? ' · Shift+Q false call' : '';
     // Строка под кадром: видно только состояние, клавиши — в подсказке.
     const keysLine = (keys, mark = '') => out.push(`<div class="ans-keys">${mark && `<span>${mark}</span>`}${keysIcon(keys + falseKey)}</div>`);
@@ -1568,7 +1577,7 @@
     return out.join('');
   }
 
-  return { answersArmed, allAnswered, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, compactBeforeRun, COPY_BUTTON, reasonText,
+  return { answersArmed, allAnswered, canSnoozeFrame, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, compactBeforeRun, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter };
 });

@@ -290,10 +290,15 @@
     // просмотренным нечего у строки без записи агента и незачем у той, что уже
     // просмотрена. Оба пункта разом не появляются никогда — это сторожит тест.
     if (row && row.agentUpdated && !row.agentSeen) actions.push({ id: 'seen', label: 'Mark seen' });
-    // Отложить живую локальную сессию на время (второй экран контекстного
-    // меню; `^S` открывает его же). У уже отложенной сначала стоит `Unsnooze`,
-    // затем `Snooze…` для продления срока.
-    if (row && row.id && row.live && !row.windowHost) {
+    // Отложить живую локальную сессию или непрочитанную/уже отложенную закрытую
+    // (второй экран контекстного меню; `^S` открывает его же). Обычная история
+    // и прочитанные закрытые не откладываются. У уже отложенной сначала стоит
+    // `Unsnooze`, затем `Snooze…` для продления срока.
+    const canSnoozeRow = Boolean(row && row.id && (
+      (row.live && !row.windowHost)
+      || (!row.live && ((opts || {}).closedWaiting === true || Number((opts || {}).snoozedUntil) > 0))
+    ));
+    if (canSnoozeRow) {
       if (Number((opts || {}).snoozedUntil) > 0) actions.push({ id: 'unsnooze', label: 'Unsnooze' });
       actions.push({ id: 'snooze', label: 'Snooze…' });
     }
@@ -497,7 +502,8 @@
    * Тихий ход, не-WezTerm и экран диалога строке не видны — тут расхождение
    * остаётся.
    */
-  function waitsForAnswer(row, { includeSeen, dimmed } = {}) {
+  function waitsForAnswer(row, { includeSeen, dimmed, snoozed } = {}) {
+    if (snoozed?.has(row?.id)) return false;
     const unread = row?.agentMarkedUnread === true;
     const ready = row?.agentState === 'review'
       || (row?.agentState === 'idle' && (unread || row.agentEvent === 'attention'));

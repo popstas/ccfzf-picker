@@ -278,7 +278,7 @@ and a session opens in the terminal of your choice.
   where the next question shows up by itself); Tab only browses and leaves it unseen.
   `w` ends a session that is not working (`claude-wt session end` on the aggregator
   machine) and moves on the same way; `e` brings the session's window forward and leaves the panel open;
-  `s` snoozes the session for a chosen time, marks it seen and moves on.
+  `s` snoozes the session for a chosen time and moves on (marks a live session seen and returns it to unread when the snooze ends or on **Unsnooze**; snoozes an unread self-closed session without marking it seen).
   `Shift+Q` is for a session that should not have called you:
   it does what `q` does and saves the message to a file on the aggregator machine
   (`claude-wt session false-call`, needs a recent ccfzf).
@@ -291,8 +291,8 @@ and a session opens in the terminal of your choice.
   Tab moves on and keeps what you typed). A Claude Code, Codex or Antigravity (`agy`) session that closed itself
   (`claude-wt session close --self`) keeps its final summary here, marked
   `closed`, until you press `q` — or not at all if you looked at its
-  window after the summary — for up to 7 days; `e` reopens it, and there is
-  nothing to close or snooze. You can still reply to a closed Claude Code, Codex or `agy` session:
+  window after the summary — for up to 7 days; `e` reopens it, `s` snoozes it
+  without marking it seen, and there is nothing to close. You can still reply to a closed Claude Code, Codex or `agy` session:
   sending starts it again minimized,
   without touching focus, with your answer as its first message (only on its
   latest message; replies starting with `/` are still rejected for Codex and `agy`; a recent windows11-manager). The same goes for a closed session
@@ -303,7 +303,7 @@ and a session opens in the terminal of your choice.
 - **Unread sessions on the tray icon** (Windows) — an orange disc in the lower
   right corner of the icon counts the sessions that wait in answers mode and that
   you have not seen yet (`9+` from ten on), refreshed every five seconds and at
-  once after you send an answer; the tooltip names the number. While there are any, a left click opens Answer on the
+  once after you send an answer or snooze/unsnooze; the tooltip names the number. While there are any, a left click opens Answer on the
   longest-waiting one, and a click again closes it; with none it shows the list.
   Needs windows11-manager on the same machine.
 - **Tray icon colour** — black on a light Windows taskbar and white on a dark
@@ -360,15 +360,25 @@ and a session opens in the terminal of your choice.
   highlight as soon as the mouse leaves it. Running (`active`) sessions are
   skipped with a statusline notice.
 - **Snooze a session** — `Ctrl+S` on the highlighted row, `^K` / right-click →
-  **Snooze…**, or `s` in answers mode puts a live session of this machine aside
-  and marks it seen, for 30m, 1h, 2h, 3h, 4h, 6h, 8h or a custom time (keys: the number of hours, `` ` `` / `ё` for 30m, `c` for custom; a bare number in the custom field is hours),
-  or for the same time as last time (the first row, `s`),
-  child sessions included. It moves into the `Snoozed` sublist, collapsed by
-  default, until the time is up, you pick **Unsnooze**, or something new happens:
-  your prompt, mail, a new question (in it or a child session) or a loud turn end
-  of its own (Claude Code; [details](docs/interface.md#snooze)). On waking by
-  time or by an event, with windows11-manager on this machine, the taskbar button
-  of its window blinks yellow; its HTML dashboard leaves snoozed sessions out.
+  **Snooze…**, or `s` in answers mode puts a live session of this machine or an
+  unread self-closed session aside for 30m, 1h, 2h, 3h, 4h, 6h, 8h or a custom
+  time (keys: the number of hours, `` ` `` / `ё` for 30m, `c` for custom; a bare
+  number in the custom field is hours), or for the same time as last time (the
+  first row, `s`), child sessions included. While snoozed, the session (and
+  children of a snoozed head) leaves the Answer queue, the tray counter,
+  `N sessions waiting` and the `Snoozed` sublist (collapsed by default) holds
+  it, even with `only live` or `hide dimmed`, until the time is up, you pick
+  **Unsnooze**, or something new happens to a live session: your prompt, mail, a
+  new question (in it or a child session) or a loud turn end of its own (Claude
+  Code; [details](docs/interface.md#snooze)). Live sessions are marked seen when
+  snoozed; waiting or unread ones (and any live session snoozed from Answer)
+  return to unread and Answer when the time is up or on **Unsnooze**, while
+  already-seen quiet sessions do not. Unread self-closed sessions stay unread
+  while snoozed and return to `Closed` and Answer on wake or **Unsnooze**
+  (ordinary History and already-seen closed sessions cannot be snoozed). On
+  waking a live session by time or by an event, with windows11-manager on this
+  machine, the taskbar button of its window blinks yellow; its HTML dashboard
+  leaves snoozed sessions out.
 - **To background** — `Ctrl+B` on the highlighted row or `^K` / right-click →
   **To background** (Windows) minimizes the session's window and takes its button
   off the taskbar until the session has something to ask; windows11-manager does

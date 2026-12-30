@@ -52,11 +52,18 @@ test('вид: закрытый Answer и кадр без сессии — id nul
   }
 });
 
-test('вид: sessionClosed — только у кадра закрытой и поднимаемой сессии', () => {
+test('вид: sessionClosed и canSnooze — только у кадра закрытой и поднимаемой сессии', () => {
   for (const f of [{ ...CHOICES, resumable: true }, { kind: 'review', id: 's1', closed: true, readOnly: true }]) {
-    assert.strictEqual(Deck.viewOf(A.initialState(f), {}).sessionClosed, true);
+    const plain = Deck.viewOf(A.initialState(f), {});
+    assert.strictEqual(plain.sessionClosed, true);
+    assert.strictEqual(plain.canSnooze, false);
+    const unread = Deck.viewOf(A.initialState({ ...f, closedUnread: true }), {});
+    assert.strictEqual(unread.sessionClosed, true);
+    assert.strictEqual(unread.canSnooze, true);
   }
-  assert.ok(!('sessionClosed' in Deck.viewOf(A.initialState(CHOICES), {})));
+  const liveView = Deck.viewOf(A.initialState(CHOICES), {});
+  assert.ok(!('sessionClosed' in liveView));
+  assert.ok(!('canSnooze' in liveView));
 });
 
 test('вид: readOnly — только у кадра, на котором отвечать нельзя', () => {

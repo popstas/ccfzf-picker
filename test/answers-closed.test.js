@@ -12,8 +12,10 @@ const AnswersLog = require('../frontend-src/answers-log.js');
 const TaskStatus = require('../frontend-src/task-status.js');
 const keysOf = require('./keys-of');
 const SessionWindows = require('../frontend-src/session-windows.js');
-const { countWaiting } = require('../frontend-src/session-actions.js');
+const SessionActions = require('../frontend-src/session-actions.js');
+const { countWaiting } = SessionActions;
 const SessionGroups = require('../frontend-src/session-groups.js');
+const SessionSnooze = require('../frontend-src/session-snooze.js');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const SESSIONS_HTML = read('sessions.html');
@@ -125,7 +127,7 @@ test('e: строка закрытой открывается обычной д�
 
 const LIVE = { id: 'a', live: true, window: {}, windowHost: '', agentState: 'review', agentSeen: false };
 
-function count(rows, closed) {
+function count(rows, closed, snoozed = []) {
   return run(['waitingNow'], 'waitingNow()', {
     answersHere: () => true,
     lastState: { sessions: [] },
@@ -133,14 +135,16 @@ function count(rows, closed) {
     CONFIG: { answersIncludeSeen: true },
     dimmedSent: new Set(),
     closedIds: new Set(closed),
+    snoozeResolved: { snoozedIds: new Set(snoozed) },
     window: { SessionActions: { countWaiting } },
   });
 }
 
-test('счётчик — живые плюс закрытые', () => {
+test('счётчик — живые плюс закрытые без отложенных', () => {
   assert.strictEqual(count([], ['c1', 'c2']), 2);
   assert.strictEqual(count([LIVE], ['c1', 'c2']), 3);
   assert.strictEqual(count([LIVE], []), 1);
+  assert.strictEqual(count([LIVE], ['c1', 'c2'], ['c1', 'a']), 1);
 });
 
 test('список закрытых приезжает событием: пересборка только на смену, под перетаскиванием — после него', () => {
@@ -158,16 +162,20 @@ test('список закрытых приезжает событием: пер�
 });
 
 // Что `regroup` кладёт в `groups`: настоящие отсевы и группировка, заглушено окружение.
-function regrouped(mode, closed) {
+function regrouped(mode, closed, snoozeState = SessionSnooze.normalizeSnoozeState(null)) {
+  const nowSec = Math.floor(Date.now() / 1000);
   const ctx = {
     ROLE: 'picker',
     shownModeAndQuery: () => ({ mode, query: '' }),
     CONFIG: { onlyLive: true, windowHost: '' },
     toggles: { showAll: false, onlyWindow: false, showDesktop: true, hideStale: true },
-    window: { SessionGroups, SessionWindows },
-    refreshSnoozeResolved: () => {},
+    window: { SessionGroups, SessionWindows, SessionSnooze },
+    snoozeState,
+    refreshSnoozeResolved: () => {
+      ctx.snoozeResolved = SessionSnooze.resolveSnoozed(ctx.lastState.sessions, ctx.snoozeState, nowSec);
+    },
     dimmedAt: () => r => !r.live,
-    snoozeResolved: { snoozedIds: new Set() },
+    snoozeResolved: { snoozedIds: new Set(), rootOf: new Map(), untilOf: new Map(), wakeAtOf: new Map() },
     closedIds: new Set(closed),
     lastState: { sessions: [{ id: 'c1', title: 'demo', cwd: '/p/demo', live: false }] },
     seen: {}, localUnread: {}, sortMode: 'name', order: {}, groups: [], bellMode: null, cards: false, phoneList: () => false,
@@ -175,15 +183,22 @@ function regrouped(mode, closed) {
   };
   run(['groupBy', 'regroup'], 'regroup()', ctx);
   return JSON.parse(JSON.stringify(ctx.groups))
-    .map(g => [g.key, g.sessions.map(s => s.id), (g.closed || []).map(s => s.id)]);
+    .map(g => [g.key, g.sessions.map(s => s.id), (g.closed || []).map(s => s.id), (g.snoozed || []).map(s => s.id)]);
 }
 
-test('закрытая стоит в Closed, после q — в History; префиксы /l, /r, /h как раньше', () => {
-  assert.deepStrictEqual(regrouped('sessions', ['c1']), [['live', [], ['c1']]]);
+test('закрытая стоит в Closed, при snooze — в Snoozed, после q — в History; префиксы /l, /r, /h как раньше', () => {
+  assert.deepStrictEqual(regrouped('sessions', ['c1']), [['live', [], ['c1'], []]]);
+  // Отложенная закрытая переезжает из Closed в Snoozed и переживает onlyLive + hideStale.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const snoozedClosed = SessionSnooze.snoozeSession(null, 'c1', 3600, nowSec, nowSec, { closed: true });
+  assert.deepStrictEqual(regrouped('sessions', ['c1'], snoozedClosed), [['live', [], [], ['c1']]]);
+  assert.deepStrictEqual(regrouped('sessions', [], snoozedClosed), [['live', [], [], ['c1']]]);
+  // Под /l, /r, /h отложенная закрытая остаётся в History (не попадает в local/remote).
+  assert.deepStrictEqual(regrouped('history', [], snoozedClosed), [['past', ['c1'], [], []]]);
   // q прочитал: из очереди ушла — с onlyLive строки нет, в /h она в History.
   assert.deepStrictEqual(regrouped('sessions', []), []);
   for (const mode of ['local', 'remote', 'history']) {
-    assert.deepStrictEqual(regrouped(mode, ['c1']), [['past', ['c1'], []]], mode);
+    assert.deepStrictEqual(regrouped(mode, ['c1']), [['past', ['c1'], [], []]], mode);
   }
 });
 
@@ -449,4 +464,167 @@ test('закрытые agy и codex попадают в Closed (перед Snooz
         { state: { ...resState, hint: 'the session is closed' }, handled: true }, `${vendor}:res:${key}`);
     }
   }
+});
+
+// ── Snooze ответов и закрытых сессий на странице sessions.html ─────────────
+
+function snoozePage(over = {}) {
+  const nowSec = over.nowSec || 1_800_000_000;
+  const log = { saved: 0, seen: [], unread: [], resent: 0, regrouped: 0, notices: [], next: [] };
+  let clockSec = nowSec;
+  const ctx = {
+    ROLE: 'picker',
+    CONFIG: { stale: { sessionHours: 2 }, answersIncludeSeen: true, windowHost: 'nb' },
+    Date: { now: () => clockSec * 1000 },
+    window: { SessionSnooze, SessionActions, SessionWindows, PickerAnswers },
+    snoozeState: SessionSnooze.normalizeSnoozeState(null),
+    snoozeResolved: { snoozedIds: new Set(), rootOf: new Map(), untilOf: new Map(), wakeAtOf: new Map() },
+    closedIds: new Set(),
+    lastState: { generated: nowSec, sessions: [] },
+    rowsOf: state => state.sessions,
+    rows: [],
+    rowKey: r => `s:${r.id}`,
+    answersRow: id => (ctx.lastState.sessions || []).find(r => r.id === id),
+    answersState: null,
+    menuKey: null,
+    menuMainData: null,
+    localUnread: {},
+    seen: {},
+    saveSnoozeState: () => { log.saved++; },
+    scheduleSnoozeTimer: () => {},
+    regroup: () => { log.regrouped++; },
+    resendWindowSets: () => { log.resent++; },
+    showNotice: text => log.notices.push(text),
+    markSeen: async () => {},
+    sendMark: async (cmd, row) => {
+      if (cmd === 'seen_session') log.seen.push(row.id);
+      if (cmd === 'unread_session') log.unread.push(row.id);
+      return '';
+    },
+    markUnread: row => { log.unread.push(row.id); return Promise.resolve(''); },
+    closeMenu: () => {},
+    renderSnoozeMenu: data => { ctx.menuKey = data.key; ctx.menuMainData = data; },
+    sessionName: r => r.label || r.title || r.id,
+    nextAfterSnooze: id => log.next.push(id),
+    ...over,
+  };
+  vm.createContext(ctx);
+  vm.runInContext([
+    'closedSnoozeIds', 'advanceSnoozeNow', 'snoozeRow', 'unsnoozeRow',
+    'markSeenNow', 'seenFromAnswers', 'openAnswersSnooze', 'snoozeFromMenu',
+  ].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  return { ctx, log, setNow: s => { clockSec = s; } };
+}
+
+test('страница: snooze закрытой из Answer и из Closed не зовёт seen_session, возвращается по сроку и Unsnooze (Claude, codex, agy)', () => {
+  for (const vendor of [undefined, 'codex', 'agy']) {
+    const row = { id: `c-${vendor || 'claude'}`, live: false, label: 'done', vendor };
+    const { ctx, log, setNow } = snoozePage({
+      closedIds: new Set([row.id]),
+      lastState: { generated: 1_800_000_000, sessions: [row] },
+      rows: [row],
+      answersState: PickerAnswers.initialState({
+        id: row.id, version: 'v1', name: 'done', kind: 'review', closed: true, closedUnread: true, text: 'ok', waiting: [],
+      }),
+    });
+
+    // Snooze из Answer по s: ставится closed: true, seen_session НЕ зовётся.
+    ctx.openAnswersSnooze(row.id);
+    ctx.snoozeFromMenu(1800);
+    assert.strictEqual(ctx.snoozeState.closed?.[row.id], true, `${vendor}:closed flag`);
+    assert.strictEqual(ctx.snoozeState.returnUnread?.[row.id], undefined, `${vendor}:no returnUnread`);
+    assert.deepStrictEqual(log.seen, [], `${vendor}:closed-seen не тронут`);
+    assert.deepStrictEqual(log.next, [row.id], `${vendor}:nextAfterSnooze`);
+
+    // Пока сессия остаётся !live, closedSnoozeIds НЕ вычищает её из snooze.json.
+    assert.strictEqual(ctx.closedSnoozeIds(ctx.lastState, {}), undefined, `${vendor}:not pruned while dead`);
+
+    // Если сессию открыли заново (live: true), closedSnoozeIds помечает её к снятию.
+    const reopened = { generated: 1_800_000_100, sessions: [{ ...row, live: true }] };
+    assert.deepStrictEqual([...ctx.closedSnoozeIds(reopened, {})], [row.id], `${vendor}:pruned on reopen`);
+
+    // По истечении срока закрытая снимается без woken и resendWindowSets обновляет менеджер.
+    const resentBefore = log.resent;
+    setNow(1_800_001_800);
+    assert.strictEqual(ctx.advanceSnoozeNow(), true, `${vendor}:expired`);
+    assert.strictEqual(ctx.snoozeState.active[row.id], undefined);
+    assert.strictEqual(ctx.snoozeState.woken[row.id], undefined, `${vendor}:no woken/blink`);
+    assert.deepStrictEqual(log.unread, [], `${vendor}:no markUnread for closed`);
+    assert.ok(log.resent > resentBefore, `${vendor}:resendWindowSets`);
+
+    // Snooze из группы Closed списка + ручной Unsnooze.
+    ctx.snoozeRow(row, 3600);
+    assert.strictEqual(ctx.snoozeState.closed?.[row.id], true);
+    assert.deepStrictEqual(log.seen, []);
+    ctx.unsnoozeRow(row);
+    assert.strictEqual(ctx.snoozeState.active[row.id], undefined);
+    assert.strictEqual(ctx.snoozeState.woken[row.id], undefined);
+    assert.deepStrictEqual(log.unread, []);
+  }
+});
+
+test('страница: q (seenFromAnswers) и sent на resumable снимают закрытую из snooze.json', async () => {
+  const row = { id: 'c-agy', live: false, label: 'done', vendor: 'agy' };
+  const { ctx, log } = snoozePage({
+    closedIds: new Set([row.id]),
+    lastState: { generated: 1_800_000_000, sessions: [row] },
+  });
+  ctx.snoozeRow(row, 3600);
+  assert.strictEqual(ctx.snoozeState.closed?.['c-agy'], true);
+
+  ctx.seenFromAnswers('c-agy');
+  assert.strictEqual(ctx.snoozeState.active['c-agy'], undefined);
+  assert.strictEqual(ctx.snoozeState.closed, undefined);
+  assert.deepStrictEqual(log.seen, ['c-agy']);
+
+  // Отправка ответа на отложенную resumable закрытую снимает snooze.
+  const { ctx: sendCtx, waiting, body } = sending({ ...RESUMABLE, id: 'c-codex', closedUnread: true, vendor: 'codex' });
+  let saved = 0;
+  let resent = 0;
+  sendCtx.window.SessionSnooze = SessionSnooze;
+  sendCtx.snoozeState = SessionSnooze.snoozeSession(null, 'c-codex', 3600, 1_800_000_000, 1_800_000_000, { closed: true });
+  sendCtx.saveSnoozeState = () => { saved++; };
+  sendCtx.scheduleSnoozeTimer = () => {};
+  sendCtx.resendWindowSets = () => { resent++; };
+  const done = sendCtx.sendAnswers(body('c-codex'));
+  waiting[0]({ result: 'sent', resumed: true, frame: { id: 'c-codex', kind: 'none', waiting: [] } });
+  await done;
+  assert.strictEqual(sendCtx.snoozeState.active['c-codex'], undefined);
+  assert.strictEqual(sendCtx.snoozeState.closed, undefined);
+  assert.strictEqual(saved, 1);
+  assert.strictEqual(resent, 1);
+});
+
+test('страница: живая ждущая возвращается в unread по сроку и по Unsnooze, спокойная прочитанная — нет', () => {
+  const waitingRow = { id: 'l-wait', live: true, agentState: 'review', agentSeen: false, lastActivity: 100 };
+  const quietRow = { id: 'l-quiet', live: true, agentState: 'review', agentSeen: true, lastActivity: 100 };
+  const { ctx, log, setNow } = snoozePage({
+    lastState: { generated: 1_800_000_000, sessions: [waitingRow, quietRow] },
+  });
+
+  // Ждущая из списка → returnUnread: true, спокойная → без returnUnread.
+  ctx.snoozeRow(waitingRow, 60);
+  ctx.snoozeRow(quietRow, 60);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.snoozeState.returnUnread)), { 'l-wait': true });
+  assert.deepStrictEqual(log.seen, ['l-wait', 'l-quiet']);
+
+  // По истечении срока markUnread зовётся только для l-wait (и в woken[id] стоит unread: true).
+  setNow(1_800_000_060);
+  ctx.advanceSnoozeNow();
+  assert.deepStrictEqual(log.unread, ['l-wait']);
+  assert.strictEqual(ctx.snoozeState.woken['l-wait'].unread, true);
+  assert.strictEqual(ctx.snoozeState.woken['l-quiet'].unread, undefined);
+
+  // Ручной Unsnooze: для ждущей (или отложенной из Answer) зовёт markUnread без мигания, для спокойной — нет.
+  log.unread.length = 0;
+  ctx.snoozeRow(quietRow, 600, { fromAnswers: true });
+  assert.strictEqual(ctx.snoozeState.returnUnread?.['l-quiet'], true, 'из Answer даже прочитанная ставит returnUnread');
+  ctx.unsnoozeRow(quietRow);
+  assert.deepStrictEqual(log.unread, ['l-quiet']);
+  assert.strictEqual(ctx.snoozeState.woken['l-quiet'].blink, false);
+
+  log.unread.length = 0;
+  ctx.snoozeRow(quietRow, 600);
+  ctx.unsnoozeRow(quietRow);
+  assert.deepStrictEqual(log.unread, [], 'спокойная из списка не возвращается в unread');
 });

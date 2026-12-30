@@ -844,6 +844,21 @@ test('«непросмотрено», поставленное руками, с�
   assert.deepStrictEqual(both(marked, { dimmed: new Set(['a']) }), [true, true]);
 });
 
+test('отложенная сессия не ждёт ответа ни в одном статусе (включая question, dialog и agentMarkedUnread)', () => {
+  const snoozed = new Set(['a']);
+  for (const row of [
+    waiting(),
+    waiting({ agentAsks: true }),
+    waiting({ agentState: 'question', agentDialog: true }),
+    waiting({ agentState: 'active', agentDialog: true }),
+    waiting({ agentMarkedUnread: true }),
+    waiting({ agentState: 'idle', agentEvent: 'stop', agentMarkedUnread: true }),
+  ]) {
+    assert.deepStrictEqual(both(row, { snoozed }), [false, false], JSON.stringify(row));
+  }
+  assert.strictEqual(countWaiting([waiting(), waiting({ id: 'b' })], { includeSeen: true, snoozed }), 1);
+});
+
 test('countWaiting считает сессии, а не карточки: окон у сессии бывает несколько', () => {
   const rows = [waiting(), waiting(), waiting({ id: 'b' }), waiting({ id: 'c', agentSeen: true })];
   assert.strictEqual(countWaiting(rows, { includeSeen: true }), 2);
@@ -1076,7 +1091,7 @@ test('окно в фоне — на месте To background стоит From bac
   assert.ok(!availableActions(row, {}, { ...opts, windowHere: false }).some(a => a.id === 'background'));
 });
 
-test('Snooze… и Unsnooze — только у живой локальной сессии сразу после Mark unread / Mark seen', () => {
+test('Snooze… и Unsnooze — у живой локальной и у непрочитанной/отложенной закрытой, но не у обычной History', () => {
   const localLive = { id: 's1', live: true, agentUpdated: 5, agentSeen: true };
   const plain = availableActions(localLive).map(a => a.id);
   assert.strictEqual(plain[plain.indexOf('unread') + 1], 'snooze');
@@ -1090,15 +1105,27 @@ test('Snooze… и Unsnooze — только у живой локальной с
     [{ id: 'unsnooze', label: 'Unsnooze' }, { id: 'snooze', label: 'Snooze…' }],
   );
 
+  // Закрытые из Closed (closedWaiting) и отложенные закрытые (snoozedUntil > 0) — для всех вендоров.
+  for (const vendor of [undefined, 'codex', 'agy']) {
+    const closedRow = { id: 'c1', live: false, vendor };
+    const fromClosed = availableActions(closedRow, {}, { closedWaiting: true }).map(a => a.id);
+    assert.ok(fromClosed.includes('snooze') && !fromClosed.includes('unsnooze'), `closedWaiting ${vendor}`);
+    const fromSnoozed = availableActions(closedRow, {}, { snoozedUntil: 9999 }).map(a => a.id);
+    assert.ok(fromSnoozed.includes('unsnooze') && fromSnoozed.includes('snooze'), `closedSnoozed ${vendor}`);
+    // Обычная History (без closedWaiting и без snoozedUntil) — без snooze/unsnooze.
+    const history = availableActions(closedRow, {}, {}).map(a => a.id);
+    assert.ok(!history.includes('snooze') && !history.includes('unsnooze'), `history ${vendor}`);
+  }
+
   for (const row of [
-    { id: 's1', live: false },
     { id: 's1', live: true, windowHost: 'other-host' },
     { id: '', live: true },
+    { id: '', live: false },
     { kind: 'project', id: '/p', cwd: '/p', live: true },
     { kind: 'zellij', id: 'z1', live: true },
     { kind: 'snapshot', id: 'sn1', live: true },
   ]) {
-    const ids = availableActions(row, {}, { snoozedUntil: 9999 }).map(a => a.id);
+    const ids = availableActions(row, {}, { snoozedUntil: 9999, closedWaiting: true }).map(a => a.id);
     assert.ok(!ids.includes('snooze') && !ids.includes('unsnooze'), JSON.stringify(row));
   }
 });
