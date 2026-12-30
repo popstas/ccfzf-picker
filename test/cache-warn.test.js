@@ -244,3 +244,40 @@ test('строки и wakes зовут один адрес: свой по loopba
   assert.deepStrictEqual(https('nb'), ['127.0.0.1:9722', 'mac:9723']);
   assert.deepStrictEqual(https('mac'), ['nb.example:9722', '127.0.0.1:9723']);
 });
+
+test('autoExtend исключён из sessions и уходит всем трекерам отсортированным без дублей', () => {
+  const sets = cacheWarnSets([
+    row('b', { autoExtend: true }),
+    row('a', { autoExtend: true, sessionWindows: [] }),
+    row('b', { autoExtend: true, sessionWindows: [MAC] }),
+    row('c'),
+  ], STATE, 10, [], 'nb');
+  assert.deepStrictEqual(only(sets).map(s => [s.target.http, s.body]), [
+    ['127.0.0.1:9722', { warnMin: 10, sessions: [{ id: 'c', cacheAt: 100 }], from: 'nb', autoExtend: ['a', 'b'] }],
+    ['mac:9723', { warnMin: 10, sessions: [], from: 'nb', autoExtend: ['a', 'b'] }],
+  ]);
+  // Без autoExtend ключа в теле нет вовсе.
+  const plain = cacheWarnSets([row('c')], STATE, 10);
+  assert.strictEqual('autoExtend' in only(plain)[0].body, false);
+});
+
+test('autoExtend уходит при warnMin 0 и пустых wakes, а при снятии последнего шлёт пустое тело', async () => {
+  const { s, sent } = sender();
+  const sets = cacheWarnSets([
+    row('b', { autoExtend: true, sessionWindows: [] }),
+    row('a', { autoExtend: true }),
+  ], STATE, 0, [], 'nb');
+  assert.deepStrictEqual(only(sets).map(x => x.body), [
+    { warnMin: 0, sessions: [], from: 'nb', autoExtend: ['a', 'b'] },
+    { warnMin: 0, sessions: [], from: 'nb', autoExtend: ['a', 'b'] },
+  ]);
+
+  await s.update(sets);
+  // Сняли последний autoExtend — отправитель шлёт пустое тело без autoExtend каждому трекеру.
+  await s.update(cacheWarnSets([row('a')], STATE, 0, [], 'nb'));
+  assert.strictEqual(sent.length, 4);
+  assert.deepStrictEqual(sent.slice(2).map(x => x.body), [
+    { warnMin: 0, sessions: [], from: 'nb' },
+    { warnMin: 0, sessions: [], from: 'nb' },
+  ]);
+});
