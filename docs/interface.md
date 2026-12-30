@@ -1226,8 +1226,9 @@ reaches such a project.
     effort are not shown and not sent — the agent takes them from its own config,
     and `Ctrl+Enter` / `Ctrl+Shift+Enter` answer `Model choice is for Claude only`;
   - Codex gets the commands of the toggles and of the preset template as
-    `$create-task`, Antigravity as `/create-task`; what you typed yourself is not
-    changed. With Codex the `/` list shows and inserts `$name` too (it still opens
+    `$create-task`, Antigravity as `/create-task`; `brainstorming` is
+    `$superpowers:brainstorming` for Codex, the plugin name it knows the skill by.
+    What you typed yourself is not changed. With Codex the `/` list shows and inserts `$name` too (it still opens
     on `/`), and `@` after such a command offers its list;
   - in the session name, characters other than letters, digits, `-`, `_` and `.`
     become `-` (a folder `My Project` gives `My-Project`).

@@ -333,7 +333,8 @@ and a session opens in the terminal of your choice.
   **Antigravity**; every opening starts with Claude. For Codex and Antigravity
   there is no `answer` toggle and no background start, the model and effort are
   those of their own config (`Ctrl+Enter` answers `Model choice is for Claude
-  only`), and Codex gets the commands as `$create-task`, including the ones
+  only`), and Codex gets the commands as `$create-task` (`brainstorming` as
+  `$superpowers:brainstorming`), including the ones
   picked from the `/` list. Needs a `ccfzf` and a
   windows11-manager of the same release.
   Toggles under the field (`Alt+1`…) append commands such as `/create-task` or

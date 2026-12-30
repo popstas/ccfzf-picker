@@ -10024,7 +10024,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const effort = claude && preset?.effort;
     const background = claude && (CONFIG.ask.background || A.isBackground(modifiers, on));
     const prompt = A.buildPrompt(text, modifiers, on, {
-      prompt: preset?.prompt, background: claude && CONFIG.ask.background, sign: window.Vendors.vendorOf(agent).skillSign,
+      prompt: preset?.prompt, background: claude && CONFIG.ask.background,
+      sign: window.Vendors.vendorOf(agent).skillSign, names: window.Vendors.vendorOf(agent).skillNames,
     });
     const row = askRow(cwd);
     const dir = window.OpenTransport.rowProjectDir(row);

@@ -220,16 +220,17 @@
    * неё начинается; иначе вместо `text` модификатора с `alone` идёт `alone`.
    * `background` — настройка скрытого старта: head по слову прячет своих детей.
    * `sign` — чем агент зовёт скилл (`skillSign` в vendors.js): знак меняется у
-   * команд кнопок и шаблона пресета, набранное человеком не трогается.
+   * команд кнопок и шаблона пресета, набранное человеком не трогается. `names` —
+   * так же про имена (`skillNames`).
    */
-  function buildPrompt(text, modifiers, on, { prompt = '', background = false, sign = '/' } = {}) {
+  function buildPrompt(text, modifiers, on, { prompt = '', background = false, sign = '/', names = {} } = {}) {
     const lines = [];
     const commands = new Map();
     const typed = String(text || '').trim();
     // Функцией: в строке замены `$&` и подобное из текста подставились бы.
     const filled = template => template.replaceAll('<text>', () => typed);
     // Знак — только у команды в начале строки шаблона; `/srv/x` — путь.
-    const signed = template => template.replace(/^\/(?=[^\s/]+(?:\s|$))/gm, () => sign);
+    const signed = template => template.replace(/^\/([^\s/]+)(?=\s|$)/gm, (_, name) => sign + (names[name] || name));
     const task = prompt ? filled(prompt) : typed;
     const active = modifiers.filter(m => on[m.name] && m.text);
     // Невидимый модификатор: сам head-session не зовёт.

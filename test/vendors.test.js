@@ -12,7 +12,7 @@ const MANAGER_HTTP_RS = path.resolve(__dirname, '..', 'src-tauri', 'src', 'manag
 
 test('у каждой записи заполнены все поля, «нет» — явное значение', () => {
   const KEYS = ['id', 'name', 'resume', 'attach', 'takeover', 'reptyr', 'secondProcess',
-    'autoCompact', 'strictState', 'continueItem', 'mark', 'launch', 'skillSign'];
+    'autoCompact', 'strictState', 'continueItem', 'mark', 'launch', 'skillSign', 'skillNames'];
   for (const v of VENDORS) {
     for (const k of KEYS) assert.ok(Object.hasOwn(v, k) && v[k] !== undefined, `${v.id}.${k}`);
     assert.ok(Object.isFrozen(v), `${v.id} заморожена`);
@@ -24,7 +24,7 @@ test('значения таблицы — те, что в спеке', () => {
   const claude = {
     id: 'claude', name: 'Claude', resume: 'claude', attach: true, takeover: true, reptyr: true,
     secondProcess: true, autoCompact: true, strictState: true, continueItem: false, mark: false, launch: false,
-    skillSign: '/',
+    skillSign: '/', skillNames: {},
   };
   const external = {
     resume: 'ccfzf', attach: false, takeover: false, reptyr: false, secondProcess: false,
@@ -32,8 +32,8 @@ test('значения таблицы — те, что в спеке', () => {
   };
   assert.deepStrictEqual(VENDORS.map(v => ({ ...v })), [
     claude,
-    { id: 'codex', name: 'Codex', ...external, skillSign: '$' },
-    { id: 'agy', name: 'Antigravity', ...external, skillSign: '/' },
+    { id: 'codex', name: 'Codex', ...external, skillSign: '$', skillNames: { brainstorming: 'superpowers:brainstorming' } },
+    { id: 'agy', name: 'Antigravity', ...external, skillSign: '/', skillNames: {} },
   ]);
 });
 

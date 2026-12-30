@@ -27,6 +27,7 @@
    * | mark          | метка вендора у имени и слово в стоге поиска            |
    * | launch        | пункт «Open in …», `ccfzf --<id>-new`, `vendor_new`     |
    * | skillSign     | чем агент зовёт скилл: команды окна ask (`buildPrompt`) |
+   * | skillNames    | скиллы, которые у агента зовутся иначе: имя → его имя    |
    *
    * Запись с `launch: true` требует строки в `ROUTES` (manager_http.rs) —
    * сторожит `test/vendors.test.js`.
@@ -46,8 +47,10 @@
       mark: false,
       launch: false,
       skillSign: '/',
+      skillNames: {},
     },
-    external('codex', 'Codex', { launch: true, skillSign: '$' }),
+    // У codex скиллы плагина — только с его именем: на `$brainstorming` вставки нет.
+    external('codex', 'Codex', { launch: true, skillSign: '$', skillNames: { brainstorming: 'superpowers:brainstorming' } }),
     external('agy', 'Antigravity', { launch: true }),
   ].map(Object.freeze);
 
@@ -56,7 +59,7 @@
    * строке и возможностей Claude не имеет. Общая у codex, agy и у вендора,
    * которого пикер ещё не знает.
    */
-  function external(id, name, { launch, skillSign = '/' }) {
+  function external(id, name, { launch, skillSign = '/', skillNames = {} }) {
     return {
       id,
       name,
@@ -71,6 +74,7 @@
       mark: true,
       launch,
       skillSign,
+      skillNames,
     };
   }
 

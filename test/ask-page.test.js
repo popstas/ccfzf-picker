@@ -1624,6 +1624,14 @@ test('codex: команды с $, без модели, effort, background и ans
   });
 });
 
+test('brainstorming у codex — под именем плагина, у agy и Claude — как есть', async () => {
+  for (const [agent, command] of [['codex', '$superpowers:brainstorming'], ['agy', '/brainstorming'], ['claude', '/brainstorming']]) {
+    const p = agentPage(agent);
+    p.ctx.toggleAskModifier('brainstorming');
+    assert.ok((await sentBy(p)).prompt.split('\n').includes(command), agent);
+  }
+});
+
 test('agy: команды как у Claude, но без /head-session background', async () => {
   const sent = await sentBy(agentPage('agy'));
   assert.strictEqual(sent.prompt, 'дело\n\n/create-task\n/head-session autopilot autoclose');
