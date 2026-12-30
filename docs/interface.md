@@ -1003,19 +1003,26 @@ or comment field is open the click does nothing. There is no hotkey for it.
 
 File paths in the same text are links too. A path counts when `pathMap` can
 translate it to this machine: an absolute one under the mapped root (`~/…` is
-that root), or a relative one with a folder and an extension, taken from the
-session's folder. It has to be in inline code or be the target of a
-`[text](path)` link; an absolute one also works as plain text. A `:12` line
-suffix is ignored. Click opens a picture or markdown in the
-[View window](#view-window), another file in PowerToys Peek and a folder in
-Explorer. `Shift`+click opens a file that lies in an Obsidian vault in Obsidian,
-in a new tab: the vault is matched by the last two folders of its path, so a
-local synced copy of the remote vault works, and the picker waits up to 3 s for
-the file to arrive. A missing file says `not found: …`, a file outside every
-vault says so too. Without PowerToys the file's folder opens instead — the file
-is never handed to its default program, because the path comes from the agent's
-text. Masks (`*.png`), paths with `..`, a bare file name, code blocks and the
-text of questions and options are not links.
+that root, and `file:///…` / `file://localhost/…` URIs are mapped the same way),
+a relative one with `../` resolved from the session's folder (including folders
+and extensionless files, as long as there is a real segment after `../`), or a
+relative one with a folder and an extension. Absolute paths and `file:///…`
+URIs work in `[text](path)` links, inline code, and plain text; `../` paths
+work in `[text](path)` links and inline code (not as plain text). An explicit
+`[text](path)` link also accepts relative paths without an extension, strips
+`#fragment`, and decodes `%`-encoding. A `:12` line suffix is ignored. Click
+opens a picture or markdown in the [View window](#view-window), another file in
+PowerToys Peek and a folder in Explorer (`file:///…` links never go to the
+browser / `open_url`). `Shift`+click opens a file that lies in an Obsidian vault
+in Obsidian, in a new tab: the vault is matched by the last two folders of its
+path, so a local synced copy of the remote vault works, and the picker waits up
+to 3 s for the file to arrive. A missing file says `not found: …`, a file
+outside every vault says so too. Without PowerToys the file's folder opens
+instead — the file is never handed to its default program, because the path
+comes from the agent's text. Masks (`*.png`), bare `..`/`../`, plain `a/b` in
+inline code without an extension, a bare file name, paths escaping above
+`pathMap` or root, non-localhost `file://` hosts, code blocks, and the text of
+questions and options are not links.
 
 In a session whose folder is inside an Obsidian vault of this machine,
 `[[Note]]` in the agent's text (`Details` too) is a link as well, shown without
