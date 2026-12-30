@@ -3919,11 +3919,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
     else regroup();
   }
 
-  /** Сколько сессий ждут ответа — по всем строкам ответа, до отсевов списка, плюс закрытые. */
+  /** Сколько сессий ждут ответа — по всем строкам ответа, до отсевов списка, плюс закрытые без отложенных. */
   function waitingNow() {
     if (!answersHere() || !Array.isArray(lastState.sessions)) return 0;
+    const snoozed = snoozeResolved.snoozedIds;
+    let closed = 0;
+    for (const id of closedIds) if (!snoozed.has(id)) closed++;
     return window.SessionActions.countWaiting(rowsOf(lastState),
-      { includeSeen: CONFIG.answersIncludeSeen, dimmed: dimmedSent }) + closedIds.size;
+      { includeSeen: CONFIG.answersIncludeSeen, dimmed: dimmedSent, snoozed }) + closed;
   }
 
   /** Секции текущего режима и раскладки. Один вызов на обе ветки render(). */
@@ -4348,7 +4351,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const nowSec = Math.floor(Date.now() / 1000);
     refreshSnoozeResolved(nowSec);
     const isDimmed = dimmedAt(nowSec);
-    const isSnoozed = row => Boolean(row && row.id && row.live && snoozeResolved.snoozedIds.has(row.id));
+    const isSnoozed = row => Boolean(row && row.id && snoozeResolved.snoozedIds.has(row.id)
+      && (row.live || (shown.mode === 'sessions' && snoozeState.closed?.[row.id])));
     // Под `/l`, `/r`, `/h` группы `Closed` нет: закрытые там в History, как были.
     const isClosed = row => shown.mode === 'sessions' && closedIds.has(row.id);
     const payload = window.SessionGroups.buildSessionsPayload(
@@ -4904,6 +4908,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     const closed = new Set();
     for (const id of tracked) {
+      if (snoozeState.closed?.[id]) {
+        // Отложенную закрытую снимаем, только когда она снова стала живой.
+        if (liveIds.has(id)) closed.add(id);
+        continue;
+      }
       if (liveIds.has(id)) continue;
       if (deadIds.has(id) || liveIds.size > 0) closed.add(id);
     }
@@ -4925,33 +4934,53 @@ const infoBackdrop = document.getElementById('info-backdrop');
     );
     const res = window.SessionSnooze.advanceSnooze(snoozeState, nowSec, { pruneAfterSec, closedIds });
     // До первого ответа строк нет — и событий тоже.
-    const woke = window.SessionSnooze.wakeByEvents(res.state,
-      lastState.sessions ? rowsOf(lastState) : [], lastState.sessions || [], nowSec);
+    const allRows = lastState.sessions ? rowsOf(lastState) : [];
+    const woke = window.SessionSnooze.wakeByEvents(res.state, allRows, lastState.sessions || [], nowSec);
     const changed = res.changed || woke.changed;
+    const expiredLiveUnread = res.expiredLiveUnreadIds || [];
+    const expiredClosed = res.expiredClosedIds || [];
     if (changed) {
       snoozeState = woke.state;
       // Разбуженное сроком и событием пишет только окно списка: три страницы с
       // одним ответом иначе писали бы файл наперебой.
-      if (ROLE === 'picker') saveSnoozeState();
+      if (ROLE === 'picker') {
+        saveSnoozeState();
+        if (expiredLiveUnread.length) {
+          const byId = new Map(allRows.filter(r => r && r.live && r.id).map(r => [r.id, r]));
+          for (const id of expiredLiveUnread) {
+            const row = byId.get(id);
+            if (row) markUnread(row);
+          }
+        }
+      }
     }
     scheduleSnoozeTimer();
-    if (changed && !silent) {
+    if ((changed || expiredClosed.length > 0) && !silent) {
       regroup();
       resendWindowSets();
     }
     return changed;
   }
 
-  function snoozeRow(row, durationSec) {
+  function snoozeRow(row, durationSec, opts = {}) {
     if (!row || !row.id) return;
     const nowSec = Math.floor(Date.now() / 1000);
+    const isClosed = Boolean(opts.closed
+      || (row.live === false && ((typeof closedIds !== 'undefined' && closedIds.has(row.id)) || snoozeState.closed?.[row.id])));
+    const returnUnread = Boolean(!isClosed && (
+      opts.fromAnswers
+      || window.SessionActions?.canAnswerRow?.(row)
+      || row.agentMarkedUnread === true
+      || snoozeState.returnUnread?.[row.id]
+    ));
     snoozeState = window.SessionSnooze.snoozeSession(snoozeState, row.id, durationSec, nowSec,
-      lastState.generated);
+      lastState.generated, { closed: isClosed, returnUnread });
     saveSnoozeState();
     scheduleSnoozeTimer();
-    // Отложенная — просмотрена (Стас 22.12). До regroup: `seen` пишется сразу,
-    // и набор окон уходит уже с отметкой.
-    markSeenNow(row).then((err) => { if (err) showNotice(`Mark seen failed: ${err}`); });
+    // Отложенная живая — просмотрена (Стас 22.12). До regroup: `seen` пишется сразу,
+    // и набор окон уходит уже с отметкой. Закрытую не помечаем: иначе она ляжет в
+    // closed-seen.json и не вернётся после срока или Unsnooze.
+    if (!isClosed) markSeenNow(row).then((err) => { if (err) showNotice(`Mark seen failed: ${err}`); });
     regroup();
     resendWindowSets();
   }
@@ -4961,6 +4990,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const nowSec = Math.floor(Date.now() / 1000);
     const allRows = Array.isArray(lastState.sessions) ? rowsOf(lastState) : [];
     let next = snoozeState;
+    const returnUnreadIds = new Set();
     // Если строка отложена через предка (или несколько уровней предков),
     // снимаем snooze с корневого и всех промежуточных отложенных предков,
     // чтобы сессия гарантированно вернулась из Snoozed.
@@ -4968,14 +4998,25 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const resolved = window.SessionSnooze.resolveSnoozed(allRows, next, nowSec);
       const targetId = resolved.rootOf.get(row.id);
       if (!targetId) {
-        if (guard === 0) next = window.SessionSnooze.unsnoozeSession(next, row.id, nowSec);
+        if (guard === 0) {
+          if (next.returnUnread?.[row.id]) returnUnreadIds.add(row.id);
+          next = window.SessionSnooze.unsnoozeSession(next, row.id, nowSec);
+        }
         break;
       }
+      if (next.returnUnread?.[targetId]) returnUnreadIds.add(targetId);
       next = window.SessionSnooze.unsnoozeSession(next, targetId, nowSec);
     }
     snoozeState = next;
     saveSnoozeState();
     scheduleSnoozeTimer();
+    if (returnUnreadIds.size) {
+      const byId = new Map(allRows.filter(r => r && r.live && r.id).map(r => [r.id, r]));
+      for (const id of returnUnreadIds) {
+        const target = byId.get(id) || (id === row.id && row.live ? row : null);
+        if (target) markUnread(target);
+      }
+    }
     regroup();
     resendWindowSets();
   }
@@ -5233,6 +5274,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function markSeenNow(row) {
     localUnread = { ...localUnread };
     delete localUnread[row.id];
+    if (typeof snoozeState !== 'undefined' && snoozeState.closed?.[row.id]) {
+      snoozeState = window.SessionSnooze.dropSnooze(snoozeState, row.id);
+      saveSnoozeState();
+      scheduleSnoozeTimer();
+      resendWindowSets();
+    }
     markSeen(row.id, Math.floor(Date.now() / 1000)).then(regroup);
     return sendMark('seen_session', row);
   }
@@ -5841,6 +5888,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
       settled?.(reply);
       // До проверок ниже: напечатанное убирается и тогда, когда с кадра ушли.
       if (reply && reply.result === 'sent') {
+        if (typeof snoozeState !== 'undefined' && snoozeState.closed?.[body.id]) {
+          snoozeState = window.SessionSnooze.dropSnooze(snoozeState, body.id);
+          saveSnoozeState();
+          scheduleSnoozeTimer();
+          resendWindowSets();
+        }
         // Без списка такт опроса — 10 с, а точка состояния в шапке ждала бы его.
         invoke('poll_now').catch(() => {});
         answersNotes.set(key, (answersNotes.get(key) || []).filter(n => !sentNotes.includes(n)));
@@ -6974,7 +7027,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function openAnswersSnooze(id) {
     const row = answersRow(id) || { id, label: answersState.frame.name };
-    renderSnoozeMenu({ key: id, id, label: sessionName(row), answers: true });
+    const closed = Boolean(answersState?.frame?.closed || answersState?.frame?.resumable);
+    renderSnoozeMenu({ key: id, id, label: sessionName(row), answers: true, closed });
   }
 
   /**
@@ -8793,7 +8847,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Пункт `Type` — просьба к менеджеру своей машины (`setProjectType`):
       // без дороги до него выбора нет, и пункта тоже.
       projectTypes: managerReachable() ? window.SessionActions.projectTypeChoices(projectRows) : undefined,
-      snoozedUntil: snoozeResolved.untilOf.get(row && row.id) || 0,
+      snoozedUntil: (row && (row.live || snoozeState.closed?.[row.id])) ? (snoozeResolved.untilOf.get(row.id) || 0) : 0,
+      closedWaiting: Boolean(row && !row.live && closedIds.has(row.id)),
       windowHere: rowCanFocus(row),
       inBackground: inBackground(row),
     });
@@ -9429,12 +9484,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   function snoozeFromMenu(durationSec) {
     const key = menuKey;
-    const { id, answers } = menuMainData || {};
+    const { id, answers, closed } = menuMainData || {};
     globalThis.used?.(answers ? 'answers.snooze' : 'snooze');
     closeMenu();
     // Список под открытым экраном мог перестроиться (а в Answer он пуст): нет
     // карточки — строка по id, для которого экран открыт.
-    snoozeRow(rows.find(r => rowKey(r) === key) || (id && (answersRow(id) || { id })), durationSec);
+    snoozeRow(
+      rows.find(r => rowKey(r) === key) || (id && (answersRow(id) || { id })),
+      durationSec,
+      { closed: Boolean(closed), fromAnswers: Boolean(answers) },
+    );
     if (answers) nextAfterSnooze(id);
   }
 

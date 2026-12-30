@@ -2289,8 +2289,19 @@ async fn unread_session(id: String, targets: Vec<Target>) -> Result<(), String> 
 /// слать). Цель одна на вызов: набор у каждого трекера свой, и общего тела на
 /// все цели, как у Mark seen, здесь нет.
 #[tauri::command]
-async fn cache_warn_send(target: Target, body: serde_json::Value) -> Result<(), String> {
-    send_to_target("cache_warn_send", target, body.to_string(), manager_http::cache_warn).await
+async fn cache_warn_send(
+    app: tauri::AppHandle,
+    target: Target,
+    body: serde_json::Value,
+) -> Result<(), String> {
+    let res = send_to_target("cache_warn_send", target, body.to_string(), manager_http::cache_warn).await;
+    // Изменённые `wakes` меняют очередь waiting (живые и закрытые) и счётчик трея.
+    if res.is_ok() {
+        if let Some(wake) = app.try_state::<tray_unread::Wake>() {
+            wake.ring();
+        }
+    }
+    res
 }
 
 /// Одно тело одному трекеру: общий ход команд, у которых цель одна на вызов.
@@ -7580,5 +7591,22 @@ actions:
             );
             assert_eq!(ask.command(), command);
         }
+    }
+
+    /// Успешная отправка `cache_warn_send` (с `wakes` snooze) сразу будит опрос
+    /// трея `tray_unread::Wake`, чтобы счётчик трея и `closed-waiting` не ждали
+    /// пятисекундного такта.
+    #[test]
+    fn cache_warn_send_rings_tray_wake() {
+        let src = include_str!("main.rs");
+        let body = src
+            .split_once("async fn cache_warn_send(")
+            .expect("cache_warn_send пропала")
+            .1
+            .split_once("\n/// ")
+            .expect("конец cache_warn_send не найден")
+            .0;
+        assert!(body.contains("tray_unread::Wake"), "cache_warn_send не берёт Wake");
+        assert!(body.contains("wake.ring()"), "cache_warn_send не будит опрос трея");
     }
 }

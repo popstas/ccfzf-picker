@@ -495,8 +495,11 @@ start, and its **View** button changes that (see [web.md](web.md#picker)).
 
 **`Ctrl+S`** on the highlighted row (the one under the mouse), or **`Snooze…`**
 in the `^K` menu (or a right click), puts a session aside for a while. It is
-offered for live sessions of this machine only; on a session already snoozed it
-sets a new period. In answers mode the key is `s`, for the session on screen.
+offered for live sessions of this machine and for unread self-closed sessions
+(in `Closed` or already in `Snoozed`), not for ordinary History or already-seen
+closed sessions; on a session already snoozed it sets a new period. In answers
+mode the key is `s`, for the session on screen (including unread self-closed
+sessions).
 The second screen lists `30m`, `1h`, `2h`, `3h`, `4h`, `6h` and `8h`, each with
 the time it ends, then `Custom…`. Once you have snoozed something, the first
 row is the last period you chose, such as `18h (last)`, with the key `s` / `ы`:
@@ -507,22 +510,29 @@ time), so `s`, `s` in answers mode puts several sessions aside in a row. Holding
 `Enter` or a click picks one; `Esc`, `←`, `Backspace` or `← Back` returns to the
 menu, or closes the screen when a key opened it.
 
-Snoozing marks the session seen, so its taskbar button can be hidden at once;
+Snoozing marks a live session seen, so its taskbar button can be hidden at once;
 its child sessions are not marked. A turn the agent finishes during the snooze
-is unseen again. Cancelling the screen, `Unsnooze` and waking up leave the mark
-alone.
+is unseen again. Unread self-closed sessions are not marked seen when snoozed,
+so they remain unread until you press `q` or mark them seen. While snoozed, any
+snoozed session (including questions, dialogs, unread closed sessions and
+children of a snoozed head) is removed from the Answer queue, the tray counter,
+`N sessions waiting` and the OpenDeck waiting slot, whether `hide dimmed windows`
+is on or off. Cancelling the screen leaves the mark alone.
 
 `Custom…` turns its row into a text field: type `2h30m`, `2h 30m`, `90m`, `3h` or
 a bare number of hours such as `24` (whole hours and minutes, not zero), the end
 time shows on the right, and `Enter` snoozes. Input that does not parse is highlighted and keeps the menu open; `Esc`
 returns to the list of periods.
 
-A snoozed session and its whole tree of child sessions leave your live sessions
+A snoozed session (its whole tree of child sessions for a live one, or a
+snoozed unread self-closed session) leaves your live sessions or `Closed`
 for the `Snoozed - N` sublist at the end of them (with grouping by project type
 or status, a section of its own). It is collapsed by default, and a non-empty search opens
-it. Snoozed rows are dimmed, so `hide dimmed windows` and tiling skip them,
-while a question or an unseen result still calls for you; `hide dimmed` keeps
-the sublist. Opening a snoozed session does not wake it. The picker does not
+it. Snoozed rows are dimmed, so `hide dimmed windows` and tiling skip them;
+`only live` and `hide dimmed` keep the sublist (under `/l`, `/r` and `/h`,
+closed snoozed sessions stay in History). Opening a snoozed live session does
+not wake it; reopening a snoozed closed session or marking it seen drops its
+snooze. The picker does not
 keep the children of a snoozed session warm
 ([Keep child sessions warm](settings.md)): they are compacted as usual. Nor does
 a snoozed branch keep its parents warm (**Keep parent sessions warm**).
@@ -547,9 +557,15 @@ them, and ccfzf gives no time of your prompt or of a new question. A snoozed
 `agy` session still wakes at the loud end of its own turn; a snoozed Codex
 session waits for the time or `Unsnooze`. Neither wakes a parent's snooze.
 
-**`Unsnooze`** wakes the whole tree at once, silently. When the time runs out
-instead, the tree comes back and the taskbar button of the session you snoozed
-blinks yellow for up to an hour (windows11-manager, a session with a window).
+**`Unsnooze`** wakes the whole tree (or returns a closed session to `Closed` and
+Answer) at once, silently. When the time runs out instead, the tree comes back
+and the taskbar button of a live session you snoozed blinks yellow for up to an
+hour (windows11-manager, a session with a window); a closed session returns to
+`Closed` and Answer without blinking. If a live session was waiting or unread
+when snoozed (or was snoozed with `s` from Answer), waking by timer or
+**`Unsnooze`** returns it to unread, Answer and the tray counter (with a yellow
+blink on timer, silently on `Unsnooze`); an already-seen quiet live session
+snoozed from the list does not return to unread or Answer.
 Its HTML dashboard does not show snoozed sessions at all. Snoozes survive a
 restart of the picker.
 
@@ -932,7 +948,8 @@ show its window, snooze, task status. A press does what the key or the click
 does; holding an option picks it and opens your own answer to that question,
 sending nothing. While a field is open only Enter, Esc, next and previous get
 through; while a screen such as Snooze is open, only Enter and Esc. On a closed
-session the picker marks what it tells the manager, so that a matching
+session the picker marks what it tells the manager (including whether snooze is
+allowed for an unread self-closed session), so that a matching
 windows11-manager leaves off the keys Answer refuses there; a past answer is
 marked the same way, for the task status key. The picker
 tells the manager of its own machine what is on screen — the session, the
@@ -1061,8 +1078,10 @@ version ignores "only raise" and opens a terminal for that session.
 `t` judges or saves the [task status](#task-status) of the session on screen.
 
 `s` puts the session on screen aside: it opens the same list of periods as
-[Snooze](#snooze), with the same keys. Picking one snoozes the session, marks it
-seen and moves to the next waiting one (on the last one the window closes); `Esc`, `←`, `Backspace`, `← Back` or a click outside returns to the same
+[Snooze](#snooze), with the same keys (for live sessions and unread self-closed
+sessions). Picking one snoozes the session (marking a live session seen and
+returning it to unread on wake or `Unsnooze`; leaving an unread closed session
+unseen) and moves to the next waiting one (on the last one the window closes); `Esc`, `←`, `Backspace`, `← Back` or a click outside returns to the same
 answer. `Tab` / `Shift+Tab`
 go to the next / previous waiting session, `Esc` closes the window. What
 happens after sending is a setting (`answersAfterSend`; `Ctrl+Enter` stays
@@ -1124,15 +1143,18 @@ nothing to type in it, and keys work as before.
 A Claude Code, Codex or Antigravity (`agy`) session that closed itself (`claude-wt session close --self`) with
 a final summary stays in Answer until it is read, for up to 7 days. It comes
 after all live sessions, its header says `closed`, and the keys under `?`
-are `q seen · e reopen · ^R refresh · Tab next · Esc close · Shift+Q false call`
-plus the paging keys: `w`, `s` and `t` answer `the session is closed`; so do `r`
-and `Enter` when the session cannot be replied to. `q` marks it read;
+are `q seen · e reopen · s snooze · ^R refresh · Tab next · Esc close · Shift+Q false call`
+plus the paging keys (on an already-seen or ordinary History closed session, `s`
+is omitted and answers `the session is closed`). `w` and `t` answer `the session
+is closed`; so do `r` and `Enter` when the session cannot be replied to. `s`
+snoozes an unread self-closed session without marking it read and moves it from
+`Closed` and Answer to `Snoozed` until the time is up or you pick `Unsnooze`. `q` marks it read (and drops its snooze if it was snoozed);
 so does its window having come to the front after the summary — just showing it
 in Answer does not. `e` reopens it the way `Enter` opens its row in the list, leaving Answer
 open (a
 session that is no longer in the list says so). Reopened, it is an ordinary
-session again. The `N sessions waiting` line of the list counts these sessions
-with the live ones. Sessions closed by a head session, by hand or with `/exit`
+session again (and any closed snooze is dropped). The `N sessions waiting` line of the list counts these sessions
+with the live ones (excluding snoozed ones). Sessions closed by a head session, by hand or with `/exit`
 do not appear in the queue. Needs ccfzf and windows11-manager recent enough to
 report closed sessions; with older ones everything works as before.
 
@@ -1144,9 +1166,11 @@ and without taking focus, and passes the answer as its first message; meanwhile
 the status line says `reopening the session…` (up to 30 seconds): the reply field is
 read only, `e` waits (it would start a second copy), and other sessions can
 still be answered. A failure that arrives after you have moved on names the
-session. The answer counts as sent only when the session confirms it: otherwise
-the text and the chosen options stay, with the reason in the status line. `w`, `s` and
-`t` answer `the session is closed`; the Allow button and **Close task** do not
+session. The answer counts as sent only when the session confirms it (dropping
+any closed snooze): otherwise
+the text and the chosen options stay, with the reason in the status line. `w` and
+`t` answer `the session is closed` (and `s` does on sessions that are not unread
+self-closed); the Allow button and **Close task** do not
 reopen a session, and no task status is detected or set on such a frame. Older
 pages are read only; replies starting with `/` are still rejected by the manager
 for Codex and `agy` (including `resumable` frames), and a reply over 8 KB is
@@ -1157,9 +1181,10 @@ live sessions, right before `Snoozed` (with grouping by project type or status,
 a section of its own), and not in History. It is there only while something is unread, is
 expanded by default and folds like `Snoozed`; `only live`, `only windowed` and
 `hide dimmed` keep it, and a search looks in it too. `Enter` and the row menu
-work as on a History row. After `q` the row leaves the group for History within
-five seconds. The `/l`, `/r` and `/h` prefixes have no `Closed` group: there the
-session is in History.
+work as on a History row, plus `Snooze…` (`^S` / `^K`) to move it into `Snoozed`
+(and `Unsnooze` / `Snooze…` there). After `q` the row leaves the group for
+History within five seconds. The `/l`, `/r` and `/h` prefixes have no `Closed`
+group: there the session is in History.
 
 ## Task window
 

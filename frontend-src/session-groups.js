@@ -222,7 +222,7 @@
   // Кто уходит в подсписки `Closed` и `Snoozed`. Спрашивают и группировка, и
   // отсевы payload: разойдись они, строка отсеялась бы раньше своего подсписка.
   const inClosed = (opts, r) => Boolean(!r.live && opts.isClosed?.(r));
-  const inSnoozed = (opts, r) => Boolean(r.live && !r.windowHost && opts.isSnoozed?.(r));
+  const inSnoozed = (opts, r) => Boolean((r.live ? !r.windowHost : true) && opts.isSnoozed?.(r));
 
   /**
    * Живые сессии — одной группой сверху, остальные — под общим заголовком.
@@ -258,12 +258,13 @@
     const windowless = [];
     const groups = new Map();
     for (const s of sessions) {
+      // Отложенные локальные живые сессии (и их потомки) и отложенные
+      // самозакрытые уходят в `Snoozed` раньше `Closed`, чтобы закрытая сразу
+      // переходила из `Closed` в `Snoozed` без мигания до ответа `closed-waiting`.
+      if (inSnoozed(opts, s)) { snoozed.push(s); continue; }
       // Закрытая с непрочитанным итогом — в `Closed`, а не в History. Живая
       // остаётся среди живых, что бы ни говорила очередь.
       if (inClosed(opts, s)) { closed.push(s); continue; }
-      // Отложенные локальные живые сессии (и их потомки) уходят в подсписок
-      // `Snoozed` внутри `Local sessions` — в том числе если у них нет окна.
-      if (inSnoozed(opts, s)) { snoozed.push(s); continue; }
       // Живая без окна при `onlyWindow` уходит своей группой, а не пропадает
       // (см. `windowlessGroup`).
       if (opts.onlyWindow && s.live && !hasWindow(s)) { windowless.push(s); continue; }
@@ -635,10 +636,10 @@
       // buildSessionList).
       icons: opts.icons,
     });
-    // Закрытые с непрочитанным итогом переживают `onlyLive` и `hide dimmed`:
-    // с настройками по умолчанию группы `Closed` иначе не было бы.
+    // Закрытые с непрочитанным итогом и отложенные закрытые переживают `onlyLive`
+    // и `hide dimmed`: иначе с настройками по умолчанию их не было бы в списке.
     const keptClosed = r => inClosed(opts, r);
-    if (opts.onlyLive) rows = rows.filter(r => r.live || keptClosed(r));
+    if (opts.onlyLive) rows = rows.filter(r => r.live || keptClosed(r) || inSnoozed(opts, r));
     // Историю `onlyWindow` не трогает, и это не поблажка, а определение: окна
     // у закрытой сессии нет и быть не может, так что отсев «покажи то, что
     // сейчас на экране» отвечал ей не «нет», а «нечем ответить». Виден отсев

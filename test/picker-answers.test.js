@@ -1534,3 +1534,42 @@ test('Shift+цифра в русской раскладке берётся по 
   assert.strictEqual(A.keyOfEvent({ code: 'Digit2', key: '"', shiftKey: true }), '2');
   assert.strictEqual(A.keyOfEvent({ code: 'Digit7', key: '?', shiftKey: true }), '?');
 });
+
+test('canSnoozeFrame: живые всегда, закрытые и resumable — только при closedUnread: true', () => {
+  assert.strictEqual(A.canSnoozeFrame(null), false);
+  assert.strictEqual(A.canSnoozeFrame({ id: null, kind: 'none' }), false);
+  assert.strictEqual(A.canSnoozeFrame({ id: 's1', loading: true }), false);
+  assert.strictEqual(A.canSnoozeFrame({ id: 's1', kind: 'review' }), true);
+  assert.strictEqual(A.canSnoozeFrame({ id: 'c1', closed: true }), false);
+  assert.strictEqual(A.canSnoozeFrame({ id: 'c1', closed: true, closedUnread: false }), false);
+  assert.strictEqual(A.canSnoozeFrame({ id: 'c1', closed: true, closedUnread: true }), true);
+  assert.strictEqual(A.canSnoozeFrame({ id: 'c1', resumable: true }), false);
+  assert.strictEqual(A.canSnoozeFrame({ id: 'c1', resumable: true, closedUnread: true }), true);
+});
+
+test('закрытый кадр с closedUnread: true разрешает s и показывает s snooze в подсказке (для всех вендоров)', () => {
+  for (const vendor of [undefined, 'codex', 'agy']) {
+    for (const extra of [{ closed: true, readOnly: true }, { closed: true, resumable: true, notesOk: true }]) {
+      const f = { id: 'c1', version: 'v1', kind: 'review', text: 'Done.', waiting: [], vendor, ...extra, closedUnread: true };
+      const st = A.initialState(f);
+      assert.strictEqual(A.onKey(st, 's').snooze, 'c1', `${vendor}`);
+      assert.strictEqual(A.onKey(st, 'w').state.hint, 'the session is closed', `${vendor}:w`);
+      assert.strictEqual(A.onKey(st, 't').state.hint, 'the session is closed', `${vendor}:t`);
+      assert.ok(keysOf(A.render(st)).includes('q seen · e reopen · s snooze · ^R refresh'), `${vendor}:render`);
+    }
+    // Прочитанная / History закрытая без closedUnread: s по-прежнему запрещена.
+    const hist = A.initialState({ id: 'h1', version: 'v1', kind: 'review', text: 'Old.', closed: true, readOnly: true, vendor });
+    assert.strictEqual(A.onKey(hist, 's').snooze, undefined);
+    assert.strictEqual(A.onKey(hist, 's').state.hint, 'the session is closed');
+    assert.ok(!keysOf(A.render(hist)).includes('s snooze'));
+  }
+});
+
+test('mergeQuiet переносит closedUnread при переходе последнего кадра в закрытый', () => {
+  const live = A.initialState({ id: 'c1', version: 'v1', kind: 'choices', questions: choicesFrame().questions, waiting: [] });
+  const closed = { id: 'c1', version: 'v2', kind: 'review', text: 'Done', closed: true, readOnly: true, reason: 'сессия закрыта', closedUnread: true, waiting: [] };
+  const merged = A.mergeQuiet(live, closed).state.frame;
+  assert.strictEqual(merged.closed, true);
+  assert.strictEqual(merged.closedUnread, true);
+  assert.strictEqual(A.canSnoozeFrame(merged), true);
+});

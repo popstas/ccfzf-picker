@@ -1452,3 +1452,35 @@ test('buildSessionsPayload: Mark seen и Mark unread переносят стро
   assert.deepStrictEqual(keys({ seen: { a: 101 } }), ['status:idle']);
   assert.deepStrictEqual(keys({ seen: { a: 99 }, unread: { a: 200 } }), ['status:you']);
 });
+
+test('отложенная закрытая идёт в Snoozed раньше Closed и переживает onlyLive и hideStale', () => {
+  const res = {
+    ok: true,
+    seen: {},
+    sessions: [
+      { id: 'c-snoozed', title: 'c-snoozed', cwd: '/p/a', live: false, vendor: 'codex' },
+      { id: 'c-wait', title: 'c-wait', cwd: '/p/b', live: false, vendor: 'agy' },
+      { id: 'c-hist', title: 'c-hist', cwd: '/p/c', live: false },
+    ],
+  };
+  // c-snoozed одновременно в isClosed и isSnoozed (гонка до ответа closed-waiting): Snoozed побеждает.
+  const opts = {
+    onlyLive: true,
+    hideStale: true,
+    isDimmed: r => !r.live,
+    isClosed: r => r.id === 'c-snoozed' || r.id === 'c-wait',
+    isSnoozed: r => r.id === 'c-snoozed',
+  };
+  const def = buildSessionsPayload(res, 'name', opts);
+  assert.deepStrictEqual(def.groups.map(g => g.key), ['live']);
+  assert.deepStrictEqual(def.groups[0].closed.map(s => s.id), ['c-wait']);
+  assert.deepStrictEqual(def.groups[0].snoozed.map(s => s.id), ['c-snoozed']);
+
+  for (const groupBy of ['status', 'projectType']) {
+    const grouped = buildSessionsPayload(res, 'name', { ...opts, groupBy });
+    assert.deepStrictEqual(grouped.groups.map(g => [g.key, g.sessions.map(s => s.id)]), [
+      ['closed', ['c-wait']],
+      ['snoozed', ['c-snoozed']],
+    ], groupBy);
+  }
+});

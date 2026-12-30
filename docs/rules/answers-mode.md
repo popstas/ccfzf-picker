@@ -1025,30 +1025,38 @@ windows11-manager, раздел «Контракт».
   sure, pick:». Ключ TypeSafe нигде на странице и в `config.yaml` не остаётся.
   Сторожа — `test/task-status.test.js`, `test/answers-task-status.test.js`,
   `test/settings-task-status.test.js`.
-- **Самозакрытая сессия — кадр `closed` (Стас 26.12).** Список ведёт ccfzf
+- **Самозакрытая сессия — кадр `closed` (Стас 26.12, snooze — 30.12).** Список ведёт ccfzf
   (`self-closed.json`, Claude Code, Codex и `agy`), очередь и «прочитано» —
   windows11-manager: кадр приходит
-  `kind: 'review'`, `readOnly`, `reason: 'сессия закрыта'`, элемент `waiting` —
-  с `closed: true`. Пикер только подписывает: метка и своя строка клавиш, `w`,
-  `s`, `t`, `r`, Enter отвечают `the session is closed` до всякой команды (иначе
-  вышла бы ошибка ssh), `e` без строки в списке окно по id не поднимает.
-  Счётчик `N sessions waiting` = `countWaiting` + число `closed` из опроса трея
-  (`tray_unread::closed_of`, событие `closed-waiting` каждый такт, в нём список
-  id): второго опроса менеджера не заводить. По тому же списку строится группа
-  `Closed` списка (`layouts.md`). Сторож — `test/answers-closed.test.js`.
+  `kind: 'review'`, `readOnly`, `reason: 'сессия закрыта'`, для непрочитанной
+  самозакрытой (в т.ч. уже отложенной) с `closedUnread: true`, элемент `waiting` —
+  с `closed: true`. Пикер подписывает: метка и своя строка клавиш; `w`, `t`, `r`,
+  Enter отвечают `the session is closed` до всякой команды (иначе вышла бы ошибка
+  ssh); `s` разрешена при `canSnoozeFrame(frame)` (`closedUnread === true`, для
+  прочитанной/History отвечает `the session is closed`), `e` без строки в списке
+  окно по id не поднимает. Snooze закрытой не зовёт `markSeenNow` (не пишет
+  `closed-seen.json`), а `q` / Mark seen и `sent` на `resumable` вызывают
+  `dropSnooze`.
+  Счётчик `N sessions waiting` = `countWaiting` (с `snoozed`) + число `closed`
+  из опроса трея без отложенных (`tray_unread::closed_of`, событие
+  `closed-waiting` каждый такт, в нём список id; `cache_warn_send` будит
+  `tray_unread::Wake` сразу при успехе): второго опроса менеджера не заводить.
+  По тому же списку строится группа `Closed` списка (`layouts.md`). Сторож —
+  `test/answers-closed.test.js`.
 - **Кадр `resumable` — отправка поднимает закрытую сессию (Стас 26.12).** Менеджер
   ставит `resumable: true` у последнего пункта закрытой сессии Claude Code,
   Codex или `agy`: тогда нет
   `readOnly` и `reason`, есть `notesOk`, тело `press` прежнее (ответы с `/` в
   начале у Codex и `agy` менеджер по-прежнему отклоняет 400). Отвечают как
-  обычно; `w`, `s`, `t` — `the session is closed`. Что легко сломать:
+  обычно; `w`, `t` — `the session is closed`, `s` — по `canSnoozeFrame(frame)`. Что легко сломать:
   отправка идёт до 30 с и общий `answersBusy` не занимает — сессии в
   `answersReopening`, другим отвечают. `refused` и `unclear` с кадром без поля
   (`none` «сессия запускается») кадр не меняют: набранное и выбор на месте.
   Пока идёт подъём, `e` не открывает (второй процесс той же сессии), поле ответа
   только для чтения. Щит «разрешить» закрытую сессию не поднимает; статус задачи
   на таком кадре не определяют (`canDetect`), и `Close task` нет. Флаг долгого
-  срока едет аргументом команды (`resumable`), а не в теле.
+  срока едет аргументом команды (`resumable`), а не в теле. `mergeQuiet` на
+  последнем ответе переносит и `closedUnread`.
 
 - **Доска OpenDeck в Answer: пикер сообщает вид, нажатия идут путём клавиатуры**
   (Стас 27.12; план — `docs/superpowers/plans/2026-12-27-answer-on-the-deck.md`).
@@ -1062,9 +1070,11 @@ windows11-manager, раздел «Контракт».
   Rust отвечает `0` на чужие, страница (`onDeck`) сверяет `seq` ещё раз —
   версия кадра входит в ключ смены, и «1a» по прежним вопросам не уйдёт.
   Менеджер прежней версии отвечает 404, и пикер молчит.
-  На кадре `closed` или `resumable` в виде есть `sessionClosed: true`, у живой поля
-  нет: по нему менеджер убирает клавиши, которые `onKey` там отклоняет. Прежний
-  менеджер лишнее поле отбрасывает. Так же `readOnly: true` — только на кадре `readOnly`
+  На кадре `closed` или `resumable` в виде есть `sessionClosed: true` и
+  `canSnooze: A.canSnoozeFrame(f)`, у живой полей
+  нет: по ним менеджер убирает клавиши, которые `onKey` там отклоняет (оставляя
+  `snooze` у непрочитанной самозакрытой). Прежний
+  менеджер лишние поля отбрасывает. Так же `readOnly: true` — только на кадре `readOnly`
   (прошлый ответ): там отклоняется `t`. У закрытой самой сессией кадр несёт оба поля.
   Просьбы `{"open": …}` встают на передний план без права от клиента (проба на
   тестовом стенде 27.12); клиенту канала после ответа `read EPIPE` — не ошибка.

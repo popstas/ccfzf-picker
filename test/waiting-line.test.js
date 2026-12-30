@@ -32,14 +32,15 @@ function run(names, call, ctx) {
 
 const WAITING_ROW = { id: 'a', live: true, window: {}, windowHost: '', agentState: 'review', agentSeen: false };
 
-function count({ here, sessions = [], dimmed = new Set(), rows = [WAITING_ROW] }) {
+function count({ here, sessions = [], dimmed = new Set(), rows = [WAITING_ROW], snoozed = new Set(), closed = [] }) {
   return run(['waitingNow'], 'waitingNow()', {
     answersHere: () => here,
     lastState: { sessions },
     rowsOf: () => rows,
     CONFIG: { answersIncludeSeen: true },
     dimmedSent: dimmed,
-    closedIds: new Set(),
+    closedIds: new Set(closed),
+    snoozeResolved: { snoozedIds: snoozed },
     window: { SessionActions: { countWaiting } },
   });
 }
@@ -59,6 +60,17 @@ test('погашенные берутся из того набора, что у�
 
 test('до первого ответа считать нечего', () => {
   assert.strictEqual(count({ here: true, sessions: undefined, rows: [] }), 0);
+});
+
+test('отложенные живые и закрытые не входят в счётчик waitingNow', () => {
+  const question = { ...WAITING_ROW, id: 'q1', agentState: 'question', agentDialog: true };
+  assert.strictEqual(count({ here: true, rows: [WAITING_ROW, question], closed: ['c1', 'c2'] }), 4);
+  assert.strictEqual(count({
+    here: true,
+    rows: [WAITING_ROW, question],
+    closed: ['c1', 'c2'],
+    snoozed: new Set(['q1', 'c1']),
+  }), 2);
 });
 
 test('счёт доходит до секций', () => {

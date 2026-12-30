@@ -6,8 +6,10 @@ const {
   parseSnoozeDuration,
   normalizeSnoozeState,
   snoozeSession,
+  dropSnooze,
   unsnoozeSession,
   advanceSnooze,
+  wakeByEvents,
   resolveSnoozed,
   activeWakes,
   nextDeadlineSec,
@@ -239,4 +241,143 @@ test('formatSnoozeRemaining и formatUntilClock отдают компактны�
   assert.strictEqual(clock, 'until 03:20');
   assert.strictEqual(formatUntilClock(0), '');
   assert.strictEqual(formatUntilClock(NaN), '');
+});
+
+test('normalizeSnoozeState хранит closed, returnUnread (только у active) и woken.unread', () => {
+  const norm = normalizeSnoozeState({
+    active: { live1: NOW + 600, closed1: NOW + 600, live2: NOW + 600 },
+    woken: {
+      w1: { at: NOW - 10, blink: true, unread: true },
+      w2: { at: NOW - 10, blink: true, unread: false },
+      w3: { at: NOW - 10, blink: false, unread: 'yes' },
+    },
+    closed: { closed1: true, orphan: true, live1: false },
+    returnUnread: { live1: true, closed1: true, orphan: true, live2: 'yes' },
+  });
+  assert.deepStrictEqual(norm, {
+    active: { live1: NOW + 600, closed1: NOW + 600, live2: NOW + 600 },
+    woken: {
+      w1: { at: NOW - 10, blink: true, unread: true },
+      w2: { at: NOW - 10, blink: true },
+      w3: { at: NOW - 10, blink: false },
+    },
+    closed: { closed1: true },
+    returnUnread: { live1: true },
+  });
+});
+
+test('snoozeSession поддерживает closed и returnUnread и сохраняет флаги при продлении', () => {
+  const c1 = snoozeSession(null, 'c1', 1800, NOW, NOW, { closed: true, returnUnread: true });
+  assert.deepStrictEqual(c1.closed, { c1: true });
+  assert.ok(!('returnUnread' in c1), 'у closed нет returnUnread');
+
+  // Продление без опций сохраняет флаг closed.
+  const c1ext = snoozeSession(c1, 'c1', 3600, NOW + 60, NOW + 60);
+  assert.deepStrictEqual(c1ext.closed, { c1: true });
+  assert.strictEqual(c1ext.active.c1, NOW + 3660);
+
+  // Живая с returnUnread сохраняет флаг при продлении и снимает при явном false.
+  const l1 = snoozeSession(c1ext, 'l1', 1800, NOW, NOW, { returnUnread: true });
+  assert.deepStrictEqual(l1.returnUnread, { l1: true });
+  const l1ext = snoozeSession(l1, 'l1', 7200, NOW + 10, NOW + 10);
+  assert.deepStrictEqual(l1ext.returnUnread, { l1: true });
+  const l1quiet = snoozeSession(l1ext, 'l1', 3600, NOW + 20, NOW + 20, { returnUnread: false });
+  assert.ok(!('returnUnread' in l1quiet));
+});
+
+test('dropSnooze полностью очищает id без записи в woken, не трогая соседей и last', () => {
+  let s = snoozeSession(null, 'c1', 1800, NOW, NOW, { closed: true });
+  s = snoozeSession(s, 'l1', 3600, NOW, NOW, { returnUnread: true });
+  s = { ...s, woken: { w1: { at: NOW - 5, blink: true, unread: true } } };
+
+  const afterClosed = dropSnooze(s, 'c1');
+  assert.strictEqual(afterClosed.active.c1, undefined);
+  assert.strictEqual(afterClosed.woken.c1, undefined);
+  assert.ok(!('closed' in afterClosed));
+  assert.deepStrictEqual(afterClosed.returnUnread, { l1: true });
+  assert.strictEqual(afterClosed.last, 3600);
+
+  const afterWoken = dropSnooze(afterClosed, 'w1');
+  assert.deepStrictEqual(afterWoken.woken, {});
+  assert.deepStrictEqual(dropSnooze(afterWoken, ''), afterWoken);
+});
+
+test('unsnoozeSession для closed работает как dropSnooze, для живой — тихий woken без returnUnread', () => {
+  let s = snoozeSession(null, 'c1', 1800, NOW, NOW, { closed: true });
+  s = snoozeSession(s, 'l1', 1800, NOW, NOW, { returnUnread: true });
+
+  const afterClosed = unsnoozeSession(s, 'c1', NOW + 10);
+  assert.strictEqual(afterClosed.active.c1, undefined);
+  assert.strictEqual(afterClosed.woken.c1, undefined);
+  assert.ok(!('closed' in afterClosed));
+
+  const afterLive = unsnoozeSession(afterClosed, 'l1', NOW + 20);
+  assert.deepStrictEqual(afterLive.woken, { l1: { at: NOW + 20, blink: false } });
+  assert.ok(!('returnUnread' in afterLive));
+});
+
+test('advanceSnooze различает истёкшие closed, живые returnUnread и спокойные живые', () => {
+  let s = snoozeSession(null, 'closedDue', 60, NOW, NOW, { closed: true });
+  s = snoozeSession(s, 'closedReopened', 600, NOW, NOW, { closed: true });
+  s = snoozeSession(s, 'liveUnreadDue', 60, NOW, NOW, { returnUnread: true });
+  s = snoozeSession(s, 'liveQuietDue', 60, NOW, NOW);
+  s = snoozeSession(s, 'liveFuture', 600, NOW, NOW, { returnUnread: true });
+
+  const res = advanceSnooze(s, NOW + 60, { closedIds: new Set(['closedReopened']) });
+  assert.strictEqual(res.changed, true);
+  assert.deepStrictEqual(res.expiredClosedIds, ['closedDue']);
+  assert.deepStrictEqual(res.expiredLiveUnreadIds, ['liveUnreadDue']);
+  assert.deepStrictEqual(res.state.active, { liveFuture: NOW + 600 });
+  assert.deepStrictEqual(res.state.returnUnread, { liveFuture: true });
+  assert.ok(!('closed' in res.state));
+  assert.deepStrictEqual(res.state.woken, {
+    liveUnreadDue: { at: NOW + 60, blink: true, unread: true },
+    liveQuietDue: { at: NOW + 60, blink: true },
+  });
+});
+
+test('activeWakes передаёт unread: true только для returnUnread и проснувшихся с unread + blink', () => {
+  const state = {
+    active: { a: NOW + 600, b: NOW + 600, c: NOW + 600 },
+    closed: { c: true },
+    returnUnread: { a: true },
+    woken: {
+      d: { at: NOW - 10, blink: true, unread: true },
+      e: { at: NOW - 10, blink: true },
+      f: { at: NOW - 10, blink: false, unread: true },
+    },
+  };
+  assert.deepStrictEqual(activeWakes(state, NOW), [
+    { id: 'a', at: NOW + 600, unread: true },
+    { id: 'b', at: NOW + 600 },
+    { id: 'c', at: NOW + 600 },
+    { id: 'd', at: NOW - 10, unread: true },
+    { id: 'e', at: NOW - 10 },
+  ]);
+});
+
+test('resolveSnoozed: неживые дети живого head не наследуют snooze, но напрямую отложенная закрытая видна', () => {
+  const rows = [
+    { id: 'head', title: 'lead', live: true },
+    { id: 'liveKid', title: 'k1', headId: 'head', live: true },
+    { id: 'deadKid', title: 'k2', headId: 'head', live: false },
+    { id: 'liveGrand', title: 'g1', headId: 'deadKid', live: true },
+    { id: 'closedSnoozed', title: 'c1', live: false },
+  ];
+  const state = {
+    active: { head: NOW + 1800, closedSnoozed: NOW + 1800 },
+    closed: { closedSnoozed: true },
+    woken: {},
+  };
+  const r = resolveSnoozed(rows, state, NOW);
+  assert.deepStrictEqual([...r.snoozedIds].sort(), ['closedSnoozed', 'head', 'liveGrand', 'liveKid']);
+  assert.strictEqual(r.snoozedIds.has('deadKid'), false);
+});
+
+test('wakeByEvents не будит отложенные закрытые сессии', () => {
+  const state = snoozeSession(null, 'c1', 3600, NOW, NOW, { closed: true });
+  const rows = [{ id: 'c1', title: 'c1', live: false }];
+  const res = wakeByEvents(state, rows, [{ id: 'c1', agent: { loudAt: NOW + 60 } }], NOW + 60);
+  assert.strictEqual(res.changed, false);
+  assert.deepStrictEqual(res.state, state);
 });
