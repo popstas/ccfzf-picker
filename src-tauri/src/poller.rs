@@ -260,8 +260,9 @@ fn accept(
     // должна. Битый конфиг — без меток, о нём говорит статуслайн.
     if let Ok(config) = crate::load_config() {
         let snooze = crate::load_json("snooze.json").unwrap_or_default();
+        let auto_extend = crate::load_json("auto-extend.json").unwrap_or_default();
         let now = crate::auto_compact::now_sec();
-        crate::auto_compact::mark_extend(&mut state, &config, &snooze, now);
+        crate::auto_compact::mark_extend(&mut state, &config, &snooze, &auto_extend, now);
         crate::place_order::mark_working_below(&mut state, &config, &snooze, now);
     }
     let print = stamped_print(&fp, &state);
@@ -328,6 +329,9 @@ enum Signal {
     /// Обновлён дедлайн snooze: перезапустить сон с секундным нарезанием,
     /// не ломая расписание опросов и не запуская лишний ssh.
     Snooze,
+    /// Обновлён `auto-extend.json`: пересчитать метки на кэшированном документе
+    /// и отдать окнам сразу, не дожидаясь `MARKS_REFRESH` и без нового ssh.
+    Marks,
     /// Строка потока или его конец (`state_stream.rs`). Расписания не сдвигает.
     Stream(state_stream::Event),
     /// Сменились настройки: потоки закрыть и опросить заново.
@@ -423,6 +427,37 @@ fn publish(app: &tauri::AppHandle, cache: &Mutex<Cache>, sent: &mut Option<Doc>,
     let doc = cache.lock().unwrap().doc.clone();
     let (event, body) = outgoing(sent, doc, force);
     emit_windows(app, event, &body);
+}
+
+/// Пересчитать метки (`autoExtend`, `workingBelow`) на кэшированном документе
+/// после записи `auto-extend.json` и сразу отправить заплатку окнам.
+fn reapply_marks(
+    app: &tauri::AppHandle,
+    cache: &Mutex<Cache>,
+    prev_fingerprint: &Option<String>,
+    sent: &mut Option<Doc>,
+) {
+    let Ok(config) = crate::load_config() else { return };
+    let snooze = crate::load_json("snooze.json").unwrap_or_default();
+    let auto_extend = crate::load_json("auto-extend.json").unwrap_or_default();
+    let now = crate::auto_compact::now_sec();
+    let mut guard = cache.lock().unwrap();
+    let Some(current) = guard.doc.state.as_deref() else { return };
+    let mut state = current.clone();
+    if !guard.doc.generated.is_null() {
+        state["generated"] = guard.doc.generated.clone();
+    }
+    crate::auto_compact::mark_extend(&mut state, &config, &snooze, &auto_extend, now);
+    crate::place_order::mark_working_below(&mut state, &config, &snooze, now);
+    let fp = prev_fingerprint.clone().unwrap_or_else(|| fingerprint(&state));
+    let print = stamped_print(&fp, &state);
+    if guard.print == print {
+        return;
+    }
+    let error = guard.doc.error.clone();
+    guard.put(state, print, error);
+    drop(guard);
+    publish(app, cache, sent, false);
 }
 
 /// Отправитель под мьютексом, а не голый.
@@ -532,6 +567,13 @@ fn check_snooze_due(app: &tauri::AppHandle, snooze_due: &AtomicU64) {
     let _ = app.emit("snooze-due", ());
 }
 
+/// Что случилось внутри `wait_for`, не прерывая сон.
+enum Inside {
+    Tick,
+    Stream(state_stream::Event),
+    Marks,
+}
+
 /// Проспать срок, поглядывая на сигнал трекера и на дедлайн snooze.
 ///
 /// Кусками по `SIGNAL_TICK`, а не одним сном: у скрытого окна срок доходит до
@@ -540,9 +582,9 @@ fn check_snooze_due(app: &tauri::AppHandle, snooze_due: &AtomicU64) {
 /// фон) спим одним куском — лишний системный вызов в секунду там ни за что.
 ///
 /// `streaming` — есть запущенные потоки: тишину в них тоже замечает этот сон.
-/// `on` зовётся на каждом куске (`None`) и на каждую весть потока; `true` —
-/// поток умер, пора проснуться.
-fn wait_for<F: FnMut(Option<state_stream::Event>) -> bool>(
+/// `on` зовётся на каждом куске (`Inside::Tick`), на каждую весть потока и при
+/// обновлении меток (`Inside::Marks`); `true` — поток умер, пора проснуться.
+fn wait_for<F: FnMut(Inside) -> bool>(
     rx: &Receiver<Signal>,
     wait: Duration,
     mut watcher: Option<&mut tracker_signal::Watcher>,
@@ -556,7 +598,7 @@ fn wait_for<F: FnMut(Option<state_stream::Event>) -> bool>(
         // тишину мерили бы по неразобранным строкам и убивали живой поток.
         let queued = rx.try_recv().ok();
         let idle = queued.is_none();
-        if idle && on(None) {
+        if idle && on(Inside::Tick) {
             return Woke::StreamDown;
         }
         let left = deadline.saturating_duration_since(std::time::Instant::now());
@@ -567,8 +609,12 @@ fn wait_for<F: FnMut(Option<state_stream::Event>) -> bool>(
         let slice = if watcher.is_some() || has_snooze || streaming { left.min(SIGNAL_TICK) } else { left };
         match queued.map_or_else(|| rx.recv_timeout(slice), Ok) {
             Ok(Signal::Snooze) => continue,
+            Ok(Signal::Marks) => {
+                on(Inside::Marks);
+                continue;
+            }
             Ok(Signal::Stream(event)) => {
-                if on(Some(event)) {
+                if on(Inside::Stream(event)) {
                     return Woke::StreamDown;
                 }
             }
@@ -775,7 +821,14 @@ impl Poller {
                     |event| {
                         check_snooze_due(&app, &thread_snooze_due);
                         let now = std::time::Instant::now();
-                        let Some(event) = event else { return streams.expire(now) };
+                        let event = match event {
+                            Inside::Tick => return streams.expire(now),
+                            Inside::Marks => {
+                                reapply_marks(&app, &thread_cache, &prev_fingerprint, &mut sent);
+                                return false;
+                            }
+                            Inside::Stream(event) => event,
+                        };
                         let took = streams.take(event, now);
                         // Плановый такт никого не отдаст: местный ждёт своих
                         // десяти секунд, остальные на потоках.
@@ -830,7 +883,7 @@ impl Poller {
                     }
                     Woke::Got(Signal::Nudge) => publish(&app, &thread_cache, &mut sent, true),
                     // Вести потока разбирает `wait_for`.
-                    Woke::Got(Signal::Snooze | Signal::Stream(_)) => {}
+                    Woke::Got(Signal::Snooze | Signal::Marks | Signal::Stream(_)) => {}
                     Woke::Got(Signal::Config) => {
                         streams.reset();
                         polled.clear();
@@ -883,6 +936,11 @@ impl Poller {
         if due > 0 {
             self.signal(Signal::Snooze);
         }
+    }
+
+    /// Пересчитать метки (`autoExtend`, `workingBelow`) на кэшированном документе сразу.
+    pub fn refresh_marks(&self) {
+        self.signal(Signal::Marks);
     }
 
     /// Новые настройки подхватываются следующим тактом: рвать текущий ssh
@@ -1067,7 +1125,7 @@ mod tests {
         tx.send(line()).unwrap();
         let mut order = Vec::new();
         let woke = wait_for(&rx, Duration::ZERO, None, &AtomicU64::new(0), true, |event| {
-            order.push(event.is_some());
+            order.push(matches!(event, Inside::Stream(_)));
             false
         });
         assert!(matches!(woke, Woke::Elapsed));
