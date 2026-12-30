@@ -99,36 +99,104 @@
     return `${base}${base.endsWith(sep) ? '' : sep}${doc.split('/').join(sep)}`;
   }
 
+  /** Применить относительные сегменты к базовым, сворачивая `..`; выход выше базы — null. */
+  function collapseDots(baseSegments, relSegments) {
+    const out = baseSegments.slice();
+    for (const seg of relSegments) {
+      if (!seg) continue;
+      if (seg === '..') {
+        if (!out.length) return null;
+        out.pop();
+      } else {
+        out.push(seg);
+      }
+    }
+    return out;
+  }
+
+  /** Разрешить относительный путь от `basePath`, свернув `..`; выход выше корня — null. */
+  function resolveNormalized(basePath, relPath, isLocal) {
+    const relSegs = relPath.split('/');
+    if (!isLocal) {
+      const baseSegs = basePath.split('/').filter(Boolean);
+      const collapsed = collapseDots(baseSegs, relSegs);
+      return collapsed ? `/${collapsed.join('/')}` : null;
+    }
+    const rootMatch = /^(?:[A-Za-z]:|\\\\[^\\/]+[\\/][^\\/]+)?/.exec(basePath);
+    const root = rootMatch ? rootMatch[0] : '';
+    const sep = separatorFor(basePath);
+    const baseSegs = basePath.slice(root.length).split(/[\\/]+/).filter(Boolean);
+    const collapsed = collapseDots(baseSegs, relSegs);
+    if (!collapsed) return null;
+    if (!root) {
+      const joined = `/${collapsed.join('/')}`;
+      return /^\/[^/]*$/.test(joined) ? null : joined;
+    }
+    if (!collapsed.length) return root.endsWith(':') ? `${root}${sep}` : root;
+    return `${root}${sep}${collapsed.join(sep)}`;
+  }
+
   /**
    * Путь на этой машине для куска текста агента; `null` — это не путь.
    *
-   * Берётся только то, что ошибочным быть почти не может: абсолютный путь
-   * (`~/…` или от корня) либо относительный с каталогом и расширением, без
+   * Берётся абсолютный путь (`file:///…`, `~/…` или от корня), относительный
+   * с `../` (при наличии реального сегмента после `../`), явная markdown-ссылка
+   * (`opts.explicit`) либо относительный путь с каталогом и расширением без
    * пробела в первом каталоге, — иначе ссылкой стала бы команда
-   * (`node scripts/a.mjs`) или дробь. Перевод — тот же, что у спеки и плана.
+   * (`node scripts/a.mjs`) или дробь. Сегменты `..` сворачиваются здесь до
+   * `pathMap`: в Rust уходит чистый абсолютный путь без `.` и `..`.
    */
-  function mapTextPath(raw, row, pathMap) {
-    let p = String(raw || '').replace(/:\d+(?:-\d+)?(?::\d+)?$/, '').replace(/^\.\/(?![\\/])/, '');
+  function mapTextPath(raw, row, pathMap, opts) {
+    let p = String(raw || '');
+    const fileUri = /^file:\/\/(?:localhost)?(\/.*)$/i.exec(p);
+    if (fileUri) p = fileUri[1];
+    // Снятие `#fragment` до decodeURIComponent сохраняет `%23` как часть имени файла.
+    if (fileUri || opts?.explicit) {
+      p = p.replace(/#.*$/, '');
+      try { p = decodeURIComponent(p); } catch {}
+    }
+    p = p.replace(/:\d+(?:-\d+)?(?::\d+)?$/, '').replace(/^\.\/(?![\\/])/, '');
+    if (!p) return null;
     // Два разделителя в начале — UNC: на Windows проверка «есть ли файл» пошла
     // бы по сети на хост, названный агентом. Отсекается только сырой текст:
     // корень pathMap сам бывает UNC.
     if (/^[\\/]{2}/.test(p)) return null;
-    // Маски, управляющие символы, схемы (и буква диска), аргументы команды и
-    // сегменты из точек и пробелов: `..` спека исключает, а `a.bat\.` Win32
-    // читает как сам `a.bat`. Разделители — оба: перевод отдаёт windows-путь.
-    if (/[<>|*?"{}\u0000-\u001f\u007f]|:\/\/|^[A-Za-z][\w+.-]*:|(?:^|[\\/])[. ]+(?:[\\/]|$)|\s(?:-\S|~?\/)/.test(p)) return null;
+    // Маски, управляющие символы, обратные слэши, схемы (и буква диска),
+    // аргументы команды и сегменты из точек и пробелов кроме точного `..`:
+    // `a.bat/.` Win32 читает как сам `a.bat`.
+    if (/[<>|*?"{}\u0000-\u001f\u007f\\]|:\/\/|^[A-Za-z][\w+.-]*:|\s(?:-\S|~?\/)/.test(p)) return null;
+    if (p.split('/').some(seg => seg !== '..' && /^[. ]+$/.test(seg))) return null;
     if (p.startsWith('~/')) {
       // shortcut: ~ = pathMap.remote, пока домашний каталог не приходит из ccfzf.
       const remote = (pathMap || {}).remote;
       if (String((row || {}).source || '') === 'local' || !remote) return null;
       p = `${remote.replace(/\/+$/, '')}${p.slice(1)}`;
     }
-    // Один сегмент от корня — слэш-команда (`/help`), а не файл: у местной
-    // строки путь проходит как есть, и ссылкой стала бы каждая.
-    if (/^\/[^/]*$/.test(p)) return null;
-    if (p.startsWith('/')) return row ? mapRowDoc(row, p, pathMap) : mapPath(p, pathMap);
-    if (!/^[^\s/]+\/.*\.[A-Za-z]\w{0,7}$/.test(p)) return null;
-    return mapRowDoc(row, p, pathMap);
+    if (p.startsWith('/')) {
+      const collapsed = collapseDots([], p.split('/'));
+      if (!collapsed) return null;
+      const resolved = `/${collapsed.join('/')}`;
+      // Один сегмент от корня — слэш-команда (`/help`), а не файл: у местной
+      // строки путь проходит как есть, и ссылкой стала бы каждая.
+      if (/^\/[^/]*$/.test(resolved)) return null;
+      return row ? mapRowDoc(row, resolved, pathMap) : mapPath(resolved, pathMap);
+    }
+    const cwd = (row || {}).cwd;
+    if (typeof cwd !== 'string' || !cwd) return null;
+    if (!opts?.explicit) {
+      if (/^\.\.\//.test(p)) {
+        if (!/^(?:\.\.\/)+[^\s/]/.test(p)) return null;
+        if (!p.split('/').some(seg => seg && seg !== '..')) return null;
+      } else if (!/^[^\s/]+\/.*\.[A-Za-z]\w{0,7}$/.test(p)) {
+        return null;
+      }
+    }
+    if (String((row || {}).source || '') === 'local') {
+      return resolveNormalized(cwd, p, true);
+    }
+    if (!cwd.startsWith('/')) return null;
+    const resolved = resolveNormalized(cwd, p, false);
+    return resolved ? mapPath(resolved, pathMap) : null;
   }
 
   /**

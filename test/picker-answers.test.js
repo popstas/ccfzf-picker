@@ -991,6 +991,58 @@ test('пунктуация перед закрывающим выделение�
   }
 });
 
+test('интеграция с PathMap: ../, explicit и file:///', () => {
+  const { mapTextPath } = require('../frontend-src/path-map');
+  const fs = require('fs');
+  const path = require('path');
+  const row = { cwd: '/home/user/projects/x', source: 'host' };
+  const disk = { remote: '/home/user', local: 'x:' };
+  const mapOf = (raw, explicit) => mapTextPath(raw, row, disk, { explicit });
+  const md = s => A.markdown(s, mapOf);
+
+  // Относительные пути с ../ в ссылке и инлайн-коде (в т.ч. без расширения)
+  assert.ok(md('[текст](../../path)').includes('data-path="x:\\path"'));
+  assert.ok(md('`../../path`').includes('data-path="x:\\path"'));
+  assert.ok(md('[docs](docs/rules)').includes('data-path="x:\\projects\\x\\docs\\rules"'));
+
+  // Голый ../../path и шум в коде — не ссылки (решение 1b и 2a)
+  for (const plain of ['../../path', '`..`', '`../`', '`../..`', '`docs/rules`', '`origin/master`', 'file:~/a.md']) {
+    assert.ok(!md(plain).includes('data-path'), plain);
+  }
+
+  // file:/// и file://localhost/ — в ссылке, коде и голым текстом, только data-path (без data-url)
+  for (const input of [
+    '[tasks.md](file:///home/user/tasks.md#L274-L277)',
+    '`file:///home/user/tasks.md`',
+    'file:///home/user/tasks.md#L10',
+    'FILE://localhost/home/user/tasks.md',
+  ]) {
+    const html = md(input);
+    assert.ok(html.includes('data-path="x:\\tasks.md"'), `${input} → ${html}`);
+    assert.ok(!html.includes('data-url'), `${input} → ${html}`);
+  }
+  for (const input of ['(file:///home/user/a.md).', '**file:///home/user/a.md**']) {
+    const html = md(input);
+    assert.ok(html.includes('data-path="x:\\a.md"'), `${input} → ${html}`);
+    assert.ok(!html.includes('data-url'), `${input} → ${html}`);
+  }
+  const encoded = md('[Отчёт](file:///home/user/Notes/%D0%9E%D1%82%D1%87%D1%91%D1%82%201.md#L274-L277)');
+  assert.ok(encoded.includes('data-path="x:\\Notes\\Отчёт 1.md"'), encoded);
+
+  // Недопустимые file:// остаются некликабельными
+  for (const bad of ['file://evil/share/a.md', 'file:///etc/passwd', '[x](file://evil/share/a.md)', '[x](file:///%2Fevil/share/a.md)']) {
+    const html = md(bad);
+    assert.ok(!html.includes('data-path') && !html.includes('data-url'), `${bad} → ${html}`);
+  }
+
+  // Проверка прокидывания explicit в sessions.html
+  const sessions = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+  assert.ok(
+    sessions.includes('pathOf: (raw, explicit) => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap, { explicit })'),
+    'sessions.html обязан передавать explicit в mapTextPath',
+  );
+});
+
 // Имя открытой сессии в тексте хода: `sessionOf` получает неэкранированное имя без `@`.
 const sessionOf = name => (name === 'co-x' || name === '.kid' ? `id-${name}` : null);
 const sessionLink = (name, label) => `<span class="md-link" data-session="id-${name}" title="focus ${name}">${label}</span>`;

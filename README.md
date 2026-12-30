@@ -182,7 +182,8 @@ and a session opens in the terminal of your choice.
   `/compact` and then the block to the session.
   `http://` and `https://` links in the agent's text (not in questions or
   options) open in your browser on click. A path to a file
-  there (`~/tmp/shot.png`, `docs/notes.md`) that `pathMap` can reach from this
+  there (`~/tmp/shot.png`, `docs/notes.md`, `../../path` in code or
+  `[text](path)`, and `file:///…` links) that `pathMap` can reach from this
   machine opens on click — a picture or markdown in the View window (below),
   another file in PowerToys Peek, a folder in Explorer — and in Obsidian on
   `Shift`+click. In a session of an Obsidian vault, `[[Note]]` in that text is
