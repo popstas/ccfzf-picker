@@ -51,7 +51,7 @@ function page() {
     fitChildStrips: () => {},
     statusDotHtml: Glyph.statusDotHtml, deployNameHtml: Glyph.deployNameHtml,
     sessionName: Glyph.sessionName, escapeHtml: Glyph.escapeHtml, bellMode: 'off',
-    row: { id: 's1', agentContextTokens: 91000, agentCacheAt: 0, promptCount: 2, lastActivity: 0 },
+    row: { id: 's1', agentContextTokens: 91000, agentCacheAt: 0, promptCount: 12, lastActivity: 0 },
     head: '<div class="meta"></div>',
     answersHeadHtml: () => ctx.head,
     taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml,
@@ -87,7 +87,24 @@ test('в шапке кеш, контекст, промпты и возраст �
   const p = page();
   p.ctx.row = { ...p.ctx.row, agentCacheAt: now() - 60, lastActivity: now() - 360 };
   p.ctx.renderAnswers();
-  assert.match(p.meta(), /class="usage".*class="cache.*91k.*class="prompts".*2.*class="age">6m/);
+  assert.match(p.meta(), /class="usage".*class="cache.*91k.*class="prompts">🗨︎12<\/div>.*class="age">6m/);
+});
+
+test('в шапке промпты скрываются ниже showFrom и красятся по CONFIG.prompts', () => {
+  const p = page();
+  p.ctx.row = { ...p.ctx.row, promptCount: 2 };
+  p.ctx.renderAnswers();
+  assert.doesNotMatch(p.meta(), /class="prompts/);
+  p.ctx.row = { ...p.ctx.row, promptCount: 30 };
+  p.ctx.renderAnswers();
+  assert.match(p.meta(), /<div class="prompts warn">🗨︎30<\/div>/);
+  p.ctx.row = { ...p.ctx.row, promptCount: 50 };
+  p.ctx.renderAnswers();
+  assert.match(p.meta(), /<div class="prompts hot">🗨︎50<\/div>/);
+  p.ctx.CONFIG = { prompts: { showFrom: 0, warn: 5, hot: 10 } };
+  p.ctx.row = { ...p.ctx.row, promptCount: 2 };
+  p.ctx.renderAnswers();
+  assert.match(p.meta(), /<div class="prompts">🗨︎2<\/div>/);
 });
 
 test('задача строки списка стоит своей строкой под шапкой; без задачи строки нет', () => {

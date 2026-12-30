@@ -1701,7 +1701,7 @@
     // Поля чужой системы (`os` у поля) не рисуются; значение в файле остаётся.
     const os = window.TerminalPresets.osOf(platform());
     const shown = (def.fields || []).filter(field => !field.os || field.os === os);
-    const body = current === 'columns' ? axesTableHtml() + lettersFieldHtml() + fieldHtml(def.fields[2]) + fieldHtml(def.fields[3])
+    const body = current === 'columns' ? axesTableHtml() + lettersFieldHtml() + def.fields.slice(2).map(fieldHtml).join('')
       : current === 'panels' ? panelsTableHtml()
       : current === 'log' ? logBodyHtml()
       : current === 'general' ? generalBodyHtml(shown)
@@ -2070,7 +2070,7 @@
       // очищается до записи, и после отказа повтор молча ничего не писал.
       const saved = current === 'columns' ? configToFields(config) : null;
       if (current !== 'panels' && (!saved
-        || ['autopilotMark', 'autopilotMarkFor', 'stepStrip', 'letters.keepMinutes'].some(id => String(fields[id]) !== String(saved[id])))) {
+        || PAGES.find(p => p.id === 'columns').fields.map(f => f.id).some(id => String(fields[id]) !== String(saved[id])))) {
         // Проверка до записи: сохранённый пустой sshHost оставил бы человека
         // с пикером, который не работает и не говорит почему.
         const problems = validate(fields, hotkeyDefaults);

@@ -285,7 +285,8 @@ and a session opens in the terminal of your choice.
   (`claude-wt session false-call`, needs a recent ccfzf).
   The keys of the panel are listed under the `?` icon pinned at its top right (right below the header when shown).
   The panel header is the session's list row, with its cache timer, context,
-  message count and age on the right. A dot for each running child session
+  message count (shown from 10, yellow from 30, red from 50 by default —
+  configurable in Settings → Columns) and age on the right. A dot for each running child session
   follows the name (a click raises its window), and a click on the name shows
   the session in the list.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,

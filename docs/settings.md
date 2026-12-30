@@ -72,6 +72,13 @@ a Mac). Tabs on the left, the page on the right.
   `left` — **Left edge**; `right` — **Right edge**; `line` — **Under the step
   line** (250px wide); `bottom` — **Bottom edge**, the default. The `steps`
   checkbox still decides whether the bar is shown at all.
+  **Show prompts from**, **Prompts yellow from** and **Prompts red from**
+  (`prompts.showFrom`, `prompts.warn`, `prompts.hot` in `config.yaml`, defaults
+  `10` / `30` / `50`, integers `0–100000`) control the `prompts` (`🗨︎N`) column
+  in both the list and the Answer header: counts below `showFrom` are hidden
+  (`0` shows every session including `🗨︎0`), `warn` turns the count yellow and
+  `hot` turns it red (`0` disables a highlight step; when both are set, `hot`
+  must be higher than `warn`; `showFrom >= warn` is allowed).
   `task title` (`showTaskTitle` in `ui.json`, off by default) makes the vault
   task the row title, larger than the session name, which moves to the line
   below (compact child rows in the wide view put it at the end of the columns

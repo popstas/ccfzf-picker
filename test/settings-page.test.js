@@ -82,6 +82,7 @@ async function saveUiTab({ onDisk, snapshot, dirty }) {
     dirtyFields: new Set(),
     config: {}, fields: require('../frontend-src/settings-form').configToFields({}),
     configToFields: require('../frontend-src/settings-form').configToFields,
+    PAGES: require('../frontend-src/settings-form').PAGES,
     renderPage: () => {},
   };
   vm.createContext(ctx);
@@ -126,7 +127,7 @@ test('счёт сообщений подписан в настройках те�
   // сверив две страницы. Поведением не поймать вовсе: обе половинки по
   // отдельности рисуются верно.
   const { promptsHtml } = require('../frontend-src/session-glyph');
-  const inRow = promptsHtml({ promptCount: 7 }).replace(/^.*"prompts">/, '').replace(/7<\/div>$/, '');
+  const inRow = promptsHtml({ promptCount: 7 }, true, { showFrom: 0 }).replace(/^.*"prompts">/, '').replace(/7<\/div>$/, '');
   assert.strictEqual(columnIcon('showPrompts'), inRow);
 });
 
@@ -1712,13 +1713,13 @@ test('autopilotMark — поле вкладки Columns, с Window popup ушл�
 test('сохранение вкладки Columns: autopilotMark — в config.yaml, оси — в ui.json', async () => {
   const calls = [];
   const status = { className: '', textContent: '' };
-  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const { PAGES, configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
   let config = { autopilotMark: 'always' };
   const fields = { ...configToFields(config), autopilotMark: 'never' };
   const snapshot = defaults();
   snapshot.toggles.showAge = { ...snapshot.toggles.showAge, answer: false };
   const ctx = {
-    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    window: { UiState }, PAGES, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
     document: { getElementById: () => status, documentElement: { dataset: {} } },
     invoke: (cmd, args) => {
       calls.push({ cmd, args });
@@ -1788,16 +1789,16 @@ test('autopilotMarkFor — третье поле Columns, рисуется по�
   const { PAGES } = require('../frontend-src/settings-form');
   assert.strictEqual(PAGES.find(p => p.id === 'columns').fields[2].id, 'autopilotMarkFor');
   assert.match(SETTINGS_HTML,
-    /axesTableHtml\(\) \+ lettersFieldHtml\(\)\s*\+ fieldHtml\(def\.fields\[2\]\)/);
+    /axesTableHtml\(\) \+ lettersFieldHtml\(\)\s*\+ def\.fields\.slice\(2\)\.map\(fieldHtml\)\.join\(''\)/);
 });
 
 test('сохранение вкладки Columns: один autopilotMarkFor уходит в config.yaml', async () => {
   const patches = [];
   const status = { className: '', textContent: '' };
-  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const { PAGES, configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
   const config = { sshHost: 'box' };
   const ctx = {
-    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    window: { UiState }, PAGES, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
     document: { getElementById: () => status, documentElement: { dataset: {} } },
     invoke: (cmd, args) => {
       if (cmd === 'save_config') patches.push(args.patch);
@@ -1818,16 +1819,52 @@ test('сохранение вкладки Columns: один autopilotMarkFor у�
 test('stepStrip — четвёртое поле Columns, рисуется под таблицей', () => {
   const { PAGES } = require('../frontend-src/settings-form');
   assert.strictEqual(PAGES.find(p => p.id === 'columns').fields[3].id, 'stepStrip');
-  assert.match(SETTINGS_HTML, /fieldHtml\(def\.fields\[2\]\)\s*\+ fieldHtml\(def\.fields\[3\]\)/);
+  assert.match(SETTINGS_HTML,
+    /axesTableHtml\(\) \+ lettersFieldHtml\(\)\s*\+ def\.fields\.slice\(2\)\.map\(fieldHtml\)\.join\(''\)/);
+});
+
+test('пороги prompts — пятое–седьмое поля Columns, рисуются после stepStrip', () => {
+  const { PAGES } = require('../frontend-src/settings-form');
+  const colFields = PAGES.find(p => p.id === 'columns').fields;
+  assert.deepStrictEqual(
+    colFields.slice(4).map(f => f.id),
+    ['prompts.showFrom', 'prompts.warn', 'prompts.hot'],
+  );
+  assert.match(SETTINGS_HTML,
+    /axesTableHtml\(\) \+ lettersFieldHtml\(\)\s*\+ def\.fields\.slice\(2\)\.map\(fieldHtml\)\.join\(''\)/);
+});
+
+test('сохранение вкладки Columns: один prompts.showFrom уходит в config.yaml', async () => {
+  const patches = [];
+  const status = { className: '', textContent: '' };
+  const { PAGES, configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const config = { sshHost: 'box' };
+  const ctx = {
+    window: { UiState }, PAGES, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    document: { getElementById: () => status, documentElement: { dataset: {} } },
+    invoke: (cmd, args) => {
+      if (cmd === 'save_config') patches.push(args.patch);
+      return Promise.resolve(cmd === 'load_config' ? config : {});
+    },
+    current: 'columns', ui: defaults(), config,
+    fields: { ...configToFields(config), 'prompts.showFrom': '15' },
+    dirtyAxes: new Map(), dirtyFields: new Set(['prompts.showFrom']), renderPage: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(`${sourceOf(/\n {2}const UI_DEFAULTS = \{[\s\S]*?\n {2}\};\n/, 'UI_DEFAULTS')}
+    ${persistCoreSrc()}`, ctx, { filename: 'settings.html' });
+  await vm.runInContext('persist()', ctx);
+  assert.strictEqual(patches.length, 1);
+  assert.deepStrictEqual(patches[0].prompts, { showFrom: 15 });
 });
 
 test('сохранение вкладки Columns: один stepStrip уходит в config.yaml', async () => {
   const patches = [];
   const status = { className: '', textContent: '' };
-  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const { PAGES, configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
   const config = { sshHost: 'box' };
   const ctx = {
-    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    window: { UiState }, PAGES, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
     document: { getElementById: () => status, documentElement: { dataset: {} } },
     invoke: (cmd, args) => {
       if (cmd === 'save_config') patches.push(args.patch);
@@ -1848,10 +1885,10 @@ test('сохранение вкладки Columns: один stepStrip уходи
 test('сохранение вкладки Columns: изменённый срок переписки уходит в config.yaml', async () => {
   const patches = [];
   const status = { className: '', textContent: '' };
-  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const { PAGES, configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
   const config = { sshHost: 'box' };
   const ctx = {
-    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    window: { UiState }, PAGES, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
     document: { getElementById: () => status, documentElement: { dataset: {} } },
     invoke: (cmd, args) => {
       if (cmd === 'save_config') patches.push(args.patch);
@@ -1880,10 +1917,10 @@ test('заголовок Recommended по-прежнему правит толь
 test('autopilotMark: запись не удалась — повторный Save пишет её, а не говорит saved впустую', async () => {
   const patches = [];
   const status = { className: '', textContent: '' };
-  const { configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
+  const { PAGES, configToFields, fieldsToPatch, validate } = require('../frontend-src/settings-form');
   const config = { autopilotMark: 'always' };
   const ctx = {
-    window: { UiState }, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
+    window: { UiState }, PAGES, configToFields, fieldsToPatch, validate, hotkeyDefaults: {},
     document: { getElementById: () => status, documentElement: { dataset: {} } },
     invoke: (cmd, args) => {
       if (cmd === 'save_config') {
