@@ -290,10 +290,76 @@ test('mapTextPath: абсолютные и относительные пути �
 
 test('mapTextPath: не пути', () => {
   for (const raw of ['', '~', 'tasks.md', '/tmp/a.png', '/home/example/a.md', 'docs/rules', 'a/b',
-    '~/tmp/*.png', '~/{a,b}.md', 'docs/a?.md', '../x/a.md', '~/a/../../b.md', 'https://e.com/a.md',
+    'origin/master', '..', '../', '../..', '../../', '../ foo',
+    '~/tmp/*.png', '~/{a,b}.md', 'docs/a?.md', '~/a/../../b.md', 'https://e.com/a.md',
     'node scripts/a.mjs', '~/bin/x --all /srv', '~/bin/x ~/a.md', '24/7.5', '~/a\nb.md',
     'javascript:a/b.js', 'Y:/x/a.md']) {
     assert.strictEqual(mapTextPath(raw, HOST_ROW, DISK), null, raw);
+  }
+});
+
+test('mapTextPath: относительные пути с .. и нормализация', () => {
+  const t = (raw, row = HOST_ROW, map = DISK, opts) => mapTextPath(raw, row, map, opts);
+  assert.strictEqual(t('../y/a.md'), 'x:\\projects\\y\\a.md');
+  assert.strictEqual(t('../../path'), 'x:\\path');
+  assert.strictEqual(t('../Makefile'), 'x:\\projects\\Makefile');
+  assert.strictEqual(t('../../Notes/Отчёт - 1.md:12-20'), 'x:\\Notes\\Отчёт - 1.md');
+  assert.strictEqual(t('./../y/a.md'), 'x:\\projects\\y\\a.md');
+  assert.strictEqual(t('docs/../README.md'), 'x:\\projects\\x\\README.md');
+  assert.strictEqual(t('~/projects/a/../b.md'), 'x:\\projects\\b.md');
+  assert.strictEqual(t('../../../etc/passwd'), null);
+  assert.strictEqual(t('~/a/../../b.md'), null);
+  assert.strictEqual(t('file:///home/user/../../etc/passwd'), null);
+  assert.strictEqual(t('file:///home/user/../../../etc/passwd'), null);
+
+  const posix = { cwd: '/Users/user/projects/x', source: 'local' };
+  assert.strictEqual(t('../y/a.md', posix), '/Users/user/projects/y/a.md');
+  assert.strictEqual(t('../../../../a.md', posix), null);
+  assert.strictEqual(t('../../../../../a.md', posix), null);
+
+  const win = { cwd: 'x:\\projects\\x', source: 'local' };
+  assert.strictEqual(t('../y/a.md', win), 'x:\\projects\\y\\a.md');
+  assert.strictEqual(t('../../../a.md', win), null);
+
+  const unc = { cwd: '\\\\nas\\share\\x', source: 'local' };
+  assert.strictEqual(t('../y/a.md', unc), '\\\\nas\\share\\y\\a.md');
+  assert.strictEqual(t('../../a.md', unc), null);
+});
+
+test('mapTextPath: явные markdown-ссылки (explicit)', () => {
+  const t = (raw, opts = { explicit: true }) => mapTextPath(raw, HOST_ROW, DISK, opts);
+  assert.strictEqual(t('docs/rules'), 'x:\\projects\\x\\docs\\rules');
+  assert.strictEqual(t('tasks.md'), 'x:\\projects\\x\\tasks.md');
+  assert.strictEqual(t('../../a%20b/c.md#section'), 'x:\\a b\\c.md');
+  assert.strictEqual(t('../../shot%232.png#L1'), 'x:\\shot#2.png');
+  assert.strictEqual(t('../../100%.png'), 'x:\\100%.png');
+  assert.strictEqual(t('#heading'), null);
+  assert.strictEqual(t('%2F%2Fevil/a.md'), null);
+  // Не URI и не explicit — `#` остаётся частью имени файла.
+  assert.strictEqual(mapTextPath('~/tmp/shot#2.png', HOST_ROW, DISK), 'x:\\tmp\\shot#2.png');
+});
+
+test('mapTextPath: file:/// URI и защита', () => {
+  const local = { cwd: '/Users/user/x', source: 'local' };
+  assert.strictEqual(mapTextPath('file:///home/user/tasks.md#L274-L277', HOST_ROW, DISK), 'x:\\tasks.md');
+  assert.strictEqual(
+    mapTextPath('FILE://localhost/home/user/Notes/%D0%9E%D1%82%D1%87%D1%91%D1%82%201.md#L10', HOST_ROW, DISK),
+    'x:\\Notes\\Отчёт 1.md',
+  );
+  assert.strictEqual(mapTextPath('file:///home/user/a/../b.md', undefined, DISK), 'x:\\b.md');
+  assert.strictEqual(mapTextPath('file:///Users/user/a.md', local, DISK), '/Users/user/a.md');
+  assert.strictEqual(mapTextPath('file:///home/user/tasks.md#L274-L277', HOST_ROW, DISK, { explicit: true }), 'x:\\tasks.md');
+  for (const raw of [
+    'file:///etc/passwd',
+    'file://evil/share/a.md',
+    'file:////evil/share/a.md',
+    'file:///%2Fevil/share/a.md',
+    'file:///home/user/d/a.bat/%2E',
+    'file:///home/user/d/a.bat/.%20.',
+    'file:///home/user/a%5Cb.md',
+  ]) {
+    assert.strictEqual(mapTextPath(raw, HOST_ROW, DISK), null, raw);
+    assert.strictEqual(mapTextPath(raw, HOST_ROW, DISK, { explicit: true }), null, `explicit ${raw}`);
   }
 });
 
