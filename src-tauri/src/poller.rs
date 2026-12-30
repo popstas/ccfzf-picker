@@ -404,9 +404,10 @@ fn stamped_print(fp: &str, state: &serde_json::Value) -> String {
     format!("{fp}\n{}\n{}", marked("autoExtend"), marked("workingBelow"))
 }
 
-/// Тело `tick`: время ответа — странице по нему решать, стар ли список.
+/// Тело `tick`: номер документа и время ответа — странице по номеру решать,
+/// не отстала ли она, а по времени — стар ли список.
 fn tick_body(doc: &Doc) -> serde_json::Value {
-    serde_json::json!({ "generated": doc.generated })
+    serde_json::json!({ "rev": doc.rev, "generated": doc.generated })
 }
 
 /// Тело `full`: сам документ страница забирает командой `state_now`. Событием его
@@ -1013,12 +1014,13 @@ mod tests {
             .collect();
         assert_eq!(out.iter().map(|o| o.0).collect::<Vec<_>>(), ["full", "tick", "patch", "tick", "patch"]);
         assert_eq!(out[0].1, serde_json::json!({"rev": 1, "error": "", "generated": 1}));
-        assert_eq!(out[1].1, serde_json::json!({"generated": 2}));
+        assert_eq!(out[1].1, serde_json::json!({"rev": 1, "generated": 2}));
         let patch = serde_json::json!({
             "base": 1, "rev": 2, "generated": 3, "error": "",
             "rows": [[0, {"id": "a", "title": "y"}]], "removed": [], "fields": {}, "dropped": [],
         });
         assert_eq!(out[2].1, patch);
+        assert_eq!(out[3].1, serde_json::json!({"rev": 2, "generated": 4}));
         assert_eq!(out[4].1["base"], out[2].1["rev"]);
     }
 
@@ -1048,7 +1050,7 @@ mod tests {
         assert_eq!(cache.doc.rev, 2);
         // `Took::Same` освежает только `generated`, документ не трогая.
         cache.doc.generated = 9.into();
-        assert_eq!(tick_body(&cache.doc), serde_json::json!({"generated": 9}));
+        assert_eq!(tick_body(&cache.doc), serde_json::json!({"rev": 2, "generated": 9}));
         assert_eq!(payload(&cache.doc), serde_json::json!({"state": state(9), "error": "", "rev": 2}));
         // Команда `state_now` отдаёт то же самое строкой, без копии документа.
         let refused = Doc { error: "ssh \"x\"".into(), ..cache.doc.clone() };

@@ -1884,3 +1884,82 @@ test('подсказка `/` у codex показывает и вставляет
   p.ctx.paintAskSkills();
   assert.deepStrictEqual(names(p), ['ivan_test', 'petr_demo']);
 });
+
+function tickRacePage(now) {
+  let resolveStateNow;
+  const p = page({
+    invoke: (cmd) => cmd === 'state_now'
+      ? new Promise((resolve) => { resolveStateNow = resolve; })
+      : Promise.resolve(),
+  });
+  const none = () => {};
+  Object.assign(p.ctx, {
+    drag: null,
+    heldState: null,
+    missedPatch: false,
+    askingFull: null,
+    askAgain: null,
+    stateRev: 1,
+    rustError: '',
+    error: '',
+    answerError: '',
+    selectLater: '',
+    shownDimmed: '',
+    dimmedKey: () => '',
+    advanceSnoozeNow: () => false,
+    closedSnoozeIds: () => [],
+    sendWindowSets: none,
+    regroup: none,
+    countReopenAnswer: none,
+    selectSession: none,
+    lastSessions: [],
+    lastState: { generated: (now - 90_000) / 1000, sessions: [] },
+    askUi: {
+      zoom: 100,
+      drafts: {},
+      pending: [{ name: 'my-task', cwd: HOME, text: 'hello', on: {}, at: now - 90_000 }],
+    },
+  });
+  p.ctx.window.StateShape = {
+    validateState: () => [],
+    projectProblems: () => [],
+    snapshotProblems: () => [],
+  };
+  p.ctx.window.ProjectList = {
+    buildProjectList: () => p.ctx.projectRows,
+  };
+  p.ctx.window.PickerSnapshots = {
+    snapshotsHere: () => [],
+  };
+  vm.runInContext(['applyTick', 'applyState', 'askFull', 'applyFull'].map(sourceOf).join('\n'),
+    p.ctx, { filename: 'sessions.html' });
+  return { p, resolveStateNow: (payload) => resolveStateNow(payload) };
+}
+
+test('повторное открытие Ask во время state_now: tick с новым rev не возвращает задачу до ответа', async () => {
+  for (const [label, sessions, want] of [
+    ['живая сессия есть', [{ title: 'my-task', live: true }], { text: '', error: '' }],
+    ['сессии нет', [], { text: 'hello', error: 'The last task may not have started.' }],
+  ]) {
+    const now = Date.now();
+    const { p, resolveStateNow } = tickRacePage(now);
+    p.ctx.applyFull({ rev: 5, error: '', generated: now / 1000 });
+    p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+
+    // До ответа state_now прилетает tick с rev: 5 — он не должен трогать generated или вызывать returnLostTask.
+    p.ctx.applyTick({ rev: 5, generated: now / 1000 });
+    assert.strictEqual(p.box.value, '', `${label}: до ответа поле пустое`);
+    assert.strictEqual(p.ctx.askError, '', `${label}: до ответа ошибки нет`);
+    assert.strictEqual(p.ctx.askUi.pending.length, 1, `${label}: до ответа pending на месте`);
+    assert.strictEqual(p.ctx.lastState.generated, (now - 90_000) / 1000, `${label}: generated не убежал вперёд`);
+
+    resolveStateNow({ rev: 5, error: '', state: { generated: now / 1000, sessions } });
+    await tick();
+    await tick();
+
+    assert.strictEqual(p.box.value, want.text, `${label}: текст`);
+    assert.strictEqual(p.ctx.askError, want.error, `${label}: ошибка`);
+    assert.deepStrictEqual(plain(p.ctx.askUi.pending), [], `${label}: pending очищен`);
+    assert.strictEqual(p.calls('state_now').length, 1, `${label}: лишний state_now не ушёл`);
+  }
+});

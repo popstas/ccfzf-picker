@@ -4588,7 +4588,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function applyTick(tick) {
     // Под перетаскиванием пропускается, а не придерживается: следующий через такт.
-    if (drag || !Array.isArray(lastState.sessions)) return;
+    if (drag) {
+      if (tick && tick.rev !== undefined && tick.rev > stateRev) missedPatch = true;
+      return;
+    }
+    if (!Array.isArray(lastState.sessions)) return;
+    if (tick && tick.rev !== undefined && tick.rev !== stateRev) {
+      if (tick.rev > stateRev) askFull(tick);
+      return;
+    }
     // Время ответа — по нему returnLostTask решает, мог ли список знать о задаче.
     lastState.generated = tick.generated;
     error = answerError;
@@ -4600,7 +4608,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       shownDimmed = dimmed;
       regroup();
     } else render();
-    returnLostTask();
+    if (!askingFull) returnLostTask();
     paintAsk();
     countReopenAnswer();
   }
@@ -4685,7 +4693,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       .then(() => {
         const next = askAgain;
         askingFull = askAgain = null;
-        const missed = next && got && (got.rev < next.rev || (got.rev === next.rev && got.error !== next.error));
+        const missed = next && got && (got.rev < next.rev || (got.rev === next.rev && next.error !== undefined && got.error !== next.error));
         return missed ? askFull(next) : undefined;
       });
     return askingFull;
