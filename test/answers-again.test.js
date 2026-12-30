@@ -73,10 +73,20 @@ test('shownQuestions: вверху — основные вопросы, вниз
 });
 
 test('закреплённая шапка: прокрутка к выбору встаёт под неё, и видимое считается ниже неё', () => {
-  // Кадр без повтора — отступ прокрутки ставится всё равно.
+  // Кадр без повтора — отступ прокрутки ставится всё равно; style — обычный объект без setProperty.
   const bare = page({ withAgain: false, head: 40 });
   bare.ctx.syncAgain();
   assert.strictEqual(bare.ctx.answersPanel.style.scrollPaddingTop, '40px');
+  // С setProperty записывается и CSS-переменная `--ans-head-h` для закреплённого `?`.
+  const vars = {};
+  const withVars = page({ withAgain: false, head: 40 });
+  withVars.ctx.answersPanel.style.setProperty = (k, v) => { vars[k] = v; };
+  withVars.ctx.syncAgain();
+  assert.strictEqual(vars['--ans-head-h'], '40px');
+  const hidden = page({ withAgain: false, head: 0 });
+  hidden.ctx.answersPanel.style.setProperty = (k, v) => { vars[k] = v; };
+  hidden.ctx.syncAgain();
+  assert.strictEqual(vars['--ans-head-h'], '0px');
   // 620 - 600 + 40 = 60 > 50: у начала повтора верх вопросов уже под шапкой.
   const again = page({ first: 50, again: 620, height: 600, head: 40 });
   again.ctx.syncAgain();

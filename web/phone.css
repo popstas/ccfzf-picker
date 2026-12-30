@@ -6,7 +6,7 @@ body.phone #statusline:not(:has(#ans-status:not([hidden]))),
 body.phone #statusline > :not(#ans-status) { display: none !important; }
 body.phone #ans-status { font-size: 14px; }
 body.phone:not(.picker) #search { display: none !important; }
-body.phone #answers { --ans-pad: 10px; padding: 0 10px 8px; overflow-x: hidden; overflow-wrap: anywhere; }
+body.phone #answers { --ans-pad: 10px; --ans-pad-r: 10px; padding: 0 var(--ans-pad-r) 8px var(--ans-pad); overflow-x: hidden; overflow-wrap: anywhere; }
 body.phone #answers .ans-head { flex-wrap: wrap; }
 /* Имя сессии видно целиком — кому отвечаешь; метки и счётчики уходят ниже. */
 body.phone #answers .ans-row { flex-wrap: wrap; row-gap: 2px; }
@@ -21,7 +21,7 @@ body.phone #answers-body { display: flex; flex: 1 0 auto; flex-direction: column
 body.phone #answers .ans-bottom { margin-top: auto; padding-top: 8px; }
 
 /* Подсказки клавиш: клавиатуры нет, их дело делают кнопки. */
-body.phone #answers .ans-keys { display: none; }
+body.phone #answers :is(.ans-keys, .ans-help) { display: none; }
 
 /* Под палец: не ниже 44px. */
 body.phone #answers .ans-opt { box-sizing: border-box; min-height: 44px; margin: 4px 0 4px 4px; padding: 12px 8px; border: 1px solid var(--border); border-radius: 8px; }
