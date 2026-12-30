@@ -283,7 +283,7 @@ and a session opens in the terminal of your choice.
   `Shift+Q` is for a session that should not have called you:
   it does what `q` does and saves the message to a file on the aggregator machine
   (`claude-wt session false-call`, needs a recent ccfzf).
-  The keys of the panel are listed under the `?` icon at its bottom right.
+  The keys of the panel are listed under the `?` icon pinned at its top right (right below the header when shown).
   The panel header is the session's list row, with its cache timer, context,
   message count and age on the right. A dot for each running child session
   follows the name (a click raises its window), and a click on the name shows

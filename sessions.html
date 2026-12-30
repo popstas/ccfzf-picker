@@ -38,11 +38,18 @@
         #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 0; }
         /* Панель режима ответов (`/a`, picker-answers.js) — на месте списка:
            вопросы показываются целиком, окна сессии за пикером не видно. */
-        #answers { --ans-pad: 14px; position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--ans-pad) 8px; }
+        #answers { --ans-pad: 14px; --ans-pad-r: 40px; position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--ans-pad-r) 8px var(--ans-pad); }
         /* Первая строка закреплена при прокрутке. Отступ сверху — у неё, а не у панели:
            иначе текст просвечивал бы над ней; фон на всю ширину — отрицательными полями.
            `z-index` выше блоков текста и ниже подсказки щита. */
-        #answers .ans-head { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; gap: 8px; margin: 0 calc(-1 * var(--ans-pad)) 8px; padding: 8px var(--ans-pad) 4px; color: var(--fg-strong); font-weight: 600; background: var(--bg); border-bottom: 1px solid var(--border); }
+        #answers .ans-head { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; gap: 8px; margin: 0 calc(-1 * var(--ans-pad-r)) 8px calc(-1 * var(--ans-pad)); padding: 8px var(--ans-pad) 4px; color: var(--fg-strong); font-weight: 600; background: var(--bg); border-bottom: 1px solid var(--border); }
+        /* Пустая шапка (одна пустая `.ans-queue`, например `nobody is waiting`) скрыта:
+           иначе под верхней рамкой окна остаётся двойная граница. */
+        #answers .ans-head:not(:has(> :not(.ans-queue:empty))) { display: none; }
+        /* `?` с клавишами закреплён в правом верхнем углу области ответа (под шапкой,
+           если она видна). Нулевая высота не сдвигает содержимое вниз. */
+        #answers .ans-help { position: sticky; top: calc(var(--ans-head-h, 0px) + 8px); z-index: 2; display: flex; justify-content: flex-end; height: 0; overflow: visible; margin-right: calc(var(--ans-pad) - var(--ans-pad-r)); pointer-events: none; }
+        #answers .ans-help .ask-help { align-self: flex-start; margin-left: 0; background: var(--bg); pointer-events: auto; }
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
         #answers .ans-row .text { flex: 1 1 auto; }
@@ -170,6 +177,7 @@
         #answers .ans-line.current { border-left-color: var(--warn); }
         #answers .ans-line.current .ans-send { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn); }
         #answers .ans-keys { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
+        #answers .ans-keys:empty { display: none; }
         #answers .ans-reason { color: var(--fg-muted); margin: 10px 0; }
         /* Повтор вопросов под длинным текстом: отступ и граница, как у текста хода. */
         #answers .ans-again { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); }
@@ -265,9 +273,9 @@
         #answers .ans-err { color: var(--danger); overflow-wrap: anywhere; }
         #answers .ans-retry { padding: 0 8px; font: inherit; cursor: pointer; color: var(--fg-strong); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
         /* Поле ответа `review` — в потоке под текстом, вне #answers-body: перерисовка панели не должна сносить набираемое. */
-        #ans-reply { display: block; width: calc(100% - 28px); margin: 10px 14px 4px; box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; outline: none; }
+        #ans-reply { display: block; width: 100%; margin: 10px 0 4px; box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; outline: none; }
         #ans-reply[hidden] { display: none; }
-        #ans-box { anchor-name: --ans-box; position: absolute; left: 14px; width: calc(100% - 28px); box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; box-shadow: 0 4px 14px var(--shadow); outline: none; }
+        #ans-box { anchor-name: --ans-box; position: absolute; left: var(--ans-pad); width: calc(100% - var(--ans-pad) - var(--ans-pad-r)); box-sizing: border-box; resize: vertical; padding: 6px 8px; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); color: var(--fg); background: var(--surface); border: 1px solid var(--warn); border-radius: 6px; box-shadow: 0 4px 14px var(--shadow); outline: none; }
         /* Окно быстрого ввода задачи (режим ask, макет v2): поле и панель кнопок,
            справа колонка пресетов, остальное на странице скрыто. Высоту окну
            ставит Rust по fitAsk. */
@@ -340,7 +348,7 @@
         :is(#ask-skills, .ans-skills)[hidden] { display: none; }
         #ask-skills { flex: 0 0 auto; margin: 0 14px 12px; --suggest-zoom: var(--ask-zoom, 1); }
         .ans-skills { --suggest-zoom: var(--ans-zoom, 1); }
-        #ans-reply-skills { margin: 0 14px 8px; }
+        #ans-reply-skills { margin: 0 0 8px; }
         /* Поле комментария стоит поверх панели и переезжает при перерисовке — список держится за него якорем. */
         #ans-box-skills { position: absolute; position-anchor: --ans-box; top: anchor(bottom); left: anchor(left); width: anchor-size(width); box-sizing: border-box; margin-top: 2px; z-index: 1; box-shadow: 0 4px 14px var(--shadow); }
         #ans-box[hidden] + .ans-skills, #ans-reply[hidden] + .ans-skills { display: none; }
@@ -6654,6 +6662,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const head = headHeight();
     // Высота шапки меняется с Ctrl+= и переносом; `scrollIntoView` вверх не прячет под неё выбранное.
     answersPanel.style.scrollPaddingTop = `${head}px`;
+    answersPanel.style.setProperty?.('--ans-head-h', `${head}px`);
     const again = answersBody.querySelector('.ans-again');
     const first = answersBody.querySelector('.ans-q');
     if (!again || !first) return;

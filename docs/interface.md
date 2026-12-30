@@ -759,10 +759,12 @@ session closed, and on a failed request, the header keeps what it had. The statu
 dot, child dots and figures keep their own pace (every 10 seconds with only
 Answer open).
 
-The keys of a panel are not spelled out on it: hover the `?` icon at the right of
-the line under the questions (under the text on a finished answer). That line
-shows only `draft` when a reply is typed but not
-sent, and the number of comments while the reply field is open.
+The keys of a panel are not spelled out on it: hover the `?` icon pinned at the
+top right of the answer area (right below the header when one is shown). The
+line under the questions (under the text on a finished answer) shows only
+`draft` when a reply is typed but not sent, and the number of comments while the
+reply field is open; when empty it is hidden. On `nobody is waiting` the empty
+header is hidden too.
 `q` marks the session seen and moves to the next waiting one. **`Shift+Q`** is for a session that should not have called you: it does the same and
 saves the panel's text — the answer, the questions with their options, or the
 dialog — to the false-call file on the aggregator machine

@@ -1461,7 +1461,7 @@
     // `.ans-steps`, `.ans-step-text` (шаги задачи) и `.ans-letters` (переписка) наполняет страница мимо
     // этой разметки, иначе отметка шага или новое письмо переписывали бы панель
     // вместе с набранным.
-    const out = [`<div class="ans-head">${head.join('')}</div>`, '<div class="ans-steps" hidden></div>',
+    const out = [`<div class="ans-head">${head.join('')}</div>`, '', '<div class="ans-steps" hidden></div>',
       '<div class="ans-step-text" hidden></div>', taskHtml && `<div class="ans-task">${taskHtml}</div>`, statusHtml, '<div class="ans-letters" hidden></div>'];
     // Кнопка compact — на кадре с `compactOk`, а после нажатия — по своему состоянию.
     const compact = prompt => {
@@ -1471,8 +1471,11 @@
     const turnHtml = text => markdown(text, pathOf, sessionOf, vault, undefined, compact);
     const act = closed ? `q seen · e reopen · ${canSnoozeFrame(f) ? 's snooze · ' : ''}^R refresh` : keysAct(statusKey);
     const falseKey = !state.reply && falseCallOf(f) ? ' · Shift+Q false call' : '';
-    // Строка под кадром: видно только состояние, клавиши — в подсказке.
-    const keysLine = (keys, mark = '') => out.push(`<div class="ans-keys">${mark && `<span>${mark}</span>`}${keysIcon(keys + falseKey)}</div>`);
+    // Строка под кадром: видно только состояние, клавиши — под закреплённым `?` вверху справа.
+    const keysLine = (keys, mark = '') => {
+      out[1] = `<div class="ans-help">${keysIcon(keys + falseKey)}</div>`;
+      out.push(`<div class="ans-keys">${mark && `<span>${mark}</span>`}</div>`);
+    };
     const draftMark = state.draft ? 'draft' : '';
     // Вопросы и строка ответа одной строкой: она идёт на своё место и вторично
     // под текстом хода (`.ans-again`), чтобы длинный текст не заставлял листать вверх.

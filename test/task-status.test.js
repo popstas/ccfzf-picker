@@ -225,9 +225,9 @@ test('подсказка t status - только когда t работает',
 
 test('строка статуса встаёт под шапкой', () => {
   const html = PickerAnswers.render(initialState(review({ name: 'kb' })), 0, { statusHtml: '<div class="ans-status">S</div>' });
-  assert.match(html, /<div class="ans-head">.*?<\/div><div class="ans-status">S<\/div>/);
+  assert.match(html, /<div class="ans-head">.*?<\/div><div class="ans-status">S<\/div>/s);
   const both = PickerAnswers.render(initialState(review({ name: 'kb' })), 0, { taskHtml: 'T', statusHtml: '<div class="ans-status">S</div>' });
-  assert.match(both, /<div class="ans-head">.*?<\/div><div class="ans-task">T<\/div><div class="ans-status">S<\/div>/);
+  assert.match(both, /<div class="ans-head">.*?<\/div><div class="ans-task">T<\/div><div class="ans-status">S<\/div>/s);
 });
 
 test('готово, а команду отправить нельзя: вместо кнопки - куда идти', () => {
