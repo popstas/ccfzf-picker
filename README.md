@@ -378,7 +378,9 @@ and a session opens in the terminal of your choice.
   (ordinary History and already-seen closed sessions cannot be snoozed). On
   waking a live session by time or by an event, with windows11-manager on this
   machine, the taskbar button of its window blinks yellow; its HTML dashboard
-  leaves snoozed sessions out.
+  leaves snoozed sessions out. An agent can snooze its own session too
+  (`claude-wt session snooze`): the picker applies it like your snooze and
+  returns the session to unread when the time is up.
 - **To background** — `Ctrl+B` on the highlighted row or `^K` / right-click →
   **To background** (Windows) minimizes the session's window and takes its button
   off the taskbar until the session has something to ask; windows11-manager does

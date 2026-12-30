@@ -647,6 +647,9 @@
           agentAnswer: agentApi.sessionDescription(agent && { ...agent, question: '' }),
           // Чего ждёт сессия (`claude-wt wait set`) — вторая строка карточки.
           waitAsk: typeof s.wait?.ask === 'string' ? s.wait.ask.trim() : '',
+          // Просьба агента отложить себя (`claude-wt session snooze`); применяет
+          // и проверяет `SessionSnooze.applyRequests`.
+          snooze: s.snooze,
           // Шаги задачи (`claude-wt steps`): полоса и строка шага в списке, названия
           // в Answer; `stepsTime` — начало и прогноз для времени в той строке.
           steps: stepsApi.stepsOf(s.steps),

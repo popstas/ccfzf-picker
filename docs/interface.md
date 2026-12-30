@@ -537,6 +537,14 @@ keep the children of a snoozed session warm
 ([Keep child sessions warm](settings.md)): they are compacted as usual. Nor does
 a snoozed branch keep its parents warm (**Keep parent sessions warm**).
 
+An agent can snooze its own session with `claude-wt session snooze` (needs a
+ccfzf that reports it). The list window applies each request once, on its next
+poll, to a live session: the session is marked seen as with your snooze, leaves
+Answer and returns to unread when the time is up or on `Unsnooze`, even if you had
+already read it. `Unsnooze` is final for that request. The agent can withdraw
+only a snooze its request made, not one you set, and your `(last)` period does
+not change.
+
 Something new wakes it before the time is up — what would call you by its taskbar
 button:
 

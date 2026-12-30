@@ -1136,3 +1136,9 @@ test('без telegram и с мусором вместо него — null', () =
     assert.deepStrictEqual(rows[0].telegram, { title: 'Проект', chat: '', topic: null }, JSON.stringify(topic));
   }
 });
+
+test('просьба об откладывании (`snooze`) доезжает до строки как есть', () => {
+  const snooze = { at: 1_800_000_000, until: 1_800_000_600 };
+  assert.deepStrictEqual(buildSessionList({ sessions: [state({ snooze })], seen: {} })[0].snooze, snooze);
+  assert.strictEqual(buildSessionList({ sessions: [state({})], seen: {} })[0].snooze, undefined);
+});

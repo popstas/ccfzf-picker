@@ -53,6 +53,7 @@ test('отложенные по часам пишет только окно сп
     window: { SessionSnooze: {
       SNOOZE_BLINK_TTL_SEC: 60, advanceSnooze: () => ({ changed: true, state: {} }),
       wakeByEvents: state => ({ state, changed: false }),
+      applyRequests: state => ({ state, changed: false, appliedIds: [] }),
     } },
     saveSnoozeState: () => written.push(role), scheduleSnoozeTimer: () => {},
     regroup: () => {}, resendWindowSets: () => {},
