@@ -775,3 +775,37 @@ test('stepTypeColors: включён, выключается только false,
   const example = fs.readFileSync(path.join(__dirname, '..', 'config.example.yml'), 'utf8');
   assert.ok(example.includes('\nstepTypeColors: true\n'));
 });
+
+test('prompts: умолчания showFrom=10, warn=30, hot=50', () => {
+  assert.deepStrictEqual(normalizeConfig({}).prompts, { showFrom: 10, warn: 30, hot: 50 });
+  assert.deepStrictEqual(normalizeConfig(null).prompts, { showFrom: 10, warn: 30, hot: 50 });
+});
+
+test('prompts: целые числа и строки с числами проходят, ноль допустим', () => {
+  assert.deepStrictEqual(
+    normalizeConfig({ prompts: { showFrom: '0', warn: 25, hot: '40' } }).prompts,
+    { showFrom: 0, warn: 25, hot: 40 },
+  );
+  assert.deepStrictEqual(
+    normalizeConfig({ prompts: { showFrom: 100000, warn: 0, hot: 100000 } }).prompts,
+    { showFrom: 100000, warn: 0, hot: 100000 },
+  );
+});
+
+test('prompts: негодное значение одного поля откатывает только его', () => {
+  assert.deepStrictEqual(
+    normalizeConfig({ prompts: { showFrom: 10.5, warn: -1, hot: 60 } }).prompts,
+    { showFrom: 10, warn: 30, hot: 60 },
+  );
+  assert.deepStrictEqual(
+    normalizeConfig({ prompts: { showFrom: 'abc', warn: 100001, hot: 5 } }).prompts,
+    { showFrom: 10, warn: 30, hot: 5 },
+  );
+  for (const bad of [null, 'bad', 42, []]) {
+    assert.deepStrictEqual(
+      normalizeConfig({ prompts: bad }).prompts,
+      { showFrom: 10, warn: 30, hot: 50 },
+      String(bad),
+    );
+  }
+});

@@ -205,6 +205,10 @@
     ask: { modifiers: null, presets: null, background: true },
     // Конверты переписки в списке: сколько минут после последнего письма.
     letters: { keepMinutes: 60 },
+    // Пороги показа и подсветки колонки prompts (`🗨︎N`). Ноль в `showFrom`
+    // показывает все сессии включая 0; ноль в `warn`/`hot` выключает ступень.
+    // Те же числа — `PROMPT_LEVELS` в session-glyph.js.
+    prompts: { showFrom: 10, warn: 30, hot: 50 },
     // Визуальное приглушение старых строк выключено, пока человек сам его не
     // попросил. Пороги остаются в конфиге и при выключенной галке.
     stale: { enabled: false, sessionHours: 2, compactMinutes: 10, projectHours: 24, opacity: 0.5 },
@@ -526,6 +530,21 @@
   }
 
   /**
+   * Пороги показа и подсветки колонки prompts. Каждый ключ нормализуется
+   * отдельно: негодное значение одного откатывает только его к умолчанию.
+   * Целое 0..100000; ноль выключает порог показа или ступень подсветки.
+   */
+  function normalizePrompts(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const d = DEFAULTS.prompts;
+    return {
+      showFrom: wholeIn(src.showFrom, 0, 100000, d.showFrom),
+      warn: wholeIn(src.warn, 0, 100000, d.warn),
+      hot: wholeIn(src.hot, 0, 100000, d.hot),
+    };
+  }
+
+  /**
    * Минуты до конца кеша, с которых мигает кнопка окна. Целое 0…59: ноль
    * значит «выключено» и потому не подменяется умолчанием (как это сделал бы
    * `positive()` у stale), а при 60 и больше мигала бы каждая ждущая сессия
@@ -690,6 +709,7 @@
       },
       ask: normalizeAsk(src.ask),
       letters: { keepMinutes: decimalIn(src.letters?.keepMinutes, 1, 1440, DEFAULTS.letters.keepMinutes) },
+      prompts: normalizePrompts(src.prompts),
       // Модель Ctrl+Enter окна ввода и запасная на случай, когда она совпала с основной.
       projectHotkeyShiftModel: modelName(src.projectHotkeyShiftModel),
       projectHotkeyBackupModel: modelName(src.projectHotkeyBackupModel),
