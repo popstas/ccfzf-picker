@@ -103,3 +103,13 @@ test('перечёркнутый человек один на строку, ме
     assert.ok(markup.includes(AUTOPILOT_SHAPE), where);
   }
 });
+
+test('значок и пункт автопилота работают для head-сессий codex и agy', () => {
+  for (const vendor of ['agy', 'codex']) {
+    assert.ok(autopilotNameHtml({ ...ROW, vendor, autopilot: true }, 'autopilot').includes(AUTOPILOT_SHAPE), vendor);
+    assert.strictEqual(autopilotNameHtml({ ...ROW, vendor, autopilot: true }, 'manual'), '', vendor);
+    assert.ok(autopilotNameHtml({ ...ROW, vendor, autopilot: false }, 'manual').includes('title="No autopilot"'), vendor);
+    const actions = availableActions({ ...ROW, vendor, autopilot: true }, {}, { os: 'windows', windowHere: true });
+    assert.deepStrictEqual(actions.find(a => a.id === 'autopilot'), { id: 'autopilot', label: 'Autopilot off' }, vendor);
+  }
+});

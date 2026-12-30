@@ -599,14 +599,18 @@ new state.
 Settings → Columns) picks which sessions are marked. `Sessions on autopilot
 (crossed-out person)` is the default and is what is described above. `Sessions
 without autopilot (person)` turns it around: a person stands next to every live
-session that is not on autopilot, and autopilot sessions have no mark. Ordinary,
-Codex and agy sessions count as not on autopilot; closed sessions, zellij rows
-and executors and coords of a head have no mark. A nested head with autopilot
-off does. Both settings of the `autopilot` row work on either mark.
+session that is not on autopilot, and autopilot sessions have no mark. Ordinary
+sessions (Claude, Codex and agy without a head role) count as not on autopilot,
+while head sessions of all three follow their `autopilot` field; closed
+sessions, zellij rows and executors and coords of a head have no mark. A nested
+head with autopilot off does. Both settings of the `autopilot` row work on
+either mark.
 
 The item is there on Windows only, for a live session with a window on this
-machine, and only when `ccfzf --state` reports the `autopilot` field (head
-sessions of Claude Code; an older ccfzf does not report it at all).
+machine, and only when `ccfzf --state` reports the `autopilot` field (Claude,
+Codex and agy head sessions; an older ccfzf does not report it at all). For
+Codex and agy, toggling via `^K` works while the session is waiting (while it
+is working, the manager rejects it).
 
 ## Telegram mark
 
