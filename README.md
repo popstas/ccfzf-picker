@@ -177,7 +177,8 @@ and a session opens in the terminal of your choice.
   the options and actions of Answer are on its keys while it is the active
   window; holding an option opens your own answer to that question.
   A code block in the agent's text shows a copy button in its top right corner
-  on mouse over. In the last answer of a Claude Code session, a block introduced
+  on mouse over. In the last answer of a live Claude Code, Codex or Antigravity
+  (`agy`) session, a block introduced
   by a line with the words `compact` and `prompt` also has a button that sends
   `/compact` and then the block to the session.
   `http://` and `https://` links in the agent's text (not in questions or

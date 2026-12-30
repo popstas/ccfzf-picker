@@ -871,7 +871,7 @@ that prompt as one message after it:
 ```
 
 All of this has to hold, otherwise the answer goes out as usual: it is the latest
-answer of a Claude Code session (not a history item); every
+answer of a live Claude Code, Codex or Antigravity (`agy`) session (not a history item); every
 question is answered and there is no comment or own answer; at least one question
 says `(ок)` or `(ok)` and each of those got its first option; the message holds
 exactly one such block; the session's context is at least
@@ -1012,8 +1012,8 @@ nothing, and keeps the focus and your selection. There is no hotkey for it.
 right corner, appears when the last non-empty line before the block contains the
 word `compact` and «промпт» or `prompt`. One click, without a confirmation,
 sends `/compact` to the session and then the text of the block as the next
-message. It is there only in the last answer of a live Claude Code session that
-is not working (not in older answers, closed sessions, Codex or Antigravity),
+message. It is there only in the last answer of a live Claude Code, Codex or Antigravity
+(`agy`) session that is not working (not in older answers or closed sessions),
 and only when windows11-manager supports it. The button is dimmed while sending
 and turns into a green check after it; the same block of the same message is
 not sent again until the picker restarts, while the same text in a newer message

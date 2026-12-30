@@ -344,6 +344,28 @@ test('compact перед выполнением: вопрос не с первы
   assert.ok(run({ frame: two, send: picksOf([1, 'a'], [2, 'b']) }));
 });
 
+test('compact перед выполнением: agy и codex (компакт при compactOk и >= порога)', () => {
+  const agyRow = { id: 's1', vendor: 'agy', agentContextTokens: 321430, agentState: 'review' };
+  const codexRow = { id: 's2', vendor: 'codex', agentContextTokens: 260000, agentState: 'review' };
+  const codexPlan = { ...plan, id: 's2' };
+  const codexSend = { ...picksOf([1, 'a']), id: 's2' };
+
+  assert.deepStrictEqual(run({ row: agyRow }), {
+    prompt: PROMPT,
+    body: { id: 's1', version: 'v1', picks: [], notes: `1a\n\n${PROMPT}`, compactFirst: true },
+  });
+  assert.deepStrictEqual(run({ frame: codexPlan, send: codexSend, row: codexRow }), {
+    prompt: PROMPT,
+    body: { id: 's2', version: 'v1', picks: [], notes: `1a\n\n${PROMPT}`, compactFirst: true },
+  });
+
+  for (const [label, f, s, r] of [['agy', plan, picksOf([1, 'a']), agyRow], ['codex', codexPlan, codexSend, codexRow]]) {
+    assert.strictEqual(run({ frame: f, send: s, row: { ...r, agentContextTokens: 249999 } }), null, `${label}: контекст меньше порога`);
+    assert.strictEqual(run({ frame: f, send: s, row: { ...r, autoCompact: false } }), null, `${label}: автокомпакт сессии выключен`);
+    assert.strictEqual(run({ frame: { ...f, compactOk: undefined }, send: s, row: r }), null, `${label}: без compactOk`);
+  }
+});
+
 const RUN = { id: 's1', version: 'v1', picks: [], notes: `1a\n\n${PROMPT}`, compactFirst: true };
 const planPage = (over = {}) => page({ first: plan, rows: [{ id: 's1' }], config: { autoCompact: { beforeRun: 1000 } }, ...over });
 /** Строка списка с контекстом — мимо `buildSessionList`: он проверен своими тестами. */
