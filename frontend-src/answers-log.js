@@ -8,19 +8,30 @@
   else root.AnswersLog = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   /**
-   * Страницы от старых к новым, последняя — `live`. `frame` — последний виденный
-   * кадр: пункт, который повторяет `live`, отдельной страницей не идёт. Последний
+   * Кадр последней страницы: `live`, а у самозакрытой — последний пункт: страницы
+   * `live` у неё нет, и на `entry=live` менеджер отдаёт его же.
+   */
+  function isTail(frame) {
+    // Без `entry` — тоже `live`: так приходит `none` без запомненных пунктов.
+    return (frame?.entry || 'live') === 'live' || (frame.closed === true && !frame.history?.next);
+  }
+
+  /**
+   * Страницы от старых к новым. `frame` — последний виденный кадр последней
+   * страницы (`isTail`): она и идёт в конец, а пункт, который повторяет `live`,
+   * отдельной страницей не идёт. Последний
    * ход лога (`last`) — страница, только когда в `live` ответа нет (`none`) и ход
    * не идёт.
    */
   function pagesOf(items, frame) {
-    const repeated = frame?.entry === 'live' ? frame.history?.id : null;
+    const tail = frame?.closed && isTail(frame) ? frame.entry || 'live' : 'live';
+    const repeated = tail !== 'live' ? tail : frame?.entry === 'live' ? frame.history?.id : null;
     const bare = frame?.kind === 'none' && !['active', 'question'].includes(frame.state);
     const pages = (items || []).filter(i => (!i.last || bare) && (!repeated || i.id !== repeated))
       // Показанный под причиной кадра ответ второй страницей не нужен; запомненный остаётся — на него отвечают.
       .filter(i => i.stored || i.id !== frame?.last?.entry)
       .map(i => ({ entry: i.id, at: i.at, ...(i.text != null && { text: i.text }) }));
-    return [...pages, { entry: 'live' }];
+    return [...pages, { entry: tail }];
   }
 
   /** Кадр работающей сессии Claude Code: под причиной — её последнее сообщение из лога. */
@@ -59,5 +70,5 @@
     }, pages);
   }
 
-  return { pagesOf, wantsLast, lastOf, stepOf, withPages, logFrame };
+  return { isTail, pagesOf, wantsLast, lastOf, stepOf, withPages, logFrame };
 });
