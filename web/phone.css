@@ -66,7 +66,12 @@ body.phone #ask-err { font-size: 15px; }
 /* Списки `/`, `@` и проектов забирают место у поля, а проект с модификаторами остаются внизу. */
 body.phone #ask-bar { order: 2; gap: 8px; padding: 0 10px 8px; }
 body.phone #ask-bar :is(.ask-t, .ask-proj) { min-height: 44px; font-size: 14px; }
-body.phone #ask-bar .ask-help { display: none; }
+body.phone #ask-corner { display: none; }
+body.phone #ask-text { padding-right: 14px; }
+/* Высоту окна здесь раздаёт не fitAsk: список агентов остаётся в потоке, строками под палец. */
+body.phone #ask-over { display: contents; }
+body.phone #ask-agents { margin: 0 14px 10px; padding: 4px 0; }
+body.phone .ask-a { padding: 4px 10px; line-height: 1.45; }
 /* Пресеты — строкой с переносом под панелью. */
 body.phone #ask-presets:not([hidden]) { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-self: stretch; gap: 8px; order: 3; width: auto; max-width: none; max-height: none; padding: 0 10px 8px; }
 body.phone .ask-c { width: auto; min-height: 44px; align-items: center; font-size: 14px; border: 1px solid var(--border); border-radius: 3px; }

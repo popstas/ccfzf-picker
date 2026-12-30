@@ -1214,8 +1214,10 @@ reaches such a project.
   quotes, and `Enter` does that even when the word is a whole task. Sub-tasks and
   checked tasks are not offered. Outside a vault, or when no task matches, `@`
   suggests sessions.
-- The **agent button** — an icon before `?` — lists **Claude**, **Codex** and
-  **Antigravity**. The choice lasts until the window closes or the task starts;
+- The **agent button** — an icon at the right end of the button row — lists
+  **Claude**, **Codex** and **Antigravity**. The list opens upwards over the
+  window and does not change its height; in the lowest window it covers the
+  button row. The choice lasts until the window closes or the task starts;
   every opening is Claude again, and the draft does not remember it. The one
   exception is a task that did not start — refused, or not showing up within a
   minute: its agent comes back together with the text. `Esc` closes the list
@@ -1285,8 +1287,8 @@ reaches such a project.
   after a start the window goes back to `default`. In a window up to 640 px wide
   the presets are a wrapping row under the field. The list is edited on the
   [Task window tab](settings.md#task-window).
-- The keys are not written on the window: hover the **`?`** in its bottom right
-  corner to see them all.
+- The keys are not written on the window: hover the **`?`** in the top right
+  corner of the text field to see them all.
 - **The text is never lost by hiding**: each project keeps its own draft. It is
   cleared only when the manager confirms the start; a refusal or a timeout
   leaves it in place and names the reason. If the session does not show up in

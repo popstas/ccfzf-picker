@@ -649,7 +649,7 @@ test('ask.background: false — сессия открывается видимо
 /** Настоящий paintAsk на стенде: что уходит в панель и в колонку. */
 function paint(p) {
   Object.assign(p.ctx, {
-    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
+    askBar: { innerHTML: '' }, askCorner: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
     windowIcons: {}, windowIconHtml: () => '', fitAsk: () => {}, requestWindowIcons: () => {},
   });
   vm.runInContext(sourceOf('paintAsk'), p.ctx);
@@ -928,7 +928,7 @@ test('отказ зовёт повторить ту же клавишу и пр�
 function shownModels(p) {
   let reference;
   Object.assign(p.ctx, {
-    askBar: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
+    askBar: { innerHTML: '' }, askCorner: { innerHTML: '' }, askBarHtml: '', askErr: {}, askMenuEl: {}, askPresetsHtml: '', askAgentsHtml: '',
     windowIcons: {}, windowIconHtml: () => '', escapeHtml: s => String(s), fitAsk: () => {}, requestWindowIcons: () => {},
     trackerIsHere: () => false, answersHere: () => true, chatHere: () => false, hotkeysTaken: [], search: { blur() {} },
     keysRows: {}, keysBackdrop: { classList: { add() {} }, setAttribute() {} },
@@ -937,7 +937,7 @@ function shownModels(p) {
   vm.runInContext(['paintAsk', 'openKeys'].map(sourceOf).join('\n'), p.ctx);
   p.ctx.paintAsk();
   p.ctx.openKeys();
-  return [p.ctx.askBar.innerHTML.match(/Ctrl\+Enter — Start it on ([^\n"]+)/)?.[1], reference];
+  return [p.ctx.askCorner.innerHTML.match(/Ctrl\+Enter — Start it on ([^\n"]+)/)?.[1], reference];
 }
 
 test('альтернативная совпала с основной — Ctrl+Enter берёт запасную, и подсказка с ней же', async () => {
@@ -963,10 +963,10 @@ test('альтернативная совпала с основной — Ctrl+E
 /** Подсказка знака «?» построчно и весь HTML панели. */
 function help(p) {
   paint(p);
-  const html = p.ctx.askBar.innerHTML;
+  const html = p.ctx.askCorner.innerHTML;
   const [, title, label] = html.match(/class="ask-help" role="img" title="([^"]*)" aria-label="([^"]*)">\?</) || [];
   assert.strictEqual(label, title, html);
-  return { html, lines: title.split('\n') };
+  return { html: p.ctx.askBar.innerHTML + html, lines: title.split('\n') };
 }
 
 test('клавиши окна названы подсказкой знака «?», на панели их нет', () => {
@@ -1722,7 +1722,8 @@ test('панель: значок агента перед «?», список и�
   p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
   paint(p);
   const bar = () => p.ctx.askBar.innerHTML;
-  assert.match(bar(), /data-agent-menu title="Agent: Claude"[^>]*>.*<\/button><span class="ask-help"/);
+  assert.match(bar(), /data-agent-menu title="Agent: Claude"[^>]*>.*<\/button>$/);
+  assert.match(p.ctx.askCorner.innerHTML, /class="ask-help"/);
   assert.match(bar(), /data-mod="answer"/);
   assert.strictEqual(p.ctx.askAgentsEl.hidden, true);
 
@@ -1769,10 +1770,25 @@ test('список агентов не перерисовывается такт
   assert.strictEqual(writes, 0);
 });
 
-test('«?» прижат вправо и без кнопки агента — он же стоит в окне Answer', () => {
+test('«?» — в углу поля, текст под него не заезжает; в окне Answer он прижат вправо', () => {
   const css = fs.readFileSync(path.resolve(__dirname, '..', 'sessions.html'), 'utf8');
   assert.match(css, /\.ask-help \{[^}]*margin-left: auto/);
-  assert.match(css, /\.ask-agent \+ \.ask-help \{ margin-left: 0; \}/);
+  assert.match(css, /#ask-corner \{ position: absolute; top: \d+px; right: 20px; \}/);
+  assert.match(css, /#ask-text \{[^}]*padding: 12px 44px 10px 14px/);
+});
+
+test('список агентов — поверх окна: раскрытие не меняет его высоту', () => {
+  const p = page();
+  p.ctx.onPickerAsk({ cwd: HOME, wasVisible: false });
+  Object.assign(p.ctx, {
+    askErr: { hidden: true }, askBar: { hidden: false, offsetHeight: 36 }, askMenuEl: { hidden: true },
+    askSkillsEl: { hidden: true }, askAgentsEl: { hidden: false, offsetHeight: 75 },
+    askPresetsEl: { hidden: true }, getComputedStyle: () => ({ marginBottom: '0px' }),
+  });
+  Object.assign(p.box, { style: {}, scrollHeight: 44 });
+  vm.runInContext(sourceOf('fitAsk'), p.ctx);
+  p.ctx.fitAsk();
+  assert.deepStrictEqual(p.calls('set_ask_height'), [{ height: 82 }]);
 });
 
 /** Отправить задачу codex, погасить окно до ответа менеджера и получить отказ. */

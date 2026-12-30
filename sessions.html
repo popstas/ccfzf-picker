@@ -277,9 +277,9 @@
         body.answers-window :is(#sort-control, #status-checks, #search-button, #wide-button, #tree-button, #child-rows-button, #chat-button, #cards-button, #usage-block) { display: none !important; }
         #ask { display: flex; flex: 1 1 auto; min-height: 0; font-size: 14px; line-height: 1.45; }
         #ask[hidden], #ask-err[hidden], #ask-menu[hidden], #ask-presets[hidden], #ask-agents[hidden] { display: none; }
-        #ask-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
+        #ask-main { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
         #ask-main:has(+ #ask-presets:not([hidden])) { border-right: 1px solid var(--border); }
-        #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 14px 10px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
+        #ask-text { display: block; flex: 0 1 auto; width: 100%; min-height: 44px; resize: none; overflow-y: auto; padding: 12px 44px 10px 14px; font-family: inherit; font-size: calc(var(--ask-zoom, 1) * 15px); line-height: 1.45; color: var(--fg); background: transparent; border: 0; outline: 0; }
         #ask-text::placeholder { color: var(--fg-dim); }
         /* Задача отправляется: поле не правится и видно это. */
         #ask-text:read-only { color: var(--fg-dim); }
@@ -316,11 +316,17 @@
         /* Иконка клавиш — общая для окна ask и режима ответов. */
         .ask-help { display: grid; place-items: center; width: 18px; height: 18px; margin-left: auto; align-self: flex-end; font-size: 11px; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 50%; cursor: help; }
         .ask-agent { margin-left: auto; padding: 0 7px; }
-        .ask-agent + .ask-help { margin-left: 0; }
         .ask-agent img, .ask-a img { width: 14px; height: 14px; }
-        /* В потоке, а не поверх: окно ask низкое, всплывающий список обрезался бы. */
-        #ask-agents { flex: 0 0 auto; align-self: flex-end; width: calc(var(--ask-zoom, 1) * 180px); margin: 0 14px 10px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
-        .ask-a { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 10px; font: inherit; font-size: calc(var(--ask-zoom, 1) * 13px); text-align: left; color: var(--fg-soft); background: transparent; border: 0; cursor: pointer; }
+        /* `?` окна ask — в правом верхнем углу поля: в панели кнопок он уезжал на
+           вторую строку. 20px — левее полосы прокрутки длинного текста. */
+        #ask-corner { position: absolute; top: 13px; right: 20px; }
+        /* Список агентов — поверх окна, вверх от кнопки: высоту окна он не меняет.
+           Окно ask низкое и за край список не выпустит, поэтому, когда места над
+           кнопкой нет, `margin-top: auto` обнуляется и список накрывает кнопку и
+           ряд, а его верх остаётся виден. Отсюда и плотные строки. */
+        #ask-over { position: absolute; inset: 0 0 calc(var(--ask-zoom, 1) * 26px + 12px); display: flex; flex-direction: column; pointer-events: none; }
+        #ask-agents { flex: 0 0 auto; align-self: flex-end; width: calc(var(--ask-zoom, 1) * 180px); margin: auto 14px 0; padding: 2px 0; pointer-events: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 14px var(--shadow); }
+        .ask-a { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 10px; font: inherit; line-height: 1.35; font-size: calc(var(--ask-zoom, 1) * 13px); text-align: left; color: var(--fg-soft); background: transparent; border: 0; cursor: pointer; }
         .ask-a:hover { background: var(--row-hover); }
         .ask-a[aria-selected="true"] { color: var(--fg-strong); background: var(--row-active); }
         .ask-a:focus-visible { outline: 1px solid var(--warn); outline-offset: -1px; }
@@ -1587,7 +1593,7 @@
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
 <div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div></div>
-<div id="ask" hidden><div id="ask-main"><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-agents" role="listbox" aria-label="Agent" hidden></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div><div id="ask-presets" hidden></div></div>
+<div id="ask" hidden><div id="ask-main"><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-corner"></div><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-over"><div id="ask-agents" role="listbox" aria-label="Agent" hidden></div></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div><div id="ask-presets" hidden></div></div>
 <div id="message">Loading…</div>
 <div id="letters-pop" hidden></div>
 <div id="statusline">
@@ -2381,6 +2387,7 @@ let commentRow = null;
   const askBox = document.getElementById('ask-text');
   const askErr = document.getElementById('ask-err');
   const askBar = document.getElementById('ask-bar');
+  const askCorner = document.getElementById('ask-corner');
   const askMenuEl = document.getElementById('ask-menu');
   const askFilterEl = document.getElementById('ask-filter');
   // Кнопка запуска на телефоне: в окнах пикера панель скрыта.
@@ -10290,12 +10297,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const keys = escapeHtml(window.KeyReference.askKeys(claude ? altModel() : '', askAgentModifiers(), claude ? CONFIG.ask.strongModel : '', presets)
       .map(r => `${r.key} — ${r.label}`).join('\n'));
     const bar = `<button type="button" class="ask-proj" data-project title="Change project">${icon}${escapeHtml(row.label)}</button>`
-      + `${buttons}<button type="button" class="ask-t ask-agent" data-agent-menu title="Agent: ${agentName}" aria-label="Agent: ${agentName}" aria-haspopup="listbox" aria-expanded="${askAgentsOpen}">${agentImg(askAgent)}</button>`
-      + `<span class="ask-help" role="img" title="${keys}" aria-label="${keys}">?</span>`;
+      + `${buttons}<button type="button" class="ask-t ask-agent" data-agent-menu title="Agent: ${agentName}" aria-label="Agent: ${agentName}" aria-haspopup="listbox" aria-expanded="${askAgentsOpen}">${agentImg(askAgent)}</button>`;
+    const help = `<span class="ask-help" role="img" title="${keys}" aria-label="${keys}">?</span>`;
     // Только по смене: перерисовка на каждый опрос сбивала бы фокус с кнопки.
-    if (bar !== askBarHtml) {
+    if (bar + help !== askBarHtml) {
       askBar.innerHTML = bar;
-      askBarHtml = bar;
+      askCorner.innerHTML = help;
+      askBarHtml = bar + help;
     }
     const column = presets.map(p => {
       // На телефоне клавиатуры нет — клавиша не показывается.
@@ -10348,7 +10356,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const text = askBox.scrollHeight;
     askBox.style.height = `${text}px`;
     let height = text;
-    for (const el of [askErr, askBar, askAgentsEl, askMenuEl, askSkillsEl]) {
+    for (const el of [askErr, askBar, askMenuEl, askSkillsEl]) {
       if (!el.hidden) height += el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom) || 0);
     }
     // Колонка пресетов — рядом с полем, а в узком окне строкой под ним.
@@ -10381,6 +10389,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } else if (e.target.closest('[data-project]')) toggleAskMenu();
     else if (e.target.closest('[data-agent-menu]')) toggleAskAgents();
   });
+  askCorner.addEventListener('mousedown', (e) => e.preventDefault());
   askAgentsEl.addEventListener('mousedown', (e) => e.preventDefault());
   askAgentsEl.addEventListener('click', (e) => {
     const agent = e.target.closest('[data-agent]')?.dataset.agent;
