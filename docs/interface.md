@@ -775,7 +775,9 @@ If the text is not saved, the status line says why (`update ccfzf` for an older
 one), and the session is seen anyway; if the window has already closed on the
 last session, the reason shows the next time Answer opens.
 The panel header is the session's list row: its name and marks, and on the right
-the prompt cache timer, the context used, the message count and the age, with the
+the prompt cache timer, the context used, the message count (hidden below
+`prompts.showFrom`, yellow from `prompts.warn`, red from `prompts.hot` — defaults
+`10 / 30 / 50`) and the age, with the
 colours and the `context` / `cache` / `prompts` switches of the list (a session
 that is not in the list gets only its name and state; the session id is not shown). In a narrow window the
 name is cut, not these figures.

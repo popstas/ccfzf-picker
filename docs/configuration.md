@@ -109,6 +109,22 @@ list after a pair's last letter. It is the field under the table on the
 **Columns** tab; the `letters` and `last letter` checkboxes there are kept in
 `ui.json`. With all four of them off the picker does not ask for letters.
 
+## Prompts column thresholds
+
+`prompts` controls the message-count column (`🗨︎N`) in the session list and the
+Answer header (configured on the **Columns** tab):
+
+- `prompts.showFrom` (default `10`, integer `0–100000`): hide the count below
+  this number; `0` shows every session including `🗨︎0`.
+- `prompts.warn` (default `30`, integer `0–100000`): highlight yellow from this
+  number; `0` turns yellow off.
+- `prompts.hot` (default `50`, integer `0–100000`): highlight red from this
+  number; `0` turns red off. Must be higher than `warn` when both are non-zero.
+  `showFrom >= warn` is allowed.
+
+Each key is normalized independently: an invalid value falls back to its own
+default. Changes apply immediately without a restart.
+
 ## Feature usage log
 
 The picker notes which of its features you use, to tell which ones are never

@@ -845,4 +845,14 @@
   записи ищет конверт под указателем (`MutationObserver` на `#list` и
   `#answers`). Клик перехватывается `capture` на `document`, иначе строка открыла
   бы сессию. `title=""` на конверте гасит подсказку строки с путём.
+- **Пороги показа и подсветки колонки `prompts` (`🗨︎N`)**: `prompts.showFrom`,
+  `prompts.warn`, `prompts.hot` в `config.yaml` (умолчания `10 / 30 / 50`,
+  синхронизированы в `DEFAULTS.prompts` и `PROMPT_LEVELS`, сторож —
+  `test/settings-form.test.js`). Оба экрана (список в узком/широком/карточном
+  виде и шапка Answer) идут через общую `sizeAgeHtml()` → `promptsHtml(session,
+  show, CONFIG.prompts)`. Ниже `showFrom` колонка скрыта целиком (`''`, без
+  пустого `div`); `showFrom: 0` возвращает показ всех сессий включая `🗨︎0`.
+  Нормальный цвет — `var(--fg-dim)`, жёлтый — `.prompts.warn { color:
+  var(--attention); }`, красный — `.prompts.hot { color: var(--danger); }`.
+  `warn: 0` и `hot: 0` выключают свою ступень; `showFrom >= warn` разрешено.
 
