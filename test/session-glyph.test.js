@@ -4,7 +4,8 @@ const {
   escapeHtml, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
   sessionIdHtml, sessionName, hotkeyHtml, contextLevel, usageHtml, costHtml, formatTokens,
   shortPath, rowTitle, titleAttr, windowHostHtml, windowHtml,
-  prNumber, prBadgeHtml, wordSet, hidesProject, projectLine, todoHtml, docsBadgeHtml, promptsHtml, commentHtml,
+  prNumber, prBadgeHtml, wordSet, hidesProject, projectLine, todoHtml, docsBadgeHtml,
+  PROMPT_LEVELS, promptLevel, promptsHtml, commentHtml,
   todoText, projectCountHtml, projectCountText, projectColumnWidths,
   cacheRemainingSec, cacheLevel, cacheText,
   subagentModelShort, visibleSubagents, subagentRowHtml, subagentMoreHtml,
@@ -1000,30 +1001,65 @@ test('docsBadgeHtml не верит нестроке', () => {
 
 // --- Размер сессии: число реплик человека (Task T2) ----------------------
 
-test('promptsHtml показывает число реплик своей колонкой', () => {
+test('promptsHtml показывает число реплик своей колонкой и красит по порогам', () => {
+  assert.deepStrictEqual({ ...PROMPT_LEVELS }, { showFrom: 10, warn: 30, hot: 50 });
+  assert.strictEqual(promptLevel(9), '');
+  assert.strictEqual(promptLevel(29), '');
+  assert.strictEqual(promptLevel(30), 'warn');
+  assert.strictEqual(promptLevel(49), 'warn');
+  assert.strictEqual(promptLevel(50), 'hot');
+  assert.strictEqual(promptsHtml({ promptCount: 10 }, true),
+    '<div class="prompts">🗨︎10</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 29 }, true),
+    '<div class="prompts">🗨︎29</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 30 }, true),
+    '<div class="prompts warn">🗨︎30</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 49 }, true),
+    '<div class="prompts warn">🗨︎49</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 50 }, true),
+    '<div class="prompts hot">🗨︎50</div>');
   assert.strictEqual(promptsHtml({ promptCount: 97 }, true),
-    '<div class="prompts">🗨︎97</div>');
+    '<div class="prompts hot">🗨︎97</div>');
 });
 
-test('promptsHtml печатает ноль, а не пустоту', () => {
-  // Ноль здесь честен: сессия, в которой человек ещё ничего не написал,
-  // бывает — её только что завели. Пустота на её месте читалась бы как
-  // «данных нет», а различать эти два случая нечем. То же решение и та же
-  // причина, что у usageHtml с нулевой ценой.
-  assert.strictEqual(promptsHtml({ promptCount: 0 }, true),
+test('promptsHtml скрывает значения ниже showFrom по умолчанию', () => {
+  assert.strictEqual(promptsHtml({ promptCount: 0 }, true), '');
+  assert.strictEqual(promptsHtml({ promptCount: 9 }, true), '');
+  assert.strictEqual(promptsHtml({ promptCount: 'много' }, true), '');
+  assert.strictEqual(promptsHtml({}, true), '');
+});
+
+test('promptsHtml с showFrom: 0 печатает ноль, а не пустоту', () => {
+  // При выключенном пороге показа ноль здесь честен: сессия, в которой
+  // человек ещё ничего не написал, бывает — её только что завели.
+  const all = { showFrom: 0, warn: 30, hot: 50 };
+  assert.strictEqual(promptsHtml({ promptCount: 0 }, true, all),
     '<div class="prompts">🗨︎0</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 'много' }, true, all),
+    '<div class="prompts">🗨︎0</div>');
+  assert.strictEqual(promptsHtml({}, true, all), '<div class="prompts">🗨︎0</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 5 }, false, all), '');
+});
+
+test('promptsHtml поддерживает выключение ступеней warn/hot и showFrom >= warn', () => {
+  assert.strictEqual(promptsHtml({ promptCount: 35 }, true, { showFrom: 10, warn: 0, hot: 50 }),
+    '<div class="prompts">🗨︎35</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 50 }, true, { showFrom: 10, warn: 0, hot: 50 }),
+    '<div class="prompts hot">🗨︎50</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 60 }, true, { showFrom: 10, warn: 30, hot: 0 }),
+    '<div class="prompts warn">🗨︎60</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 60 }, true, { showFrom: 10, warn: 0, hot: 0 }),
+    '<div class="prompts">🗨︎60</div>');
+  // Порог показа >= warn: показываем только уже жёлтые/красные.
+  assert.strictEqual(promptsHtml({ promptCount: 29 }, true, { showFrom: 30, warn: 30, hot: 50 }), '');
+  assert.strictEqual(promptsHtml({ promptCount: 30 }, true, { showFrom: 30, warn: 30, hot: 50 }),
+    '<div class="prompts warn">🗨︎30</div>');
 });
 
 test('promptsHtml молчит при выключенной галке', () => {
   // Колонки нет вовсе, а не пустой элемент: правые колонки стоят друг за
   // другом, и пустой div сдвигал бы соседей.
-  assert.strictEqual(promptsHtml({ promptCount: 5 }, false), '');
-});
-
-test('promptsHtml не верит нечислу из ответа', () => {
-  assert.strictEqual(promptsHtml({ promptCount: 'много' }, true),
-    '<div class="prompts">🗨︎0</div>');
-  assert.strictEqual(promptsHtml({}, true), '<div class="prompts">🗨︎0</div>');
+  assert.strictEqual(promptsHtml({ promptCount: 50 }, false), '');
 });
 
 // --- Комментарий человека к сессии (Task T3) -----------------------------

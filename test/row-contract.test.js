@@ -2172,6 +2172,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
       autopilotMark: extra.autopilotMark,
       autopilotMarkFor: extra.autopilotMarkFor,
       stepStrip: extra.stepStrip || 'bottom',
+      prompts: extra.prompts,
     },
     // Им выбирается заливка значка вендора.
     resolvedTheme: () => extra.theme || 'dark',
@@ -3113,7 +3114,17 @@ test('число реплик доезжает с ответа агрегато�
   const { items } = renderSessionRows(
     { ok: true, sessions: [aggregatorSession({ prompts: 97 })] },
     '', { showPaths: true, showPrompts: true });
-  assert.match(items[1].html, /<div class="prompts">🗨︎97<\/div>/);
+  assert.match(items[1].html, /<div class="prompts hot">🗨︎97<\/div>/);
+  const warn = renderSessionRows(
+    { ok: true, sessions: [aggregatorSession({ prompts: 30 })] },
+    '', { showPaths: true, showPrompts: true });
+  assert.match(warn.items[1].html, /<div class="prompts warn">🗨︎30<\/div>/);
+  const low = renderSessionRows(
+    { ok: true, sessions: [aggregatorSession({ prompts: 9 })] },
+    '', { showPaths: true, showPrompts: true });
+  assert.doesNotMatch(low.items[1].html, /class="prompts/);
+  assert.match(SESSIONS_HTML, /\.prompts\.warn\s*\{\s*color:\s*var\(--attention\);\s*\}/);
+  assert.match(SESSIONS_HTML, /\.prompts\.hot\s*\{\s*color:\s*var\(--danger\);\s*\}/);
 });
 
 test('комментарий доезжает с ответа агрегатора до строки под ответом', () => {
@@ -4211,7 +4222,7 @@ const CARD_TOGGLES = {
   showTodo: true, showEvent: true, showWindowHost: true,
 };
 const cardSession = extra => aggregatorSession({
-  title: 'demo-session', cwd: '/home/user/projects/shop', prompts: 4,
+  title: 'demo-session', cwd: '/home/user/projects/shop', prompts: 14,
   plan: '/p/plan.md', comment: 'после обеда', task: { text: 'Разобрать папку', more: 2 },
   todo: [{ label: 'next', done: 1, todo: 3 }], wait: { kind: 'other', ask: 'ждём Юлю' },
   agent: { state: 'idle', updated: NOW - 60, prompt: 'сделай', summary: 'сделал', costUsd: 6,

@@ -1324,6 +1324,8 @@
             font-size: 11px; color: var(--fg-dim); white-space: nowrap;
             font-variant-numeric: tabular-nums;
         }
+        .prompts.warn { color: var(--attention); }
+        .prompts.hot { color: var(--danger); }
         /* Контекст и деньги, между статусом и возрастом. */
         /* Значок бумаг. Тусклее имени и той же природы, что `.pr`: не
            колонка, а пометка внутри строки имени. */
@@ -3608,7 +3610,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       ...shown, contextLevels: CONFIG.contextLevels,
       contextTokenLevels: CONFIG.contextTokenLevels, contextUnit: CONFIG.contextUnit,
     }, nowSec) +
-    promptsHtml(session, shown.showPrompts)) +
+    promptsHtml(session, shown.showPrompts, CONFIG.prompts)) +
     // У находки возраст — единственное, что о ней известно из колонок.
     (shown.showAge === false && !session.found ? '' : ageHtml(session, nowSec));
   }

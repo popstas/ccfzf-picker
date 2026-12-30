@@ -646,10 +646,28 @@
    * монохромного начертания у шрифта нет, знак останется цветным — проверять
    * глазами на каждой машине, как и `TERMINAL_GLYPHS`.
    */
-  function promptsHtml(session, show = true) {
+  // Пороги показа и подсветки колонки prompts (`🗨︎N`). Те же числа —
+  // `DEFAULTS.prompts` в config-shape.js (сверяет settings-form.test.js).
+  // Ноль в `showFrom` показывает все сессии включая 0; ноль в `warn`/`hot`
+  // выключает ступень.
+  const PROMPT_LEVELS = Object.freeze({ showFrom: 10, warn: 30, hot: 50 });
+
+  function promptLevel(count, levels = PROMPT_LEVELS) {
+    for (const level of ['hot', 'warn']) {
+      const at = Number(levels?.[level]);
+      if (at > 0 && count >= at) return level;
+    }
+    return '';
+  }
+
+  function promptsHtml(session, show = true, levels = PROMPT_LEVELS) {
     if (!show) return '';
     const n = Number.isFinite((session || {}).promptCount) ? session.promptCount : 0;
-    return `<div class="prompts">🗨︎${n}</div>`;
+    const rawFrom = Number(levels?.showFrom);
+    const showFrom = Number.isFinite(rawFrom) && rawFrom > 0 ? rawFrom : 0;
+    if (showFrom > 0 && n < showFrom) return '';
+    const level = promptLevel(n, levels);
+    return `<div class="prompts${level ? ` ${level}` : ''}">🗨︎${n}</div>`;
   }
 
   /**
@@ -1475,7 +1493,7 @@
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml,
     telegramNameHtml, autopilotNameHtml, worktreeNameHtml, vendorNameHtml, snapshotNameHtml,
     DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
-    docsBadgeHtml, docKindOf, promptsHtml, commentHtml, shellHtml,
+    docsBadgeHtml, docKindOf, PROMPT_LEVELS, promptLevel, promptsHtml, commentHtml, shellHtml,
     taskStatusHtml, taskStatusBarHtml, taskStatusParts,
     subagentModelShort, visibleSubagents, subagentRowHtml, subagentMoreHtml,
   };
