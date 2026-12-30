@@ -15,6 +15,7 @@ const {
   nextDeadlineSec,
   formatSnoozeRemaining,
   formatUntilClock,
+  applyRequests,
 } = require('../frontend-src/session-snooze');
 
 const NOW = 1_800_000_000;
@@ -380,4 +381,114 @@ test('wakeByEvents не будит отложенные закрытые сес�
   const res = wakeByEvents(state, rows, [{ id: 'c1', agent: { loudAt: NOW + 60 } }], NOW + 60);
   assert.strictEqual(res.changed, false);
   assert.deepStrictEqual(res.state, state);
+});
+
+// ── просьбы агента (`claude-wt session snooze`, поле `snooze` строки) ────────
+
+const asking = (at, until, over = {}) => [{ id: 's', live: true, snooze: { at, until }, ...over }];
+
+test('applyRequests откладывает живую сессию по просьбе и не трогает last', () => {
+  const before = { active: {}, woken: { s: { at: NOW - 10, blink: true } }, closed: {}, last: 7200 };
+  const res = applyRequests(before, asking(NOW - 5, NOW + 600), NOW);
+  assert.strictEqual(res.changed, true);
+  assert.deepStrictEqual(res.appliedIds, ['s']);
+  assert.deepStrictEqual(res.state, {
+    active: { s: NOW + 600 },
+    woken: {},
+    snoozedAt: { s: NOW - 5 },
+    returnUnread: { s: true },
+    last: 7200,
+    requested: { s: { at: NOW - 5, until: NOW + 600 } },
+  });
+});
+
+test('applyRequests: тот же at второй раз ничего не меняет, снятое руками не возвращается', () => {
+  const rows = asking(NOW - 5, NOW + 600);
+  const first = applyRequests(null, rows, NOW).state;
+  const again = applyRequests(first, rows, NOW + 1);
+  assert.strictEqual(again.changed, false);
+  assert.deepStrictEqual(again.appliedIds, []);
+  assert.deepStrictEqual(again.state, first);
+
+  const manual = unsnoozeSession(first, 's', NOW + 2);
+  const after = applyRequests(manual, rows, NOW + 3);
+  assert.strictEqual(after.changed, false);
+  assert.deepStrictEqual(after.state.active, {});
+
+  const fresh = applyRequests(manual, asking(NOW + 3, NOW + 900), NOW + 4);
+  assert.strictEqual(fresh.changed, true);
+  assert.deepStrictEqual(fresh.state.active, { s: NOW + 900 });
+});
+
+test('applyRequests: истёкшая просьба, неживая строка и мусор ничего не меняют', () => {
+  const rows = [
+    ...asking(NOW - 700, NOW - 100),
+    { id: 'closed', live: false, snooze: { at: NOW, until: NOW + 600 } },
+    { id: 'zero', live: true, snooze: { at: 0, until: NOW + 600 } },
+    { id: 'text', live: true, snooze: { at: NOW, until: `${NOW + 600}` } },
+    { id: 'none', live: true },
+    { id: 'clear', live: true, snooze: { at: NOW, until: 0 } },
+  ];
+  const res = applyRequests(null, rows, NOW);
+  assert.strictEqual(res.changed, false);
+  assert.deepStrictEqual(res.appliedIds, []);
+  assert.deepStrictEqual(res.state, { active: {}, woken: {} });
+});
+
+test('applyRequests: until 0 снимает отложенное просьбой и не трогает отложенное руками', () => {
+  const asked = applyRequests(null, asking(NOW, NOW + 600), NOW).state;
+  const cleared = applyRequests(asked, asking(NOW + 10, 0), NOW + 10);
+  assert.strictEqual(cleared.changed, true);
+  assert.deepStrictEqual(cleared.appliedIds, []);
+  assert.deepStrictEqual(cleared.state, { active: {}, woken: { s: { at: NOW + 10, blink: false } } });
+
+  const manual = snoozeSession(asked, 's', 7200, NOW + 5);
+  const kept = applyRequests(manual, asking(NOW + 10, 0), NOW + 10);
+  assert.strictEqual(kept.changed, false);
+  assert.deepStrictEqual(kept.state.active, { s: NOW + 5 + 7200 });
+
+  const only = snoozeSession(null, 's', 7200, NOW);
+  assert.strictEqual(applyRequests(only, asking(NOW + 10, 0), NOW + 10).changed, false);
+});
+
+test('applyRequests вычищает истёкшие записи requested один раз', () => {
+  const rows = asking(NOW, NOW + 600);
+  const asked = applyRequests(null, rows, NOW).state;
+  const late = applyRequests(asked, rows, NOW + 600);
+  assert.strictEqual(late.changed, true);
+  assert.ok(!('requested' in late.state));
+  assert.deepStrictEqual(late.state.active, { s: NOW + 600 }, 'будит advanceSnooze, а не чистка');
+  assert.strictEqual(applyRequests(late.state, rows, NOW + 601).changed, false);
+  assert.strictEqual(applyRequests(asked, [], NOW + 600).changed, true, 'и без строки сессии');
+});
+
+test('requested переживает normalizeSnoozeState и остальные ходы, мусор выбрасывается', () => {
+  const good = { at: NOW, until: NOW + 600 };
+  assert.deepStrictEqual(normalizeSnoozeState({
+    requested: { s: good, a: { at: 'x', until: NOW }, b: { at: NOW }, c: null, d: 5 },
+  }), { active: {}, woken: {}, requested: { s: good } });
+  const asked = applyRequests(null, asking(NOW, NOW + 600), NOW).state;
+  for (const state of [
+    unsnoozeSession(asked, 's', NOW + 1),
+    dropSnooze(asked, 's'),
+    advanceSnooze(asked, NOW + 1, { closedIds: ['s'] }).state,
+    snoozeSession(asked, 'other', 60, NOW),
+  ]) assert.deepStrictEqual(state.requested, { s: good });
+});
+
+test('applyRequests: ручной snooze после просьбы сохраняет свой срок, более новая просьба применяется', () => {
+  const rows = asking(NOW, NOW + 600);
+  const manual = snoozeSession(null, 's', 7200, NOW + 4);
+  const res = applyRequests(manual, rows, NOW + 10);
+  assert.strictEqual(res.changed, true, 'просьба запомнена');
+  assert.deepStrictEqual(res.appliedIds, []);
+  assert.deepStrictEqual(res.state, { ...manual, requested: { s: { at: NOW, until: NOW + 600 } } });
+
+  assert.strictEqual(applyRequests(res.state, rows, NOW + 11).changed, false);
+  const woken = unsnoozeSession(res.state, 's', NOW + 12);
+  assert.deepStrictEqual(applyRequests(woken, rows, NOW + 13).state.active, {}, 'и после Unsnooze');
+
+  const fresh = applyRequests(res.state, asking(NOW + 20, NOW + 900), NOW + 20);
+  assert.deepStrictEqual(fresh.appliedIds, ['s']);
+  assert.deepStrictEqual(fresh.state.active, { s: NOW + 900 });
 });

@@ -6,9 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const SessionActions = require('../frontend-src/session-actions.js');
 const SessionSnooze = require('../frontend-src/session-snooze.js');
 
-const { snoozeSession, unsnoozeSession, advanceSnooze, normalizeSnoozeState, wakeByEvents, activeWakes } = SessionSnooze;
+const { snoozeSession, unsnoozeSession, advanceSnooze, normalizeSnoozeState, wakeByEvents, activeWakes, applyRequests, resolveSnoozed } = SessionSnooze;
 
 const NOW = 1_800_000_000;
 const AFTER = NOW + 60;
@@ -132,7 +133,7 @@ function page(over = {}) {
     ...over,
   };
   vm.createContext(ctx);
-  vm.runInContext(['advanceSnoozeNow', 'snoozeRow'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['advanceSnoozeNow', 'snoozeRow', 'onPhone'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, calls };
 }
 
@@ -159,4 +160,95 @@ test('snoozeRow берёт время откладывания и из generated
   const { ctx } = page({ lastState: { generated: AFTER + 5, sessions: [] } });
   ctx.snoozeRow({ id: 'head' }, 3600);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.snoozeState.snoozedAt)), { head: AFTER + 5 });
+});
+
+test('askedAt и humanAt позже просьбы будят сразу, loudAt раньше неё — нет', () => {
+  const rows = [{ id: 'head', live: true, snooze: { at: NOW, until: NOW + 3600 } }];
+  const asked = applyRequests(null, rows, AFTER).state;
+  for (const agent of [{ askedAt: NOW + 1 }, human(NOW + 1)]) {
+    assert.strictEqual(wake(asked, { head: agent }).changed, true, JSON.stringify(agent));
+  }
+  assert.strictEqual(wake(asked, { head: { loudAt: BEFORE, ...human(BEFORE) } }).changed, false);
+});
+
+// Ответ с просьбой агента и страница, на которой она применяется.
+const request = (at, until, agent) => ({
+  generated: AFTER,
+  sessions: [{ id: 'head', live: true, snooze: { at, until }, agent }],
+});
+
+function requestPage(over = {}) {
+  let now = AFTER;
+  const marks = [];
+  const made = page({
+    Date: { now: () => now * 1000 },
+    markSeenNow: (row) => { marks.push(`seen ${row.id}`); return Promise.resolve(''); },
+    markUnread: row => marks.push(`unread ${row.id}`),
+    ...over,
+  });
+  return { ...made, marks, tick: (sec) => { now = sec; } };
+}
+
+test('страница: просьба убирает сессию из очереди, пишется один раз и в срок возвращает непрочитанной', () => {
+  const { ctx, calls, marks, tick } = requestPage({ lastState: request(NOW, NOW + 600) });
+  const queued = () => SessionActions.countWaiting(
+    [{ id: 'head', live: true, agentState: 'review', window: {} }],
+    { snoozed: resolveSnoozed(ctx.lastState.sessions, ctx.snoozeState, AFTER).snoozedIds },
+  );
+  assert.strictEqual(queued(), 1);
+  assert.strictEqual(ctx.advanceSnoozeNow(), true);
+  assert.strictEqual(queued(), 0);
+  assert.strictEqual(ctx.advanceSnoozeNow(), false, 'тот же ответ второй раз');
+  assert.deepStrictEqual(calls, ['save', 'regroup']);
+  assert.deepStrictEqual(marks, ['seen head']);
+
+  tick(NOW + 600);
+  assert.strictEqual(ctx.advanceSnoozeNow(), true);
+  assert.deepStrictEqual(Object.keys(ctx.snoozeState.woken), ['head']);
+  assert.deepStrictEqual(marks, ['seen head', 'unread head']);
+});
+
+test('страница: просьба, разбуженная в том же проходе, и чужое окно не отмечают просмотренной', () => {
+  const woken = requestPage({ lastState: request(NOW, NOW + 600, { askedAt: NOW + 1 }) });
+  woken.ctx.advanceSnoozeNow({ silent: true });
+  assert.deepStrictEqual(Object.keys(woken.ctx.snoozeState.woken), ['head']);
+  assert.deepStrictEqual(woken.marks, []);
+
+  const other = requestPage({ ROLE: 'answers', lastState: request(NOW, NOW + 600) });
+  other.ctx.advanceSnoozeNow({ silent: true });
+  assert.deepStrictEqual(Object.keys(other.ctx.snoozeState.active), ['head']);
+  assert.deepStrictEqual(other.marks, []);
+  assert.deepStrictEqual(other.calls, []);
+});
+
+test('страница: снятие просьбой и истёкшая просьба не отмечают просмотренной', () => {
+  const asked = applyRequests(null, request(NOW, NOW + 600).sessions, AFTER).state;
+  for (const [state, answered] of [
+    [asked, request(NOW + 1, 0)],
+    [normalizeSnoozeState(null), request(BEFORE - 600, BEFORE)],
+  ]) {
+    const { ctx, marks } = requestPage({ snoozeState: state, lastState: answered });
+    ctx.advanceSnoozeNow({ silent: true });
+    assert.deepStrictEqual(ctx.snoozeState.active, {});
+    assert.deepStrictEqual(marks, []);
+  }
+});
+
+// Телефон `snooze.json` не хранит: просьба применялась бы на каждой загрузке
+// заново и слала бы менеджеру отметки за уже снятое на компьютере.
+test('страница: на телефоне просьба не применяется и отметок не шлёт', () => {
+  const { ctx, calls, marks } = requestPage({
+    lastState: request(NOW, NOW + 600),
+    document: { body: { classList: { contains: name => name === 'phone' } } },
+  });
+  assert.strictEqual(ctx.advanceSnoozeNow(), false);
+  assert.deepStrictEqual(ctx.snoozeState.active, {});
+  assert.deepStrictEqual([calls, marks], [[], []]);
+});
+
+test('страница: просьба ожившей отложенной закрытой переживает отсев closedIds', () => {
+  const closed = snoozeSession(null, 'head', 7200, NOW - 600, 0, { closed: true });
+  const { ctx } = requestPage({ snoozeState: closed, lastState: request(NOW, NOW + 600) });
+  ctx.advanceSnoozeNow({ closedIds: new Set(['head']), silent: true });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.snoozeState.active)), { head: NOW + 600 });
 });

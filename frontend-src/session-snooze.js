@@ -46,14 +46,16 @@
 
   /**
    * Привести сырой объект из `snooze.json` к чистой форме
-   * `{ active, woken, snoozedAt?, closed?, returnUnread?, last? }`:
+   * `{ active, woken, snoozedAt?, closed?, returnUnread?, requested?, last? }`:
    * - `last` — последний выбранный срок в секундах;
    * - `snoozedAt[id]` — когда отложили (только у id из `active`; нет записи —
    *   событиями не будится, см. `wakeByEvents`);
    * - `closed[id]: true` — отложенная непрочитанная самозакрытая сессия (только у id из `active`);
    * - `returnUnread[id]: true` — живая ждущая/непрочитанная сессия, которую вернуть
    *   в непрочитанные при пробуждении (только у id из `active`, без `closed[id]`);
-   * - `woken[id].unread?: true` — флаг возврата в непрочитанные для проснувшейся живой.
+   * - `woken[id].unread?: true` — флаг возврата в непрочитанные для проснувшейся живой;
+   * - `requested[id]: { at, until }` — последняя применённая просьба агента
+   *   (`applyRequests`); живёт и без `active[id]`, пока не выйдет её срок.
    *
    * Отбрасываются любые нечисловые, неположительные и невалидные записи: файл
    * живёт на диске и может быть правлен руками или оборван старой версией.
@@ -93,6 +95,10 @@
       .filter(([id, flag]) => Object.prototype.hasOwnProperty.call(active, id)
         && flag === true && !(out.closed && out.closed[id]));
     if (returnUnread.length) out.returnUnread = Object.fromEntries(returnUnread);
+    const requested = Object.entries(Object(src.requested))
+      .filter(([id, req]) => id.trim() && positiveFinite(req?.at) && positiveFinite(req?.until))
+      .map(([id, req]) => [id, { at: req.at, until: req.until }]);
+    if (requested.length) out.requested = Object.fromEntries(requested);
     if (positiveFinite(src.last)) out.last = src.last;
     return out;
   }
@@ -287,6 +293,57 @@
   }
 
   /**
+   * Применить просьбы агента об откладывании (`claude-wt session snooze`): поле
+   * `snooze: { until, at }` живой строки. Просьба с одним `at` берётся один раз,
+   * так что снятое руками обратно не откладывается. `until: 0` снимает только
+   * отложенное самой просьбой — срок, выбранный человеком, остаётся. Snooze,
+   * поставленный между просьбой и опросом, она не переписывает.
+   *
+   * `snoozedAt` — время просьбы, а не опроса: события между ними будят. `last`
+   * не меняется — это срок, выбранный руками. `appliedIds` — отложенные этим
+   * вызовом: странице отмечать их просмотренными.
+   */
+  function applyRequests(state, rows, nowSec) {
+    let next = normalizeSnoozeState(state);
+    const now = typeof nowSec === 'number' && Number.isFinite(nowSec) ? nowSec : 0;
+    const appliedIds = [];
+    let changed = false;
+
+    for (const row of rows) {
+      const req = row.live ? row.snooze : null;
+      if (!req || !positiveFinite(req.at)) continue;
+      const { id } = row;
+      const done = next.requested?.[id];
+      if (done && done.at >= req.at) continue;
+      if (positiveFinite(req.until) && req.until > now) {
+        next.requested = { ...next.requested, [id]: { at: req.at, until: req.until } };
+        changed = true;
+        // Snooze, поставленный не раньше просьбы, — более позднее слово: остаётся.
+        if (next.snoozedAt?.[id] >= req.at) continue;
+        next.active[id] = req.until;
+        next.snoozedAt = { ...next.snoozedAt, [id]: req.at };
+        next.returnUnread = { ...next.returnUnread, [id]: true };
+        if (next.closed) delete next.closed[id];
+        delete next.woken[id];
+        appliedIds.push(id);
+      } else if (done && req.until <= now && next.active[id] === done.until) {
+        next = unsnoozeSession(next, id, now);
+        delete next.requested[id];
+        changed = true;
+      }
+    }
+
+    // После строк: снятию по `until: 0` нужна запись прошлой просьбы.
+    for (const [id, done] of Object.entries(next.requested || {})) {
+      if (done.until > now) continue;
+      delete next.requested[id];
+      changed = true;
+    }
+
+    return { state: normalizeSnoozeState(next), changed, appliedIds };
+  }
+
+  /**
    * Развернуть состояние snooze на список строк с учётом дерева head-сессий.
    *
    * Правила родства берутся напрямую из `SessionTree.linkNodes`: вторая копия
@@ -423,6 +480,7 @@
     unsnoozeSession,
     advanceSnooze,
     wakeByEvents,
+    applyRequests,
     resolveSnoozed,
     activeWakes,
     nextDeadlineSec,

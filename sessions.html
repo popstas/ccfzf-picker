@@ -4920,11 +4920,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Проверить истёкшие и разбуженные событием snooze и вычистить старые/закрытые
-   * записи. События берутся из последнего ответа — зовётся на каждом, и у
-   * скрытого окна тоже. `pruneAfterSec` держит запись `woken` не меньше
-   * максимума из TTL мигания и порога `stale.sessionHours`, чтобы не вернуть
-   * `dimmed` раньше срока.
+   * Применить просьбы агентов, проверить истёкшие и разбуженные событием snooze и
+   * вычистить старые/закрытые записи. Просьбы и события берутся из последнего
+   * ответа — зовётся на каждом, и у скрытого окна тоже. `pruneAfterSec` держит
+   * запись `woken` не меньше максимума из TTL мигания и порога
+   * `stale.sessionHours`, чтобы не вернуть `dimmed` раньше срока.
    */
   function advanceSnoozeNow({ closedIds, silent = false } = {}) {
     const nowSec = Math.floor(Date.now() / 1000);
@@ -4932,11 +4932,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
       window.SessionSnooze.SNOOZE_BLINK_TTL_SEC,
       (Number(CONFIG.stale.sessionHours) || 2) * 3600,
     );
-    const res = window.SessionSnooze.advanceSnooze(snoozeState, nowSec, { pruneAfterSec, closedIds });
-    // До первого ответа строк нет — и событий тоже.
+    // До первого ответа строк нет — ни просьб, ни событий.
     const allRows = lastState.sessions ? rowsOf(lastState) : [];
+    // Телефон `snooze.json` не хранит: просьба применялась бы на каждой загрузке
+    // заново и слала бы отметки за уже снятое на компьютере.
+    const asked = window.SessionSnooze.applyRequests(snoozeState, onPhone() ? [] : allRows, nowSec);
+    // `closedIds` посчитаны до просьб: ожившую отложенную закрытую они сняли бы заново.
+    for (const id of asked.appliedIds) closedIds?.delete(id);
+    const res = window.SessionSnooze.advanceSnooze(asked.state, nowSec, { pruneAfterSec, closedIds });
     const woke = window.SessionSnooze.wakeByEvents(res.state, allRows, lastState.sessions || [], nowSec);
-    const changed = res.changed || woke.changed;
+    const changed = asked.changed || res.changed || woke.changed;
     const expiredLiveUnread = res.expiredLiveUnreadIds || [];
     const expiredClosed = res.expiredClosedIds || [];
     if (changed) {
@@ -4951,6 +4956,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
             const row = byId.get(id);
             if (row) markUnread(row);
           }
+        }
+        // Отложенная по просьбе — просмотрена, как ручной snooze: иначе кнопка
+        // осталась бы на панели задач из-за несмотренного прошлого итога.
+        // Разбуженную в этом же проходе в `active` уже не найти.
+        for (const row of allRows) {
+          if (!asked.appliedIds.includes(row.id) || !snoozeState.active[row.id]) continue;
+          markSeenNow(row).then((err) => { if (err) showNotice(`Mark seen failed: ${err}`); });
         }
       }
     }
