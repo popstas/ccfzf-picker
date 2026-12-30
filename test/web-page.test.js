@@ -101,7 +101,13 @@ function shimPage(reply = () => ({ status: 200, body: { ok: true, value: null } 
 
 // Объект из vm — чужого realm: deepStrictEqual сравнивает прототипы.
 const plain = value => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
-const flush = () => new Promise(resolve => setTimeout(resolve, 5));
+// Не по часам: цепочка shim — микрозадачи и `setTimeout(…, 0)`. Сначала дать пройти
+// микрозадачам, потом встать таймером той же длительности — он сработает вторым.
+// Ожидание в 5 мс под нагрузкой обгоняло `picker-ask`.
+const flush = async () => {
+  await new Promise(setImmediate);
+  await new Promise(resolve => setTimeout(resolve));
+};
 
 test('shim выдаёт себя за окно answers на Windows', async () => {
   const { ctx, tauri, classes, listeners } = shimPage();

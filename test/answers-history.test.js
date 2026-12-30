@@ -759,3 +759,40 @@ test('после отправки прежнее сообщение на мес�
   await p.press('Enter', 'Enter');
   assert.deepStrictEqual([p.ctx.answersState.hint, lastText(p.ctx)], ['queued', 'second answer']);
 });
+
+// Самозакрытая: менеджер `live` не ведёт — без `entry` и на `entry=live` отдаёт последний пункт.
+const closedFrame = (entry, h) => review({
+  entry, version: entry, closed: true, readOnly: true, reason: 'сессия закрыта',
+  history: history({ kind: 'marked', id: entry, ...h }),
+});
+const TAIL = closedFrame('b2', { index: 2, total: 2, prev: 'a1', next: null });
+const PAST = closedFrame('a1', { index: 1, total: 2, prev: null, next: 'b2' });
+const closedPage = () => page({ a1: PAST, b2: TAIL, live: TAIL }, TAIL, undefined, { log: () => ({ id: 's1', items: [
+  { id: 'log-1', at: 100, text: 'first answer' }, { id: 'a1', at: 200, stored: true }, { id: 'b2', at: 300, stored: true },
+] }) });
+const where = ctx => [ctx.answersState.frame.entry, ctx.answersState.frame.history.index, ctx.answersState.frame.history.total];
+
+test('закрытая: Ctrl+↑, Ctrl+↓ возвращает на последнюю страницу, дальше листать некуда', async () => {
+  const { ctx, calls, older, newer } = closedPage();
+  await older();
+  assert.deepStrictEqual(where(ctx), ['a1', 2, 3]);
+  await newer();
+  assert.deepStrictEqual(where(ctx), ['b2', 3, 3]);
+  assert.strictEqual(ctx.answersState.frame.history.next, null);
+  await newer();
+  assert.strictEqual(ctx.answersState.hint, 'no newer answers');
+  assert.deepStrictEqual(cmds(calls), ['session_answers', 'frame a1', 'frame b2']);
+});
+
+test('закрытая: после ^R на прошлой странице конец списка тот же', async () => {
+  const { ctx, press, older, newer } = closedPage();
+  await older();
+  await press('KeyR', 'r', { ctrlKey: true });
+  await older();
+  assert.strictEqual(ctx.answersState.frame.entry, 'log-1');
+  await newer();
+  await newer();
+  assert.deepStrictEqual(where(ctx), ['b2', 3, 3]);
+  await newer();
+  assert.strictEqual(ctx.answersState.hint, 'no newer answers');
+});

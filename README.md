@@ -288,14 +288,14 @@ and a session opens in the terminal of your choice.
   follows the name (a click raises its window), and a click on the name shows
   the session in the list.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
-  Tab moves on and keeps what you typed). A Claude Code session that closed itself
+  Tab moves on and keeps what you typed). A Claude Code, Codex or Antigravity (`agy`) session that closed itself
   (`claude-wt session close --self`) keeps its final summary here, marked
   `closed`, until you press `q` — or not at all if you looked at its
   window after the summary — for up to 7 days; `e` reopens it, and there is
-  nothing to close or snooze. You can still reply to a closed Claude Code session:
+  nothing to close or snooze. You can still reply to a closed Claude Code, Codex or `agy` session:
   sending starts it again minimized,
   without touching focus, with your answer as its first message (only on its
-  latest message; a recent windows11-manager). The same goes for a closed session
+  latest message; replies starting with `/` are still rejected for Codex and `agy`; a recent windows11-manager). The same goes for a closed session
   shown because it has no window. `N sessions waiting` counts it, after the
   live ones. Until then the list keeps it in a `Closed` group right before
   `Snoozed`, even with only live sessions shown. Needs ccfzf and

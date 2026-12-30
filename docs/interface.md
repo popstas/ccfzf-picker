@@ -1121,7 +1121,7 @@ nothing to type in it, and keys work as before.
 
 ### Closed sessions
 
-A Claude Code session that closed itself (`claude-wt session close --self`) with
+A Claude Code, Codex or Antigravity (`agy`) session that closed itself (`claude-wt session close --self`) with
 a final summary stays in Answer until it is read, for up to 7 days. It comes
 after all live sessions, its header says `closed`, and the keys under `?`
 are `q seen · e reopen · ^R refresh · Tab next · Esc close · Shift+Q false call`
@@ -1136,7 +1136,7 @@ with the live ones. Sessions closed by a head session, by hand or with `/exit`
 do not appear in the queue. Needs ccfzf and windows11-manager recent enough to
 report closed sessions; with older ones everything works as before.
 
-**Replying to a closed session.** A closed Claude Code session — one that
+**Replying to a closed session.** A closed Claude Code, Codex or Antigravity (`agy`) session — one that
 closed itself, or any closed one Answer shows because it has no window — can be
 replied to on its latest message: the header says `closed`, and choices, `r`, `Enter`, `Send` and comments work
 as usual. Sending starts the session again minimized, without a taskbar button
@@ -1148,9 +1148,9 @@ session. The answer counts as sent only when the session confirms it: otherwise
 the text and the chosen options stay, with the reason in the status line. `w`, `s` and
 `t` answer `the session is closed`; the Allow button and **Close task** do not
 reopen a session, and no task status is detected or set on such a frame. Older
-pages are read only; Codex and agy sessions cannot be replied to this way (the
-panel says why), and a reply over 8 KB is refused. Needs a windows11-manager
-recent enough to reopen sessions.
+pages are read only; replies starting with `/` are still rejected by the manager
+for Codex and `agy` (including `resumable` frames), and a reply over 8 KB is
+refused. Needs a windows11-manager recent enough to reopen sessions.
 
 In the list the same sessions stand in a `Closed - N` group at the end of your
 live sessions, right before `Snoozed` (with grouping by project type or status,
