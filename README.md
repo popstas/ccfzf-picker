@@ -329,7 +329,7 @@ and a session opens in the terminal of your choice.
   `projectHotkeyBackupModel` is used instead. `Ctrl+Shift+Enter` starts it on the
   model in `ask.strongModel`, e.g. `fable`, with no backup; without the key it
   does nothing.
-  The icon button before `?` picks who gets the task: **Claude**, **Codex** or
+  The icon button at the right of the button row picks who gets the task: **Claude**, **Codex** or
   **Antigravity**; every opening starts with Claude. For Codex and Antigravity
   there is no `answer` toggle and no background start, the model and effort are
   those of their own config (`Ctrl+Enter` answers `Model choice is for Claude
@@ -347,7 +347,7 @@ and a session opens in the terminal of your choice.
   one starts the task; edit them on the **Task window** settings tab. The new
   session does not take the front (`ask.background`, on by default). `Alt+P`
   changes the project, and hovering
-  the `?` in the corner lists every key of the window. A combination the picker's
+  the `?` in the top right corner of the field lists every key of the window. A combination the picker's
   own hotkey already uses stays with the picker — reach that project through
   `Alt+P`. The text is cleared only after
   the manager confirms the start. Needs windows11-manager with its http address.
