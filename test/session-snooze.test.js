@@ -475,3 +475,20 @@ test('requested переживает normalizeSnoozeState и остальные 
     snoozeSession(asked, 'other', 60, NOW),
   ]) assert.deepStrictEqual(state.requested, { s: good });
 });
+
+test('applyRequests: ручной snooze после просьбы сохраняет свой срок, более новая просьба применяется', () => {
+  const rows = asking(NOW, NOW + 600);
+  const manual = snoozeSession(null, 's', 7200, NOW + 4);
+  const res = applyRequests(manual, rows, NOW + 10);
+  assert.strictEqual(res.changed, true, 'просьба запомнена');
+  assert.deepStrictEqual(res.appliedIds, []);
+  assert.deepStrictEqual(res.state, { ...manual, requested: { s: { at: NOW, until: NOW + 600 } } });
+
+  assert.strictEqual(applyRequests(res.state, rows, NOW + 11).changed, false);
+  const woken = unsnoozeSession(res.state, 's', NOW + 12);
+  assert.deepStrictEqual(applyRequests(woken, rows, NOW + 13).state.active, {}, 'и после Unsnooze');
+
+  const fresh = applyRequests(res.state, asking(NOW + 20, NOW + 900), NOW + 20);
+  assert.deepStrictEqual(fresh.appliedIds, ['s']);
+  assert.deepStrictEqual(fresh.state.active, { s: NOW + 900 });
+});

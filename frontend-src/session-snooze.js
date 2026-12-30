@@ -296,7 +296,8 @@
    * Применить просьбы агента об откладывании (`claude-wt session snooze`): поле
    * `snooze: { until, at }` живой строки. Просьба с одним `at` берётся один раз,
    * так что снятое руками обратно не откладывается. `until: 0` снимает только
-   * отложенное самой просьбой — срок, выбранный человеком, остаётся.
+   * отложенное самой просьбой — срок, выбранный человеком, остаётся. Snooze,
+   * поставленный между просьбой и опросом, она не переписывает.
    *
    * `snoozedAt` — время просьбы, а не опроса: события между ними будят. `last`
    * не меняется — это срок, выбранный руками. `appliedIds` — отложенные этим
@@ -315,14 +316,16 @@
       const done = next.requested?.[id];
       if (done && done.at >= req.at) continue;
       if (positiveFinite(req.until) && req.until > now) {
+        next.requested = { ...next.requested, [id]: { at: req.at, until: req.until } };
+        changed = true;
+        // Snooze, поставленный не раньше просьбы, — более позднее слово: остаётся.
+        if (next.snoozedAt?.[id] >= req.at) continue;
         next.active[id] = req.until;
         next.snoozedAt = { ...next.snoozedAt, [id]: req.at };
         next.returnUnread = { ...next.returnUnread, [id]: true };
         if (next.closed) delete next.closed[id];
         delete next.woken[id];
-        next.requested = { ...next.requested, [id]: { at: req.at, until: req.until } };
         appliedIds.push(id);
-        changed = true;
       } else if (done && req.until <= now && next.active[id] === done.until) {
         next = unsnoozeSession(next, id, now);
         delete next.requested[id];
