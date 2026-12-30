@@ -434,6 +434,7 @@ test('каждый встроенный пункт меню обработан �
     ...availableActions(rich),
     ...availableActions({ ...rich, agentSeen: false }),
     ...availableActions(rich, {}, { snoozedUntil: 1000 }),
+    ...availableActions({ ...rich, source: 'remote-host' }, { autoCompact: { enabled: true } }, { autoExtendUntil: 1000 }),
     ...availableActions({ ...rich, disconnected: true }),
     ...availableActions({ kind: 'snapshot', id: 'snap-1' }),
     ...availableActions({ kind: 'project', id: '/p', cwd: '/p' }),
@@ -731,6 +732,37 @@ test('у местного источника пункта автокомпакт
   assert.ok(compactItem({ id: 'a', live: true, autoCompact: true, source: 'remote-host' }, COMPACT_ON, { os: 'macos' }));
 });
 
+// ── Ручной Auto extend на выбранное время ──────────────────────────────────
+
+test('Auto extend… и Stop auto extend стоят сразу после Auto-compact и не требуют extend/extendParents', () => {
+  const row = { id: 'a', live: true, autoCompact: false, source: 'remote-host' };
+  const plain = availableActions(row, COMPACT_ON);
+  const compactIdx = plain.findIndex(a => a.id === 'auto-compact');
+  assert.strictEqual(plain[compactIdx + 1].id, 'auto-extend');
+  assert.strictEqual(plain[compactIdx + 1].label, 'Auto extend…');
+  assert.ok(!plain.some(a => a.id === 'auto-extend-stop'));
+
+  // Когда активен — сначала Stop auto extend, следом Auto extend… для продления.
+  const active = availableActions(row, COMPACT_ON, { autoExtendUntil: 9999 });
+  const cIdx = active.findIndex(a => a.id === 'auto-compact');
+  assert.deepStrictEqual(active.slice(cIdx + 1, cIdx + 3), [
+    { id: 'auto-extend-stop', label: 'Stop auto extend' },
+    { id: 'auto-extend', label: 'Auto extend…' },
+  ]);
+
+  // Отсутствует без autoCompact.enabled, у неживой, локальной и Codex/agy.
+  for (const [r, cfg] of [
+    [row, normalizeConfig({})],
+    [{ ...row, live: false }, COMPACT_ON],
+    [{ ...row, source: 'local' }, COMPACT_ON],
+    [{ ...row, vendor: 'codex' }, COMPACT_ON],
+    [{ ...row, vendor: 'agy' }, COMPACT_ON],
+  ]) {
+    const ids = availableActions(r, cfg, { autoExtendUntil: 9999 }).map(a => a.id);
+    assert.ok(!ids.includes('auto-extend') && !ids.includes('auto-extend-stop'), JSON.stringify(r));
+  }
+});
+
 // ── режим ответов ──────────────────────────────────────────────────────────
 // Пункт `Answer` — у каждой строки сессии в любом статусе и только на Windows:
 // кадр строит windows11-manager своей машины.
@@ -999,7 +1031,9 @@ test('Close session: есть у живых ssh-сессий Claude, Codex и ag
     assert.deepStrictEqual(list[closeIdx], { id: 'close', label: 'Close session', hotkey: 'Control+W' });
     if (!vendor) {
       const compactIdx = list.findIndex(a => a.id === 'auto-compact');
-      assert.strictEqual(compactIdx, closeIdx - 1, 'Close session должен стоять сразу после Auto-compact');
+      const extendIdx = list.findIndex(a => a.id === 'auto-extend');
+      assert.strictEqual(extendIdx, compactIdx + 1, 'Auto extend… должен стоять сразу после Auto-compact');
+      assert.strictEqual(extendIdx, closeIdx - 1, 'Close session должен стоять сразу после Auto extend…');
     }
   }
 

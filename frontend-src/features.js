@@ -69,7 +69,9 @@
     ...vendorsApi.launchers().filter(v => v.continueItem).map(v => f(`${v.id}-continue`, `Continue in ${v.name}`)),
     f('show', 'Show (menu)'), f('answer', 'Answer (menu)'), f('autopilot', 'Autopilot on/off', true), f('pr', 'Open PR'), f('plan', 'Open plan'), f('spec', 'Open spec'),
     f('unsnooze', 'Unsnooze'), f('reopen', 'Reopen session', true), f('attach', 'Copy reptyr command', true),
-    f('resume', 'Resume in terminal'), f('auto-compact', 'Auto-compact switch'), f('close', 'Close session'),
+    f('resume', 'Resume in terminal'), f('auto-compact', 'Auto-compact switch'),
+    f('auto-extend', 'Auto extend'), f('auto-extend-stop', 'Stop auto extend'),
+    f('close', 'Close session'),
     f('type', 'Project type'), f('tile', 'Tile windows'), f('cascade', 'Cascade windows'),
     f('open-remote', 'Open on the tracker machine'), f('restore', 'Restore snapshot', true),
     f('custom-action', 'Configured folder action'),
@@ -140,13 +142,13 @@
   const KNOWN = new Set(FEATURES.map(x => x.id));
 
   /**
-   * Действие строки → фича. Пустая строка — не писать: `snooze` считается по
-   * выбранному сроку, `raise` есть только на телефоне.
+   * Действие строки → фича. Пустая строка — не писать: `snooze` и `auto-extend`
+   * считаются по выбранному сроку, `raise` есть только на телефоне.
    */
   function featureOf(actionId, configured = []) {
     if (configured.some(a => a.id === actionId)) return 'custom-action';
     if (String(actionId).startsWith('type:')) return 'type';
-    return actionId !== 'snooze' && KNOWN.has(actionId) ? actionId : '';
+    return actionId !== 'snooze' && actionId !== 'auto-extend' && KNOWN.has(actionId) ? actionId : '';
   }
 
   const FOLD_KINDS = ['section', 'snapshot-day', 'sublist-group', 'tail', 'child-strip'];

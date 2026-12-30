@@ -90,6 +90,8 @@ test('имена действий и типов пользователя в id �
   assert.strictEqual(Features.featureOf('type:client'), 'type');
   assert.strictEqual(Features.featureOf('unknown-thing'), '');
   assert.strictEqual(Features.featureOf('snooze'), '');
+  assert.strictEqual(Features.featureOf('auto-extend'), '');
+  assert.strictEqual(Features.featureOf('auto-extend-stop'), 'auto-extend-stop');
   assert.strictEqual(Features.featureOf('raise'), '');
 });
 

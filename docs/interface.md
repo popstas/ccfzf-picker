@@ -579,6 +579,30 @@ snoozed from the list does not return to unread or Answer.
 Its HTML dashboard does not show snoozed sessions at all. Snoozes survive a
 restart of the picker.
 
+## Auto extend
+
+With **Auto-compact** enabled (`autoCompact.enabled`), `^K` / right-click on any
+live remote Claude session offers **`Auto extend…`** right after
+**`Auto-compact: on/off`** (when active, **`Stop auto extend`** appears right
+before **`Auto extend…`**). It does not require **Keep child sessions warm** or
+**Keep parent sessions warm**, and it works even when **Auto-compact: off** is
+set for that session (sending `claude-wt session extend --force` and never
+falling back to `/compact` while Auto-compact is off).
+
+The second screen (`<name> — Auto extend`) works like [Snooze](#snooze):
+`1h`–`8h` on keys `1`–`8`, `Custom…` on `c` (same parser: `2h30m`, `2h 30m`,
+`90m`, `3h`, or bare hours), the last chosen duration as `<dur> (last)` on `e`,
+and `← Back` (`Esc` / `←` / `Backspace`). While active, the row shows a compact
+flame icon and remaining time next to the name (tooltip `Auto extend until HH:MM`),
+and **Session info** shows `auto extend: 3h 40m (until HH:MM)`. Timed auto
+extends ignore `extendThreshold` and dimmed/snoozed checks, survive a restart
+(`auto-extend.json`), and are automatically pruned when expired or closed.
+
+All auto-extended sessions (both manual and automatic parent-child) are sent to
+windows11-manager in `POST /claude-wt/cache-warn` (`autoExtend`), even when
+`cacheWarnMinutes` is `0`, so its dashboard and StreamDock do not mark their
+cache red.
+
 ## To background
 
 **`Ctrl+B`** on the highlighted row, or **`To background`** in the `^K` menu
