@@ -261,17 +261,16 @@ impl Flow<'_> {
             let same_page = match field.kind {
                 "username" => {
                     self.username = true;
-                    // Без пароля в записи и поле кода - уже не для пикера.
-                    let ahead: &[&str] = if cred.password.is_some() { &["password"] } else { &["password", "code"] };
-                    let (_, found) = self.find(ahead).map_err(|_| LoginResult::Error)?;
-                    // Неполную форму не отправляем: сайт счёл бы это неудачной попыткой.
-                    if cred.password.is_none() && !found["field"].is_null() {
-                        return Err(LoginResult::PhonePending);
-                    }
+                    let (_, found) = self.find(&["password"]).map_err(|_| LoginResult::Error)?;
                     let password = found["field"] == "password";
                     // Поле пароля есть, а годного нет - это не форма входа.
                     if !password && field.form {
                         return Err(LoginResult::FormNotFound);
+                    }
+                    // Без пароля в записи неполную форму не отправляем: сайт счёл
+                    // бы это неудачной попыткой.
+                    if cred.password.is_none() && self.page.invoke(field.world, "ccfzfAsked", &[]).map_err(|_| LoginResult::Error)? == Value::Bool(true) {
+                        return Err(LoginResult::PhonePending);
                     }
                     password
                 }
@@ -393,9 +392,17 @@ mod tests {
 
     #[test]
     fn a_form_that_already_asks_a_code_is_not_sent_either() {
+        for path in ["/bank-code", "/bank-code-locked"] {
+            let web = Web::start();
+            assert_eq!(run(&web, path, login_only(), false), LoginResult::PhonePending, "{path}");
+            assert!(web.posts().is_empty(), "{path}: {:?}", web.posts());
+        }
+    }
+
+    #[test]
+    fn another_field_of_the_account_page_is_not_the_login_field() {
         let web = Web::start();
-        assert_eq!(run(&web, "/bank-code", login_only(), false), LoginResult::PhonePending);
-        assert!(web.posts().is_empty(), "{:?}", web.posts());
+        assert_eq!(run(&web, "/bank-nameless", login_only(), false), LoginResult::SignedIn);
     }
 
     #[test]

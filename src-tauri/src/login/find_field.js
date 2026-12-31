@@ -70,21 +70,32 @@ function ccfzfRefocus() {
   return document.activeElement === el;
 }
 
+// Приметы поля без `name`: по ним его узнают и под новым `id`.
+function ccfzfLooks(el) {
+  return [el.type, el.getAttribute('placeholder') || '', el.getAttribute('aria-label') || ''].join('\n');
+}
+
 // Пароля в записи нет: поле, куда ввели логин, потом узнаётся по `id` и `name`.
 function ccfzfMark() {
   const el = window.ccfzfField;
-  return [el.id, el.getAttribute('name') || ''];
+  return [el.id, el.getAttribute('name') || '', ccfzfLooks(el)];
+}
+
+// Просит ли страница то, чего без пароля нет: видимое поле пароля или кода, пусть и
+// запертое.
+function ccfzfAsked() {
+  return [...document.querySelectorAll('input')].some((el) => ccfzfShown(el) && ['password', 'code'].includes(ccfzfKind(el)));
 }
 
 // После отправки такого логина: `person` - страница просит пароль или код,
 // `login` - поле логина на месте, null - его не стало. Окно «подтвердите на
 // телефоне» закрывает фон `aria-hidden` и `tabindex`, а поле под ним на месте:
 // здесь хватает того, что оно нарисовано.
-function ccfzfAfterLogin([id, name]) {
+function ccfzfAfterLogin([id, name, looks]) {
   const inputs = [...document.querySelectorAll('input')];
-  if (inputs.some((el) => ccfzfShown(el) && ['password', 'code'].includes(ccfzfKind(el)))) return 'person';
-  // Без `name` страница вправе пересоздать поле с новым `id` - тогда по виду.
-  const same = (el) => (id !== '' && el.id === id) || (name !== '' ? el.getAttribute('name') === name : ccfzfKind(el) === 'username') || (el.getAttribute('autocomplete') || '').includes('username');
+  if (ccfzfAsked()) return 'person';
+  // Без `name` страница вправе пересоздать поле с новым `id` - тогда по приметам.
+  const same = (el) => (id !== '' && el.id === id) || (name !== '' ? el.getAttribute('name') === name : ccfzfKind(el) === 'username' && ccfzfLooks(el) === looks) || (el.getAttribute('autocomplete') || '').includes('username');
   return inputs.some((el) => same(el) && ccfzfDrawn(el)) ? 'login' : null;
 }
 

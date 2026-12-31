@@ -201,6 +201,12 @@ setTimeout(() => { f.style.display = ''; e.textContent = 'Wrong password'; }, 15
 await fetch('/bank-check', { method: 'POST', body: event.target.value }); event.target.outerHTML = '<input type="text" id="user-2">'; e.textContent = 'Unknown user'; });</script>"#,
         )),
         ("POST", "/bank-check") => ok("no".into()),
+        // Поле без имени, а после входа - кабинет со своим полем «телефон».
+        ("GET", "/bank-nameless") => ok(page(
+            r#"<input type="text" id="user-1"><script>document.addEventListener('keypress', (event) => { if (event.which === 13) location = '/bank-home'; });</script>"#,
+        )),
+        // Поле кода видно, но заперто, пока не подтверждён логин.
+        ("GET", "/bank-code-locked") => ok(bank("/bank-code-locked", None).replace(r#"<div id="back">"#, r#"<div id="back"><input name="otp_code" disabled>"#)),
         // Поле кода рядом с логином уже есть: без кода отправлять нечего.
         ("GET", "/bank-code") => ok(bank("/bank-code", None).replace(r#"<div id="back">"#, r#"<div id="back"><input name="otp_code">"#)),
         // В кабинете есть своё поле «телефон» - это не поле входа.
