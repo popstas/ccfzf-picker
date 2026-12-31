@@ -145,7 +145,7 @@ enum Gate {
 
 /// Мастер-пароль, если хранилище закрыто, потом Windows Hello. Замок сессии на
 /// время Hello отпущен: окно следующего запроса спрашивает, закрыто ли хранилище.
-fn gate<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config::Logins, password: Option<String>, message: &str) -> Gate {
+fn gate<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config::Logins, password: Option<String>, message: &str, withdrawn: &dyn Fn() -> bool) -> Gate {
     let mut session = lock(vault);
     if session.is_none() {
         let Some(password) = password.filter(|p| !p.is_empty()) else {
@@ -161,7 +161,8 @@ fn gate<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config:
         }
     }
     drop(session);
-    if world.hello(message) {
+    // Пока открывалось хранилище, запрос могли отменить: окно Hello уже ни к чему.
+    if !withdrawn() && world.hello(message) {
         Gate::Passed
     } else {
         Gate::Refused(LoginResult::Denied)
@@ -255,7 +256,8 @@ fn confirm<R: Runtime>(app: AppHandle<R>, world: Real, id: String, password: Opt
     };
     // Текст запроса Hello - только из настройки: слова агента там не к месту.
     let message = format!("Sign in to {} ({})", target.site.title, target.origin);
-    match gate(&world, &state.session, &target.logins, password, &message) {
+    let withdrawn = || !lock(&state.desk).pending(&id);
+    match gate(&world, &state.session, &target.logins, password, &message, &withdrawn) {
         Gate::Retry(text) => {
             lock(&state.desk).retry(&id);
             return Err(text);
@@ -356,8 +358,8 @@ pub(crate) fn cancel(app: &AppHandle, id: &str) -> bool {
     let state = app.state::<Login>();
     let taken = lock(&state.desk).withdraw(id);
     if let Some((request, origin)) = taken {
-        let app = app.clone();
-        std::thread::spawn(move || close(&app));
+        // Сразу, в этом же потоке: отложенное закрытие застало бы окно следующего запроса.
+        close(app);
         record(&request, &origin, "cancelled");
         return true;
     }
@@ -476,8 +478,9 @@ pub(crate) fn login_view<R: Runtime>(window: WebviewWindow<R>, state: State<'_, 
     let desk = lock(&state.desk);
     let active = desk.active.as_ref().ok_or("there is no sign-in request")?;
     let target = active.target.as_ref().ok_or("there is no sign-in request")?;
-    // Занятый замок - идёт разблокировка; поле пароля тогда уже не нужно.
-    let locked = state.session.try_lock().is_ok_and(|session| session.is_none());
+    // Занятый замок - идёт чужая разблокировка: чем кончится, неизвестно, и поле
+    // пароля показывается. Открытому хранилищу пароль не помеха.
+    let locked = !state.session.try_lock().is_ok_and(|session| session.is_some());
     Ok(json!({
         "request": active.request.request,
         "title": target.site.title,
@@ -592,7 +595,7 @@ mod tests {
     }
 
     fn gated(fake: &Fake, session: &Mutex<Option<()>>, password: Option<&str>) -> Gate {
-        gate(fake, session, &logins(), password.map(String::from), "Sign in to Demo admin")
+        gate(fake, session, &logins(), password.map(String::from), "Sign in to Demo admin", &|| false)
     }
 
     #[test]
@@ -623,6 +626,14 @@ mod tests {
         let session = Arc::new(Mutex::new(Some(())));
         let fake = Fake { watched: Some(session.clone()), ..Fake::default() };
         assert_eq!(gated(&fake, &session, None), Gate::Passed);
+    }
+
+    #[test]
+    fn a_request_withdrawn_while_the_vault_opened_gets_no_hello() {
+        let fake = Fake::default();
+        let got = gate(&fake, &Mutex::new(None), &logins(), Some("master-pw".into()), "Sign in to Demo admin", &|| true);
+        assert_eq!(got, Gate::Refused(LoginResult::Denied));
+        assert_eq!(*fake.called.borrow(), ["unlock"]);
     }
 
     #[test]
@@ -796,5 +807,9 @@ mod tests {
         assert_eq!(view["who"], "demo-session");
         assert_eq!(view["reason"], "check prices");
         assert_eq!(view["locked"], true);
+        // Замок занят разблокировкой для прежнего запроса: откроется ли, неизвестно.
+        let state = app.state::<Login>();
+        let _unlocking = lock(&state.session);
+        assert_eq!(call(&window, "login_view", json!({})).expect("своё окно")["locked"], true);
     }
 }

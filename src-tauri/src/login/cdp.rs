@@ -1,6 +1,6 @@
 //! Chrome по протоколу отладки, только на своей машине.
 //!
-//! Ошибки здесь без подробностей намеренно: в просьбах `Input.insertText` едут
+//! Ошибки здесь без подробностей намеренно: в просьбе на ввод едут
 //! логин и пароль, и текст ошибки им не место.
 
 use std::net::{SocketAddr, TcpStream};
@@ -127,9 +127,18 @@ impl Page {
         Ok(reply["result"]["value"].take())
     }
 
-    /// Текст в поле с фокусом, как с клавиатуры.
-    pub(crate) fn insert_text(&mut self, text: &str) -> Result<(), CallError> {
-        self.call("Input.insertText", json!({ "text": text })).map(drop)
+    /// Функция мира с аргументами: секрет едет значением, а не куском скрипта.
+    pub(crate) fn invoke(&mut self, world: i64, name: &str, args: &[Value]) -> Result<Value, CallError> {
+        let values: Vec<Value> = args.iter().map(|value| json!({ "value": value })).collect();
+        let declaration = format!("function (...args) {{ return {name}(...args); }}");
+        let mut reply = self.call(
+            "Runtime.callFunctionOn",
+            json!({ "functionDeclaration": declaration, "executionContextId": world, "arguments": values, "returnByValue": true }),
+        )?;
+        if reply.get("exceptionDetails").is_some() {
+            return Err(CallError::Refused);
+        }
+        Ok(reply["result"]["value"].take())
     }
 
     pub(crate) fn press_enter(&mut self) -> Result<(), CallError> {

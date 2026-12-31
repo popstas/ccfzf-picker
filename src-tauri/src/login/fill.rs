@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::cdp::{self, CallError, Page, TabId};
 use super::config::Site;
@@ -41,7 +41,7 @@ pub(crate) fn sign_in_at(port: u16, timing: &Timing, challenge: &str, site: &Sit
         return LoginResult::Error;
     };
     // Человеку видно, что происходит; отказ не мешает вводу.
-    let _ = page.call("Page.bringToFront", serde_json::json!({}));
+    let _ = page.call("Page.bringToFront", json!({}));
     let flow = Flow { page, timing, challenge, site, cred, username: false, password: false, code: false };
     flow.run().unwrap_or_else(|result| result)
 }
@@ -89,6 +89,9 @@ impl Flow<'_> {
             (true, false, false) => &["password"],
         };
         let started = Instant::now();
+        // Срок обычного поля идёт от последнего взгляда на подтверждение: после
+        // него странице нужно своё время.
+        let mut since = started;
         // С какого момента на странице нет формы.
         let mut gone_since: Option<Instant> = None;
         // Что на странице было в последний раз: есть ли ещё форма.
@@ -124,9 +127,13 @@ impl Flow<'_> {
             }
             let challenged = sent && !form && origin.as_deref() == Some(self.challenge);
             let limit = if challenged { self.timing.challenge } else { self.timing.field };
+            if challenged {
+                since = Instant::now();
+            }
+            let waited = if challenged { started.elapsed() } else { since.elapsed() };
             // Идущий отсчёт «форма пропала» доводится до конца.
-            let settling = gone_since.is_some_and(|since| since.elapsed() < self.timing.settle);
-            if started.elapsed() >= limit && !(settling && started.elapsed() < limit + self.timing.settle) {
+            let settling = gone_since.is_some_and(|gone| gone.elapsed() < self.timing.settle);
+            if waited >= limit && !(settling && waited < limit + self.timing.settle) {
                 return Err(if challenged {
                     LoginResult::PhonePending
                 } else if !self.allowed(&origin) {
@@ -147,13 +154,17 @@ impl Flow<'_> {
         if !self.allowed(&origin) {
             return Err(LoginResult::WrongOrigin);
         }
-        match self.page.evaluate(field.world, &format!("ccfzfStillThere({:?})", field.kind)) {
-            Ok(Value::Bool(true)) => {}
-            Ok(_) | Err(CallError::Refused) => return Ok(false),
-            Err(CallError::Gone) => return Err(LoginResult::Error),
+        // Проверки и ввод - одним вызовом в странице; адрес из Chrome сверен выше.
+        let args = [json!(field.kind), json!(text), json!(self.site.origins)];
+        match self.page.invoke(field.world, "ccfzfFill", &args) {
+            Ok(said) => match said.as_str() {
+                Some("filled") => Ok(true),
+                Some("origin" | "action") => Err(LoginResult::WrongOrigin),
+                _ => Ok(false),
+            },
+            Err(CallError::Refused) => Ok(false),
+            Err(CallError::Gone) => Err(LoginResult::Error),
         }
-        self.page.insert_text(text).map_err(|_| LoginResult::Error)?;
-        Ok(true)
     }
 
     /// Код из ключа записи; на самой границе периода - уже следующий.
@@ -377,5 +388,34 @@ mod tests {
         let web = Web::with_other(&app.origin);
         assert_eq!(run(&web, "/approved", cred(PASSWORD, None), true), LoginResult::SignedIn);
         assert!(app.requests().contains(&"GET /home".to_string()));
+    }
+
+    #[test]
+    fn a_confirmation_later_than_the_field_wait_is_still_a_sign_in() {
+        let app = Web::start();
+        let web = Web::with_other(&app.origin);
+        assert_eq!(run(&web, "/late", cred(PASSWORD, None), true), LoginResult::SignedIn);
+    }
+
+    #[test]
+    fn a_page_that_steals_the_focus_gets_the_password_into_its_field_only() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/thief", cred(PASSWORD, None), false), LoginResult::SignedIn);
+        assert_eq!(web.posts(), [format!("/session trap1=&trap2=&trap3=&email={EMAIL}&password={PASSWORD}&note=")]);
+    }
+
+    #[test]
+    fn a_form_that_would_put_the_password_into_the_address_is_not_sent() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/get", cred(PASSWORD, None), false), LoginResult::Rejected);
+        assert!(!web.requests().join(" ").contains(PASSWORD), "{:?}", web.requests());
+    }
+
+    #[test]
+    fn a_form_of_another_site_gets_no_password() {
+        let away = Web::start();
+        let web = Web::with_other(&away.origin);
+        assert_eq!(run(&web, "/foreign", cred(PASSWORD, None), false), LoginResult::WrongOrigin);
+        assert!(web.posts().is_empty() && away.requests().is_empty(), "{:?} {:?}", web.posts(), away.requests());
     }
 }

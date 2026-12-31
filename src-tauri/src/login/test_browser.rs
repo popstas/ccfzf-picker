@@ -152,6 +152,19 @@ setTimeout(() => { f.style.display = ''; e.textContent = 'Wrong password'; }, 15
         ("GET", "/challenge-ok") => ok(page(&format!(
             r#"<p>Check your phone</p><script>setTimeout(() => location = '{other}/home', 1200)</script>"#
         ))),
+        // Подтверждение на телефоне приходит позже срока обычного поля.
+        ("GET", "/late") => ok(login_form("/session-late", "")),
+        ("POST", "/session-late") => see("/challenge-late"),
+        ("GET", "/challenge-late") => ok(page(&format!(
+            r#"<p>Check your phone</p><script>setTimeout(() => location = '{other}/home', 5000)</script>"#
+        ))),
+        // Страница уводит фокус с поля пароля.
+        ("GET", "/thief") => ok(login_form("/session", "").replace(
+            "<button>",
+            r#"<input name="note"><script>document.querySelector('[name=password]').addEventListener('focus', () => setTimeout(() => document.querySelector('[name=note]').focus()))</script><button>"#,
+        )),
+        ("GET", "/get") => ok(page(r#"<form action="/session"><input name="email" type="email"><input name="password" type="password"><button>Sign in</button></form>"#)),
+        ("GET", "/foreign") => ok(login_form(&format!("{other}/session"), "")),
         ("GET", "/register") => ok(page(
             r#"<form method="post" action="/session"><input name="email" type="email"><input type="password" name="password"><input type="password" name="again"></form>"#,
         )),

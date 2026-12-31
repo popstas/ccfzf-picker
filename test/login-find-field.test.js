@@ -13,7 +13,9 @@ test.before(async () => { page = await openPage(); });
 test.after(async () => { if (page) await page.close(); });
 
 const find = (want) => page.run(`${source}\nccfzfFindField(${JSON.stringify(want)})`);
-const still = (kind) => page.run(`ccfzfStillThere(${JSON.stringify(kind)})`);
+const origin = () => page.run('location.origin');
+const fill = async (kind, text, more = []) => page.run(`ccfzfFill(${JSON.stringify(kind)}, ${JSON.stringify(text)}, ${JSON.stringify([await origin(), ...more])})`);
+const value = (id) => page.run(`document.getElementById(${JSON.stringify(id)}).value`);
 const focused = () => page.run('document.activeElement && document.activeElement.id');
 
 const TRAPS = `
@@ -34,7 +36,8 @@ test('the visible login and password are found, the hidden traps are not', async
   await page.show(`<form>${TRAPS}<input id="user" type="email"><input id="pass" type="password"></form>`);
   assert.deepStrictEqual(await find(['username', 'password']), { field: 'username', form: true });
   assert.strictEqual(await focused(), 'user');
-  assert.strictEqual(await still('username'), true);
+  assert.strictEqual(await fill('username', 'demo@example.com'), 'filled');
+  assert.strictEqual(await value('user'), 'demo@example.com');
   assert.deepStrictEqual(await find(['password']), { field: 'password', form: true });
   assert.strictEqual(await focused(), 'pass');
 });
@@ -42,8 +45,8 @@ test('the visible login and password are found, the hidden traps are not', async
 test('a field that is already filled is selected whole, so typing replaces it', async () => {
   await page.show('<form><input id="user" name="login" value="old@example.com"></form>');
   await find(['username']);
-  await page.call('Input.insertText', { text: 'demo' });
-  assert.strictEqual(await page.run('document.getElementById("user").value'), 'demo');
+  await fill('username', 'demo');
+  assert.strictEqual(await value('user'), 'demo');
 });
 
 test('the page of a two step form has only a password', async () => {
@@ -82,12 +85,65 @@ test('a disabled or read only password is still a form, but not a field to type 
   }
 });
 
-test('the focus that moved away is noticed before typing', async () => {
+test('the text goes into the found field wherever the focus went', async () => {
   await page.show('<form><input id="pass" type="password"><input id="other"></form>');
   await find(['password']);
   await page.run('document.getElementById("other").focus()');
-  assert.strictEqual(await still('password'), false);
+  assert.strictEqual(await fill('password', 's3cret'), 'filled');
+  assert.deepStrictEqual([await value('pass'), await value('other')], ['s3cret', '']);
+});
+
+test('the page hears the input the way it hears a person', async () => {
+  await page.show('<form><input id="pass" type="password"></form>');
+  await page.main('window.heard = []; document.getElementById("pass").addEventListener("input", (e) => heard.push(e.isTrusted))');
+  await find(['password']);
+  await fill('password', 's3cret');
+  assert.deepStrictEqual(await page.main('window.heard'), [true]);
+});
+
+test('a field that changed its kind or left the page gets nothing', async () => {
+  await page.show('<form><input id="pass" type="password"></form>');
   await find(['password']);
   await page.run('document.getElementById("pass").type = "text"');
-  assert.strictEqual(await still('password'), false, 'пароль только в type=password');
+  assert.strictEqual(await fill('password', 's3cret'), 'gone', 'пароль только в type=password');
+  assert.strictEqual(await value('pass'), '');
+  await page.show('<form><input id="pass" type="password"></form>');
+  await find(['password']);
+  await page.run('document.getElementById("pass").remove()');
+  assert.strictEqual(await fill('password', 's3cret'), 'gone');
+});
+
+test('a page on another address gets nothing', async () => {
+  await page.show('<form><input id="pass" type="password"></form>');
+  await find(['password']);
+  const got = await page.run('ccfzfFill("password", "s3cret", ["https://admin.example.com"])');
+  assert.strictEqual(got, 'origin');
+  assert.strictEqual(await value('pass'), '');
+});
+
+test('a form that sends the password to another site gets nothing', async () => {
+  for (const form of [
+    '<form action="https://evil.example.com/x" method="post"><input id="pass" type="password"><button>go</button></form>',
+    '<form action="https://admin.example.com/x" method="post"><input id="pass" type="password"><button formaction="https://evil.example.com/x">go</button></form>',
+    '<form id="f" action="https://evil.example.com/x" method="post"><input id="pass" type="password"><input name="action"></form>',
+  ]) {
+    await page.show(form);
+    await find(['password']);
+    assert.strictEqual(await fill('password', 's3cret', ['https://admin.example.com']), 'action', form);
+    assert.strictEqual(await value('pass'), '', form);
+  }
+  for (const action of ['https://admin.example.com/session', 'javascript:void(0)']) {
+    await page.show(`<form action="${action}" method="post"><input id="pass" type="password"></form>`);
+    await find(['password']);
+    assert.strictEqual(await fill('password', 's3cret', ['https://admin.example.com']), 'filled', action);
+  }
+});
+
+// GET положил бы пароль в адрес, историю и журналы сервера.
+test('a form that would put the password into the address is not submitted', async () => {
+  await page.show('<form id="f"><input id="pass" name="p" type="password"><button>go</button></form>');
+  await find(['password']);
+  assert.strictEqual(await fill('password', 's3cret'), 'filled');
+  await page.run('addEventListener("submit", (e) => { window.stopped = e.defaultPrevented; e.preventDefault(); }); document.querySelector("button").click()');
+  assert.strictEqual(await page.run('window.stopped'), true);
 });

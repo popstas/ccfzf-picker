@@ -20,11 +20,47 @@ function ccfzfFindField(want) {
   return { field: null, form };
 }
 
-// Перед самым вводом: фокус всё ещё на найденном поле, и оно того же вида -
-// пароль пишется только в `type=password`.
-function ccfzfStillThere(kind) {
+// Ввод в найденное поле - одна операция: между проверками и текстом чужой скрипт
+// не выполнится и переход не случится. `origins` - разрешённые адреса.
+// Ответ: `filled`; `gone` - поле уже не то; `origin` - страница на чужом адресе;
+// `action` - форма отправляет на чужой адрес.
+function ccfzfFill(kind, text, origins) {
   const el = window.ccfzfField;
-  return !!el && el.isConnected && document.activeElement === el && ccfzfKind(el) === kind;
+  if (!origins.includes(location.origin)) return 'origin';
+  if (!el || !el.isConnected || ccfzfKind(el) !== kind || !ccfzfShown(el)) return 'gone';
+  const secret = kind !== 'username';
+  if (secret && el.form) {
+    // Enter нажимает первую кнопку отправки формы, и её `formaction` главнее.
+    const submitter = [...document.querySelectorAll('button, input')].find((b) => b.form === el.form && (b.type === 'submit' || b.type === 'image'));
+    if (!ccfzfSendsHere(el.form, submitter, origins)) return 'action';
+  }
+  el.focus();
+  el.select();
+  if (document.activeElement !== el) return 'gone';
+  if (secret) ccfzfGuardSubmit(origins);
+  // `execCommand` пишет только в этот документ и даёт странице те же события, что набор.
+  return document.execCommand('insertText', false, text) ? 'filled' : 'gone';
+}
+
+// Атрибуты читаются через `getAttribute`: поле с именем `action` заслоняет свойство формы.
+function ccfzfSendsHere(form, submitter, origins) {
+  const action = submitter?.getAttribute('formaction') || form.getAttribute('action');
+  if (!action) return true;
+  const url = new URL(action, document.baseURI);
+  return url.protocol === 'javascript:' || origins.includes(url.origin);
+}
+
+// Форму, которую страница не отправляет своим скриптом, браузер отправит сам:
+// GET положил бы пароль в адрес, историю и журналы сервера. Слушатель на `window`
+// идёт после обработчиков страницы, и `defaultPrevented` уже говорит за них.
+function ccfzfGuardSubmit(origins) {
+  if (window.ccfzfGuarded) return;
+  window.ccfzfGuarded = true;
+  addEventListener('submit', (event) => {
+    if (event.defaultPrevented) return;
+    const method = event.submitter?.getAttribute('formmethod') || event.target.getAttribute('method') || 'get';
+    if (method.toLowerCase() === 'get' || !ccfzfSendsHere(event.target, event.submitter, origins)) event.preventDefault();
+  });
 }
 
 // Видит ли поле человек: скрытое и вынесенное за край - ловушка для роботов.
