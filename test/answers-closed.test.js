@@ -628,3 +628,17 @@ test('страница: живая ждущая возвращается в unre
   ctx.unsnoozeRow(quietRow);
   assert.deepStrictEqual(log.unread, [], 'спокойная из списка не возвращается в unread');
 });
+
+test('страница: просмотренная с вопросами возвращается в unread только при Include seen', () => {
+  for (const includeSeen of [false, true]) {
+    const rows = [
+      { id: 'l-asks', live: true, agentState: 'review', agentAsks: true, agentSeen: true },
+      { id: 'l-dialog', live: true, agentState: 'question', agentDialog: true, agentSeen: true },
+    ];
+    const { ctx } = snoozePage({ lastState: { generated: 1_800_000_000, sessions: rows } });
+    ctx.CONFIG.answersIncludeSeen = includeSeen;
+    rows.forEach(row => ctx.snoozeRow(row, 60));
+    assert.deepStrictEqual(Object.keys(ctx.snoozeState.returnUnread || {}).sort(),
+      includeSeen ? ['l-asks', 'l-dialog'] : [], `includeSeen: ${includeSeen}`);
+  }
+});

@@ -796,3 +796,16 @@ test('закрытая: после ^R на прошлой странице ко�
   await newer();
   assert.strictEqual(ctx.answersState.hint, 'no newer answers');
 });
+
+test('закрытая: после ^R на прошлой странице счёт не растёт', async () => {
+  // `^R` на пункте и на ответе из лога: оба сбрасывают список вместе с последним кадром.
+  for (const steps of [1, 2]) {
+    const { ctx, press, older, newer } = closedPage();
+    for (let i = 0; i < steps; i++) await older();
+    await press('KeyR', 'r', { ctrlKey: true });
+    await (steps === 1 ? older() : newer());
+    assert.deepStrictEqual(where(ctx), steps === 1 ? ['log-1', 1, 3] : ['a1', 2, 3]);
+    await newer();
+    assert.deepStrictEqual(where(ctx), steps === 1 ? ['a1', 2, 3] : ['b2', 3, 3]);
+  }
+});

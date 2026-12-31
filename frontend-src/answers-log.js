@@ -17,6 +17,15 @@
   }
 
   /**
+   * Последняя страница самозакрытой по списку лога — последний запомненный пункт.
+   * Нужна, когда её кадра под рукой нет: `^R` на прошлой странице сбросил список.
+   */
+  function closedTail(items) {
+    const item = items.findLast(i => i.stored);
+    return item && { closed: true, entry: item.id };
+  }
+
+  /**
    * Страницы от старых к новым. `frame` — последний виденный кадр последней
    * страницы (`isTail`): она и идёт в конец, а пункт, который повторяет `live`,
    * отдельной страницей не идёт. Последний
@@ -70,5 +79,5 @@
     }, pages);
   }
 
-  return { isTail, pagesOf, wantsLast, lastOf, stepOf, withPages, logFrame };
+  return { isTail, closedTail, pagesOf, wantsLast, lastOf, stepOf, withPages, logFrame };
 });

@@ -492,3 +492,18 @@ test('applyRequests: ручной snooze после просьбы сохран�
   assert.deepStrictEqual(fresh.appliedIds, ['s']);
   assert.deepStrictEqual(fresh.state.active, { s: NOW + 900 });
 });
+
+test('resolveSnoozed: отложенная закрытая head-сессия живых потомков не гасит', () => {
+  const rows = [
+    { id: 'head', title: 'lead', live: false },
+    { id: 'kid', title: 'k1', headId: 'head', live: true, headGone: true },
+    { id: 'grand', title: 'g1', headId: 'kid', live: true },
+  ];
+  const state = { active: { head: NOW + 1800 }, closed: { head: true }, woken: {} };
+  assert.deepStrictEqual([...resolveSnoozed(rows, state, NOW).snoozedIds], ['head']);
+  // Свой snooze потомка дерево под ним гасит, как и раньше.
+  const own = { ...state, active: { ...state.active, kid: NOW + 600 } };
+  const r = resolveSnoozed(rows, own, NOW);
+  assert.deepStrictEqual([...r.snoozedIds].sort(), ['grand', 'head', 'kid']);
+  assert.deepStrictEqual([r.rootOf.get('grand'), r.untilOf.get('grand')], ['kid', NOW + 600]);
+});

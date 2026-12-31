@@ -5026,7 +5026,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       || (row.live === false && ((typeof closedIds !== 'undefined' && closedIds.has(row.id)) || snoozeState.closed?.[row.id])));
     const returnUnread = Boolean(!isClosed && (
       opts.fromAnswers
-      || window.SessionActions?.canAnswerRow?.(row)
+      // Просмотренную с вопросами без Include seen никто не ждёт.
+      || (window.SessionActions?.canAnswerRow?.(row) && (!row.agentSeen || CONFIG.answersIncludeSeen))
       || row.agentMarkedUnread === true
       || snoozeState.returnUnread?.[row.id]
     ));
@@ -5523,6 +5524,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function answersPaged(frame) {
     if (!answersLog?.items || answersLog.id !== frame?.id) return frame;
     if (window.AnswersLog.isTail(frame)) answersLog.live = frame;
+    else if (frame.closed) answersLog.live ||= window.AnswersLog.closedTail(answersLog.items);
     return window.AnswersLog.withPages(frame, answersPages());
   }
 
