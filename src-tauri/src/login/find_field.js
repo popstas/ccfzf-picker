@@ -42,6 +42,24 @@ function ccfzfFill(kind, text, origins) {
   return document.execCommand('insertText', false, text) ? 'filled' : 'gone';
 }
 
+// Enter уходит туда, где фокус: перед ним фокус возвращается на заполненное поле.
+function ccfzfRefocus() {
+  const el = window.ccfzfField;
+  if (!el || !el.isConnected) return false;
+  el.focus();
+  return document.activeElement === el;
+}
+
+// После неудачного входа. Событие `input` - чтобы и состояние скрипта страницы
+// не держало пароль и не вернуло его в поле.
+function ccfzfClear() {
+  for (const el of document.querySelectorAll('input[type=password]')) {
+    if (!el.value) continue;
+    el.value = '';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}
+
 // Атрибуты читаются через `getAttribute`: поле с именем `action` заслоняет свойство формы.
 function ccfzfSendsHere(form, submitter, origins) {
   const action = submitter?.getAttribute('formaction') ?? form.getAttribute('action');

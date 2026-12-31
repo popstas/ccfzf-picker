@@ -121,9 +121,17 @@ fn unlock_in(logins: &Logins, password: Secret, data: &Path) -> Result<Session, 
     std::fs::create_dir_all(data).map_err(|e| VaultError::Failed(format!("cannot create the bw folder: {e}")))?;
     let bw = logins.bw.as_str();
     let status = checked(run(bw, data, &["status"], None)?, "status")?;
-    let status = json_in(&status).and_then(|v| v["status"].as_str().map(String::from));
+    let status = json_in(&status).unwrap_or_default();
+    let mut state = status["status"].as_str();
+    // Каталог мог остаться от прежней настройки: чужой аккаунт сначала выходит.
+    let same = |was: &str, now: &str| was.trim_end_matches('/').eq_ignore_ascii_case(now.trim_end_matches('/'));
+    let other = |name: &str, now: &str| status[name].as_str().is_some_and(|was| !same(was, now));
+    if matches!(state, Some("locked" | "unlocked")) && (other("userEmail", &logins.email) || other("serverUrl", &logins.server)) {
+        checked(run(bw, data, &["logout"], None)?, "logout")?;
+        state = Some("unauthenticated");
+    }
     let secret = Some((PASSWORD_ENV, &password));
-    let (step, output) = match status.as_deref() {
+    let (step, output) = match state {
         Some("unauthenticated") => {
             checked(run(bw, data, &["config", "server", &logins.server], None)?, "config")?;
             let args = ["login", &logins.email, "--passwordenv", PASSWORD_ENV, "--raw"];
@@ -251,6 +259,22 @@ mod tests {
     }
 
     /// Локальная копия могла устареть, а попытки входа у аккаунта считаны.
+    #[test]
+    fn a_folder_of_another_account_is_logged_out_first() {
+        for (name, file, was) in [("mail", "email", "old@example.com"), ("server", "server", "https://old.example.com")] {
+            let bw = Fake::new(name, "locked");
+            std::fs::write(bw.dir.join(file), was).unwrap();
+            bw.unlock("master-pw").unwrap();
+            assert_eq!(args(&bw.calls())[1..], ["--nointeraction logout", "--nointeraction config server https://vault.example.com", "--nointeraction login demo@example.com --passwordenv CCFZF_BW_PASSWORD --raw"]);
+        }
+        // Тот же аккаунт, записанный чуть иначе.
+        let bw = Fake::new("same", "locked");
+        std::fs::write(bw.dir.join("email"), "Demo@Example.com").unwrap();
+        std::fs::write(bw.dir.join("server"), "https://vault.example.com/").unwrap();
+        bw.unlock("master-pw").unwrap();
+        assert_eq!(args(&bw.calls())[1..], ["--nointeraction unlock --passwordenv CCFZF_BW_PASSWORD --raw"]);
+    }
+
     #[test]
     fn without_a_sync_no_entry_is_read() {
         let bw = Fake::new("offline", "locked");

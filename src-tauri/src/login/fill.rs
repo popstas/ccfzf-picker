@@ -42,8 +42,12 @@ pub(crate) fn sign_in_at(port: u16, timing: &Timing, challenge: &str, site: &Sit
     };
     // Человеку видно, что происходит; отказ не мешает вводу.
     let _ = page.call("Page.bringToFront", json!({}));
-    let flow = Flow { page, timing, challenge, site, cred, username: false, password: false, code: false };
-    flow.run().unwrap_or_else(|result| result)
+    let mut flow = Flow { page, timing, challenge, site, cred, username: false, password: false, code: false };
+    let result = flow.run().unwrap_or_else(|result| result);
+    if result != LoginResult::SignedIn && flow.password {
+        flow.clear();
+    }
+    result
 }
 
 struct Flow<'a> {
@@ -178,8 +182,18 @@ impl Flow<'_> {
         totp::code(key, now())
     }
 
+    /// Вкладка доступна агенту: после неудачи пароль в поле не остаётся. Чужую
+    /// страницу не трогаем - туда ничего не вводили.
+    fn clear(&mut self) {
+        if !self.page.origin().is_ok_and(|origin| self.allowed(&origin)) {
+            return;
+        }
+        let Ok(world) = self.page.world() else { return };
+        let _ = self.page.evaluate(world, &format!("{FIND_FIELD}\nccfzfClear()"));
+    }
+
     /// Всегда `Err`: итогом кончается любой путь.
-    fn run(mut self) -> Result<LoginResult, LoginResult> {
+    fn run(&mut self) -> Result<LoginResult, LoginResult> {
         let cred = self.cred;
         // С запасом на страницы, переехавшие между поиском и вводом.
         for _ in 0..8 {
@@ -220,6 +234,12 @@ impl Flow<'_> {
                 }
             };
             if !same_page {
+                // Фокус могли увести: Enter - только в заполненное поле того же
+                // документа. Не вышло - посмотреть, что стало со страницей.
+                if !matches!(self.page.invoke(field.world, "ccfzfRefocus", &[]), Ok(Value::Bool(true))) {
+                    std::thread::sleep(self.timing.poll);
+                    continue;
+                }
                 self.page.press_enter().map_err(|_| LoginResult::Error)?;
                 // Прежняя страница ещё на месте: дать ей начать переход.
                 std::thread::sleep(self.timing.poll);
@@ -416,5 +436,28 @@ mod tests {
         let web = Web::with_other(&away.origin);
         assert_eq!(run(&web, "/foreign", cred(PASSWORD, None), false), LoginResult::WrongOrigin);
         assert!(web.posts().is_empty() && away.requests().is_empty(), "{:?} {:?}", web.posts(), away.requests());
+    }
+
+    #[test]
+    fn enter_goes_into_the_filled_form_wherever_the_focus_went() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/elsewhere", cred(PASSWORD, None), false), LoginResult::SignedIn);
+        assert_eq!(web.posts(), [format!("/session trap1=&trap2=&trap3=&email={EMAIL}&password={PASSWORD}")]);
+    }
+
+    /// Вкладка доступна агенту: после отказа пароль в поле не остаётся.
+    #[test]
+    fn a_refused_password_does_not_stay_in_the_page() {
+        let web = Web::start();
+        let browser = Browser::start();
+        browser.open(&web.url("/spa"));
+        let site = allow(&web);
+        let tab = find_tab_at(browser.port, &site.origins).expect("вкладка");
+        let got = sign_in_at(browser.port, &timing(), "", &site, &cred(PASSWORD, None), &tab.id);
+        assert_eq!(got, LoginResult::Rejected);
+        let mut page = Page::attach(browser.port, &tab.id).expect("вкладка");
+        let world = page.world().expect("мир");
+        let left = page.evaluate(world, "document.querySelector('[name=password]').value").expect("поле");
+        assert_eq!(left, "");
     }
 }

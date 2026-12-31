@@ -168,6 +168,9 @@ setTimeout(() => { f.style.display = ''; e.textContent = 'Wrong password'; }, 15
         )),
         ("GET", "/get") => ok(page(r#"<form action="/session"><input name="email" type="email"><input name="password" type="password"><button>Sign in</button></form>"#)),
         ("GET", "/foreign") => ok(login_form(&format!("{other}/session"), "")),
+        // После ввода пароля фокус уходит в чужую форму.
+        ("GET", "/elsewhere") => ok(login_form("/session", "")
+            + r#"<form method="post" action="/logout"><input name="q"></form><script>document.querySelector('[name=password]').addEventListener('input', () => setTimeout(() => document.querySelector('[name=q]').focus()))</script>"#),
         ("GET", "/register") => ok(page(
             r#"<form method="post" action="/session"><input name="email" type="email"><input type="password" name="password"><input type="password" name="again"></form>"#,
         )),

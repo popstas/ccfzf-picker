@@ -172,7 +172,9 @@ fn gate<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config:
 }
 
 /// После подтверждения: запись и ввод. `None` - запрос сняли, ничего не введено.
-fn act<W: World>(world: &W, session: &mut Option<W::Session>, site: &Site, tab: &TabId, withdrawn: &dyn Fn() -> bool) -> Option<LoginResult> {
+/// `start` - последний шаг, с которого отменить уже нельзя: запись `bw` отдаёт не
+/// сразу, и отмена с таймаутом до этого мига ещё успевают.
+fn act<W: World>(world: &W, session: &mut Option<W::Session>, site: &Site, tab: &TabId, withdrawn: &dyn Fn() -> bool, start: &dyn Fn() -> bool) -> Option<LoginResult> {
     if withdrawn() {
         return None;
     }
@@ -190,7 +192,7 @@ fn act<W: World>(world: &W, session: &mut Option<W::Session>, site: &Site, tab: 
             return Some(LoginResult::Error);
         }
     };
-    if withdrawn() {
+    if !start() {
         return None;
     }
     Some(world.sign_in(site, &cred, tab))
@@ -270,7 +272,7 @@ fn confirm<R: Runtime>(app: AppHandle<R>, world: Real, id: String, password: Opt
         }
         Gate::Passed => {}
     }
-    if !lock(&state.desk).proceed(&request.request) {
+    if !lock(&state.desk).pending(&request.request) {
         return Ok(());
     }
     // Окно больше не нужно: дальше человек смотрит на Chrome.
@@ -282,7 +284,8 @@ fn confirm<R: Runtime>(app: AppHandle<R>, world: Real, id: String, password: Opt
             let result = {
                 let mut session = lock(&state.session);
                 let withdrawn = || !lock(&state.desk).pending(&request.request);
-                act(&world, &mut *session, &target.site, &target.tab, &withdrawn)
+                let start = || lock(&state.desk).proceed(&request.request);
+                act(&world, &mut *session, &target.site, &target.tab, &withdrawn, &start)
             };
             if let Some(result) = result {
                 finish(&app, &request.request, result);
@@ -653,7 +656,7 @@ mod tests {
 
     fn acted(fake: &Fake, session: &mut Option<()>, withdrawn: &dyn Fn() -> bool) -> Option<LoginResult> {
         let target = target();
-        act(fake, session, &target.site, &target.tab, withdrawn)
+        act(fake, session, &target.site, &target.tab, withdrawn, &|| true)
     }
 
     #[test]
@@ -668,10 +671,6 @@ mod tests {
         let fake = Fake::default();
         assert_eq!(acted(&fake, &mut Some(()), &|| true), None);
         assert!(fake.called.borrow().is_empty());
-        // Сняли, пока читалась запись.
-        let asked = std::cell::Cell::new(0);
-        assert_eq!(acted(&fake, &mut Some(()), &|| asked.replace(asked.get() + 1) > 0), None);
-        assert_eq!(*fake.called.borrow(), ["item"]);
     }
 
     #[test]
@@ -720,6 +719,15 @@ mod tests {
     }
 
     /// Иначе обработчик отменённого запроса подтвердил бы новый с тем же номером.
+    /// `bw` читает запись долго: отмена и таймаут в это время ещё успевают.
+    #[test]
+    fn a_request_cancelled_while_the_entry_was_read_types_nothing() {
+        let fake = Fake::default();
+        let got = act(&fake, &mut Some(()), &target().site, &TabId::test("t"), &|| false, &|| false);
+        assert_eq!(got, None);
+        assert_eq!(*fake.called.borrow(), ["item"]);
+    }
+
     #[test]
     fn a_request_id_is_not_taken_twice() {
         let mut desk = Desk::default();

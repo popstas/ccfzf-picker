@@ -7,7 +7,11 @@ echo "args=[$*] pw=${CCFZF_BW_PASSWORD-unset} session=${BW_SESSION-unset}" >> "$
 echo 'Could not find data file, "{data.json}"; creating it instead.'
 echo 'Could not find data file, "data.json"; creating it instead.' >&2
 case "$*" in
-  *" status") echo "{\"serverUrl\":null,\"status\":\"$(cat "$d/status")\"}" ;;
+  *" status")
+    server=null; [ -f "$d/server" ] && server="\"$(cat "$d/server")\""
+    email=null; [ -f "$d/email" ] && email="\"$(cat "$d/email")\""
+    echo "{\"serverUrl\":$server,\"userEmail\":$email,\"status\":\"$(cat "$d/status")\"}" ;;
+  *" logout") echo 'You have logged out.' ;;
   *" config server "*) echo 'Saved setting `config`.' ;;
   *" login "*|*" unlock "*)
     if [ "$CCFZF_BW_PASSWORD" != "master-pw" ]; then echo 'Invalid master password.' >&2; exit 1; fi

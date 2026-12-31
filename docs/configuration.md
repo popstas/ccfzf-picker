@@ -157,7 +157,8 @@ sites:
 A name that is not listed is refused. Nothing is typed into a sign-in form that
 posts to another address until that address is in `origins` too, and a form that
 would put what was typed into the page address (`GET`) is not submitted. `bw`
-syncs before every sign-in: without the server there is no sign-in. An origin
+syncs before every sign-in: without the server there is no sign-in. After a
+failed sign-in the picker empties the password field of the page. An origin
 must be exactly
 `https://host[:port]` - no path, no `*`; `http` is allowed for `localhost` and
 `127.0.0.1` only. The login and the password come from the entry, and so does the
