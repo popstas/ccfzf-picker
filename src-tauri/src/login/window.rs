@@ -132,6 +132,7 @@ impl Desk {
 trait World {
     type Session;
     fn unlock(&self, logins: &config::Logins, password: Secret) -> Result<Self::Session, VaultError>;
+    fn fits(&self, session: &Self::Session, logins: &config::Logins) -> bool;
     fn hello(&self, message: &str) -> bool;
     fn item(&self, session: &Self::Session, id: &str) -> Result<Credential, VaultError>;
     fn sign_in(&self, site: &Site, cred: &Credential, tab: &TabId) -> LoginResult;
@@ -149,6 +150,10 @@ enum Gate {
 /// время Hello отпущен: окно следующего запроса спрашивает, закрыто ли хранилище.
 fn gate<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config::Logins, password: Option<String>, message: &str, withdrawn: &dyn Fn() -> bool) -> Gate {
     let mut session = lock(vault);
+    // Настройку сменили - открытое хранилище уже не то.
+    if session.as_ref().is_some_and(|open| !world.fits(open, logins)) {
+        *session = None;
+    }
     if session.is_none() {
         let Some(password) = password.filter(|p| !p.is_empty()) else {
             return Gate::Retry("enter the master password".into());
@@ -222,6 +227,8 @@ fn post(endpoint: &str, route: &str, body: &Value) -> Result<(), String> {
 pub(crate) struct Login {
     desk: Mutex<Desk>,
     session: Mutex<Option<vault::Session>>,
+    /// Окно запроса строит один поток за раз.
+    window: Mutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -237,6 +244,10 @@ impl World for Real {
 
     fn unlock(&self, logins: &config::Logins, password: Secret) -> Result<vault::Session, VaultError> {
         vault::unlock(logins, password)
+    }
+
+    fn fits(&self, session: &vault::Session, logins: &config::Logins) -> bool {
+        session.fits(logins)
     }
 
     fn hello(&self, message: &str) -> bool {
@@ -396,6 +407,12 @@ fn prepare(app: &AppHandle, id: &str, service: &str) -> Result<(), LoginResult> 
         LoginResult::Error
     })?;
     let site = logins.sites.get(service).cloned().ok_or(LoginResult::UnknownService)?;
+    // Чтобы окно сразу спросило пароль; занятый замок оставляет это `gate`.
+    if let Ok(mut open) = app.state::<Login>().session.try_lock() {
+        if open.as_ref().is_some_and(|open| !open.fits(&logins)) {
+            *open = None;
+        }
+    }
     let tab = cdp::find_tab(&site.origins)?;
     let target = Target { logins, site, tab: tab.id, origin: tab.origin };
     if !lock(&app.state::<Login>().desk).found(id, target) {
@@ -413,7 +430,13 @@ fn prepare(app: &AppHandle, id: &str, service: &str) -> Result<(), LoginResult> 
     Ok(())
 }
 
-fn open_window(app: &AppHandle, id: &str) -> tauri::Result<()> {
+fn open_window<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<()> {
+    let state = app.state::<Login>();
+    let _one = lock(&state.window);
+    // Пока искали вкладку, запрос могли отменить, а окно быть уже у следующего.
+    if !lock(&state.desk).pending(id) {
+        return Ok(());
+    }
     close(app);
     let mut builder = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("login.html".into()))
         .title("Sign-in request")
@@ -427,6 +450,10 @@ fn open_window(app: &AppHandle, id: &str) -> tauri::Result<()> {
         builder = builder.initialization_script(script);
     }
     let window = builder.build()?;
+    // Отменили, пока окно строилось: отмена его ещё не видела.
+    if !lock(&state.desk).pending(id) {
+        return window.destroy();
+    }
     let (handle, id) = (app.clone(), id.to_string());
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { .. } = event {
@@ -554,11 +581,13 @@ mod tests {
         item: Option<VaultError>,
         /// Замок сессии, который во время Hello обязан быть свободен.
         watched: Option<Arc<Mutex<Option<()>>>>,
+        /// Открытое хранилище - от прежней настройки.
+        stale: bool,
     }
 
     impl Default for Fake {
         fn default() -> Self {
-            Self { called: RefCell::default(), hello: true, unlock: None, item: None, watched: None }
+            Self { called: RefCell::default(), hello: true, unlock: None, item: None, watched: None, stale: false }
         }
     }
 
@@ -572,6 +601,10 @@ mod tests {
                 _ if password.expose() != "master-pw" => Err(VaultError::BadPassword),
                 _ => Ok(()),
             }
+        }
+
+        fn fits(&self, _session: &(), _logins: &config::Logins) -> bool {
+            !self.stale
         }
 
         fn hello(&self, message: &str) -> bool {
@@ -639,6 +672,29 @@ mod tests {
         let got = gate(&fake, &Mutex::new(None), &logins(), Some("master-pw".into()), "Sign in to Demo admin", &|| true);
         assert_eq!(got, Gate::Refused(LoginResult::Denied));
         assert_eq!(*fake.called.borrow(), ["unlock"]);
+    }
+
+    /// Сменили аккаунт, сервер или `bw` в `logins.yaml` - спросить пароль заново.
+    #[test]
+    fn a_vault_opened_under_other_settings_is_closed_first() {
+        let fake = Fake { stale: true, ..Fake::default() };
+        let session = Mutex::new(Some(()));
+        assert!(matches!(gated(&fake, &session, None), Gate::Retry(_)));
+        assert!(lock(&session).is_none());
+        assert!(fake.called.borrow().is_empty());
+    }
+
+    /// Поиск вкладки долог: запрос успевают отменить, а следующий - открыть.
+    #[test]
+    fn a_late_window_of_a_cancelled_request_is_not_built() {
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        let app = mock_builder().manage(Login::default()).build(mock_context(noop_assets())).unwrap();
+        lock(&app.state::<Login>().desk).open(request("b"));
+        lock(&app.state::<Login>().desk).found("b", target());
+        open_window(app.handle(), "a").unwrap();
+        assert!(app.get_webview_window(LABEL).is_none(), "окно отменённого запроса");
+        open_window(app.handle(), "b").unwrap();
+        assert!(app.get_webview_window(LABEL).is_some());
     }
 
     #[test]

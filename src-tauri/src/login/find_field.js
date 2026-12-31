@@ -7,10 +7,19 @@ function ccfzfFindField(want) {
   const inputs = [...document.querySelectorAll('input')].filter(ccfzfShown);
   const passwords = inputs.filter((el) => ccfzfKind(el) === 'password');
   const form = passwords.length > 0;
+  // Рядом с паролем логин и код берутся только из его формы: выше по странице
+  // может стоять подписка на рассылку.
+  const own = passwords.length === 1 ? passwords[0].form : null;
   for (const kind of want) {
     // Два поля пароля - регистрация или смена пароля, а не вход.
     if (kind === 'password' && passwords.length !== 1) continue;
-    const el = inputs.find((el) => !el.disabled && !el.readOnly && ccfzfKind(el) === kind);
+    let fit = inputs.filter((el) => !el.disabled && !el.readOnly && ccfzfKind(el) === kind && (kind === 'password' || !own || el.form === own));
+    // Без формы пароля два логина не различить - кроме названного самой страницей.
+    if (kind === 'username' && !own && fit.length > 1) {
+      const named = fit.filter((el) => (el.getAttribute('autocomplete') || '').includes('username'));
+      fit = named.length === 1 ? named : [];
+    }
+    const el = fit[0];
     if (!el) continue;
     el.focus();
     el.select();
@@ -37,7 +46,7 @@ function ccfzfFill(kind, text, origins) {
   el.focus();
   el.select();
   if (document.activeElement !== el) return 'gone';
-  ccfzfGuardSubmit(origins);
+  if (el.form) ccfzfGuardSubmit(el.form, origins);
   // `execCommand` пишет только в этот документ и даёт странице те же события, что набор.
   return document.execCommand('insertText', false, text) ? 'filled' : 'gone';
 }
@@ -50,11 +59,11 @@ function ccfzfRefocus() {
   return document.activeElement === el;
 }
 
-// После неудачного входа. Событие `input` - чтобы и состояние скрипта страницы
-// не держало пароль и не вернуло его в поле.
-function ccfzfClear() {
-  for (const el of document.querySelectorAll('input[type=password]')) {
-    if (!el.value) continue;
+// После неудачного входа: убрать введённое этой попыткой, чужого не трогать.
+// Событие `input` - чтобы и скрипт страницы не вернул пароль в поле.
+function ccfzfClear(text) {
+  for (const el of document.querySelectorAll('input')) {
+    if (el.value !== text) continue;
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
@@ -72,10 +81,10 @@ function ccfzfSendsHere(form, submitter, origins) {
 // всё, кроме POST на свой адрес, положило бы введённое в адрес или унесло бы к
 // чужим. Отмена - на захвате: обработчик страницы с `stopPropagation` до всплытия
 // не допустил бы. Скрипт страницы, который шлёт форму сам, отмена не трогает.
-function ccfzfGuardSubmit(origins) {
-  if (window.ccfzfGuarded) return;
-  window.ccfzfGuarded = true;
+function ccfzfGuardSubmit(form, origins) {
   addEventListener('submit', (event) => {
+    // Прочие формы страницы - дело человека: поиск после входа должен работать.
+    if (event.target !== form) return;
     // Негодное значение (`post ` с пробелом, пустое) браузер читает как GET.
     const method = (event.submitter?.getAttribute('formmethod') ?? event.target.getAttribute('method') ?? 'get').toLowerCase();
     if (method === 'dialog') return;
@@ -99,6 +108,8 @@ function ccfzfKind(el) {
   if (!['text', 'email', 'tel', 'number'].includes(el.type)) return null;
   const words = [el.name, el.id, el.placeholder, el.getAttribute('aria-label')].join(' ');
   if (/search|поиск/i.test(words)) return null;
+  // Промокод, индекс и код страны - не второй фактор.
+  if (/promo|coupon|discount|voucher|gift|referr|invite|zip|post|country|area|промо|купон|скид|индекс|стран/i.test(words)) return null;
   if (/otp|2fa|mfa|one.?time|verif|code|pin\b|token|код/i.test(words)) return 'code';
   if (el.type === 'number') return null;
   if (/username|email/.test(auto) || el.type === 'email') return 'username';

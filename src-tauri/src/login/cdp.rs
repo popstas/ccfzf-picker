@@ -38,10 +38,15 @@ pub(crate) fn find_tab(origins: &[String]) -> Result<Tab, LoginResult> {
 }
 
 pub(crate) fn find_tab_at(port: u16, origins: &[String]) -> Result<Tab, LoginResult> {
-    let list = ureq::get(&format!("http://127.0.0.1:{port}/json/list"))
+    // Без редиректов: ответ 3xx не должен увести запрос с 127.0.0.1.
+    let list = ureq::AgentBuilder::new()
+        .redirects(0)
+        .build()
+        .get(&format!("http://127.0.0.1:{port}/json/list"))
         .timeout(WAIT)
         .call()
         .ok()
+        .filter(|reply| reply.status() == 200)
         .and_then(|reply| reply.into_string().ok())
         .and_then(|text| serde_json::from_str::<Vec<Value>>(&text).ok())
         .ok_or(LoginResult::Error)?;

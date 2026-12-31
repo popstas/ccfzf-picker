@@ -181,3 +181,45 @@ test('the guard is not fooled by the way the form is written or handles its even
   }
   assert.strictEqual(await sent(form('method="POST"'), 'password'), true);
 });
+
+test('the login is taken from the form of the password, not from a subscription above it', async () => {
+  await page.show('<form><input id="news" type="email"></form><form><input id="user" type="email"><input id="pass" type="password"></form>');
+  assert.deepStrictEqual(await find(['username', 'password']), { field: 'username', form: true });
+  assert.strictEqual(await focused(), 'user');
+});
+
+test('two logins on a page without a password are not guessed at', async () => {
+  await page.show('<form><input id="news" type="email"></form><form><input id="user" type="email"></form>');
+  assert.deepStrictEqual(await find(['username', 'password']), { field: null, form: false });
+  await page.show('<form><input id="news" type="email"></form><form><input id="user" type="email" autocomplete="username"></form>');
+  assert.deepStrictEqual(await find(['username', 'password']), { field: 'username', form: false });
+  assert.strictEqual(await focused(), 'user');
+});
+
+test('a promo code or a postcode is not a second factor', async () => {
+  for (const input of [
+    '<input name="promo_code">',
+    '<input name="coupon" placeholder="Code">',
+    '<input type="text" placeholder="Postcode">',
+    '<input type="tel" aria-label="Country code">',
+    '<input name="zipcode">',
+    '<input placeholder="Invite code">',
+  ]) {
+    await page.show(`<form>${input}</form>`);
+    assert.deepStrictEqual(await find(['code']), { field: null, form: false }, input);
+  }
+});
+
+test('other forms of the page are left alone after the sign-in', async () => {
+  await page.show('<form><input id="pass" type="password"></form><form id="find"><input name="q"><button>find</button></form>');
+  await find(['password']);
+  await fill('password', 's3cret');
+  await page.run('window.stopped = null; addEventListener("submit", (e) => { window.stopped = e.defaultPrevented; e.preventDefault(); }, true); document.querySelector("#find button").click()');
+  assert.strictEqual(await page.run('window.stopped'), false);
+});
+
+test('only what this attempt typed is cleared', async () => {
+  await page.show('<input id="typed" type="password" value="s3cret"><input id="shown" type="text" value="s3cret"><input id="mine" type="password" value="own">');
+  await page.run(`${source}\nccfzfClear("s3cret")`);
+  assert.deepStrictEqual([await value('typed'), await value('shown'), await value('mine')], ['', '', 'own']);
+});

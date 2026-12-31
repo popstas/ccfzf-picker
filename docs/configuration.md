@@ -158,7 +158,8 @@ A name that is not listed is refused. Nothing is typed into a sign-in form that
 posts to another address until that address is in `origins` too, and a form that
 would put what was typed into the page address (`GET`) is not submitted. `bw`
 syncs before every sign-in: without the server there is no sign-in. After a
-failed sign-in the picker empties the password field of the page. An origin
+failed sign-in the picker takes the password it typed out of the page. A
+changed `server`, `email` or `bw` asks for the master password again. An origin
 must be exactly
 `https://host[:port]` - no path, no `*`; `http` is allowed for `localhost` and
 `127.0.0.1` only. The login and the password come from the entry, and so does the
@@ -182,7 +183,7 @@ The agent gets one of these:
 | `unknown_service` | the name is not in `logins.yaml` |
 | `no_tab` / `several_tabs` | Chrome must have exactly one tab on the listed address |
 | `wrong_origin` | the tab is, or went, somewhere else, or its form sends to an address not in `origins`; nothing was typed there |
-| `form_not_found` | no sign-in form on the page (a form inside a frame, or with two password fields, is not filled) |
+| `form_not_found` | no sign-in form on the page (a form inside a frame or with two password fields is not filled, nor a page with two login fields and no password one) |
 | `rejected` | the site did not take the password or the code; the picker does not try again |
 | `phone_pending` | the site waits for the person: a confirmation or a code on the phone |
 | `vault_locked` | the vault did not open |

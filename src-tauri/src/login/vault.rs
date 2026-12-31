@@ -26,6 +26,15 @@ pub(crate) struct Session {
     bw: String,
     data: PathBuf,
     key: Secret,
+    server: String,
+    email: String,
+}
+
+impl Session {
+    /// Открыто ли это хранилище теми настройками, что сейчас в `logins.yaml`.
+    pub(crate) fn fits(&self, logins: &Logins) -> bool {
+        self.bw == logins.bw && self.server == logins.server && self.email == logins.email
+    }
 }
 
 /// Сколько ждать один вызов `bw`: сервер не отвечает - это отказ, а не вечное окно.
@@ -146,7 +155,7 @@ fn unlock_in(logins: &Logins, password: Secret, data: &Path) -> Result<Session, 
     if key.is_empty() || key.contains(char::is_whitespace) {
         return Err(VaultError::Failed(format!("bw {step} gave no session key")));
     }
-    Ok(Session { bw: bw.into(), data: data.into(), key: Secret::new(key.into()) })
+    Ok(Session { bw: bw.into(), data: data.into(), key: Secret::new(key.into()), server: logins.server.clone(), email: logins.email.clone() })
 }
 
 /// Запись по id.
@@ -273,6 +282,21 @@ mod tests {
         std::fs::write(bw.dir.join("server"), "https://vault.example.com/").unwrap();
         bw.unlock("master-pw").unwrap();
         assert_eq!(args(&bw.calls())[1..], ["--nointeraction unlock --passwordenv CCFZF_BW_PASSWORD --raw"]);
+    }
+
+    #[test]
+    fn an_open_vault_knows_the_settings_it_was_opened_with() {
+        let bw = Fake::new("fits", "locked");
+        let session = bw.unlock("master-pw").unwrap();
+        let mut logins = Logins {
+            server: "https://vault.example.com".into(),
+            email: "demo@example.com".into(),
+            bw: session.bw.clone(),
+            sites: Default::default(),
+        };
+        assert!(session.fits(&logins));
+        logins.email = "other@example.com".into();
+        assert!(!session.fits(&logins));
     }
 
     #[test]

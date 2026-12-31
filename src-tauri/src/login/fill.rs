@@ -189,7 +189,9 @@ impl Flow<'_> {
             return;
         }
         let Ok(world) = self.page.world() else { return };
-        let _ = self.page.evaluate(world, &format!("{FIND_FIELD}\nccfzfClear()"));
+        if self.page.evaluate(world, FIND_FIELD).is_ok() {
+            let _ = self.page.invoke(world, "ccfzfClear", &[json!(self.cred.password.expose())]);
+        }
     }
 
     /// Всегда `Err`: итогом кончается любой путь.
@@ -459,5 +461,27 @@ mod tests {
         let world = page.world().expect("мир");
         let left = page.evaluate(world, "document.querySelector('[name=password]').value").expect("поле");
         assert_eq!(left, "");
+    }
+
+    /// Переадресация увела бы запрос с `127.0.0.1:9222`.
+    #[test]
+    fn a_redirect_from_the_debug_port_is_not_followed() {
+        use std::io::{Read, Write};
+        let answer = |reply: String| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            std::thread::spawn(move || {
+                for mut stream in listener.incoming().flatten() {
+                    let _ = stream.read(&mut [0; 1024]);
+                    let _ = stream.write_all(reply.as_bytes());
+                }
+            });
+            port
+        };
+        let list = r#"[{"type":"page","id":"a1","url":"https://admin.example.com/x"}]"#;
+        let other = answer(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{list}", list.len()));
+        let port = answer(format!("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other}/json/list\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+        let origins = ["https://admin.example.com".to_string()];
+        assert_eq!(find_tab_at(port, &origins).err(), Some(LoginResult::Error));
     }
 }
