@@ -181,7 +181,10 @@ sign-in and to save the session key of `bw` into
 Hello key, so the file cannot be opened without your face or PIN. After a restart
 of the picker one Windows Hello prompt opens the vault and confirms the sign-in;
 that prompt does not name the site, the request window does. Cancelling it
-refuses the sign-in and keeps the file.
+refuses the sign-in and keeps the file. A second prompt, the usual confirmation,
+follows in the first ten minutes after the key was saved, or when the first one
+was answered in under a second: Windows can use a fresh key without showing
+anything.
 
 The master password is asked again after Windows Hello was reset (a new PIN), the
 master password was changed, `bw` was logged out, or `server`, `email` or `bw`

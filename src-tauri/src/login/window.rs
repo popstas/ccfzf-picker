@@ -132,8 +132,8 @@ impl Desk {
 
 /// Чем кончилась попытка открыть хранилище сохранённым ключом.
 enum Reopened<S> {
-    /// `asked: false` - подпись прошла без окна Hello.
-    Opened { session: S, asked: bool },
+    /// `confirmed: false` - человека мог никто не спросить.
+    Opened { session: S, confirmed: bool },
     Denied,
     /// Открывать нечем: нет файла, не подошёл, ключ пропал или устарел.
     Gone,
@@ -206,9 +206,9 @@ fn gate<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config:
 /// достаётся, и есть подтверждение этого входа.
 fn reopen<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config::Logins, message: &str, withdrawn: &dyn Fn() -> bool) -> Gate {
     match world.reopen(logins) {
-        Reopened::Opened { session, asked } => {
-            // Подпись прошла без окна - человек ещё ничего не подтверждал.
-            if withdrawn() || (!asked && !world.hello(message)) {
+        Reopened::Opened { session, confirmed } => {
+            // Подпись могла пройти без окна - человек ещё ничего не подтверждал.
+            if withdrawn() || (!confirmed && !world.hello(message)) {
                 return Gate::Refused(LoginResult::Denied);
             }
             *lock(vault) = Some(session);
@@ -314,16 +314,21 @@ fn reopen_file<S>(
     let Some(sealed) = sealed::Sealed::load(file).filter(|sealed| sealed.fits(logins)) else {
         return Reopened::Gone;
     };
-    let (signature, asked) = match sign(&sealed.challenge) {
-        hello::Signed::Yes { signature, asked } => (signature, asked),
+    let (signature, asked, took) = match sign(&sealed.challenge) {
+        hello::Signed::Yes { signature, asked, took } => (signature, asked, took),
         hello::Signed::Denied => return Reopened::Denied,
         hello::Signed::NoKey => return Reopened::Gone,
     };
+    // По этим двум числам видно, молчит ли Windows и вне первых минут ключа.
+    let age = sealed.age(sealed::now());
+    let minutes = age.map_or_else(|| "unknown".into(), |age| (age / 60).to_string());
+    ccfzf_log!("login: vault key: signed in {} ms, key age {minutes} min", took.as_millis());
     let Some(key) = sealed.open(&signature.0) else {
         return Reopened::Gone;
     };
     match resume(key) {
-        Ok(session) => Reopened::Opened { session, asked },
+        // Время ключа - из расшифрованного файла: подменить его было нельзя.
+        Ok(session) => Reopened::Opened { session, confirmed: asked && !sealed::young(age) },
         Err(VaultError::Locked) => Reopened::Gone,
         Err(e) => {
             ccfzf_log!("login: the vault did not open: {e:?}");
@@ -345,7 +350,7 @@ fn keep_file(file: &Path, logins: &config::Logins, key: Secret, sign: impl FnOnc
     if withdrawn() {
         return;
     }
-    let saved = sealed::seal(logins, challenge, &signature.0, &key).and_then(|sealed| sealed.save(file));
+    let saved = sealed::seal(logins, challenge, &signature.0, &key, sealed::now()).and_then(|sealed| sealed.save(file));
     if let Err(e) = saved {
         ccfzf_log!("login: the vault key is not saved: {e}");
     }
@@ -787,8 +792,8 @@ mod tests {
             self.called.borrow_mut().push("reopen");
             self.assert_vault_free();
             match self.saved {
-                Saved::Asked => Reopened::Opened { session: (), asked: true },
-                Saved::Silent => Reopened::Opened { session: (), asked: false },
+                Saved::Asked => Reopened::Opened { session: (), confirmed: true },
+                Saved::Silent => Reopened::Opened { session: (), confirmed: false },
                 Saved::Denied => Reopened::Denied,
                 Saved::Gone => Reopened::Gone,
                 Saved::Failed => Reopened::Failed,
@@ -1111,11 +1116,29 @@ mod tests {
 
     /// Подпись ключом Hello одной и той же строки одинакова, разных - разная.
     fn yes(challenge: &[u8; 32], asked: bool) -> hello::Signed {
-        hello::Signed::Yes { signature: super::super::Wiped(challenge.iter().map(|b| b ^ 0x5a).collect()), asked }
+        hello::Signed::Yes { signature: super::super::Wiped(signature_of(challenge)), asked, took: Duration::from_millis(if asked { 4000 } else { 200 }) }
+    }
+
+    fn signature_of(challenge: &[u8; 32]) -> Vec<u8> {
+        challenge.iter().map(|b| b ^ 0x5a).collect()
     }
 
     fn keep(dir: &KeyDir) {
         keep_file(&dir.file(), &logins(), Secret::new("session-key".into()), |c| yes(c, false), &|| false);
+    }
+
+    /// Файл с ключом, сделанным в заданное время.
+    fn made(dir: &KeyDir, made_at: u64) {
+        let challenge = [3; 32];
+        let key = Secret::new("session-key".into());
+        sealed::seal(&logins(), challenge, &signature_of(&challenge), &key, made_at).and_then(|sealed| sealed.save(&dir.file())).unwrap();
+    }
+
+    fn opened(dir: &KeyDir, asked: bool) -> (String, bool) {
+        match reopen(dir, &logins(), |c| yes(c, asked)) {
+            Reopened::Opened { session, confirmed } => (session, confirmed),
+            _ => panic!("открыто"),
+        }
     }
 
     fn reopen(dir: &KeyDir, logins: &config::Logins, sign: impl FnOnce(&[u8; 32]) -> hello::Signed) -> Reopened<String> {
@@ -1126,13 +1149,39 @@ mod tests {
     fn a_kept_session_key_comes_back_after_hello() {
         let dir = KeyDir::new("back");
         keep(&dir);
-        for asked in [true, false] {
-            match reopen(&dir, &logins(), |c| yes(c, asked)) {
-                Reopened::Opened { session, asked: got } => assert_eq!((session.as_str(), got), ("session-key", asked)),
-                _ => panic!("открыто"),
-            }
-        }
+        assert_eq!(opened(&dir, true).0, "session-key");
         assert!(dir.file().exists());
+        let age = sealed::Sealed::load(&dir.file()).unwrap().age(sealed::now()).expect("время записано");
+        assert!((0..60).contains(&age), "{age}");
+    }
+
+    #[test]
+    fn a_slow_signature_of_an_old_key_is_the_confirmation() {
+        let dir = KeyDir::new("old");
+        made(&dir, sealed::now() - 3600);
+        assert!(opened(&dir, true).1);
+    }
+
+    #[test]
+    fn a_fast_signature_is_not_the_confirmation() {
+        let dir = KeyDir::new("fast");
+        made(&dir, sealed::now() - 3600);
+        assert!(!opened(&dir, false).1);
+    }
+
+    /// Windows может подписать молча и дольше секунды: пока ключ молод, не верим.
+    #[test]
+    fn a_young_key_is_not_the_confirmation() {
+        let dir = KeyDir::new("young");
+        keep(&dir);
+        assert!(!opened(&dir, true).1);
+    }
+
+    #[test]
+    fn a_key_from_the_future_counts_as_young() {
+        let dir = KeyDir::new("clock");
+        made(&dir, sealed::now() + 3600);
+        assert!(!opened(&dir, true).1);
     }
 
     #[test]

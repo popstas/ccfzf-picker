@@ -2,7 +2,6 @@
 //! ключом Hello, которой открывается сохранённый ключ сессии `bw` (`sealed.rs`).
 //! Подпись и вывод Windows в лог не идут.
 
-#[cfg(any(windows, test))]
 use std::time::Duration;
 
 use super::Wiped;
@@ -10,8 +9,10 @@ use super::Wiped;
 /// Сколько ждать ответа на окне Hello.
 #[cfg(windows)]
 const WAIT: Duration = Duration::from_secs(120);
-/// Быстрее человек окну Hello не отвечает. Подпись сразу после создания ключа
-/// Windows отдаёт без окна (проба: 0,2 с против 3,7 с с окном).
+/// Быстрее человек окну Hello не отвечает: подпись сразу после создания ключа
+/// Windows отдаёт без окна (проба: 0,2 с против 3,7 с с окном). Это запасная
+/// проверка, а не гарантия: молодому ключу не верят и при долгой подписи
+/// (`sealed::young`).
 #[cfg(any(windows, test))]
 const UNASKED: Duration = Duration::from_secs(1);
 /// Имя ключа в Windows Hello.
@@ -21,8 +22,8 @@ const KEY_NAME: &str = "ccfzf-picker-login";
 /// Что вышло с подписью.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) enum Signed {
-    /// `asked` - человек отвечал окну Hello; иначе подпись прошла молча.
-    Yes { signature: Wiped, asked: bool },
+    /// `asked` - подпись шла так долго, что похоже на ответ человека; `took` - сколько.
+    Yes { signature: Wiped, asked: bool, took: Duration },
     Denied,
     /// Ключа нет или эта Windows так не умеет.
     NoKey,
@@ -34,7 +35,7 @@ fn signed(status: Option<i32>, took: Duration, signature: Wiped) -> Signed {
     const SUCCESS: i32 = 0;
     const NOT_FOUND: i32 = 2;
     match status {
-        Some(SUCCESS) if !signature.0.is_empty() => Signed::Yes { signature, asked: took >= UNASKED },
+        Some(SUCCESS) if !signature.0.is_empty() => Signed::Yes { signature, asked: took >= UNASKED, took },
         Some(NOT_FOUND) => Signed::NoKey,
         _ => Signed::Denied,
     }
@@ -233,8 +234,9 @@ mod tests {
     fn only_a_signature_that_waited_for_the_person_counts_as_asked() {
         for (millis, expected) in [(3700, true), (1000, true), (999, false), (191, false)] {
             match from(Some(0), millis, b"signature") {
-                Signed::Yes { signature, asked } => {
+                Signed::Yes { signature, asked, took } => {
                     assert_eq!((signature.0.as_slice(), asked), (b"signature".as_slice(), expected), "{millis} ms");
+                    assert_eq!(took, Duration::from_millis(millis));
                 }
                 _ => panic!("{millis} ms: подпись есть"),
             }
