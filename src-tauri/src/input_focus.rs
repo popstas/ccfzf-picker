@@ -1,14 +1,14 @@
 //! Переключение языка в окнах пикера (Windows).
 //!
-//! У окна два потока с раскладкой: верхнее окно живёт в пикере, а поле ввода —
-//! в процессе WebView2, и фокус переходит к нему сразу за активацией. Примерно в
-//! трети открытий хоткеем Windows остаётся привязанной не к тому потоку:
-//! индикатор в трее врёт, а Win+Space язык не меняет, пока человек не уйдёт в
-//! другое окно и не вернётся (31.12, замеры на стенде). Возврат фокуса внутри
-//! окна (`SetFocus`) не лечит, лечит только смена активного окна.
+//! Скрытое окно, показанное хоткеем, иногда становится активным без события
+//! `EVENT_SYSTEM_FOREGROUND`: клавиши идут ему, а переключатель языка остаётся
+//! привязан к прежнему окну. Индикатор в трее врёт, Win+Space язык не меняет,
+//! пока человек не уйдёт в другое окно и не вернётся (замеры на стенде, 31.12).
+//! `Focused(true)` при этом тоже не приходит, поэтому зовёт нас показ, а не
+//! событие окна. Возврат фокуса внутри окна (`SetFocus`) не лечит.
 //!
-//! Поэтому через `DELAY` после получения фокуса пикер делает это сам: отдаёт
-//! передний план своему прозрачному окну 1×1 и тут же забирает обратно.
+//! Поэтому после показа пикер меняет активное окно сам: отдаёт передний план
+//! своему прозрачному окну 1×1 и тут же забирает обратно.
 
 #[cfg(windows)]
 pub(crate) use win::settle;
@@ -21,7 +21,7 @@ pub(crate) fn settle(_window: &tauri::WebviewWindow) {}
 mod win {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     use windows::core::w;
     use windows::Win32::Foundation::{COLORREF, HWND};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -32,28 +32,21 @@ mod win {
         SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP,
     };
 
-    /// Пауза после фокуса: переход внутрь WebView2 должен закончиться, иначе
-    /// гонка повторится на возврате.
+    /// Пауза после показа: переход фокуса внутрь WebView2 должен закончиться.
     const DELAY: Duration = Duration::from_millis(120);
     /// Сколько пауз ждать, пока отпустят клавиши и мышь (около 5 с).
     const TRIES: usize = 40;
-    /// Фокус, вернувшийся к тому же окну в этот срок, — наш собственный возврат.
-    const OWN_RETURN: Duration = Duration::from_millis(500);
 
     /// Последняя просьба: прежние, ещё ждущие, бросают работу.
     static ASKED: AtomicU64 = AtomicU64::new(0);
-    static LAST: Mutex<Option<(isize, Instant)>> = Mutex::new(None);
     /// Служебное окно; живёт до конца процесса, как подложка (`scrim.rs`).
     static HELPER: Mutex<isize> = Mutex::new(0);
 
-    /// Окно получило фокус (`Focused(true)`).
+    /// Окно показано и должно стать активным.
     pub(crate) fn settle(window: &tauri::WebviewWindow) {
         use tauri::Manager;
         let Ok(hwnd) = window.hwnd() else { return };
         let hwnd = hwnd.0 as isize;
-        if own_return(*LAST.lock().unwrap(), hwnd, Instant::now()) {
-            return;
-        }
         let asked = ASKED.fetch_add(1, Ordering::Relaxed) + 1;
         let app = window.app_handle().clone();
         std::thread::spawn(move || {
@@ -70,10 +63,6 @@ mod win {
                 }
             }
         });
-    }
-
-    fn own_return(last: Option<(isize, Instant)>, hwnd: isize, now: Instant) -> bool {
-        last.is_some_and(|(h, at)| h == hwnd && now.duration_since(at) < OWN_RETURN)
     }
 
     fn in_front(hwnd: isize) -> bool {
@@ -102,7 +91,6 @@ mod win {
                 return;
             }
         };
-        *LAST.lock().unwrap() = Some((hwnd, Instant::now()));
         unsafe {
             let _ = ShowWindow(helper, SW_SHOWNOACTIVATE);
             let _ = SetForegroundWindow(helper);
@@ -125,21 +113,5 @@ mod win {
             *saved = hwnd.0 as isize;
         }
         Ok(HWND(*saved as _))
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        /// Свой возврат не повторяет уход, иначе окно мигало бы без конца;
-        /// чужое окно и поздний фокус — обычные.
-        #[test]
-        fn only_a_quick_return_to_the_same_window_is_ours() {
-            let at = Instant::now();
-            assert!(own_return(Some((1, at)), 1, at + Duration::from_millis(20)));
-            assert!(!own_return(Some((1, at)), 2, at + Duration::from_millis(20)));
-            assert!(!own_return(Some((1, at)), 1, at + OWN_RETURN));
-            assert!(!own_return(None, 1, at));
-        }
     }
 }

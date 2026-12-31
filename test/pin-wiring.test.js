@@ -86,3 +86,11 @@ test('хоткей решает по toggle_action и по своему учёт
   assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) =>[\s\S]{0,400}?PickerFocus/);
   assert.doesNotMatch(body, /is_focused\(/);
 });
+
+test('показ с фокусом сам меняет активное окно, тихий показ - нет', () => {
+  // Скрытое окно Windows иногда активирует без события, и Win+Space не меняет
+  // язык (`input_focus.rs`). `Focused(true)` тогда не приходит: звать из него нельзя.
+  const [loud, quiet] = fnBody('show_window').split(/\n {4}if focus \{/)[1].split('} else {');
+  assert.match(loud, /set_focus\(\);\s*input_focus::settle\(&window\)/);
+  assert.doesNotMatch(quiet, /input_focus/);
+});
