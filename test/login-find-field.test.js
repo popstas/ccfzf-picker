@@ -145,9 +145,11 @@ async function sent(html, kind, more = '') {
   await page.show(html);
   await page.main(more || '0');
   await find([kind]);
-  assert.strictEqual(await fill(kind, 'demo'), 'filled', html);
-  await page.run('addEventListener("submit", (e) => { window.stopped = e.defaultPrevented; e.preventDefault(); }, true); document.querySelector("button").click()');
-  return !(await page.run('window.stopped'));
+  assert.strictEqual(await fill(kind, 'demo@example.com'), 'filled', html);
+  await page.run('window.stopped = null; addEventListener("submit", (e) => { window.stopped = e.defaultPrevented; e.preventDefault(); }, true); document.querySelector("button").click()');
+  const stopped = await page.run('window.stopped');
+  assert.strictEqual(typeof stopped, 'boolean', `submit не случился: ${html}`);
+  return !stopped;
 }
 
 // GET положил бы пароль в адрес, историю и журналы сервера.
