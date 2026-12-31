@@ -24,20 +24,22 @@ const KEY_NAME: &str = "ccfzf-picker-login";
 pub(crate) enum Signed {
     /// `asked` - подпись шла так долго, что похоже на ответ человека; `took` - сколько.
     Yes { signature: Wiped, asked: bool, took: Duration },
+    /// Человек отменил или не ответил в срок.
     Denied,
-    /// Ключа нет или эта Windows так не умеет.
+    /// Подписать нечем: ключа нет, Windows так не умеет или Hello ответил ошибкой.
     NoKey,
 }
 
-/// `KeyCredentialStatus` и время на подпись; `None` - срок вышел.
+/// `KeyCredentialStatus` и время на подпись; `None` - срок вышел. Отказ - только
+/// отмена и срок: остальное бывает постоянным, и по отказу файл остался бы навсегда.
 #[cfg(any(windows, test))]
 fn signed(status: Option<i32>, took: Duration, signature: Wiped) -> Signed {
     const SUCCESS: i32 = 0;
-    const NOT_FOUND: i32 = 2;
+    const USER_CANCELED: i32 = 3;
     match status {
         Some(SUCCESS) if !signature.0.is_empty() => Signed::Yes { signature, asked: took >= UNASKED, took },
-        Some(NOT_FOUND) => Signed::NoKey,
-        _ => Signed::Denied,
+        Some(USER_CANCELED) | None => Signed::Denied,
+        _ => Signed::NoKey,
     }
 }
 
@@ -110,12 +112,7 @@ pub(crate) fn sign(hwnd: isize, challenge: &[u8; 32]) -> Signed {
 fn settle(result: windows::core::Result<Signed>) -> Signed {
     result.unwrap_or_else(|e| {
         ccfzf_log!("login: Windows Hello: {e}");
-        // Нет оконных методов - Windows старая; остальное - отказ.
-        if e.code() == windows::Win32::Foundation::E_NOINTERFACE {
-            Signed::NoKey
-        } else {
-            Signed::Denied
-        }
+        Signed::NoKey
     })
 }
 
@@ -244,16 +241,19 @@ mod tests {
     }
 
     #[test]
-    fn a_cancel_a_timeout_and_the_unknown_are_refusals() {
-        // Отмена, срок, ошибка, «лучше пароль», ключ уже есть, устройство заперто, новый статус.
-        for status in [Some(3), None, Some(1), Some(4), Some(5), Some(6), Some(99)] {
+    fn only_a_cancel_and_a_timeout_are_refusals() {
+        for status in [Some(3), None] {
             assert!(matches!(from(status, 5000, b"signature"), Signed::Denied), "{status:?}");
         }
-        assert!(matches!(from(Some(0), 5000, b""), Signed::Denied), "пустая подпись");
     }
 
+    /// Постоянная ошибка как отказ давала бы `denied`, пока файл не удалят руками.
     #[test]
-    fn a_missing_key_is_not_a_refusal() {
-        assert!(matches!(from(Some(2), 100, b""), Signed::NoKey));
+    fn anything_else_leaves_no_key_to_sign_with() {
+        // Нет ключа, ошибка, «лучше пароль», ключ уже есть, устройство заперто, новый статус.
+        for status in [2, 1, 4, 5, 6, 99] {
+            assert!(matches!(from(Some(status), 100, b"signature"), Signed::NoKey), "{status}");
+        }
+        assert!(matches!(from(Some(0), 5000, b""), Signed::NoKey), "пустая подпись");
     }
 }

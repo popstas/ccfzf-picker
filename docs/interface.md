@@ -248,8 +248,8 @@ the agent's own text and is marked so.
   A wrong password can be typed again.
 - After a restart of the picker the Windows Hello prompt of **Sign in** opens the
   vault too (a second prompt follows while the saved key is under ten minutes
-  old). If the saved key turns out to be useless, the field appears in the same
-  window.
+  old). If the saved key turns out to be useless, or Windows Hello fails with it,
+  the field appears in the same window.
 - After Windows Hello the window closes and the picker fills the form in Chrome:
   the login, the password, then the code of the second factor if asked, on one
   page or in several steps. On a Google phone confirmation it waits up to two
