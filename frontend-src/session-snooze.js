@@ -395,7 +395,8 @@
       let maxUntil = 0;
       for (let cur = node; cur; cur = cur.parent) {
         const curId = cur.row && typeof cur.row.id === 'string' ? cur.row.id : '';
-        const until = isActiveAt(curId);
+        // Отложенная закрытая гасит только себя: её живые потомки уже сами по себе.
+        const until = norm.closed?.[curId] ? 0 : isActiveAt(curId);
         if (until > 0) {
           topRoot = curId;
           if (until > maxUntil) maxUntil = until;
