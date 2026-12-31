@@ -240,10 +240,15 @@ the agent's own text and is marked so.
 
 - **Deny** has the focus; `Enter` on it, `Esc` or the close button refuse.
 - **Sign in** asks Windows Hello. One confirmation is one sign-in: there is no
-  "allow for a while".
-- While the vault is closed (after a restart of the picker), the window also has
-  a master password field; `Enter` in it is **Sign in**. A wrong password can be
-  typed again.
+  "allow for a while". Approve a Windows Hello prompt only after your own
+  **Sign in**.
+- The master password field is there only while the vault is closed and there is
+  no [saved key](configuration.md#sign-in-for-agents) to open it with: at the
+  first sign-in, or after the key stopped working. `Enter` in it is **Sign in**.
+  A wrong password can be typed again.
+- After a restart of the picker the Windows Hello prompt of **Sign in** opens the
+  vault too. If the saved key turns out to be useless, the field appears in the
+  same window.
 - After Windows Hello the window closes and the picker fills the form in Chrome:
   the login, the password, then the code of the second factor if asked, on one
   page or in several steps. On a Google phone confirmation it waits up to two

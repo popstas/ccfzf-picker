@@ -435,8 +435,10 @@ and a session opens in the terminal of your choice.
   **Sign in** asks Windows Hello; the picker then takes the entry from Bitwarden
   and fills the form in Chrome itself; an entry without a password types the
   login only, and you confirm on the phone. The agent only learns how it ended,
-  never the password. Needs windows11-manager, the official `bw`, Chrome with remote
-  debugging on port 9222 and `logins.yaml`:
+  never the password. The master password of the vault is typed once: after a
+  restart of the picker the same Windows Hello opens the vault. Needs
+  windows11-manager, the official `bw`, Chrome with remote debugging on port 9222
+  and `logins.yaml`:
   [Sign-in for agents](docs/configuration.md#sign-in-for-agents).
 - **Configurable without editing files** — a settings window for hotkeys,
   columns, panel layout and window size.
