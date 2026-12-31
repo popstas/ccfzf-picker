@@ -154,9 +154,10 @@ sites:
     origins: ["https://admin.example.com"]       # scheme, host and port only
 ```
 
-A name that is not listed is refused. A sign-in form that posts to another
-address gets no password until that address is in `origins` too, and a form that
-would put the password into the page address (`GET`) is not submitted. An origin
+A name that is not listed is refused. Nothing is typed into a sign-in form that
+posts to another address until that address is in `origins` too, and a form that
+would put what was typed into the page address (`GET`) is not submitted. `bw`
+syncs before every sign-in: without the server there is no sign-in. An origin
 must be exactly
 `https://host[:port]` - no path, no `*`; `http` is allowed for `localhost` and
 `127.0.0.1` only. The login and the password come from the entry, and so does the

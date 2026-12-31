@@ -281,8 +281,7 @@ mod tests {
     fn a_two_step_form_gets_the_login_first_and_the_password_after() {
         let web = Web::start();
         assert_eq!(run(&web, "/two", cred(PASSWORD, None), false), LoginResult::SignedIn);
-        assert!(web.requests().contains(&format!("GET /two/password?email={EMAIL}")), "{:?}", web.requests());
-        assert_eq!(web.posts(), [format!("/session trap1=&trap2=&trap3=&password={PASSWORD}")]);
+        assert_eq!(web.posts(), [format!("/two/email email={EMAIL}"), format!("/session trap1=&trap2=&trap3=&password={PASSWORD}")]);
     }
 
     #[test]

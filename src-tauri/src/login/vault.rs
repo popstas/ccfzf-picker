@@ -144,9 +144,9 @@ fn unlock_in(logins: &Logins, password: Secret, data: &Path) -> Result<Session, 
 /// Запись по id.
 pub(crate) fn item(session: &Session, id: &str) -> Result<Credential, VaultError> {
     let secret = Some(("BW_SESSION", &session.key));
-    // Пароль на сайте мог смениться: со старым вход отказал бы, а попытки у
-    // аккаунта считаны. Без связи с сервером остаётся локальная копия.
-    let _ = run(&session.bw, &session.data, &["sync"], secret);
+    // Пароль на сайте мог смениться, а запись - пропасть: попытки у аккаунта
+    // считаны, и без связи с сервером входа нет.
+    checked(run(&session.bw, &session.data, &["sync"], secret)?, "sync")?;
     let output = checked(run(&session.bw, &session.data, &["get", "item", id], secret)?, "get item")?;
     let item = json_in(&output).ok_or_else(|| VaultError::Failed("bw get item is not understood".into()))?;
     let field = |name: &str| {
@@ -248,6 +248,17 @@ mod tests {
         assert_eq!(cred.password.expose(), "site-pw");
         assert_eq!(cred.totp.map(|t| t.expose().to_string()).as_deref(), Some("JBSW Y3DP EHPK 3PXP"));
         assert!(item(&session, "00000000-0000-0000-0000-000000000002").unwrap().totp.is_none());
+    }
+
+    /// Локальная копия могла устареть, а попытки входа у аккаунта считаны.
+    #[test]
+    fn without_a_sync_no_entry_is_read() {
+        let bw = Fake::new("offline", "locked");
+        let session = bw.unlock("master-pw").unwrap();
+        std::fs::write(bw.dir.join("offline"), "").unwrap();
+        let got = item(&session, ITEM).map(drop);
+        assert_eq!(got, Err(VaultError::Failed("bw sync failed (exit 1)".into())));
+        assert!(!bw.calls().iter().any(|call| call.contains("get item")), "{:?}", bw.calls());
     }
 
     #[test]

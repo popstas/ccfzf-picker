@@ -28,8 +28,8 @@ function ccfzfFill(kind, text, origins) {
   const el = window.ccfzfField;
   if (!origins.includes(location.origin)) return 'origin';
   if (!el || !el.isConnected || ccfzfKind(el) !== kind || !ccfzfShown(el)) return 'gone';
-  const secret = kind !== 'username';
-  if (secret && el.form) {
+  // Все три значения: логин в адресе или у чужого сайта - та же утечка.
+  if (el.form) {
     // Enter нажимает первую кнопку отправки формы, и её `formaction` главнее.
     const submitter = [...document.querySelectorAll('button, input')].find((b) => b.form === el.form && (b.type === 'submit' || b.type === 'image'));
     if (!ccfzfSendsHere(el.form, submitter, origins)) return 'action';
@@ -37,30 +37,32 @@ function ccfzfFill(kind, text, origins) {
   el.focus();
   el.select();
   if (document.activeElement !== el) return 'gone';
-  if (secret) ccfzfGuardSubmit(origins);
+  ccfzfGuardSubmit(origins);
   // `execCommand` пишет только в этот документ и даёт странице те же события, что набор.
   return document.execCommand('insertText', false, text) ? 'filled' : 'gone';
 }
 
 // Атрибуты читаются через `getAttribute`: поле с именем `action` заслоняет свойство формы.
 function ccfzfSendsHere(form, submitter, origins) {
-  const action = submitter?.getAttribute('formaction') || form.getAttribute('action');
+  const action = submitter?.getAttribute('formaction') ?? form.getAttribute('action');
   if (!action) return true;
   const url = new URL(action, document.baseURI);
   return url.protocol === 'javascript:' || origins.includes(url.origin);
 }
 
 // Форму, которую страница не отправляет своим скриптом, браузер отправит сам:
-// GET положил бы пароль в адрес, историю и журналы сервера. Слушатель на `window`
-// идёт после обработчиков страницы, и `defaultPrevented` уже говорит за них.
+// всё, кроме POST на свой адрес, положило бы введённое в адрес или унесло бы к
+// чужим. Отмена - на захвате: обработчик страницы с `stopPropagation` до всплытия
+// не допустил бы. Скрипт страницы, который шлёт форму сам, отмена не трогает.
 function ccfzfGuardSubmit(origins) {
   if (window.ccfzfGuarded) return;
   window.ccfzfGuarded = true;
   addEventListener('submit', (event) => {
-    if (event.defaultPrevented) return;
-    const method = event.submitter?.getAttribute('formmethod') || event.target.getAttribute('method') || 'get';
-    if (method.toLowerCase() === 'get' || !ccfzfSendsHere(event.target, event.submitter, origins)) event.preventDefault();
-  });
+    // Негодное значение (`post ` с пробелом, пустое) браузер читает как GET.
+    const method = (event.submitter?.getAttribute('formmethod') ?? event.target.getAttribute('method') ?? 'get').toLowerCase();
+    if (method === 'dialog') return;
+    if (method !== 'post' || !ccfzfSendsHere(event.target, event.submitter, origins)) event.preventDefault();
+  }, true);
 }
 
 // Видит ли поле человек: скрытое и вынесенное за край - ловушка для роботов.

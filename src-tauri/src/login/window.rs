@@ -61,6 +61,7 @@ struct Active {
 #[derive(Default)]
 struct Desk {
     active: Option<Active>,
+    seen: std::collections::HashSet<String>,
 }
 
 impl Desk {
@@ -78,7 +79,8 @@ impl Desk {
     }
 
     fn open(&mut self, request: Request) -> bool {
-        if self.active.is_some() {
+        // Номер берётся один раз: обработчики отменённого запроса сверяют его.
+        if self.active.is_some() || !self.seen.insert(request.request.clone()) {
             return false;
         }
         self.active = Some(Active { request, target: None, phase: Phase::Waiting });
@@ -715,6 +717,16 @@ mod tests {
             assert_eq!((taken.request.as_str(), origin.as_str()), ("a", "https://admin.example.com"));
             assert!(!desk.proceed("a") && desk.begin("a").is_none() && !desk.found("a", target()));
         }
+    }
+
+    /// Иначе обработчик отменённого запроса подтвердил бы новый с тем же номером.
+    #[test]
+    fn a_request_id_is_not_taken_twice() {
+        let mut desk = Desk::default();
+        assert!(desk.open(request("a")));
+        assert!(desk.withdraw("a").is_some());
+        assert!(!desk.open(request("a")));
+        assert!(desk.open(request("b")));
     }
 
     #[test]

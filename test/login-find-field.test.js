@@ -139,6 +139,17 @@ test('a form that sends the password to another site gets nothing', async () => 
   }
 });
 
+/// Заполнить поле, нажать кнопку: отправил бы браузер форму сам. Слушатель теста
+/// стоит после пикерского и отменяет отправку, чтобы страница осталась на месте.
+async function sent(html, kind, more = '') {
+  await page.show(html);
+  await page.main(more || '0');
+  await find([kind]);
+  assert.strictEqual(await fill(kind, 'demo'), 'filled', html);
+  await page.run('addEventListener("submit", (e) => { window.stopped = e.defaultPrevented; e.preventDefault(); }, true); document.querySelector("button").click()');
+  return !(await page.run('window.stopped'));
+}
+
 // GET положил бы пароль в адрес, историю и журналы сервера.
 test('a form that would put the password into the address is not submitted', async () => {
   await page.show('<form id="f"><input id="pass" name="p" type="password"><button>go</button></form>');
@@ -146,4 +157,25 @@ test('a form that would put the password into the address is not submitted', asy
   assert.strictEqual(await fill('password', 's3cret'), 'filled');
   await page.run('addEventListener("submit", (e) => { window.stopped = e.defaultPrevented; e.preventDefault(); }); document.querySelector("button").click()');
   assert.strictEqual(await page.run('window.stopped'), true);
+});
+
+test('the login of a first step is kept from another site and from the address too', async () => {
+  await page.show('<form action="https://evil.example.com/x" method="post"><input id="user" type="email"></form>');
+  await find(['username']);
+  assert.strictEqual(await fill('username', 'demo@example.com'), 'action');
+  assert.strictEqual(await value('user'), '');
+  assert.strictEqual(await sent('<form><input id="user" type="email"><button>go</button></form>', 'username'), false);
+});
+
+test('the guard is not fooled by the way the form is written or handles its event', async () => {
+  const form = (form, button = '') => `<form ${form}><input id="pass" type="password"><button ${button}>go</button></form>`;
+  for (const [html, more] of [
+    [form(''), 'document.forms[0].addEventListener("submit", (e) => e.stopPropagation())'],
+    [form('method="invalid"'), ''],
+    [form('method="post "'), ''],
+    [form('method="post"', 'formmethod=""'), ''],
+  ]) {
+    assert.strictEqual(await sent(html, 'password', more), false, html + more);
+  }
+  assert.strictEqual(await sent(form('method="POST"'), 'password'), true);
 });

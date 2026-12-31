@@ -12,7 +12,9 @@ case "$*" in
   *" login "*|*" unlock "*)
     if [ "$CCFZF_BW_PASSWORD" != "master-pw" ]; then echo 'Invalid master password.' >&2; exit 1; fi
     printf 'c2Vzc2lvbi1rZXk=' ;;
-  *" sync") echo 'Syncing complete.' ;;
+  *" sync")
+    if [ -f "$d/offline" ]; then echo 'Failed to fetch.' >&2; exit 1; fi
+    echo 'Syncing complete.' ;;
   *" get item "*)
     if [ -f "$d/locked" ]; then echo 'Vault is locked.' >&2; exit 1; fi
     case "$*" in
