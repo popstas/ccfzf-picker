@@ -624,7 +624,7 @@
     // У закрытой сессии окна и процесса нет: закрывать и спрашивать статус нечего. Отвечать —
     // только на кадре `resumable`: отправка поднимает сессию. Отложить (`s`) можно
     // только непрочитанную самозакрытую (`closedUnread: true`).
-    const dead = frame.resumable ? ['w', 't'] : frame.closed ? ['w', 't', 'r', 'Enter'] : [];
+    const dead = frame.resumable ? ['t'] : frame.closed ? ['t', 'r', 'Enter'] : [];
     if ((frame.closed || frame.resumable) && !canSnoozeFrame(frame)) dead.push('s');
     if (dead.includes(key)) {
       return { state: { ...state, hint: 'the session is closed' }, handled: true };
@@ -638,7 +638,7 @@
       if (falseCall) return { ...same, seen: frame.id, go: 'next', falseCall };
       if (shift || frame.loading || !frame.id) return same;
       // `q` — «просмотрено» везде.
-      if (key === 'q') return { ...same, seen: frame.id, go: 'next' };
+      if (key === 'q' || (key === 'w' && shut(frame))) return { ...same, seen: frame.id, go: 'next' };
       // `e` — окно сессии; просмотренной её не делает.
       if (key === 'e') return { ...same, go: 'open' };
       // `s` — экран сроков snooze; к следующей страница уходит после выбора.

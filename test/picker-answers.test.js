@@ -1553,7 +1553,7 @@ test('закрытый кадр с closedUnread: true разрешает s и п
       const f = { id: 'c1', version: 'v1', kind: 'review', text: 'Done.', waiting: [], vendor, ...extra, closedUnread: true };
       const st = A.initialState(f);
       assert.strictEqual(A.onKey(st, 's').snooze, 'c1', `${vendor}`);
-      assert.strictEqual(A.onKey(st, 'w').state.hint, 'the session is closed', `${vendor}:w`);
+      assert.deepStrictEqual(A.onKey(st, 'w'), A.onKey(st, 'q'), `${vendor}:w`);
       assert.strictEqual(A.onKey(st, 't').state.hint, 'the session is closed', `${vendor}:t`);
       assert.ok(keysOf(A.render(st)).includes('q seen · e reopen · s snooze · ^R refresh'), `${vendor}:render`);
     }

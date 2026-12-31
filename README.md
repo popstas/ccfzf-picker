@@ -168,7 +168,8 @@ and a session opens in the terminal of your choice.
   (or `✎` at the end of the question) writes an answer to the current one, with
   or without a picked option. Select any text and press `Alt+Q` to comment on it,
   or `r` to write a general reply. All of them are sent along with the answer, or
-  on their own, and `✎` edits them. A question that asks you to paste a command
+  on their own, and `✎` edits them. Hover over `✎` beside a highlighted passage to read
+  its comment, or click to edit it there. A question that asks you to paste a command
   into another session (`(ок)` / `(ok)`, an `@name`, the command in a code block)
   has a shield button before `✎`: one click types the command there, presses
   Enter and, only if it was sent, picks `a`; hover it to read the command.
@@ -303,9 +304,9 @@ and a session opens in the terminal of your choice.
   Enter or `r` opens a reply box (Enter sends, Shift+Enter breaks the line, Esc cancels,
   Tab moves on and keeps what you typed). A Claude Code, Codex or Antigravity (`agy`) session that closed itself
   (`claude-wt session close --self`) keeps its final summary here, marked
-  `closed`, until you press `q` — or not at all if you looked at its
+  `closed`, until you press `q` or `w` — or not at all if you looked at its
   window after the summary — for up to 7 days; `e` reopens it, `s` snoozes it
-  without marking it seen, and there is nothing to close. You can still reply to a closed Claude Code, Codex or `agy` session:
+  without marking it seen, and `w` works like `q` (mark seen and move on). You can still reply to a closed Claude Code, Codex or `agy` session:
   sending starts it again minimized,
   without touching focus, with your answer as its first message (only on its
   latest message; replies starting with `/` are still rejected for Codex and `agy`; a recent windows11-manager). The same goes for a closed session

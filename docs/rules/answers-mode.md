@@ -1045,7 +1045,7 @@ windows11-manager, раздел «Контракт».
   windows11-manager: кадр приходит
   `kind: 'review'`, `readOnly`, `reason: 'сессия закрыта'`, для непрочитанной
   самозакрытой (в т.ч. уже отложенной) с `closedUnread: true`, элемент `waiting` —
-  с `closed: true`. Пикер подписывает: метка и своя строка клавиш; `w`, `t`, `r`,
+  с `closed: true`. Пикер подписывает: метка и своя строка клавиш. `w` как `q` отмечает прочитанной и ведёт к следующей. `t`, `r`,
   Enter отвечают `the session is closed` до всякой команды (иначе вышла бы ошибка
   ssh); `s` разрешена при `canSnoozeFrame(frame)` (`closedUnread === true`, для
   прочитанной/History отвечает `the session is closed`), `e` без строки в списке
@@ -1063,7 +1063,7 @@ windows11-manager, раздел «Контракт».
   Codex или `agy`: тогда нет
   `readOnly` и `reason`, есть `notesOk`, тело `press` прежнее (ответы с `/` в
   начале у Codex и `agy` менеджер по-прежнему отклоняет 400). Отвечают как
-  обычно; `w`, `t` — `the session is closed`, `s` — по `canSnoozeFrame(frame)`. Что легко сломать:
+  обычно. `w` работает как `q`, `t` — `the session is closed`, `s` — по `canSnoozeFrame(frame)`. Что легко сломать:
   отправка идёт до 30 с и общий `answersBusy` не занимает — сессии в
   `answersReopening`, другим отвечают. `refused` и `unclear` с кадром без поля
   (`none` «сессия запускается») кадр не меняют: набранное и выбор на месте.
