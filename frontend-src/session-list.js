@@ -647,6 +647,9 @@
           agentAnswer: agentApi.sessionDescription(agent && { ...agent, question: '' }),
           // Чего ждёт сессия (`claude-wt wait set`) — вторая строка карточки.
           waitAsk: typeof s.wait?.ask === 'string' ? s.wait.ask.trim() : '',
+          // Вид ожидания и когда объявлено (секунды) — подсказка об обновлении в Answer.
+          waitKind: typeof s.wait?.kind === 'string' ? s.wait.kind : '',
+          waitAt: Number(s.wait?.setAt) || 0,
           // Просьба агента отложить себя (`claude-wt session snooze`); применяет
           // и проверяет `SessionSnooze.applyRequests`.
           snooze: s.snooze,
