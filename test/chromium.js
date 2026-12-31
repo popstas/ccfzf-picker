@@ -26,13 +26,10 @@ function findChromium() {
       }
     }
   }
-  found.push(
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/chromium',
-    '/usr/bin/google-chrome',
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  );
+  found.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/chromium', '/usr/bin/google-chrome');
+  for (const [root, file] of [['ProgramFiles', 'Google/Chrome/Application/chrome.exe'], ['ProgramFiles(x86)', 'Microsoft/Edge/Application/msedge.exe']]) {
+    if (process.env[root]) found.push(path.join(process.env[root], file));
+  }
   const browser = found.find((file) => fs.existsSync(file));
   if (!browser) throw new Error('no Chromium found: install Chrome or set CCFZF_CHROME');
   return browser;
@@ -48,7 +45,8 @@ async function until(check, what, ms = 15000) {
   }
 }
 
-// Одна вкладка: `show(html)` и `run(выражение)` в изолированном мире, как пикер.
+// Одна вкладка: `show(html)`, `run(выражение)` в изолированном мире, как пикер, и
+// `main(выражение)` в мире страницы.
 async function openPage() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ccfzf-chromium-'));
   const browser = spawn(findChromium(), [
@@ -91,7 +89,15 @@ async function openPage() {
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
     return result.value;
   };
+  // Мир самой страницы: переменные её скриптов.
+  const main = async (expression) => (await call('Runtime.evaluate', { expression, returnByValue: true })).result.value;
   const show = async (html) => {
+    // Свежий документ: скрипты прошлого показа объявили бы свои `const` дважды.
+    const { loaderId } = await call('Page.navigate', { url: 'about:blank' });
+    await until(async () => {
+      const { frameTree } = await call('Page.getFrameTree');
+      return frameTree.frame.loaderId === loaderId;
+    }, 'a blank page');
     const { frameTree } = await call('Page.getFrameTree');
     await call('Page.setDocumentContent', { frameId: frameTree.frame.id, html });
     context = (await call('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'test' })).executionContextId;
@@ -103,7 +109,7 @@ async function openPage() {
     await gone;
     fs.rmSync(profile, { recursive: true, force: true });
   };
-  return { show, run, call, close };
+  return { show, run, main, call, close };
 }
 
 module.exports = { openPage };

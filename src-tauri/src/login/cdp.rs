@@ -19,6 +19,13 @@ const WAIT: Duration = Duration::from_secs(10);
 #[derive(Clone, Debug)]
 pub(crate) struct TabId(String);
 
+#[cfg(test)]
+impl TabId {
+    pub(crate) fn test(id: &str) -> Self {
+        Self(id.into())
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Tab {
     pub(crate) id: TabId,

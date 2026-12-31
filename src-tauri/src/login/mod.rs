@@ -5,10 +5,12 @@
 pub(crate) mod cdp;
 pub(crate) mod config;
 pub(crate) mod fill;
+pub(crate) mod hello;
 #[cfg(test)]
 mod test_browser;
 pub(crate) mod totp;
 pub(crate) mod vault;
+pub(crate) mod window;
 
 /// Итог запроса - всё, что узнаёт агент. Слова общие с CLI и менеджером окон.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

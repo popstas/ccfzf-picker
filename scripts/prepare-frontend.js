@@ -86,7 +86,8 @@ fs.copyFileSync(path.join(ROOT, 'sessions.html'), path.join(OUT, 'index.html'));
 fs.copyFileSync(path.join(ROOT, 'settings.html'), path.join(OUT, 'settings.html'));
 fs.copyFileSync(path.join(ROOT, 'view.html'), path.join(OUT, 'view.html'));
 fs.copyFileSync(path.join(ROOT, 'chat.html'), path.join(OUT, 'chat.html'));
+fs.copyFileSync(path.join(ROOT, 'login.html'), path.join(OUT, 'login.html'));
 for (const src of FILES) {
   fs.copyFileSync(path.join(ROOT, src), path.join(OUT, path.basename(src)));
 }
-console.log(`prepared ${FILES.length + 4} files`);
+console.log(`prepared ${FILES.length + 5} files`);

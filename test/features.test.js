@@ -83,6 +83,12 @@ test('окно переписки: кнопка, клавиша и вызовы 
   assertKnown(['chat.open'], 'открытие');
 });
 
+test('каждый id, записанный окном запроса на вход, есть в каталоге', () => {
+  const ids = all(read('login.html'), /used\('((?:[a-z]+\.[a-z-]+))'/g);
+  assert.deepStrictEqual([...new Set(ids)].sort(), ['login.deny', 'login.sign-in']);
+  assertKnown(ids, 'вызовы used окна входа');
+});
+
 test('имена действий и типов пользователя в id не попадают', () => {
   const configured = [{ id: 'editor' }, { id: 'open-my-project' }];
   assert.strictEqual(Features.featureOf('open-my-project', configured), 'custom-action');

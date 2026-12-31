@@ -60,6 +60,9 @@ pub(crate) fn parse(text: &str) -> Result<Logins, String> {
         return Err("logins.yaml: server must be an https address".into());
     }
     for (name, site) in &mut logins.sites {
+        if name.is_empty() || name.chars().count() > 100 || name.contains(char::is_whitespace) {
+            return Err(format!("logins.yaml: service name {name:?} must be one word, at most 100 characters"));
+        }
         if !is_uuid(&site.item) {
             return Err(format!("logins.yaml: {name}: item must be the id of a vault item"));
         }
@@ -122,6 +125,16 @@ mod tests {
         ] {
             let error = origins(&format!("[\"{bad}\"]")).expect_err(bad);
             assert!(error.contains("demo-admin"), "{bad}: {error}");
+        }
+    }
+
+    /// Менеджер окон берёт имя без пробелов и до 100 знаков.
+    #[test]
+    fn a_service_name_the_manager_would_refuse_is_an_error() {
+        for bad in ["demo admin".to_string(), "a".repeat(101), String::new()] {
+            let text = yaml("[\"https://admin.example.com\"]").replace("  demo-admin:", &format!("  \"{bad}\":"));
+            let error = parse(&text).expect_err(&bad);
+            assert!(error.contains("service name"), "{error}");
         }
     }
 

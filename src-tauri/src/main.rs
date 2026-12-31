@@ -4747,6 +4747,7 @@ fn main() {
         .manage(PickerSelection(Mutex::new(None)))
         .manage(AnswersForeground(Mutex::new(None)))
         .manage(manager_answers::AnswerWindow::default())
+        .manage(login::window::Login::default())
         .manage(AskHeight::default())
         .plugin(tauri_plugin_shell::init())
         // Без общего with_handler: он зовётся на каждый зарегистрированный
@@ -4765,7 +4766,8 @@ fn main() {
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press, manager_answers::answer_window,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh,
-            reopen::page_ready
+            reopen::page_ready,
+            login::window::login_view, login::window::login_sign_in, login::window::login_deny
         ])
         .setup(move |app| {
             // Пикер живёт в строке меню, а не в Dock: его вызывают хоткеем из
@@ -4848,6 +4850,7 @@ fn main() {
             }
             apply_shadows(app.handle(), &config);
             view_pipe::serve(app.handle().clone());
+            login::window::start(app.handle());
 
             // Хоткей пикера ставится общей с `apply_config` функцией: раньше
             // здесь была вторая копия того же кода со своей обработкой

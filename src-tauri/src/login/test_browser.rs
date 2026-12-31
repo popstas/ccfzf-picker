@@ -35,16 +35,10 @@ fn find_chromium() -> PathBuf {
             }
         }
     }
-    found.extend(
-        [
-            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            "/usr/bin/chromium",
-            "/usr/bin/google-chrome",
-            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        ]
-        .map(PathBuf::from),
-    );
+    found.extend(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/chromium", "/usr/bin/google-chrome"].map(PathBuf::from));
+    for (root, file) in [("ProgramFiles", "Google/Chrome/Application/chrome.exe"), ("ProgramFiles(x86)", "Microsoft/Edge/Application/msedge.exe")] {
+        found.extend(std::env::var_os(root).map(|root| PathBuf::from(root).join(file)));
+    }
     found.into_iter().find(|p| p.exists()).expect("no Chromium found: install Chrome or set CCFZF_CHROME")
 }
 
