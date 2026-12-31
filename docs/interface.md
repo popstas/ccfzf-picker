@@ -895,8 +895,9 @@ the next unanswered one, saving an empty field removes the answer. The text show
 under the question's options, goes together with a picked option or instead of
 it (`122+`, `123b+` in the `answer:` line), and is sent as `122 - text`. If an
 unsent answer's number now belongs to a different question, the text moves to the
-comment list quoting the old question and the new one counts as unanswered. With a
-selection `Alt+Q` still comments on it, and `r` still writes a general reply. This needs a
+comment list quoting the old question and the new one counts as unanswered. Hover over `✎` in the right margin beside a commented passage to read the comment.
+Click it to edit the comment there. Saving an empty comment removes it and its pencil.
+With a selection `Alt+Q` still comments on it, and `r` still writes a general reply. This needs a
 windows11-manager that keeps the history; with an older one nothing changes.
 
 **Allow button** (shield icon at the end of a question, before `✎` and `?`): one
@@ -1212,8 +1213,8 @@ a final summary stays in Answer until it is read, for up to 7 days. It comes
 after all live sessions, its header says `closed`, and the keys under `?`
 are `q seen · e reopen · s snooze · ^R refresh · Tab next · Esc close · Shift+Q false call`
 plus the paging keys (on an already-seen or ordinary History closed session, `s`
-is omitted and answers `the session is closed`). `w` and `t` answer `the session
-is closed`; so do `r` and `Enter` when the session cannot be replied to. `s`
+is omitted and answers `the session is closed`). `w` works like `q` here, marking the session seen and moving to the next one.
+`t` answers `the session is closed`; so do `r` and `Enter` when the session cannot be replied to. `s`
 snoozes an unread self-closed session without marking it read and moves it from
 `Closed` and Answer to `Snoozed` until the time is up or you pick `Unsnooze`. `q` marks it read (and drops its snooze if it was snoozed);
 so does its window having come to the front after the summary — just showing it
@@ -1235,8 +1236,8 @@ read only, `e` waits (it would start a second copy), and other sessions can
 still be answered. A failure that arrives after you have moved on names the
 session. The answer counts as sent only when the session confirms it (dropping
 any closed snooze): otherwise
-the text and the chosen options stay, with the reason in the status line. `w` and
-`t` answer `the session is closed` (and `s` does on sessions that are not unread
+the text and the chosen options stay, with the reason in the status line. `w` marks the session seen and moves on.
+`t` answers `the session is closed` (and `s` does on sessions that are not unread
 self-closed); the Allow button and **Close task** do not
 reopen a session, and no task status is detected or set on such a frame. Older
 pages are read only; replies starting with `/` are still rejected by the manager

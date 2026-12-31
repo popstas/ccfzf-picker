@@ -260,6 +260,7 @@
         #answers .ans-anntext { flex: 1 1 auto; white-space: pre-wrap; overflow-wrap: anywhere; }
         #answers .ans-quote { background: var(--note-mark); }
         #answers .ans-edit, #answers .ans-del { padding: 0 4px; font: inherit; line-height: 1; cursor: pointer; color: var(--fg-dim); background: none; border: 0; }
+        #answers .ans-pencil { position: absolute; right: 6px; transform: translateY(-50%); color: var(--fg-strong); }
         #answers .ans-edit:hover { color: var(--fg-strong); }
         #answers .ans-del:hover { color: var(--danger); }
         /* Текст кадра `review` — его содержимое, а не хвост под вопросами. */
@@ -2431,7 +2432,7 @@ let commentRow = null;
   const answersReplySkills = document.getElementById('ans-reply-skills');
   // Размер окна и Ctrl+= меняют, нужен ли повтор вопросов под текстом хода.
   new ResizeObserver(() => syncAgain()).observe(answersPanel);
-  new ResizeObserver(() => syncAgain()).observe(answersBody);
+  new ResizeObserver(() => { syncAgain(); paintNotes(); }).observe(answersBody);
 
   /** `stepTypeColors: false` гасит цвета типов шагов одним правилом, без перерисовки строк. */
   function applyStepColors() {
@@ -6370,9 +6371,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   function paintNotes() {
     if (!window.CSS?.highlights) return;
-    const marks = answersDraft ? [...notesNow(), answersDraft] : notesNow();
+    const pencils = new Map([...answersBody.querySelectorAll('.ans-pencil')].map(b => [b.dataset.note, b]));
+    const notes = notesNow();
+    const marks = answersDraft ? [...notes, answersDraft] : notes;
     const asks = quotedNow();
     if (!['choices', 'review'].includes(answersState?.frame?.kind) || !(marks.length || asks.length)) {
+      pencils.forEach(b => b.remove());
       window.CSS.highlights.delete('ans-note');
       return;
     }
@@ -6380,15 +6384,36 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const texts = nodes.map(n => n.data);
     const ranges = [];
     const places = [
-      ...marks.map(mark => window.PickerAnswers.findQuote(texts, mark.quote, mark.at)).filter(Boolean),
+      ...marks.map(mark => window.PickerAnswers.findQuote(texts, mark.quote, mark.at)),
       ...asks.flatMap(ask => quotedPlaces(nodes, ask)),
     ];
-    for (const found of places) {
+    const lines = [];
+    for (const [index, found] of places.entries()) {
+      if (!found) continue;
       const range = document.createRange();
       range.setStart(nodes[found.from[0]], found.from[1]);
       range.setEnd(nodes[found.to[0]], found.to[1]);
       ranges.push(range);
+      // У черновика и уточнений нет кнопки. Координата в прокручиваемой панели,
+      // вне текста: карандаш не меняет переносы и смещения следующих цитат.
+      const note = notes[index];
+      if (!note || note.saved) continue;
+      const rect = Array.from(range.getClientRects()).at(-1);
+      if (!rect) continue;
+      let top = Math.round(rect.top + rect.height / 2 - answersPanel.getBoundingClientRect().top + answersPanel.scrollTop);
+      while (lines.some(y => Math.abs(y - top) < 16)) top += 18;
+      lines.push(top);
+      const key = String(index);
+      const button = pencils.get(key) || document.createElement('button');
+      button.className = 'ans-edit ans-pencil';
+      button.dataset.note = key;
+      button.title = note.comment;
+      button.ariaLabel = 'Edit comment';
+      button.textContent = '✎';
+      button.style.top = top + 'px';
+      if (!pencils.delete(key)) answersBody.append(button);
     }
+    pencils.forEach(b => b.remove());
     window.CSS.highlights.set('ans-note', new window.Highlight(...ranges));
   }
 

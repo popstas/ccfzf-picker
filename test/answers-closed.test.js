@@ -60,8 +60,8 @@ test('у закрытой с историей остаётся листание'
   assert.strictEqual(keysOf(html), `${KEYS} · Ctrl+↑ older · Ctrl+↓ newer · Shift+Q false call`);
 });
 
-test('w, s, t, r и Enter — только подсказка: ни отправки, ни команды', () => {
-  for (const key of ['w', 's', 't', 'r', 'Enter']) {
+test('s, t, r и Enter — только подсказка: ни отправки, ни команды', () => {
+  for (const key of ['s', 't', 'r', 'Enter']) {
     const state = closed({ notesOk: true });
     assert.deepStrictEqual(PickerAnswers.onKey(state, key),
       { state: { ...state, hint: 'the session is closed' }, handled: true }, key);
@@ -238,9 +238,9 @@ test('resumable: буквы, цифры, комментарии и Send', () => 
   assert.deepStrictEqual(PickerAnswers.onClick(state, { send: true }, notes).send, send);
 });
 
-test('resumable: w, s, t — только подсказка, и без метки closed у кадра', () => {
+test('resumable: s, t — только подсказка, и без метки closed у кадра', () => {
   for (const state of [asking(), resumable({ closed: undefined })]) {
-    for (const key of ['w', 's', 't']) {
+    for (const key of ['s', 't']) {
       assert.deepStrictEqual(PickerAnswers.onKey(state, key),
         { state: { ...state, hint: 'the session is closed' }, handled: true }, key);
     }
@@ -448,7 +448,7 @@ test('закрытые agy и codex попадают в Closed (перед Snooz
     assert.match(PickerAnswers.render(closedState), /<span class="ans-waiting ans-closed">closed<\/span>/);
     assert.strictEqual(keysOf(PickerAnswers.render(closedState, 0, { noteKey: 'Alt+Q', statusKey: true })),
       `${KEYS} · Shift+Q false call`);
-    for (const key of ['w', 's', 't', 'r', 'Enter']) {
+    for (const key of ['s', 't', 'r', 'Enter']) {
       assert.deepStrictEqual(PickerAnswers.onKey(closedState, key),
         { state: { ...closedState, hint: 'the session is closed' }, handled: true }, `${vendor}:${key}`);
     }
@@ -459,7 +459,7 @@ test('закрытые agy и codex попадают в Closed (перед Snooz
     assert.deepStrictEqual(PickerAnswers.onKey(resState, 'r').state.reply, { text: '' }, `${vendor}:r`);
     assert.deepStrictEqual(PickerAnswers.onKey(PickerAnswers.setReply(resState, 'go on'), 'Enter').send,
       { id: `v-${vendor}`, version: 'v1', picks: [], notes: 'go on' }, `${vendor}:send`);
-    for (const key of ['w', 's', 't']) {
+    for (const key of ['s', 't']) {
       assert.deepStrictEqual(PickerAnswers.onKey(resState, key),
         { state: { ...resState, hint: 'the session is closed' }, handled: true }, `${vendor}:res:${key}`);
     }
@@ -641,4 +641,15 @@ test('страница: просмотренная с вопросами воз�
     assert.deepStrictEqual(Object.keys(ctx.snoozeState.returnUnread || {}).sort(),
       includeSeen ? ['l-asks', 'l-dialog'] : [], `includeSeen: ${includeSeen}`);
   }
+});
+
+test('w у закрытой как q, у живой закрывает', () => {
+  for (const state of [closed(), asking(), resumable({ closed: undefined })]) {
+    const result = PickerAnswers.onKey(state, 'w');
+    assert.deepStrictEqual(result, PickerAnswers.onKey(state, 'q'));
+    assert.strictEqual(result.go, 'next');
+    assert.strictEqual(result.seen, state.frame.id);
+    assert.strictEqual(result.end, undefined);
+  }
+  assert.strictEqual(PickerAnswers.onKey(closed({ closed: false, readOnly: false }), 'w').end, 'c1');
 });

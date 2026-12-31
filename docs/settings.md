@@ -205,7 +205,7 @@ a Mac). Tabs on the left, the page on the right.
   nothing, the min wins: to go narrower than 1080, lower the min too.
   **After an answer is sent**: go to the next waiting session, close the window, or stay.
   **Keep the window open when nobody is waiting** (`answersPersistent`, off by default):
-  when the last waiting session is answered, marked seen (`q`, `Shift+Q`), closed (`w`) or
+  when the last waiting session is answered, marked seen (`q`, `Shift+Q`, or `w` on a closed session), closed (`w` on a live session) or
   snoozed (`s`), the window stays on a `nobody is waiting` panel instead of closing;
   see [Answers](interface.md#nobody-is-waiting). **Close the window** after sending still
   closes. It also removes the `answer` button and its key from the
