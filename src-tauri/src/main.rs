@@ -4747,7 +4747,7 @@ fn main() {
         .manage(PickerSelection(Mutex::new(None)))
         .manage(AnswersForeground(Mutex::new(None)))
         .manage(manager_answers::AnswerWindow::default())
-        .manage(login::window::Login::default())
+        .manage(login::window::Login::new())
         .manage(AskHeight::default())
         .plugin(tauri_plugin_shell::init())
         // Без общего with_handler: он зовётся на каждый зарегистрированный

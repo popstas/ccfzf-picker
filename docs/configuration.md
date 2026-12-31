@@ -174,10 +174,30 @@ minutes or the page asks for a password or a code. If the password field is
 there next to the login from the start, nothing is submitted. An entry without a
 login is an error.
 
-The master password of that account is typed in the request window once after
-the picker starts and is kept in memory only. `bw` runs with its own data folder,
-`%APPDATA%\ccfzf-picker\bw`, and gets the password and the session key through
-environment variables.
+The master password of that account is typed in the request window once and is
+never written to disk. After that Windows Hello asks twice: to confirm the
+sign-in and to save the session key of `bw` into
+`%APPDATA%\ccfzf-picker\login-key.json`, encrypted with a signature of a Windows
+Hello key, so the file cannot be opened without your face or PIN. After a restart
+of the picker one Windows Hello prompt opens the vault and confirms the sign-in;
+that prompt does not name the site, the request window does. Cancelling it
+refuses the sign-in and keeps the file, and so does leaving it unanswered for two
+minutes. A second prompt, the usual confirmation,
+follows in the first ten minutes after the key was saved, or when the first one
+was answered in under a second: Windows can use a fresh key without showing
+anything.
+
+The master password is asked again after Windows Hello was reset (a new PIN) or
+answered with an error, the master password was changed, `bw` was logged out, or `server`, `email` or `bw`
+changed; deleting `login-key.json` does the same. On a Windows without
+window-owned Hello keys nothing is saved, and the password is asked after every
+start of the picker.
+
+A program running under your account can raise its own Windows Hello prompt for
+the same key, so approve a prompt only after your own **Sign in**.
+
+`bw` runs with its own data folder, `%APPDATA%\ccfzf-picker\bw`, and gets the
+password and the session key through environment variables.
 
 Each request is one line in `~/.config/ccfzf-picker/login.log`: time, service,
 address, session, result - no reason and no credentials.

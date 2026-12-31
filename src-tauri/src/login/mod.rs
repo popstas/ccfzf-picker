@@ -6,6 +6,7 @@ pub(crate) mod cdp;
 pub(crate) mod config;
 pub(crate) mod fill;
 pub(crate) mod hello;
+pub(crate) mod sealed;
 #[cfg(test)]
 mod test_browser;
 pub(crate) mod totp;
@@ -59,6 +60,18 @@ impl Secret {
 
     pub(crate) fn expose(&self) -> &str {
         &self.0
+    }
+}
+
+/// Подпись ключа Hello и всё, что из неё сделано: при выходе из области
+/// затирается.
+pub(crate) struct Wiped(pub(crate) Vec<u8>);
+
+impl Drop for Wiped {
+    fn drop(&mut self) {
+        self.0.fill(0);
+        // Иначе компилятор вправе выбросить запись в буфер, который сейчас освободят.
+        std::hint::black_box(&self.0);
     }
 }
 

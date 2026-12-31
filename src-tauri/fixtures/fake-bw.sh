@@ -13,6 +13,9 @@ case "$*" in
     echo "{\"serverUrl\":$server,\"userEmail\":$email,\"status\":\"$(cat "$d/status")\"}" ;;
   *" logout") echo 'You have logged out.' ;;
   *" config server "*) echo 'Saved setting `config`.' ;;
+  *" unlock --check")
+    if [ -f "$d/locked" ] || [ "$BW_SESSION" != "c2Vzc2lvbi1rZXk=" ]; then echo 'Vault is locked.' >&2; exit 1; fi
+    echo 'Vault is unlocked!' ;;
   *" login "*|*" unlock "*)
     if [ "$CCFZF_BW_PASSWORD" != "master-pw" ]; then echo 'Invalid master password.' >&2; exit 1; fi
     printf 'c2Vzc2lvbi1rZXk=' ;;
