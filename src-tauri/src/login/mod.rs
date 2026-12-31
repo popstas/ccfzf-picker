@@ -2,9 +2,49 @@
 //! подтверждает в окне пикера, пикер берёт запись из Bitwarden и заполняет
 //! форму в Chrome. Наружу уходит только итог (`LoginResult`).
 
+pub(crate) mod cdp;
 pub(crate) mod config;
+pub(crate) mod fill;
+#[cfg(test)]
+mod test_browser;
 pub(crate) mod totp;
 pub(crate) mod vault;
+
+/// Итог запроса - всё, что узнаёт агент. Слова общие с CLI и менеджером окон.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LoginResult {
+    SignedIn,
+    Denied,
+    UnknownService,
+    NoTab,
+    SeveralTabs,
+    WrongOrigin,
+    FormNotFound,
+    /// Сайт не принял пароль или код; второй попытки нет.
+    Rejected,
+    /// Дальше нужен человек: подтверждение или код на телефоне.
+    PhonePending,
+    VaultLocked,
+    Error,
+}
+
+impl LoginResult {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::SignedIn => "signed_in",
+            Self::Denied => "denied",
+            Self::UnknownService => "unknown_service",
+            Self::NoTab => "no_tab",
+            Self::SeveralTabs => "several_tabs",
+            Self::WrongOrigin => "wrong_origin",
+            Self::FormNotFound => "form_not_found",
+            Self::Rejected => "rejected",
+            Self::PhonePending => "phone_pending",
+            Self::VaultLocked => "vault_locked",
+            Self::Error => "error",
+        }
+    }
+}
 
 /// Значение, которому нельзя в лог, ответ и аргументы процесса: `Debug`,
 /// `Display` и `Serialize` у него нет намеренно.
