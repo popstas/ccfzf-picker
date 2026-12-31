@@ -421,6 +421,10 @@ fn blur_later(app: &tauri::AppHandle, win: Win) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(50));
+        // Свой уход на служебное окно — не потеря фокуса, ждём ещё раз после него.
+        while input_focus::busy() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let main = app.clone();
         let _ = app.run_on_main_thread(move || {
             if win.visible(&main) && blur_hides(hide_on_blur_now(&main), pin_now(&main), own_focused(&main)) {

@@ -11,25 +11,31 @@
 //! Поэтому пикер меняет активное окно сам: отдаёт передний план своему
 //! прозрачному окну 1×1 и тут же забирает обратно. Окно это живёт в отдельном
 //! потоке: с главного, где живёт и сам пикер, залипание проходило не всегда.
+//! Делается это сразу после активации: позже человек уже печатает, и буква,
+//! пришедшаяся на смену, пропадала (замер на окне Ask, 01.01).
 
 #[cfg(windows)]
-pub(crate) use win::{focused, shown};
+pub(crate) use win::{busy, focused, shown};
 
 /// Не Windows — раскладка там одна на окно, делать нечего.
 #[cfg(not(windows))]
 pub(crate) fn shown(_window: &tauri::WebviewWindow) {}
 #[cfg(not(windows))]
 pub(crate) fn focused(_window: &tauri::WebviewWindow) {}
+#[cfg(not(windows))]
+pub(crate) fn busy() -> bool {
+    false
+}
 
 #[cfg(windows)]
 mod win {
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
     use windows::core::w;
     use windows::Win32::Foundation::{COLORREF, HWND};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT,
+        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, DispatchMessageW, GetForegroundWindow, PeekMessageW, SetForegroundWindow,
@@ -37,16 +43,23 @@ mod win {
         WS_EX_TOOLWINDOW, WS_POPUP,
     };
 
-    /// Пауза после активации: переход фокуса внутрь WebView2 должен закончиться.
-    const DELAY: Duration = Duration::from_millis(120);
-    /// Сколько пауз ждать, пока отпустят клавиши и мышь (около 5 с).
-    const TRIES: usize = 40;
+    /// Пауза после активации: дольше нельзя, человек начнёт печатать.
+    const DELAY: Duration = Duration::from_millis(20);
+    /// Сколько пауз ждать, пока отпустят мышь (около 5 с).
+    const TRIES: usize = 250;
     /// Фокус, вернувшийся к тому же окну в этот срок, — наш собственный возврат.
     const OWN_RETURN: Duration = Duration::from_millis(500);
 
     /// Последняя просьба: прежние, ещё ждущие, бросают работу.
     static ASKED: AtomicU64 = AtomicU64::new(0);
+    /// Служебное окно впереди: уход фокуса — свой.
+    static BUSY: AtomicBool = AtomicBool::new(false);
     static LAST: Mutex<Option<(isize, Instant)>> = Mutex::new(None);
+
+    /// Идёт ли свой уход: гашение по blur обязано его переждать.
+    pub(crate) fn busy() -> bool {
+        BUSY.load(Ordering::Relaxed)
+    }
 
     /// Окно показано с фокусом.
     pub(crate) fn shown(window: &tauri::WebviewWindow) {
@@ -72,10 +85,12 @@ mod win {
                 if ASKED.load(Ordering::Relaxed) != asked || !in_front(hwnd) {
                     return;
                 }
-                // Под зажатыми клавишами не трогаем: Win+Space и Alt+Tab ещё
-                // идут, а мышью выделяют текст.
-                if !input_held() {
-                    if let Err(e) = step_aside(hwnd) {
+                // Клик, которым окно выбрали, ещё идёт: смена окна оборвала бы его.
+                if !mouse_held() {
+                    BUSY.store(true, Ordering::Relaxed);
+                    let done = step_aside(hwnd);
+                    BUSY.store(false, Ordering::Relaxed);
+                    if let Err(e) = done {
                         ccfzf_log!("cannot create the input focus window: {e}");
                     }
                     return;
@@ -92,16 +107,11 @@ mod win {
         unsafe { GetForegroundWindow() }.0 as isize == hwnd
     }
 
-    fn input_held() -> bool {
-        [VK_LWIN, VK_RWIN, VK_MENU, VK_CONTROL, VK_SHIFT, VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
-            .iter()
-            .any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
+    fn mouse_held() -> bool {
+        [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
     }
 
     /// Отдать передний план служебному окну этого потока и забрать.
-    ///
-    /// Гашение по blur этого не замечает: `blur_later` спрашивает фокус через
-    /// 50 мс, а он к тому времени уже вернулся.
     fn step_aside(hwnd: isize) -> windows::core::Result<()> {
         unsafe {
             let helper = CreateWindowExW(
@@ -130,12 +140,12 @@ mod win {
 
     /// Дождаться, пока окно станет передним: смена идёт не сразу.
     fn wait_front(hwnd: isize) -> bool {
-        for _ in 0..10 {
+        for _ in 0..50 {
             pump();
             if in_front(hwnd) {
                 return true;
             }
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(1));
         }
         false
     }
