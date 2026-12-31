@@ -2818,9 +2818,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /**
    * Подсказка над вопросами, в обеих копиях: сессия после вопроса ждёт уже
-   * другого. `shown` — на узле. Появление и пропажа — через `renderKeeping`:
-   * вопросы под курсором и открытое поле остаются на месте экрана. У самого
-   * верха прокрутку не трогать: подсказка уехала бы под шапку.
+   * другого. `shown` и `frame` (чей вопрос) — на узле. Появление и пропажа —
+   * через `renderKeeping`: вопросы под курсором и открытое поле остаются на
+   * месте экрана. Пока начало вопросов на виду, прокрутку не трогать: подсказка
+   * уехала бы под шапку. На телефоне вопросы под текстом, и держатся всегда.
    */
   function paintAnswersUpdate(row) {
     const html = window.PickerAnswers.updateHtml(window.PickerAnswers.updateOf(answersState.frame, row));
@@ -2828,6 +2829,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!stale.length) return;
     const fill = () => {
       for (const box of stale) {
+        box.frame = window.PickerAnswers.draftKey(answersState.frame);
         box.innerHTML = html;
         box.hidden = !html;
         box.shown = html;
@@ -2836,7 +2838,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Только что записанные пустые узлы: сдвигать ещё нечего.
     if (stale.every(box => box.shown === undefined)) return fill();
     renderKeeping(fill, (list, edge) => {
-      if (!answersPanel.scrollTop) return -1;
+      const first = list.find(n => n.matches('.ans-qtext'));
+      if (!answersPanel.scrollTop || (first && first.offsetTop >= edge && !first.closest('.ans-bottom'))) return -1;
       const seen = n => n.offsetTop + n.offsetHeight > edge
         && n.offsetTop < answersPanel.scrollTop + answersPanel.clientHeight;
       const question = list.findIndex(n => seen(n) && n.matches('.ans-qtext, .ans-opt, .ans-line'));
@@ -7540,6 +7543,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // начатый на прежнем узле, и выделение в комментарии.
     const rewritten = html !== answersHtml;
     if (rewritten) {
+      // Конец хода меняет разметку (точку состояния) и строки подсказки сразу: высоту сменить на
+      // прежних узлах, где читаемое ещё можно удержать, — новые получат уже такую же.
+      const old = answersBody.querySelector('.ans-update');
+      if (old && old.frame === window.PickerAnswers.draftKey(answersState.frame)) paintAnswersUpdate(row);
       answersBody.innerHTML = html;
       answersHtml = html;
     }

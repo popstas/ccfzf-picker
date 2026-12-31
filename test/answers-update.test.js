@@ -104,6 +104,7 @@ function page() {
   let boxes = [];
   let written = '';
   let kept = 0;
+  let seenOf = null;
   /** Сколько узлов уже было наполнено, когда панель начали мерить: пустые укоротили бы её. */
   const atMeasure = [];
   const ctx = {
@@ -125,8 +126,9 @@ function page() {
     taskTitleHtml: () => '',
     answersRow: () => ctx.row,
     row,
-    renderKeeping: change => { kept++; change(); },
-    answersHeadHtml: () => '',
+    renderKeeping: (change, seen) => { kept++; seenOf = seen; change(); },
+    head: '',
+    answersHeadHtml: () => ctx.head,
     answersSessionOf: () => null,
     hasLog: () => false,
     answersPanel: { style: {} }, list: { style: {} }, message: { style: {} }, notice: '',
@@ -138,7 +140,7 @@ function page() {
   };
   vm.createContext(ctx);
   vm.runInContext(['paintAnswersUpdate', 'renderAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
-  return { ctx, boxes: () => boxes, writes: () => writes, kept: () => kept, atMeasure };
+  return { ctx, boxes: () => boxes, writes: () => writes, kept: () => kept, seenOf: () => seenOf, atMeasure };
 }
 
 test('страница наполняет все копии, а смена wait не переписывает панель', () => {
@@ -174,4 +176,59 @@ test('новая разметка панели получает подсказк
   const p = page();
   p.ctx.renderAnswers();
   assert.deepStrictEqual(p.atMeasure, [[true, true]]);
+});
+
+test('панель переписана вместе с подсказкой (конец хода) — высота меняется на прежних узлах, где читаемое держится', () => {
+  const p = page();
+  p.ctx.row = { ...row, agentState: 'active' };
+  p.ctx.head = 'active';
+  p.ctx.renderAnswers();
+  const old = p.boxes();
+  p.ctx.row = row;
+  p.ctx.head = 'idle';
+  p.ctx.renderAnswers();
+  const want = PickerAnswers.updateHtml(PickerAnswers.updateOf(frame, row));
+  assert.strictEqual(p.writes(), 2);
+  assert.strictEqual(p.kept(), 1);
+  assert.deepStrictEqual(old.map(b => b.innerHTML), [want, want], 'прежние узлы получили новую высоту до записи');
+  assert.deepStrictEqual(p.boxes().map(b => b.innerHTML), [want, want]);
+});
+
+test('пришёл другой кадр — прежние узлы не трогаются', () => {
+  const p = page();
+  p.ctx.row = { ...row, waitKind: '', waitAsk: '', waitAt: 0 };
+  p.ctx.renderAnswers();
+  const old = p.boxes();
+  p.ctx.row = row;
+  p.ctx.answersState = PickerAnswers.initialState({ ...frame, id: 's2', message: 'Long text' });
+  p.ctx.renderAnswers();
+  assert.strictEqual(p.kept(), 0);
+  assert.deepStrictEqual(old.map(b => b.innerHTML), ['', '']);
+});
+
+test('за что держаться при появлении: пока начало вопросов на виду, ни за что — подсказка встаёт над ними', () => {
+  const p = page();
+  p.ctx.row = { ...row, waitKind: '', waitAsk: '', waitAt: 0 };
+  p.ctx.renderAnswers();
+  p.ctx.row = row;
+  p.ctx.renderAnswers();
+  const seen = p.seenOf();
+  const node = (cls, offsetTop, bottom = false) => ({
+    offsetTop, offsetHeight: 20,
+    matches: sel => sel.split(', ').includes(`.${cls}`),
+    closest: sel => (bottom && sel === '.ans-bottom' ? {} : null),
+  });
+  const panel = p.ctx.answersPanel;
+  panel.clientHeight = 600;
+  // edge = scrollTop + высота шапки (40).
+  const top = [node('ans-qtext', 60), node('ans-opt', 80)];
+  panel.scrollTop = 0;
+  assert.strictEqual(seen(top, 40), -1);
+  panel.scrollTop = 10;
+  assert.strictEqual(seen(top, 50), -1, 'чуть прокручено: иначе подсказка уехала бы под шапку');
+  panel.scrollTop = 500;
+  const long = [...top, node('ans-msg', 520), node('ans-qtext', 900), node('ans-opt', 920)];
+  assert.strictEqual(seen(long, 540), 3, 'нижняя копия на экране');
+  assert.strictEqual(seen([node('ans-msg', 520), node('ans-qtext', 900, true)], 540), 1, 'телефон');
+  assert.strictEqual(seen([node('ans-qtext', 600, true)], 540), 0, 'телефон: вопросы под текстом держатся всегда');
 });
