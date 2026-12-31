@@ -24,6 +24,7 @@ mod local_path;
 // пяти ниже, и все они объявлены после этой строки — макрос виден им всем.
 #[macro_use]
 mod log;
+mod input_focus;
 mod layout_hotkeys;
 mod manager_answers;
 mod manager_http;
@@ -4714,6 +4715,9 @@ fn build_window(app: &tauri::AppHandle, win: Win) -> tauri::Result<Option<tauri:
                 blur_later(&handle, win);
             } else {
                 set_quiet(&handle, win, false);
+                if let Some(window) = win.window(&handle) {
+                    input_focus::settle(&window);
+                }
             }
         }
         // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
