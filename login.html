@@ -90,10 +90,11 @@
     } catch (e) {
       complain(String(e));
       $('signin').disabled = false;
-      if (!$('locked').hidden) {
-        $('password').value = '';
-        $('password').focus();
-      }
+      // Отказ с повтором - всегда про мастер-пароль, даже если поля не было:
+      // сохранённый ключ оказался негоден.
+      $('locked').hidden = false;
+      $('password').value = '';
+      $('password').focus();
     }
   }
 

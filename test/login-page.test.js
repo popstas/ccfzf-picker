@@ -85,6 +85,22 @@ test('a closed vault asks for the master password, and a wrong one can be retype
   ]);
 });
 
+// Сохранённый ключ оказался негоден: поле появляется в том же окне, запрос жив.
+test('a refusal shows the hidden password field, and the next Sign in sends it', async () => {
+  await open(VIEW, ['enter the master password']);
+  await click('signin');
+  await page.run('new Promise((done) => setTimeout(done, 50))');
+  assert.strictEqual(await text('error'), 'enter the master password');
+  assert.strictEqual(await visible('locked'), true);
+  assert.strictEqual(await focused(), 'password');
+  await page.call('Input.insertText', { text: 'typed now' });
+  await press('Enter');
+  assert.deepStrictEqual(await calls(), [
+    ['login_sign_in', { request: 'r1', password: null }],
+    ['login_sign_in', { request: 'r1', password: 'typed now' }],
+  ]);
+});
+
 test('Esc and the Deny button refuse', async () => {
   await open();
   await press('Escape');

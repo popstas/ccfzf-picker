@@ -4,6 +4,7 @@
 //! отвечают лишь окну с меткой `login` и только про запрос, который в нём
 //! показан. Канал `--view` умеет открыть запрос и отменить его, не более.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use super::cdp::TabId;
 use super::config::{self, Site};
 use super::vault::VaultError;
-use super::{cdp, fill, hello, vault, Credential, LoginResult, Secret};
+use super::{cdp, fill, hello, sealed, vault, Credential, LoginResult, Secret};
 
 /// Начало метки окна запроса; так же названа маска в `capabilities`.
 pub(crate) const PREFIX: &str = "login-";
@@ -129,12 +130,27 @@ impl Desk {
     }
 }
 
+/// Чем кончилась попытка открыть хранилище сохранённым ключом.
+enum Reopened<S> {
+    /// `asked: false` - подпись прошла без окна Hello.
+    Opened { session: S, asked: bool },
+    Denied,
+    /// Открывать нечем: нет файла, не подошёл, ключ пропал или устарел.
+    Gone,
+    /// `bw` не ответил: файл ещё может пригодиться.
+    Failed,
+}
+
 /// Всё снаружи, что трогает подтверждение; в тестах - подставное.
 trait World {
     type Session;
     fn unlock(&self, logins: &config::Logins, password: Secret) -> Result<Self::Session, VaultError>;
     fn fits(&self, session: &Self::Session, logins: &config::Logins) -> bool;
     fn hello(&self, message: &str) -> bool;
+    fn reopen(&self, logins: &config::Logins) -> Reopened<Self::Session>;
+    fn key(&self, session: &Self::Session) -> Secret;
+    fn keep(&self, logins: &config::Logins, key: Secret);
+    fn forget(&self);
     fn item(&self, session: &Self::Session, id: &str) -> Result<Credential, VaultError>;
     fn sign_in(&self, site: &Site, cred: &Credential, tab: &TabId) -> LoginResult;
 }
@@ -147,20 +163,27 @@ enum Gate {
     Refused(LoginResult),
 }
 
-/// Мастер-пароль, если хранилище закрыто, потом Windows Hello. Замок сессии на
-/// время Hello отпущен: окно следующего запроса спрашивает, закрыто ли хранилище.
+/// Мастер-пароль или сохранённый ключ, если хранилище закрыто, и Windows Hello.
+/// Замок сессии на время Hello отпущен: окно следующего запроса спрашивает,
+/// закрыто ли хранилище.
 fn gate<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config::Logins, password: Option<String>, message: &str, withdrawn: &dyn Fn() -> bool) -> Gate {
     let mut session = lock(vault);
     // Настройку сменили - открытое хранилище уже не то.
     if session.as_ref().is_some_and(|open| !world.fits(open, logins)) {
         *session = None;
     }
+    // Открыли паролем - после подтверждения ключ сессии сохраняется под Hello.
+    let mut fresh = None;
     if session.is_none() {
         let Some(password) = password.filter(|p| !p.is_empty()) else {
-            return Gate::Retry("enter the master password".into());
+            drop(session);
+            return reopen(world, vault, logins, message, withdrawn);
         };
         match world.unlock(logins, Secret::new(password)) {
-            Ok(opened) => *session = Some(opened),
+            Ok(opened) => {
+                fresh = Some(world.key(&opened));
+                *session = Some(opened);
+            }
             Err(VaultError::BadPassword) => return Gate::Retry("wrong master password".into()),
             Err(e) => {
                 ccfzf_log!("login: the vault did not open: {e:?}");
@@ -170,10 +193,33 @@ fn gate<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config:
     }
     drop(session);
     // Пока открывалось хранилище, запрос могли отменить: окно Hello уже ни к чему.
-    if !withdrawn() && world.hello(message) {
-        Gate::Passed
-    } else {
-        Gate::Refused(LoginResult::Denied)
+    if withdrawn() || !world.hello(message) {
+        return Gate::Refused(LoginResult::Denied);
+    }
+    if let Some(key) = fresh.filter(|_| !withdrawn()) {
+        world.keep(logins, key);
+    }
+    Gate::Passed
+}
+
+/// Пароля не прислали: открыть сохранённым ключом. Окно Hello, которым ключ
+/// достаётся, и есть подтверждение этого входа.
+fn reopen<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config::Logins, message: &str, withdrawn: &dyn Fn() -> bool) -> Gate {
+    match world.reopen(logins) {
+        Reopened::Opened { session, asked } => {
+            // Подпись прошла без окна - человек ещё ничего не подтверждал.
+            if withdrawn() || (!asked && !world.hello(message)) {
+                return Gate::Refused(LoginResult::Denied);
+            }
+            *lock(vault) = Some(session);
+            Gate::Passed
+        }
+        Reopened::Denied => Gate::Refused(LoginResult::Denied),
+        Reopened::Gone => {
+            world.forget();
+            Gate::Retry("enter the master password".into())
+        }
+        Reopened::Failed => Gate::Refused(LoginResult::VaultLocked),
     }
 }
 
@@ -191,6 +237,7 @@ fn act<W: World>(world: &W, session: &mut Option<W::Session>, site: &Site, tab: 
         Ok(cred) => cred,
         Err(VaultError::Locked) => {
             *session = None;
+            world.forget();
             return Some(LoginResult::VaultLocked);
         }
         Err(e) => {
@@ -228,6 +275,15 @@ fn post(endpoint: &str, route: &str, body: &Value) -> Result<(), String> {
 pub(crate) struct Login {
     desk: Mutex<Desk>,
     session: Mutex<Option<vault::Session>>,
+    /// Сохранённый ключ сессии; `None` - сохранять некуда.
+    key_file: Option<PathBuf>,
+}
+
+impl Login {
+    /// С файлом ключа этой машины; `default` - без него.
+    pub(crate) fn new() -> Self {
+        Self { key_file: vault::app_dir().ok().map(|dir| dir.join(sealed::FILE)), ..Self::default() }
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -243,8 +299,53 @@ fn label(id: &str) -> String {
     format!("{PREFIX}{:016x}", std::hash::Hasher::finish(&hash))
 }
 
+/// Открыть сохранённым ключом сессии; `sign` и `resume` в тестах подставные.
+fn reopen_file<S>(
+    file: &Path,
+    logins: &config::Logins,
+    sign: impl FnOnce(&[u8; 32]) -> hello::Signed,
+    resume: impl FnOnce(Secret) -> Result<S, VaultError>,
+) -> Reopened<S> {
+    // Файлу от других настроек окно Hello ни к чему.
+    let Some(sealed) = sealed::Sealed::load(file).filter(|sealed| sealed.fits(logins)) else {
+        return Reopened::Gone;
+    };
+    let (signature, asked) = match sign(&sealed.challenge) {
+        hello::Signed::Yes { signature, asked } => (signature, asked),
+        hello::Signed::Denied => return Reopened::Denied,
+        hello::Signed::NoKey => return Reopened::Gone,
+    };
+    let Some(key) = sealed.open(&signature.0) else {
+        return Reopened::Gone;
+    };
+    match resume(key) {
+        Ok(session) => Reopened::Opened { session, asked },
+        Err(VaultError::Locked) => Reopened::Gone,
+        Err(e) => {
+            ccfzf_log!("login: the vault did not open: {e:?}");
+            Reopened::Failed
+        }
+    }
+}
+
+/// Сохранить ключ сессии под подписью Hello; не вышло - файла нет.
+fn keep_file(file: &Path, logins: &config::Logins, key: Secret, sign: impl FnOnce(&[u8; 32]) -> hello::Signed) {
+    // Прежний файл уже негоден: вместе с подписью заменяется и ключ Hello.
+    sealed::erase(file);
+    let challenge = sealed::challenge();
+    let hello::Signed::Yes { signature, .. } = sign(&challenge) else {
+        ccfzf_log!("login: the vault key is not saved: Windows Hello gave no signature");
+        return;
+    };
+    let saved = sealed::seal(logins, challenge, &signature.0, &key).and_then(|sealed| sealed.save(file));
+    if let Err(e) = saved {
+        ccfzf_log!("login: the vault key is not saved: {e}");
+    }
+}
+
 struct Real {
     hwnd: isize,
+    key_file: Option<PathBuf>,
 }
 
 impl World for Real {
@@ -260,6 +361,29 @@ impl World for Real {
 
     fn hello(&self, message: &str) -> bool {
         hello::verify(self.hwnd, message)
+    }
+
+    fn reopen(&self, logins: &config::Logins) -> Reopened<vault::Session> {
+        let Some(file) = &self.key_file else {
+            return Reopened::Gone;
+        };
+        reopen_file(file, logins, |challenge| hello::sign(self.hwnd, challenge), |key| vault::resume(logins, key))
+    }
+
+    fn key(&self, session: &vault::Session) -> Secret {
+        session.key()
+    }
+
+    fn keep(&self, logins: &config::Logins, key: Secret) {
+        if let Some(file) = &self.key_file {
+            keep_file(file, logins, key, |challenge| hello::create_and_sign(self.hwnd, challenge));
+        }
+    }
+
+    fn forget(&self) {
+        if let Some(file) = &self.key_file {
+            sealed::erase(file);
+        }
     }
 
     fn item(&self, session: &vault::Session, id: &str) -> Result<Credential, VaultError> {
@@ -521,9 +645,11 @@ pub(crate) fn login_view<R: Runtime>(window: WebviewWindow<R>, state: State<'_, 
     let active = desk.active.as_ref().ok_or("there is no sign-in request")?;
     let target = active.target.as_ref().ok_or("there is no sign-in request")?;
     from_login_window(&window, &active.request.request)?;
-    // Занятый замок - идёт чужая разблокировка: чем кончится, неизвестно, и поле
-    // пароля показывается. Открытому хранилищу пароль не помеха.
-    let locked = !state.session.try_lock().is_ok_and(|session| session.is_some());
+    // Занятый замок - идёт чужая разблокировка: чем кончится, неизвестно.
+    // Открытому хранилищу и сохранённому ключу пароль не нужен.
+    let open = state.session.try_lock().is_ok_and(|session| session.is_some());
+    let saved = || state.key_file.as_deref().and_then(sealed::Sealed::load).is_some_and(|saved| saved.fits(&target.logins));
+    let locked = !open && !saved();
     Ok(json!({
         "request": active.request.request,
         "title": target.site.title,
@@ -546,7 +672,8 @@ pub(crate) async fn login_sign_in<R: Runtime>(
     let hwnd = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     #[cfg(not(windows))]
     let hwnd = 0;
-    tauri::async_runtime::spawn_blocking(move || confirm(app, Real { hwnd }, request, password))
+    let key_file = app.state::<Login>().key_file.clone();
+    tauri::async_runtime::spawn_blocking(move || confirm(app, Real { hwnd, key_file }, request, password))
         .await
         .map_err(|e| format!("sign-in task failed: {e}"))?
 }
@@ -594,11 +721,34 @@ mod tests {
         watched: Option<Arc<Mutex<Option<()>>>>,
         /// Открытое хранилище - от прежней настройки.
         stale: bool,
+        /// Что отдаёт сохранённый ключ сессии.
+        saved: Saved,
+    }
+
+    #[derive(Clone, Copy, Debug, Default)]
+    enum Saved {
+        /// Открылся, человек ответил окну Hello.
+        Asked,
+        /// Открылся без окна.
+        Silent,
+        Denied,
+        #[default]
+        Gone,
+        Failed,
     }
 
     impl Default for Fake {
         fn default() -> Self {
-            Self { called: RefCell::default(), hello: true, unlock: None, item: None, watched: None, stale: false }
+            Self { called: RefCell::default(), hello: true, unlock: None, item: None, watched: None, stale: false, saved: Saved::Gone }
+        }
+    }
+
+    impl Fake {
+        /// Пока открыто окно Hello, замок сессии свободен.
+        fn assert_vault_free(&self) {
+            if let Some(session) = &self.watched {
+                assert!(session.try_lock().is_ok(), "окно следующего запроса не узнало бы, закрыто ли хранилище");
+            }
         }
     }
 
@@ -620,11 +770,35 @@ mod tests {
 
         fn hello(&self, message: &str) -> bool {
             self.called.borrow_mut().push("hello");
-            if let Some(session) = &self.watched {
-                assert!(session.try_lock().is_ok(), "окно следующего запроса не узнало бы, закрыто ли хранилище");
-            }
+            self.assert_vault_free();
             assert!(message.contains("Demo admin") && !message.contains("check prices"), "{message}");
             self.hello
+        }
+
+        fn reopen(&self, _: &config::Logins) -> Reopened<()> {
+            self.called.borrow_mut().push("reopen");
+            self.assert_vault_free();
+            match self.saved {
+                Saved::Asked => Reopened::Opened { session: (), asked: true },
+                Saved::Silent => Reopened::Opened { session: (), asked: false },
+                Saved::Denied => Reopened::Denied,
+                Saved::Gone => Reopened::Gone,
+                Saved::Failed => Reopened::Failed,
+            }
+        }
+
+        fn key(&self, _: &()) -> Secret {
+            Secret::new("session-key".into())
+        }
+
+        fn keep(&self, _: &config::Logins, key: Secret) {
+            self.called.borrow_mut().push("keep");
+            self.assert_vault_free();
+            assert_eq!(key.expose(), "session-key");
+        }
+
+        fn forget(&self) {
+            self.called.borrow_mut().push("forget");
         }
 
         fn item(&self, _: &(), id: &str) -> Result<Credential, VaultError> {
@@ -653,11 +827,12 @@ mod tests {
         let session = Mutex::new(None);
         assert!(matches!(gated(&fake, &session, None), Gate::Retry(_)));
         assert!(matches!(gated(&fake, &session, Some("")), Gate::Retry(_)));
-        assert!(fake.called.borrow().is_empty());
+        assert_eq!(*fake.called.borrow(), ["reopen", "forget", "reopen", "forget"]);
+        fake.called.borrow_mut().clear();
         assert_eq!(gated(&fake, &session, Some("nope")), Gate::Retry("wrong master password".into()));
         assert_eq!(*fake.called.borrow(), ["unlock"], "Hello после неверного пароля не спрашивают");
         assert_eq!(gated(&fake, &session, Some("master-pw")), Gate::Passed);
-        assert_eq!(*fake.called.borrow(), ["unlock", "unlock", "hello"]);
+        assert_eq!(*fake.called.borrow(), ["unlock", "unlock", "hello", "keep"]);
         assert!(lock(&session).is_some());
     }
 
@@ -685,6 +860,80 @@ mod tests {
         assert_eq!(*fake.called.borrow(), ["unlock"]);
     }
 
+    #[test]
+    fn a_saved_key_is_one_hello_and_no_second_one() {
+        let fake = Fake { saved: Saved::Asked, ..Fake::default() };
+        let session = Arc::new(Mutex::new(None));
+        let fake = Fake { watched: Some(session.clone()), ..fake };
+        assert_eq!(gated(&fake, &session, None), Gate::Passed);
+        assert_eq!(*fake.called.borrow(), ["reopen"]);
+        assert!(lock(&session).is_some());
+        // Следующий вход - своё подтверждение: хранилище уже открыто.
+        assert_eq!(gated(&fake, &session, None), Gate::Passed);
+        assert_eq!(*fake.called.borrow(), ["reopen", "hello"]);
+    }
+
+    /// Подпись без окна - не подтверждение человека.
+    #[test]
+    fn a_silent_signature_is_confirmed_by_hello() {
+        let session = Mutex::new(None);
+        let fake = Fake { saved: Saved::Silent, hello: false, ..Fake::default() };
+        assert_eq!(gated(&fake, &session, None), Gate::Refused(LoginResult::Denied));
+        assert_eq!(*fake.called.borrow(), ["reopen", "hello"]);
+        assert!(lock(&session).is_none(), "не подтверждённое не остаётся открытым");
+        let fake = Fake { saved: Saved::Silent, ..Fake::default() };
+        assert_eq!(gated(&fake, &session, None), Gate::Passed);
+        assert_eq!(*fake.called.borrow(), ["reopen", "hello"]);
+    }
+
+    #[test]
+    fn a_refusal_or_a_silent_bw_keeps_the_saved_key() {
+        for (saved, result) in [(Saved::Denied, LoginResult::Denied), (Saved::Failed, LoginResult::VaultLocked)] {
+            let fake = Fake { saved, ..Fake::default() };
+            let session = Mutex::new(None);
+            assert_eq!(gated(&fake, &session, None), Gate::Refused(result), "{saved:?}");
+            assert_eq!(*fake.called.borrow(), ["reopen"], "{saved:?}");
+            assert!(lock(&session).is_none());
+        }
+    }
+
+    #[test]
+    fn a_useless_saved_key_is_erased_and_the_password_asked() {
+        let fake = Fake::default();
+        assert_eq!(gated(&fake, &Mutex::new(None), None), Gate::Retry("enter the master password".into()));
+        assert_eq!(*fake.called.borrow(), ["reopen", "forget"]);
+    }
+
+    #[test]
+    fn a_request_withdrawn_during_the_hello_of_the_saved_key_does_not_pass() {
+        for saved in [Saved::Asked, Saved::Silent] {
+            let fake = Fake { saved, ..Fake::default() };
+            let session = Mutex::new(None);
+            let got = gate(&fake, &session, &logins(), None, "Sign in to Demo admin", &|| true);
+            assert_eq!(got, Gate::Refused(LoginResult::Denied), "{saved:?}");
+            assert_eq!(*fake.called.borrow(), ["reopen"], "{saved:?}");
+            assert!(lock(&session).is_none());
+        }
+    }
+
+    /// Ключ сессии сохраняется только после мастер-пароля и подтверждения.
+    #[test]
+    fn the_session_key_is_kept_only_after_a_confirmed_password() {
+        let session = Arc::new(Mutex::new(None));
+        let fake = Fake { watched: Some(session.clone()), ..Fake::default() };
+        // Замок во время `unlock` занят, а во время Hello и сохранения - нет.
+        assert_eq!(gated(&fake, &session, Some("master-pw")), Gate::Passed);
+        assert_eq!(*fake.called.borrow(), ["unlock", "hello", "keep"]);
+        let refused = Fake { hello: false, ..Fake::default() };
+        assert_eq!(gated(&refused, &Mutex::new(None), Some("master-pw")), Gate::Refused(LoginResult::Denied));
+        assert_eq!(*refused.called.borrow(), ["unlock", "hello"]);
+        // Отменили, пока шёл Hello: окно создания ключа уже не к чему.
+        let late = Fake::default();
+        let got = gate(&late, &Mutex::new(None), &logins(), Some("master-pw".into()), "Sign in to Demo admin", &|| late.called.borrow().contains(&"hello"));
+        assert_eq!(got, Gate::Passed);
+        assert_eq!(*late.called.borrow(), ["unlock", "hello"]);
+    }
+
     /// Сменили аккаунт, сервер или `bw` в `logins.yaml` - спросить пароль заново.
     #[test]
     fn a_vault_opened_under_other_settings_is_closed_first() {
@@ -692,7 +941,7 @@ mod tests {
         let session = Mutex::new(Some(()));
         assert!(matches!(gated(&fake, &session, None), Gate::Retry(_)));
         assert!(lock(&session).is_none());
-        assert!(fake.called.borrow().is_empty());
+        assert_eq!(*fake.called.borrow(), ["reopen", "forget"], "сохранённый ключ прежних настроек отсеет `reopen`");
     }
 
     /// Поиск вкладки долог: запрос успевают отменить, а следующий - открыть.
@@ -763,8 +1012,10 @@ mod tests {
         let mut session = Some(());
         assert_eq!(acted(&fake, &mut session, &|| false), Some(LoginResult::VaultLocked));
         assert!(session.is_none(), "в следующий раз спросить мастер-пароль");
+        assert_eq!(*fake.called.borrow(), ["item", "forget"], "сохранённый ключ устарел");
         let fake = Fake { item: Some(VaultError::NoItem), ..Fake::default() };
         assert_eq!(acted(&fake, &mut Some(()), &|| false), Some(LoginResult::Error));
+        assert_eq!(*fake.called.borrow(), ["item"]);
     }
 
     #[test]
@@ -821,6 +1072,87 @@ mod tests {
         assert!(desk.open(request("b")));
     }
 
+    struct KeyDir(PathBuf);
+
+    impl KeyDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("ccfzf-key-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            Self(dir)
+        }
+
+        fn file(&self) -> PathBuf {
+            self.0.join("login-key.json")
+        }
+    }
+
+    impl Drop for KeyDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Подпись ключом Hello одной и той же строки одинакова, разных - разная.
+    fn yes(challenge: &[u8; 32], asked: bool) -> hello::Signed {
+        hello::Signed::Yes { signature: super::super::Wiped(challenge.iter().map(|b| b ^ 0x5a).collect()), asked }
+    }
+
+    fn keep(dir: &KeyDir) {
+        keep_file(&dir.file(), &logins(), Secret::new("session-key".into()), |c| yes(c, false));
+    }
+
+    fn reopen(dir: &KeyDir, logins: &config::Logins, sign: impl FnOnce(&[u8; 32]) -> hello::Signed) -> Reopened<String> {
+        reopen_file(&dir.file(), logins, sign, |key| Ok(key.expose().to_string()))
+    }
+
+    #[test]
+    fn a_kept_session_key_comes_back_after_hello() {
+        let dir = KeyDir::new("back");
+        keep(&dir);
+        for asked in [true, false] {
+            match reopen(&dir, &logins(), |c| yes(c, asked)) {
+                Reopened::Opened { session, asked: got } => assert_eq!((session.as_str(), got), ("session-key", asked)),
+                _ => panic!("открыто"),
+            }
+        }
+        assert!(dir.file().exists());
+    }
+
+    #[test]
+    fn hello_is_not_asked_for_a_file_that_cannot_open_anything() {
+        let dir = KeyDir::new("unfit");
+        let unasked = |_: &[u8; 32]| -> hello::Signed { panic!("окно Hello ни к чему") };
+        assert!(matches!(reopen(&dir, &logins(), unasked), Reopened::Gone), "нет файла");
+        keep(&dir);
+        let mut other = Arc::into_inner(logins()).unwrap();
+        other.email = "other@example.com".into();
+        assert!(matches!(reopen(&dir, &other, unasked), Reopened::Gone), "чужой аккаунт");
+    }
+
+    #[test]
+    fn what_hello_and_bw_said_decides_about_the_file() {
+        let dir = KeyDir::new("said");
+        keep(&dir);
+        assert!(matches!(reopen(&dir, &logins(), |_| hello::Signed::Denied), Reopened::Denied));
+        assert!(matches!(reopen(&dir, &logins(), |_| hello::Signed::NoKey), Reopened::Gone), "ключ пропал");
+        assert!(matches!(reopen(&dir, &logins(), |_| yes(&[0; 32], true)), Reopened::Gone), "не расшифровался");
+        let with = |error: VaultError| reopen_file::<()>(&dir.file(), &logins(), |c| yes(c, true), |_| Err(error));
+        assert!(matches!(with(VaultError::Locked), Reopened::Gone), "bw закрыт");
+        assert!(matches!(with(VaultError::Failed("bw unlock did not answer".into())), Reopened::Failed));
+    }
+
+    /// Ключ Hello уже заменён или не создан: прежним файлом открыть нечего.
+    #[test]
+    fn a_key_that_was_not_made_leaves_no_file() {
+        let dir = KeyDir::new("refused");
+        for refusal in [|| hello::Signed::Denied, || hello::Signed::NoKey] {
+            keep(&dir);
+            assert!(dir.file().exists());
+            keep_file(&dir.file(), &logins(), Secret::new("session-key".into()), |_| refusal());
+            assert!(!dir.file().exists());
+        }
+    }
+
     #[test]
     fn the_journal_has_no_credentials_and_no_reason() {
         let fake = Fake::default();
@@ -862,6 +1194,27 @@ mod tests {
         assert!(got.contains(&format!("\r\nHost: 127.0.0.1:{port}\r\n")), "{got}");
         assert!(got.ends_with(r#"{"request":"a","result":"denied"}"#), "{got}");
         assert!(post("", "/claude-wt/login/result", &json!({})).is_err());
+    }
+
+    /// Есть подходящий сохранённый ключ - поле мастер-пароля не показывается.
+    #[test]
+    fn a_fitting_saved_key_hides_the_password_field() {
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        let dir = KeyDir::new("view");
+        let app = mock_builder()
+            .manage(Login { key_file: Some(dir.file()), ..Login::default() })
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        lock(&app.state::<Login>().desk).open(request("a"));
+        lock(&app.state::<Login>().desk).found("a", target());
+        let window = tauri::WebviewWindowBuilder::new(&app, label("a"), Default::default()).build().unwrap();
+        let locked = || login_view(window.clone(), app.state()).expect("своё окно")["locked"].clone();
+        assert_eq!(locked(), true);
+        keep(&dir);
+        assert_eq!(locked(), false);
+        let other = Target { logins: Arc::new(config::Logins { email: "other@example.com".into(), ..Arc::into_inner(logins()).unwrap() }), ..target() };
+        lock(&app.state::<Login>().desk).active.as_mut().unwrap().target = Some(other);
+        assert_eq!(locked(), true, "ключ другого аккаунта");
     }
 
     /// Настоящий вызов команды по IPC из чужого окна и из окна запроса.

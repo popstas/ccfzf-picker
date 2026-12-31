@@ -11,6 +11,9 @@ use sha2::{Digest, Sha256};
 use super::config::Logins;
 use super::Secret;
 
+/// Имя файла в `vault::app_dir`.
+pub(crate) const FILE: &str = "login-key.json";
+
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Sealed {
     pub(crate) server: String,

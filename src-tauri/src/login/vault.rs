@@ -1,5 +1,6 @@
 //! Хранилище: официальный `bw` со своим каталогом данных. Мастер-пароль и ключ
-//! сессии идут ему только переменными окружения, ключ сессии живёт в памяти.
+//! сессии идут ему только переменными окружения, ключ сессии живёт в памяти и,
+//! под подписью Windows Hello, в файле (`sealed.rs`).
 //! Ничего из вывода `bw` в ошибки не попадает.
 
 use std::io::Read;
@@ -31,6 +32,11 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    /// Копия ключа сессии: сохранить под Windows Hello.
+    pub(crate) fn key(&self) -> Secret {
+        Secret::new(self.key.expose().into())
+    }
+
     /// Открыто ли это хранилище теми настройками, что сейчас в `logins.yaml`.
     pub(crate) fn fits(&self, logins: &Logins) -> bool {
         self.bw == logins.bw && self.server == logins.server && self.email == logins.email
@@ -113,12 +119,17 @@ fn json_in(text: &str) -> Option<Value> {
     serde_json::Deserializer::from_str(&text[start..]).into_iter().next()?.ok()
 }
 
-/// `%APPDATA%\ccfzf-picker\bw`, вне Windows - `~/.config/ccfzf-picker/bw`.
-fn data_dir() -> Result<PathBuf, VaultError> {
+/// `%APPDATA%\ccfzf-picker`, вне Windows - `~/.config/ccfzf-picker`.
+pub(crate) fn app_dir() -> Result<PathBuf, VaultError> {
     if let Some(appdata) = std::env::var_os("APPDATA") {
-        return Ok(PathBuf::from(appdata).join("ccfzf-picker").join("bw"));
+        return Ok(PathBuf::from(appdata).join("ccfzf-picker"));
     }
-    crate::state_path("bw").map_err(VaultError::Failed)
+    crate::state_path("").map_err(VaultError::Failed)
+}
+
+/// Свой каталог данных `bw`.
+fn data_dir() -> Result<PathBuf, VaultError> {
+    Ok(app_dir()?.join("bw"))
 }
 
 /// Открыть хранилище мастер-паролем; в первый раз - войти в аккаунт.
@@ -156,6 +167,18 @@ fn unlock_in(logins: &Logins, password: Secret, data: &Path) -> Result<Session, 
         return Err(VaultError::Failed(format!("bw {step} gave no session key")));
     }
     Ok(Session { bw: bw.into(), data: data.into(), key: Secret::new(key.into()), server: logins.server.clone(), email: logins.email.clone() })
+}
+
+/// Открыть сохранённым ключом сессии, без мастер-пароля.
+pub(crate) fn resume(logins: &Logins, key: Secret) -> Result<Session, VaultError> {
+    resume_in(logins, key, &data_dir()?)
+}
+
+fn resume_in(logins: &Logins, key: Secret, data: &Path) -> Result<Session, VaultError> {
+    let session = Session { bw: logins.bw.clone(), data: data.into(), key, server: logins.server.clone(), email: logins.email.clone() };
+    let secret = Some(("BW_SESSION", &session.key));
+    checked(run(&session.bw, &session.data, &["unlock", "--check"], secret)?, "unlock --check")?;
+    Ok(session)
 }
 
 /// Запись по id.
@@ -213,6 +236,16 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.dir);
         }
+    }
+
+    fn resume(bw: &Fake, key: &str) -> Result<Session, VaultError> {
+        let logins = Logins {
+            server: "https://vault.example.com".into(),
+            email: "demo@example.com".into(),
+            bw: concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/fake-bw.sh").into(),
+            sites: Default::default(),
+        };
+        resume_in(&logins, Secret::new(key.into()), &bw.dir)
     }
 
     fn args(calls: &[String]) -> Vec<&str> {
@@ -333,6 +366,26 @@ mod tests {
         }
         std::fs::write(bw.dir.join("locked"), "").unwrap();
         assert_eq!(item(&session, ITEM).err(), Some(VaultError::Locked));
+    }
+
+    #[test]
+    fn a_saved_session_key_opens_the_vault_without_the_password() {
+        let bw = Fake::new("resume", "locked");
+        let first = bw.unlock("master-pw").unwrap();
+        let session = resume(&bw, first.key().expose()).expect("открыто ключом");
+        item(&session, ITEM).expect("запись");
+        let calls = bw.calls();
+        assert!(args(&calls).iter().all(|a| !a.contains("c2Vzc2lvbi1rZXk=")), "{calls:?}");
+        let check = calls.iter().find(|c| c.contains("unlock --check")).expect("проверка ключа");
+        assert!(check.ends_with("pw=unset session=c2Vzc2lvbi1rZXk="), "{check}");
+    }
+
+    #[test]
+    fn a_stale_session_key_is_locked() {
+        let bw = Fake::new("stale", "locked");
+        assert_eq!(resume(&bw, "another-key").err(), Some(VaultError::Locked));
+        std::fs::write(bw.dir.join("locked"), "").unwrap();
+        assert_eq!(resume(&bw, "c2Vzc2lvbi1rZXk=").err(), Some(VaultError::Locked));
     }
 
     #[test]
