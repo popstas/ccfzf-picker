@@ -112,15 +112,32 @@ mod win {
             // Пока создавали окно, человек мог уйти: чужой передний план не трогаем.
             if in_front(hwnd) {
                 *LAST.lock().unwrap() = Some((hwnd, Instant::now()));
+                let own = helper.0 as isize;
                 let _ = SetForegroundWindow(helper);
-                pump();
-                if in_front(helper.0 as isize) && !SetForegroundWindow(HWND(hwnd as _)).as_bool() {
-                    ccfzf_log!("cannot return the foreground after the input focus window");
+                wait_front(own);
+                // Ноль — смена ещё идёт: не забрать план тогда значило бы
+                // оставить окно залипшим. Чужое окно впереди — человек ушёл сам.
+                if [0, own, hwnd].contains(&(GetForegroundWindow().0 as isize)) {
+                    let _ = SetForegroundWindow(HWND(hwnd as _));
+                    if !wait_front(hwnd) {
+                        ccfzf_log!("cannot return the foreground after the input focus window");
+                    }
                 }
-                pump();
             }
             DestroyWindow(helper)
         }
+    }
+
+    /// Дождаться, пока окно станет передним: смена идёт не сразу.
+    fn wait_front(hwnd: isize) -> bool {
+        for _ in 0..10 {
+            pump();
+            if in_front(hwnd) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
     }
 
     /// Разобрать сообщения потока: активация доходит до окна через них.
