@@ -1545,7 +1545,8 @@
       const comments = replyCount(notes.filter(n => !isOwn(n)));
       const count = comments && ` + ${comments}`;
       if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send" title="Ctrl+click: send and stay on this session">Send</button></div>`);
-      ask = parts.join('');
+      // `.ans-update` страница наполняет мимо этой разметки (`updateOf`); у копии вопросов свой.
+      ask = `<div class="ans-update" hidden></div>${parts.join('')}`;
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${noteKey} own answer` : ''}` : '';
       const keys = f.notesOk === true && noteKey ? ` · select text, ${noteKey} comment` : '';

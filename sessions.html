@@ -179,6 +179,10 @@
         #answers .ans-keys { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--fg-dim); font-size: 11px; }
         #answers .ans-keys:empty { display: none; }
         #answers .ans-reason { color: var(--fg-muted); margin: 10px 0; }
+        /* Сессия после вопроса ждёт уже другого: полоса над вопросами; ниже — начало её ответа, до двух строк. */
+        #answers .ans-update { margin: 8px 0; padding: 6px 10px; font-size: calc(var(--ans-zoom, 1) * 13px); overflow-wrap: anywhere; background: var(--surface); border-left: 3px solid var(--link); border-radius: 0 6px 6px 0; }
+        #answers .ans-update[hidden] { display: none; }
+        #answers .ans-update-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 3px; color: var(--fg-muted); }
         /* Повтор вопросов под длинным текстом: отступ и граница, как у текста хода. */
         #answers .ans-again { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); }
         #answers .ans-q[data-q], #answers .ans-opt[data-option] { cursor: pointer; }
@@ -2810,6 +2814,34 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const shown = window.UiState.answerColumns(uiToggles).showStepText && row?.live;
     paintAboveText(box, shown ? window.SessionSteps.lineHtml(row.steps, row.stepsTime) : '');
     paintStepTimes();
+  }
+
+  /**
+   * Подсказка над вопросами, в обеих копиях: сессия после вопроса ждёт уже
+   * другого. `shown` — на узле. Появление и пропажа — через `renderKeeping`:
+   * вопросы под курсором и открытое поле остаются на месте экрана. У самого
+   * верха прокрутку не трогать: подсказка уехала бы под шапку.
+   */
+  function paintAnswersUpdate(row) {
+    const html = window.PickerAnswers.updateHtml(window.PickerAnswers.updateOf(answersState.frame, row));
+    const stale = [...answersBody.querySelectorAll('.ans-update')].filter(box => box.shown !== html);
+    if (!stale.length) return;
+    const fill = () => {
+      for (const box of stale) {
+        box.innerHTML = html;
+        box.hidden = !html;
+        box.shown = html;
+      }
+    };
+    // Только что записанные пустые узлы: сдвигать ещё нечего.
+    if (stale.every(box => box.shown === undefined)) return fill();
+    renderKeeping(fill, (list, edge) => {
+      if (!answersPanel.scrollTop) return -1;
+      const seen = n => n.offsetTop + n.offsetHeight > edge
+        && n.offsetTop < answersPanel.scrollTop + answersPanel.clientHeight;
+      const question = list.findIndex(n => seen(n) && n.matches('.ans-qtext, .ans-opt, .ans-line'));
+      return question < 0 ? list.findIndex(seen) : question;
+    });
   }
 
   /** Наполнить узел над текстом, не сдвинув открытое поле комментария с места. `shown` — на узле. */
@@ -6723,8 +6755,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /**
    * Перерисовка, когда блок уточнения появляется или исчезает: читаемое не
    * прыгает; открытое поле остаётся под своим вопросом и там же на экране.
+   * `change` — что перерисовать, `seenOf` — за какой узел держаться (`-1` — ни за какой).
    */
-  function renderKeeping() {
+  function renderKeeping(change = render,
+    seenOf = (list, edge) => list.findIndex(n => n.offsetTop + n.offsetHeight > edge)) {
     // Текст хода — по блокам: уточнение цитаты встаёт внутрь него.
     const nodes = () => [...answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-line, .ans-msg > *, .ans-anns')]
       .filter(n => !n.closest('.ans-detail'));
@@ -6734,13 +6768,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const boxTop = parseFloat(answersBox.style.top);
     const inView = answersDraft && boxTop < top + answersPanel.clientHeight && boxTop + answersBox.offsetHeight > edge;
     const list = nodes();
-    const seen = list.findIndex(n => n.offsetTop + n.offsetHeight > edge);
+    const seen = seenOf(list, edge);
     // Поле комментария к цитате держится за узел над ним: у него нет своего вопроса.
     const boxed = answersDraft && answersDraft.q === undefined
       // Скрытая копия `.ans-again` стоит последней и меряется нулями.
       ? list.filter(n => n.offsetHeight && n.offsetTop <= parseFloat(answersBox.style.top)).length - 1 : -1;
     const marks = [seen, boxed].map(i => (i < 0 ? null : { i, y: list[i].offsetTop }));
-    render();
+    change();
     const after = nodes();
     const [shift, boxShift] = marks.map(m => (m && after[m.i] ? after[m.i].offsetTop - m.y : 0));
     if (shift) answersPanel.scrollTop = top + shift;
@@ -7504,12 +7538,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     });
     // Та же разметка заново не пишется: переписанная панель теряла бы клик,
     // начатый на прежнем узле, и выделение в комментарии.
-    if (html !== answersHtml) {
+    const rewritten = html !== answersHtml;
+    if (rewritten) {
       answersBody.innerHTML = html;
       answersHtml = html;
-      // До `syncAgain` и `paintNotes`: блоки меняют высоту и места.
-      placeQuoted();
     }
+    // Ожидание сессии меняется и без нового кадра — мимо сравниваемой разметки. Сразу после записи,
+    // до любого замера: без подсказки панель на миг ниже, и прокрутка у самого низа съехала бы.
+    if (answersBody.querySelector('.ans-update')) paintAnswersUpdate(row);
+    // До `syncAgain` и `paintNotes`: блоки меняют высоту и места.
+    if (rewritten) placeQuoted();
     // Очередь меняется сама (тихий кадр) — тоже мимо неё, и до замера кружков.
     const queue = answersBody.querySelector('.ans-head .ans-queue');
     if (queue) {

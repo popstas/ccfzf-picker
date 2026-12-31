@@ -2,6 +2,9 @@
 // Все сессии и тексты выдуманы.
 const { test } = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
 const PickerAnswers = require('../frontend-src/picker-answers.js');
 const { buildSessionList } = require('../frontend-src/session-list');
@@ -64,4 +67,111 @@ test('разметка: время объявления, ask и сводка т�
     + '<div class="ans-update-text">&lt;i&gt;done&lt;/i&gt;</div>');
   assert.ok(!PickerAnswers.updateHtml({ at, ask: 'x', text: '' }).includes('ans-update-text'));
   assert.strictEqual(PickerAnswers.updateHtml(null), '');
+});
+
+const NODE = '<div class="ans-update" hidden></div>';
+const render = (f, extra) => PickerAnswers.render(PickerAnswers.initialState(f), Date.now(), extra);
+const nodes = html => html.split(NODE).length - 1;
+
+test('узел первым в блоке вопросов: в обеих копиях, на телефоне — в одной под текстом', () => {
+  const long = { ...frame, message: 'Long text' };
+  const wide = render(long);
+  assert.strictEqual(nodes(wide), 2, wide);
+  assert.ok(wide.includes(`${NODE}<div class="ans-q current"`), wide);
+  assert.ok(wide.includes(`<div class="ans-again">${NODE}`), wide);
+  const phone = render(long, { askLast: true });
+  assert.strictEqual(nodes(phone), 1, phone);
+  assert.ok(phone.includes(`<div class="ans-bottom">${NODE}`), phone);
+  assert.ok(phone.indexOf('Long text') < phone.indexOf(NODE), phone);
+  for (const other of [
+    { kind: 'review', id: 's1', text: 'done', waiting: [] },
+    { kind: 'dialog', id: 's1', dialog: { question: 'Run?', options: [{ n: 1, text: 'yes' }] }, waiting: [] },
+    { kind: 'none', id: 's1', reason: 'x', waiting: [] },
+  ]) assert.strictEqual(nodes(render(other)), 0, other.kind);
+});
+
+const SESSIONS_HTML = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+
+function sourceOf(name) {
+  const found = SESSIONS_HTML.match(new RegExp(`\\n {2}(?:async )?function ${name}\\([\\s\\S]*?\\n {2}\\}\\n`));
+  assert.ok(found, `${name} не найдена в sessions.html — тест сторожит не то`);
+  return found[0];
+}
+
+/** Страница с настоящими renderAnswers и paintAnswersUpdate; узлы новые после каждой записи панели. */
+function page() {
+  let writes = 0;
+  let boxes = [];
+  let written = '';
+  let kept = 0;
+  /** Сколько узлов уже было наполнено, когда панель начали мерить: пустые укоротили бы её. */
+  const atMeasure = [];
+  const ctx = {
+    window: { PickerAnswers, PathMap: { vaultOf: () => '' } },
+    CONFIG: {},
+    answersState: PickerAnswers.initialState({ ...frame, message: 'Long text' }),
+    answersHtml: '',
+    answersBody: {
+      set innerHTML(v) {
+        writes++;
+        written = v;
+        boxes = Array.from({ length: nodes(v) }, () => ({ innerHTML: '', hidden: true }));
+      },
+      get innerHTML() { return written; },
+      querySelector: sel => (sel === '.ans-update' && boxes[0]) || null,
+      querySelectorAll: sel => (sel === '.ans-update' ? boxes : []),
+    },
+    lastState: { sessions: [] },
+    taskTitleHtml: () => '',
+    answersRow: () => ctx.row,
+    row,
+    renderKeeping: change => { kept++; change(); },
+    answersHeadHtml: () => '',
+    answersSessionOf: () => null,
+    hasLog: () => false,
+    answersPanel: { style: {} }, list: { style: {} }, message: { style: {} }, notice: '',
+    ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} },
+    answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],
+    notesShown: () => [], clarifyRefusal: () => '', syncAgain: () => {},
+    placeQuoted: () => { atMeasure.push(boxes.map(b => !b.hidden)); },
+    paintNotes: () => {}, syncReplyBox: () => {}, paintAnswersSuggest: () => {}, requestWindowIcons: () => {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['paintAnswersUpdate', 'renderAnswers'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  return { ctx, boxes: () => boxes, writes: () => writes, kept: () => kept, atMeasure };
+}
+
+test('страница наполняет все копии, а смена wait не переписывает панель', () => {
+  const p = page();
+  p.ctx.row = { ...row, waitKind: '', waitAsk: '', waitAt: 0 };
+  p.ctx.renderAnswers();
+  const before = p.boxes();
+  assert.deepStrictEqual(before.map(b => b.hidden), [true, true]);
+
+  p.ctx.row = row;
+  p.ctx.renderAnswers();
+  const want = PickerAnswers.updateHtml(PickerAnswers.updateOf(frame, row));
+  assert.strictEqual(p.writes(), 1, 'answersBody.innerHTML не тронут');
+  assert.strictEqual(p.boxes(), before, 'узлы те же');
+  assert.deepStrictEqual(before.map(b => [b.hidden, b.innerHTML]), [[false, want], [false, want]]);
+  assert.strictEqual(p.kept(), 1, 'появление не сдвигает читаемое');
+
+  p.ctx.renderAnswers();
+  assert.strictEqual(p.kept(), 1, 'тот же текст заново не пишется');
+
+  // Ответ ушёл и wait снят, или строки сессии в состоянии больше нет.
+  for (const gone of [{ ...row, waitKind: '', waitAsk: '' }, undefined]) {
+    p.ctx.row = row;
+    p.ctx.renderAnswers();
+    p.ctx.row = gone;
+    p.ctx.renderAnswers();
+    assert.deepStrictEqual(before.map(b => [b.hidden, b.innerHTML]), [[true, ''], [true, '']]);
+  }
+  assert.strictEqual(p.writes(), 1);
+});
+
+test('новая разметка панели получает подсказку до первого замера', () => {
+  const p = page();
+  p.ctx.renderAnswers();
+  assert.deepStrictEqual(p.atMeasure, [[true, true]]);
 });
