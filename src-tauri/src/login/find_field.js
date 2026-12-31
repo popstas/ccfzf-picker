@@ -70,6 +70,23 @@ function ccfzfRefocus() {
   return document.activeElement === el;
 }
 
+// Пароля в записи нет: поле, куда ввели логин, потом узнаётся по `id` и `name`.
+function ccfzfMark() {
+  const el = window.ccfzfField;
+  return [el.id, el.getAttribute('name') || ''];
+}
+
+// После отправки такого логина: `person` - страница просит пароль или код,
+// `login` - поле логина на месте, null - его не стало. Окно «подтвердите на
+// телефоне» закрывает фон `aria-hidden` и `tabindex`, а поле под ним на месте:
+// здесь хватает того, что оно нарисовано.
+function ccfzfAfterLogin([id, name]) {
+  const inputs = [...document.querySelectorAll('input')];
+  if (inputs.some((el) => ccfzfShown(el) && ['password', 'code'].includes(ccfzfKind(el)))) return 'person';
+  const same = (el) => (id || name ? (id !== '' && el.id === id) || (name !== '' && el.getAttribute('name') === name) : ccfzfKind(el) === 'username');
+  return inputs.some((el) => same(el) && ccfzfDrawn(el)) ? 'login' : null;
+}
+
 // После неудачного входа, в мире ввода пароля: убрать набранное этой попыткой - и
 // из того поля, и из пересозданных скриптом страницы. Обрезанный пароль короток и
 // может совпасть с чужим значением, поэтому он ищется только в своём поле, в полях
@@ -115,11 +132,14 @@ function ccfzfGuardSubmit(typed, origins) {
   }, true);
 }
 
+function ccfzfDrawn(el) {
+  const css = { opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true };
+  return el.type !== 'hidden' && el.checkVisibility(css);
+}
+
 // Видит ли поле человек: скрытое и вынесенное за край - ловушка для роботов.
 function ccfzfShown(el) {
-  if (el.type === 'hidden' || el.tabIndex < 0 || el.closest('[aria-hidden="true"]')) return false;
-  const css = { opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true };
-  if (!el.checkVisibility(css)) return false;
+  if (el.tabIndex < 0 || el.closest('[aria-hidden="true"]') || !ccfzfDrawn(el)) return false;
   const box = el.getBoundingClientRect();
   return box.width > 1 && box.height > 1 && box.right + scrollX > 0 && box.bottom + scrollY > 0;
 }

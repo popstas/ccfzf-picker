@@ -247,7 +247,8 @@ the agent's own text and is marked so.
 - After Windows Hello the window closes and the picker fills the form in Chrome:
   the login, the password, then the code of the second factor if asked, on one
   page or in several steps. On a Google phone confirmation it waits up to two
-  minutes.
+  minutes. With an entry that has no password it types the login only and waits
+  the same two minutes for you to confirm on the phone.
 - One request is shown at a time; an unanswered window goes away after 30
   minutes, and at once when the agent stops waiting.
 

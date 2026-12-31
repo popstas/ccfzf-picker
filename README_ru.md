@@ -448,7 +448,8 @@
   `claude-wt login <сервис> --reason "<зачем>"`, и пикер показывает окно:
   сервис, адрес вкладки Chrome, имя сессии и причину. **Sign in** спрашивает
   Windows Hello, после чего пикер сам берёт запись из Bitwarden и заполняет
-  форму в Chrome. Агент узнаёт только итог, не пароль. Нужны windows11-manager,
+  форму в Chrome; по записи без пароля вводится только логин, а вход вы
+  подтверждаете на телефоне. Агент узнаёт только итог, не пароль. Нужны windows11-manager,
   официальный `bw`, Chrome с отладкой на порту 9222 и `logins.yaml`:
   [Sign-in for agents](docs/configuration.md#sign-in-for-agents).
 

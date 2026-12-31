@@ -113,6 +113,19 @@ fn login_form(action: &str, error: &str) -> String {
     ))
 }
 
+/// Банк, где логин подтверждают телефоном: поля вне форм, поле одноразового
+/// пароля спрятано, отправляет форму-копию обработчик `keypress`. `sent` - страница
+/// после отправки: то же поле под окном «подтвердите на телефоне», фон закрыт от
+/// читалок, и `then` - чем кончается ожидание.
+fn bank(action: &str, sent: Option<&str>) -> String {
+    let modal = sent.map(|then| format!(r#"<div id="modal" style="position:fixed;inset:0;background:#0008">Confirm on your phone</div>{then}"#));
+    let under = if sent.is_some() { r#" aria-hidden="true""# } else { "" };
+    page(&format!(
+        r#"<div id="back"{under}><input type="text" name="j_username" id="visiblej_username" required><input type="password" name="j_password" placeholder="Code from the OTP" style="display:none"></div><form id="send" method="post" action="{action}"><input type="hidden" name="j_username"><input type="hidden" name="j_password"><button type="button">Log in</button></form><script>visiblej_username.addEventListener('keypress', (event) => {{ if (event.which !== 13) return; send.elements.j_username.value = visiblej_username.value; send.requestSubmit(); }});</script>{}"#,
+        modal.unwrap_or_default()
+    ))
+}
+
 /// Ответ местного сайта: код, `Location` и тело.
 fn route(method: &str, path: &str, body: &str, other: &str) -> (u16, String, String) {
     let ok = |html: String| (200, String::new(), html);
@@ -174,6 +187,16 @@ setTimeout(() => { f.style.display = ''; e.textContent = 'Wrong password'; }, 15
         ("GET", "/register") => ok(page(
             r#"<form method="post" action="/session"><input name="email" type="email"><input type="password" name="password"><input type="password" name="again"></form>"#,
         )),
+        ("GET", path @ ("/bank" | "/bank-ok" | "/bank-otp" | "/bank-away")) => ok(bank(path, None)),
+        ("POST", "/bank") => ok(bank("/bank", Some(""))),
+        // Подтверждение приходит позже срока обычного поля.
+        ("POST", "/bank-ok") => ok(bank("/bank-ok", Some("<script>setTimeout(() => location = '/bank-home', 5000)</script>"))),
+        ("POST", "/bank-otp") => ok(bank("/bank-otp", Some(
+            "<script>setTimeout(() => { modal.remove(); back.removeAttribute('aria-hidden'); back.lastElementChild.style.display = ''; }, 300)</script>",
+        ))),
+        ("POST", "/bank-away") => ok(bank("/bank-away", Some(&format!("<script>setTimeout(() => location = '{other}/home', 1200)</script>")))),
+        // В кабинете есть своё поле «телефон» - это не поле входа.
+        ("GET", "/bank-home") => ok(page(r#"<h1>Account</h1><input name="phone" placeholder="Phone number">"#)),
         _ => (404, String::new(), page("no such page")),
     }
 }
