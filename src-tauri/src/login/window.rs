@@ -208,7 +208,8 @@ fn reopen<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &confi
     match world.reopen(logins) {
         Reopened::Opened { session, confirmed } => {
             // Подпись могла пройти без окна - человек ещё ничего не подтверждал.
-            if withdrawn() || (!confirmed && !world.hello(message)) {
+            // Пока он отвечал второму окну, запрос могли снять.
+            if withdrawn() || (!confirmed && !world.hello(message)) || withdrawn() {
                 return Gate::Refused(LoginResult::Denied);
             }
             *lock(vault) = Some(session);
@@ -314,13 +315,14 @@ fn reopen_file<S>(
     let Some(sealed) = sealed::Sealed::load(file).filter(|sealed| sealed.fits(logins)) else {
         return Reopened::Gone;
     };
+    // Возраст - на начало подписи: молчаливая не должна состариться по дороге.
+    let age = sealed.age(sealed::now());
     let (signature, asked, took) = match sign(&sealed.challenge) {
         hello::Signed::Yes { signature, asked, took } => (signature, asked, took),
         hello::Signed::Denied => return Reopened::Denied,
         hello::Signed::NoKey => return Reopened::Gone,
     };
     // По этим двум числам видно, молчит ли Windows и вне первых минут ключа.
-    let age = sealed.age(sealed::now());
     let minutes = age.map_or_else(|| "unknown".into(), |age| (age / 60).to_string());
     ccfzf_log!("login: vault key: signed in {} ms, key age {minutes} min", took.as_millis());
     let Some(key) = sealed.open(&signature.0) else {
@@ -938,6 +940,16 @@ mod tests {
         assert_eq!(*fake.called.borrow(), ["reopen"]);
     }
 
+    #[test]
+    fn a_request_withdrawn_during_the_extra_hello_opens_nothing() {
+        let fake = Fake { saved: Saved::Silent, ..Fake::default() };
+        let session = Mutex::new(None);
+        let got = gate(&fake, &session, &logins(), None, "Sign in to Demo admin", &|| fake.called.borrow().contains(&"hello"));
+        assert_eq!(got, Gate::Refused(LoginResult::Denied));
+        assert_eq!(*fake.called.borrow(), ["reopen", "hello"]);
+        assert!(lock(&session).is_none());
+    }
+
     /// Ключ сессии сохраняется только после мастер-пароля и подтверждения.
     #[test]
     fn the_session_key_is_kept_only_after_a_confirmed_password() {
@@ -1175,6 +1187,18 @@ mod tests {
         let dir = KeyDir::new("young");
         keep(&dir);
         assert!(!opened(&dir, true).1);
+    }
+
+    /// Молчаливая подпись, начатая в последние секунды, не стареет по дороге.
+    #[test]
+    fn the_age_of_the_key_is_taken_before_the_signature() {
+        let dir = KeyDir::new("edge");
+        made(&dir, sealed::now() - 598);
+        let slow = |c: &[u8; 32]| {
+            std::thread::sleep(Duration::from_millis(2100));
+            yes(c, true)
+        };
+        assert!(matches!(reopen(&dir, &logins(), slow), Reopened::Opened { confirmed: false, .. }));
     }
 
     #[test]

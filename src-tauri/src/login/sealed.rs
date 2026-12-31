@@ -87,7 +87,7 @@ impl Sealed {
 
     /// Возраст ключа в секундах; `None` - времени в файле нет.
     pub(crate) fn age(&self, now: u64) -> Option<i64> {
-        self.made_at.map(|made| now as i64 - made as i64)
+        self.made_at.and_then(|made| i64::try_from(made).ok()).map(|made| now as i64 - made)
     }
 
     /// Те ли настройки, что сейчас в `logins.yaml`.
@@ -210,6 +210,11 @@ mod tests {
         let mut old = sealed();
         old.made_at = None;
         assert_eq!(old.age(1_000_060), None);
+        // Число из чужого файла не должно ронять счёт.
+        for made_at in [u64::MAX, 1 << 63] {
+            old.made_at = Some(made_at);
+            assert_eq!(old.age(1_000_060), None, "{made_at}");
+        }
     }
 
     #[test]
