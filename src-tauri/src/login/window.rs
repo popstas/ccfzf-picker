@@ -15,7 +15,8 @@ use super::config::{self, Site};
 use super::vault::VaultError;
 use super::{cdp, fill, hello, vault, Credential, LoginResult, Secret};
 
-pub(crate) const LABEL: &str = "login";
+/// Начало метки окна запроса; так же названа маска в `capabilities`.
+pub(crate) const PREFIX: &str = "login-";
 /// Маршруты менеджера окон (`windows11-manager`), только со своей машины.
 const RESULT_ROUTE: &str = "/claude-wt/login/result";
 const SERVICES_ROUTE: &str = "/claude-wt/login/services";
@@ -227,12 +228,19 @@ fn post(endpoint: &str, route: &str, body: &Value) -> Result<(), String> {
 pub(crate) struct Login {
     desk: Mutex<Desk>,
     session: Mutex<Option<vault::Session>>,
-    /// Окно запроса строит один поток за раз.
-    window: Mutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Метка окна - своя на каждый запрос: прежнее окно приложение убирает не
+/// сразу, и занятая им метка не дала бы открыть следующее. Номер запроса приходит
+/// извне, а меткой может быть не всякая строка - отсюда хеш.
+fn label(id: &str) -> String {
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(id, &mut hash);
+    format!("{PREFIX}{:016x}", std::hash::Hasher::finish(&hash))
 }
 
 struct Real {
@@ -287,7 +295,7 @@ fn confirm<R: Runtime>(app: AppHandle<R>, world: Real, id: String, password: Opt
         return Ok(());
     }
     // Окно больше не нужно: дальше человек смотрит на Chrome.
-    close(&app);
+    close(&app, &id);
     std::thread::spawn({
         let app = app.clone();
         move || {
@@ -306,8 +314,8 @@ fn confirm<R: Runtime>(app: AppHandle<R>, world: Real, id: String, password: Opt
     Ok(())
 }
 
-fn close<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window(LABEL) {
+fn close<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if let Some(window) = app.get_webview_window(&label(id)) {
         // `destroy`, а не `close`: своё закрытие не должно читаться как отказ.
         let _ = window.destroy();
     }
@@ -341,7 +349,7 @@ fn finish<R: Runtime>(app: &AppHandle<R>, id: &str, result: LoginResult) {
     let Some((request, origin)) = lock(&app.state::<Login>().desk).finish(id) else {
         return;
     };
-    close(app);
+    close(app, id);
     send(app, request, origin, result);
 }
 
@@ -364,18 +372,17 @@ fn send<R: Runtime>(app: &AppHandle<R>, request: Request, origin: String, result
 fn deny<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let taken = lock(&app.state::<Login>().desk).withdraw(id);
     if let Some((request, origin)) = taken {
-        close(app);
+        close(app, id);
         send(app, request, origin, LoginResult::Denied);
     }
 }
 
 /// `{"loginCancel": id}`: агент больше не ждёт, отвечать некому.
-pub(crate) fn cancel(app: &AppHandle, id: &str) -> bool {
+pub(crate) fn cancel<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     let state = app.state::<Login>();
     let taken = lock(&state.desk).withdraw(id);
     if let Some((request, origin)) = taken {
-        // Сразу, в этом же потоке: отложенное закрытие застало бы окно следующего запроса.
-        close(app);
+        close(app, id);
         record(&request, &origin, "cancelled");
         return true;
     }
@@ -432,13 +439,11 @@ fn prepare(app: &AppHandle, id: &str, service: &str) -> Result<(), LoginResult> 
 
 fn open_window<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<()> {
     let state = app.state::<Login>();
-    let _one = lock(&state.window);
-    // Пока искали вкладку, запрос могли отменить, а окно быть уже у следующего.
+    // Пока искали вкладку, запрос могли отменить.
     if !lock(&state.desk).pending(id) {
         return Ok(());
     }
-    close(app);
-    let mut builder = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("login.html".into()))
+    let mut builder = tauri::WebviewWindowBuilder::new(app, label(id), tauri::WebviewUrl::App("login.html".into()))
         .title("Sign-in request")
         .inner_size(560.0, 420.0)
         .center()
@@ -495,21 +500,27 @@ fn report_services(app: &AppHandle) -> Result<(), String> {
     post(&manager(app), SERVICES_ROUTE, &Value::Array(list))
 }
 
-/// Команды подтверждения - только из окна запроса.
-fn from_login_window<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), String> {
-    if window.label() == LABEL {
+const NOT_THE_WINDOW: &str = "only the sign-in request window may do this";
+
+/// Команды подтверждения - только из окна того запроса, о котором они.
+fn from_login_window<R: Runtime>(window: &WebviewWindow<R>, request: &str) -> Result<(), String> {
+    if window.label() == label(request) {
         Ok(())
     } else {
-        Err("only the sign-in request window may do this".into())
+        Err(NOT_THE_WINDOW.into())
     }
 }
 
 #[tauri::command]
 pub(crate) fn login_view<R: Runtime>(window: WebviewWindow<R>, state: State<'_, Login>) -> Result<Value, String> {
-    from_login_window(&window)?;
+    // Чужому окну не говорится даже, есть ли запрос.
+    if !window.label().starts_with(PREFIX) {
+        return Err(NOT_THE_WINDOW.into());
+    }
     let desk = lock(&state.desk);
     let active = desk.active.as_ref().ok_or("there is no sign-in request")?;
     let target = active.target.as_ref().ok_or("there is no sign-in request")?;
+    from_login_window(&window, &active.request.request)?;
     // Занятый замок - идёт чужая разблокировка: чем кончится, неизвестно, и поле
     // пароля показывается. Открытому хранилищу пароль не помеха.
     let locked = !state.session.try_lock().is_ok_and(|session| session.is_some());
@@ -530,7 +541,7 @@ pub(crate) async fn login_sign_in<R: Runtime>(
     request: String,
     password: Option<String>,
 ) -> Result<(), String> {
-    from_login_window(&window)?;
+    from_login_window(&window, &request)?;
     #[cfg(windows)]
     let hwnd = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     #[cfg(not(windows))]
@@ -542,7 +553,7 @@ pub(crate) async fn login_sign_in<R: Runtime>(
 
 #[tauri::command]
 pub(crate) fn login_deny<R: Runtime>(window: WebviewWindow<R>, app: AppHandle<R>, request: String) -> Result<(), String> {
-    from_login_window(&window)?;
+    from_login_window(&window, &request)?;
     deny(&app, &request);
     Ok(())
 }
@@ -692,9 +703,26 @@ mod tests {
         lock(&app.state::<Login>().desk).open(request("b"));
         lock(&app.state::<Login>().desk).found("b", target());
         open_window(app.handle(), "a").unwrap();
-        assert!(app.get_webview_window(LABEL).is_none(), "окно отменённого запроса");
+        assert!(app.webview_windows().is_empty(), "окно отменённого запроса");
         open_window(app.handle(), "b").unwrap();
-        assert!(app.get_webview_window(LABEL).is_some());
+        assert!(app.get_webview_window(&label("b")).is_some());
+    }
+
+    /// Замена и очередь менеджера: отмена и тут же следующая просьба. Приложение
+    /// убирает прежнее окно не сразу, и занятая им метка не должна мешать новой.
+    #[test]
+    fn the_next_request_gets_a_window_while_the_previous_one_is_still_closing() {
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        let app = mock_builder().manage(Login::default()).build(mock_context(noop_assets())).unwrap();
+        let ask = |id: &str| {
+            assert!(lock(&app.state::<Login>().desk).open(request(id)));
+            lock(&app.state::<Login>().desk).found(id, target());
+            open_window(app.handle(), id).map_err(|e| e.to_string())
+        };
+        assert_eq!(ask("a"), Ok(()));
+        assert!(cancel(app.handle(), "a"));
+        assert_eq!(ask("b"), Ok(()));
+        assert!(app.get_webview_window(&label("b")).is_some());
     }
 
     #[test]
@@ -863,19 +891,20 @@ mod tests {
             .map(|body| body.deserialize::<Value>().unwrap())
         };
         let open = |label: &str| tauri::WebviewWindowBuilder::new(&app, label, Default::default()).build().unwrap();
-        for label in ["picker", "answers", "settings", "login2"] {
-            let other = open(label);
+        // Чужие окна и окно другого запроса.
+        for name in ["picker", "answers", "settings", "login", "login2", &label("b")] {
+            let other = open(name);
             for (cmd, body) in [
                 ("login_view", json!({})),
                 ("login_sign_in", json!({ "request": "a", "password": "master-pw" })),
                 ("login_deny", json!({ "request": "a" })),
             ] {
                 let refused = call(&other, cmd, body).expect_err(cmd);
-                assert!(refused.as_str().unwrap().contains("sign-in request window"), "{label} {cmd}: {refused}");
+                assert!(refused.as_str().unwrap().contains("sign-in request window"), "{name} {cmd}: {refused}");
             }
         }
         // Запрос цел: его не подтвердили и не отклонили.
-        let window = open(LABEL);
+        let window = open(&label("a"));
         let view = call(&window, "login_view", json!({})).expect("своё окно");
         assert_eq!(view["request"], "a");
         assert_eq!(view["title"], "Demo admin");

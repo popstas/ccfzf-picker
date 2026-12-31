@@ -203,7 +203,7 @@ used. One line per action goes to `~/.config/ccfzf-picker/usage.jsonl`
 {"id":"list.open","t":"2026-12-26T10:00:00+05:00","via":"key","win":"picker"}
 ```
 
-Time, feature id, window (`picker`, `ask`, `answers`, `tray`, `global`) and
+Time, feature id, window (`picker`, `ask`, `answers`, `tray`, `global`, `login`) and
 `key` or `mouse` - nothing else: no search text, session names or ids, paths or
 project names, and configured actions and project types are not named. The file
 stays on this machine and is only appended to (a few MB a year at most). The

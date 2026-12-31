@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Once;
 
 const FILE: &str = "usage.jsonl";
-const WINDOWS: [&str; 5] = ["picker", "ask", "answers", "tray", "global"];
+const WINDOWS: [&str; 6] = ["picker", "ask", "answers", "tray", "global", "login"];
 
 /// `^[a-z0-9][a-z0-9._-]{0,40}$`. Всё прочее — не id из каталога, а чей-то
 /// текст (имя сессии, путь), и в журнал ему нельзя.
@@ -19,6 +19,8 @@ fn valid_id(id: &str) -> bool {
 }
 
 fn entry(time: &str, id: &str, win: &str, via: &str) -> Option<String> {
+    // У окна запроса на вход метка своя на каждый запрос.
+    let win = if win.starts_with(crate::login::window::PREFIX) { "login" } else { win };
     let known = valid_id(id) && WINDOWS.contains(&win) && (via == "key" || via == "mouse");
     known.then(|| format!("{}\n", serde_json::json!({ "t": time, "id": id, "win": win, "via": via })))
 }
@@ -66,6 +68,13 @@ mod tests {
             line,
             "{\"id\":\"status.sort\",\"t\":\"2026-12-26T10:00:00+05:00\",\"via\":\"mouse\",\"win\":\"picker\"}\n"
         );
+    }
+
+    /// У окна запроса на вход метка своя на каждый запрос.
+    #[test]
+    fn the_sign_in_window_is_logged_by_one_name() {
+        let line = entry("2026-12-26T10:00:00+05:00", "login.sign-in", "login-00ff", "mouse").expect("строка");
+        assert!(line.contains("\"win\":\"login\""), "{line}");
     }
 
     #[test]
