@@ -29,6 +29,9 @@ pub(crate) enum Msg {
     Answers(Option<String>),
     /// Как хоткей пикера, повтор закрывает.
     List,
+    /// Агент просит вход: открыть окно запроса. Подтвердить каналом нечем.
+    Login(crate::login::window::Request),
+    LoginCancel(String),
 }
 
 /// `None` — JSON, которого пикер не понимает.
@@ -39,6 +42,12 @@ fn parse(message: String) -> Option<Msg> {
     let v: serde_json::Value = serde_json::from_str(&message).ok()?;
     if let Some(deck) = v.get("deck") {
         return serde_json::from_value(deck.clone()).ok().map(Msg::Deck);
+    }
+    if let Some(login) = v.get("login") {
+        return serde_json::from_value(login.clone()).ok().map(Msg::Login);
+    }
+    if let Some(id) = v.get("loginCancel") {
+        return id.as_str().map(|id| Msg::LoginCancel(id.into()));
     }
     match v.get("open")?.as_str()? {
         "list" => Some(Msg::List),
@@ -78,6 +87,8 @@ fn request(app: &tauri::AppHandle, message: String) -> bool {
             .is_ok(),
         Some(Msg::Answers(None)) => app.run_on_main_thread(move || crate::toggle_answers(&handle)).is_ok(),
         Some(Msg::List) => app.run_on_main_thread(move || crate::toggle_picker(&handle)).is_ok(),
+        Some(Msg::Login(request)) => crate::login::window::request(app, request),
+        Some(Msg::LoginCancel(id)) => crate::login::window::cancel(app, &id),
         None => false,
     }
 }
@@ -285,6 +296,28 @@ mod tests {
         assert_eq!(parsed(r#"{"open":"answers"}"#), Some(Msg::Answers(None)));
         assert_eq!(parsed(r#"{"open":"list"}"#), Some(Msg::List));
         for junk in ["{", "{}", r#"{"open":"x"}"#, r#"{"deck":{"seq":1,"do":"esc"}}"#] {
+            assert_eq!(parsed(junk), None, "{junk}");
+        }
+    }
+
+    #[test]
+    fn канал_открывает_и_отменяет_запрос_на_вход_но_не_подтверждает() {
+        let parsed = |m: &str| parse(m.to_string());
+        let request = crate::login::window::Request {
+            request: "r1".into(),
+            who: "demo-session".into(),
+            service: "demo-admin".into(),
+            reason: "check".into(),
+        };
+        let message = r#"{"login":{"request":"r1","who":"demo-session","service":"demo-admin","reason":"check"}}"#;
+        assert_eq!(parsed(message), Some(Msg::Login(request)));
+        assert_eq!(parsed(r#"{"loginCancel":"r1"}"#), Some(Msg::LoginCancel("r1".into())));
+        for junk in [
+            r#"{"loginConfirm":"r1"}"#,
+            r#"{"loginSignIn":{"request":"r1","password":"x"}}"#,
+            r#"{"login":{"request":"r1","confirm":true}}"#,
+            r#"{"loginCancel":1}"#,
+        ] {
             assert_eq!(parsed(junk), None, "{junk}");
         }
     }

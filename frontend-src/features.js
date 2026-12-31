@@ -123,6 +123,7 @@
     f('view.open', 'View: open a file'), f('view.zoom', 'View: zoom'),
     f('chat.open', 'Messages: open the window'), f('letters.open', 'Messages: open from the list'), f('chat.related', 'Messages: all or unrelated only'),
     f('chat.search', 'Messages: search'), f('chat.focus', 'Messages: go to the window'),
+    f('login.sign-in', 'Sign-in request: Sign in', true), f('login.deny', 'Sign-in request: Deny', true),
 
     // Трей: `tray.<id пункта>` пишет Rust (`usage::tray`).
     f('tray.click', 'Tray: left click'), f('tray.middle-click', 'Tray: middle click'),
