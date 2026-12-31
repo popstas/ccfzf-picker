@@ -46,12 +46,19 @@ function ccfzfFill(kind, text, origins) {
   el.focus();
   el.select();
   if (document.activeElement !== el) return 'gone';
-  // До ввода: страница может отправить форму прямо из обработчика `input`.
-  ccfzfGuardSubmit(el, text, origins);
+  // До ввода: страница может отправить форму или пересоздать поле прямо из
+  // обработчика `input`. `maxlength` режет ввод, отсюда `sent`.
+  const sent = el.maxLength < 0 ? text : text.slice(0, el.maxLength);
+  const typed = { el, text, values: new Set([text, sent]), typing: true };
+  // Ввод кода пароль не вытесняет.
+  if (kind === 'password') window.ccfzfTyped = typed;
+  ccfzfGuardSubmit(typed, origins);
   // `execCommand` пишет только в этот документ и даёт странице те же события, что набор.
   const filled = document.execCommand('insertText', false, text);
-  // Что легло в поле: `maxlength` мог обрезать. Ввод кода пароль не вытесняет.
-  if (kind === 'password') window.ccfzfTyped = { el, value: el.value };
+  // Что легло в поле; страница могла переписать набранное по-своему.
+  typed.values.add(el.value);
+  typed.values.delete('');
+  typed.typing = false;
   return filled ? 'filled' : 'gone';
 }
 
@@ -64,15 +71,19 @@ function ccfzfRefocus() {
 }
 
 // После неудачного входа, в мире ввода пароля: убрать набранное этой попыткой - и
-// из того поля, и из пересозданных скриптом страницы. Событие `input` - чтобы
-// скрипт страницы не вернул пароль в поле.
+// из того поля, и из пересозданных скриптом страницы. Обрезанный пароль короток и
+// может совпасть с чужим значением, поэтому он ищется только в своём поле, в полях
+// паролей и в тёзках по `id` или `name`. Событие `input` - чтобы скрипт страницы
+// не вернул пароль в поле.
 function ccfzfClear() {
   const typed = window.ccfzfTyped;
-  if (!typed || !typed.value) return;
-  for (const el of new Set([typed.el, ...document.querySelectorAll('input')])) {
-    if (el.value !== typed.value) continue;
-    el.value = '';
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+  if (!typed) return;
+  const { el, text, values } = typed;
+  const replaces = (input) => input === el || input.type === 'password' || (el.id !== '' && input.id === el.id) || (el.name !== '' && input.name === el.name);
+  for (const input of new Set([el, ...document.querySelectorAll('input')])) {
+    if (input.value !== text && !(values.has(input.value) && replaces(input))) continue;
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   }
 }
 
@@ -88,12 +99,13 @@ function ccfzfSendsHere(form, submitter, origins) {
 // всё, кроме POST на свой адрес, положило бы введённое в адрес или унесло бы к
 // чужим. Отмена - на захвате: обработчик страницы с `stopPropagation` до всплытия
 // не допустил бы. Скрипт страницы, который шлёт форму сам, отмена не трогает.
-function ccfzfGuardSubmit(el, text, origins) {
+function ccfzfGuardSubmit(typed, origins) {
   addEventListener('submit', (event) => {
     // Смотрится то, что в отправляемой форме сейчас: страница может перенести
     // поле или пересоздать форму. Прочие формы - дело человека.
+    // Во время ввода значение своего поля ещё неизвестно: страница могла его переписать.
     const carries = [...document.querySelectorAll('input, textarea')].some(
-      (input) => input.form === event.target && (input === el || (input.value !== '' && (input.value === text || input.value === el.value))),
+      (input) => input.form === event.target && input.value !== '' && (typed.values.has(input.value) || (typed.typing && input === typed.el)),
     );
     if (!carries) return;
     // Негодное значение (`post ` с пробелом, пустое) браузер читает как GET.

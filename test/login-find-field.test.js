@@ -224,7 +224,7 @@ test('only what this attempt typed is cleared, cut short by the page or not', as
   assert.strictEqual(await fill('password', 's3cret'), 'filled');
   assert.strictEqual(await value('typed'), 's3cr');
   // Скрипт страницы пересоздал поле с тем же значением.
-  await page.run('document.body.insertAdjacentHTML("beforeend", `<input id="again" type="text" value="s3cr">`)');
+  await page.run('document.body.insertAdjacentHTML("beforeend", `<input id="again" type="password" value="s3cr">`)');
   await page.run('ccfzfClear()');
   assert.deepStrictEqual([await value('typed'), await value('again'), await value('mine')], ['', '', 'own']);
 });
@@ -266,4 +266,30 @@ test('the password is still cleared after the code was typed', async () => {
   await fill('code', '123456');
   await page.run('ccfzfClear()');
   assert.strictEqual(await value('pass'), '');
+});
+
+test('a field rebuilt from the input handler is cleared too', async () => {
+  await page.show('<form><input id="pass" type="password" maxlength="4"></form>');
+  await page.main('document.getElementById("pass").addEventListener("input", (e) => { const el = e.target; el.insertAdjacentHTML("afterend", `<input id="copy" type="password" value="${el.value}">`); el.value = ""; }, { once: true })');
+  await find(['password']);
+  await fill('password', 's3cret');
+  await page.run('ccfzfClear()');
+  assert.strictEqual(await value('copy'), '');
+});
+
+test('a password cut to one letter clears no field of the page', async () => {
+  await page.show('<form><input id="pass" type="password" maxlength="1"><input id="mine" type="text" value="s"><input id="flag" type="hidden" value="s"></form>');
+  await find(['password']);
+  await fill('password', 's3cret');
+  await page.run('ccfzfClear()');
+  assert.deepStrictEqual([await value('pass'), await value('mine'), await value('flag')], ['', 's', 's']);
+});
+
+test('the field reused by the page after the sign-in is not guarded', async () => {
+  await page.show('<form method="post"><input id="pass" type="password"></form>');
+  await find(['password']);
+  await fill('password', 's3cret');
+  await page.run('document.body.innerHTML = "<form id=later></form>"; later.append(window.ccfzfField); ccfzfField.type = "search"; ccfzfField.value = "query"');
+  await page.run('window.stopped = null; addEventListener("submit", (e) => { window.stopped = e.defaultPrevented; e.preventDefault(); }, true); later.requestSubmit()');
+  assert.strictEqual(await page.run('window.stopped'), false);
 });
