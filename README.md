@@ -432,8 +432,9 @@ and a session opens in the terminal of your choice.
   `claude-wt login <service> --reason "<why>"`, and the picker shows a window
   with the service, the address of the Chrome tab, the session and its reason.
   **Sign in** asks Windows Hello; the picker then takes the entry from Bitwarden
-  and fills the form in Chrome itself. The agent only learns how it ended, never
-  the password. Needs windows11-manager, the official `bw`, Chrome with remote
+  and fills the form in Chrome itself; an entry without a password types the
+  login only, and you confirm on the phone. The agent only learns how it ended,
+  never the password. Needs windows11-manager, the official `bw`, Chrome with remote
   debugging on port 9222 and `logins.yaml`:
   [Sign-in for agents](docs/configuration.md#sign-in-for-agents).
 - **Configurable without editing files** — a settings window for hotkeys,

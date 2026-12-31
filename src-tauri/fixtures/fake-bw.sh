@@ -25,6 +25,8 @@ case "$*" in
       *00000000-0000-0000-0000-000000000001*) echo '{"object":"item","login":{"username":"demo","password":"site-pw","totp":"JBSW Y3DP EHPK 3PXP"}}' ;;
       *00000000-0000-0000-0000-000000000002*) echo '{"object":"item","login":{"username":"demo","password":"site-pw","totp":null}}' ;;
       *00000000-0000-0000-0000-000000000003*) echo '{"object":"item","notes":"site-pw"}' ;;
+      *00000000-0000-0000-0000-000000000004*) echo '{"object":"item","login":{"username":"demo","password":null,"totp":null}}' ;;
+      *00000000-0000-0000-0000-000000000005*) echo '{"object":"item","login":{"username":"demo","password":""}}' ;;
       *) echo 'Not found.' >&2; exit 1 ;;
     esac ;;
   *) echo "unknown command" >&2; exit 2 ;;

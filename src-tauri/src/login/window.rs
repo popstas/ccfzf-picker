@@ -633,7 +633,7 @@ mod tests {
             match &self.item {
                 Some(VaultError::Locked) => Err(VaultError::Locked),
                 Some(_) => Err(VaultError::NoItem),
-                None => Ok(Credential { username: Secret::new("demo-user".into()), password: Secret::new("s3cret-pw".into()), totp: None }),
+                None => Ok(Credential { username: Secret::new("demo-user".into()), password: Some(Secret::new("s3cret-pw".into())), totp: None }),
             }
         }
 

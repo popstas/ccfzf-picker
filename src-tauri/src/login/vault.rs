@@ -169,9 +169,9 @@ pub(crate) fn item(session: &Session, id: &str) -> Result<Credential, VaultError
     let field = |name: &str| {
         item["login"][name].as_str().filter(|v| !v.is_empty()).map(|v| Secret::new(v.to_string()))
     };
-    match (field("username"), field("password")) {
-        (Some(username), Some(password)) => Ok(Credential { username, password, totp: field("totp") }),
-        _ => Err(VaultError::Failed("the vault item has no login or password".into())),
+    match field("username") {
+        Some(username) => Ok(Credential { username, password: field("password"), totp: field("totp") }),
+        None => Err(VaultError::Failed("the vault item has no login".into())),
     }
 }
 
@@ -262,9 +262,21 @@ mod tests {
         let session = bw.unlock("master-pw").unwrap();
         let cred = item(&session, ITEM).unwrap();
         assert_eq!(cred.username.expose(), "demo");
-        assert_eq!(cred.password.expose(), "site-pw");
+        assert_eq!(cred.password.map(|p| p.expose().to_string()).as_deref(), Some("site-pw"));
         assert_eq!(cred.totp.map(|t| t.expose().to_string()).as_deref(), Some("JBSW Y3DP EHPK 3PXP"));
         assert!(item(&session, "00000000-0000-0000-0000-000000000002").unwrap().totp.is_none());
+    }
+
+    /// Банк с подтверждением на телефоне: в записи только логин.
+    #[test]
+    fn an_item_without_a_password_gives_the_login_alone() {
+        let bw = Fake::new("phone", "locked");
+        let session = bw.unlock("master-pw").unwrap();
+        for id in ["00000000-0000-0000-0000-000000000004", "00000000-0000-0000-0000-000000000005"] {
+            let cred = item(&session, id).expect("запись");
+            assert_eq!(cred.username.expose(), "demo");
+            assert!(cred.password.is_none(), "{id}");
+        }
     }
 
     /// Локальная копия могла устареть, а попытки входа у аккаунта считаны.

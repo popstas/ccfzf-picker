@@ -65,6 +65,7 @@ impl Secret {
 /// Запись из хранилища: логин, пароль и ключ второго фактора.
 pub(crate) struct Credential {
     pub(crate) username: Secret,
-    pub(crate) password: Secret,
+    /// `None` - в записи только логин: вход подтверждает человек на телефоне.
+    pub(crate) password: Option<Secret>,
     pub(crate) totp: Option<Secret>,
 }

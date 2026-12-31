@@ -154,6 +154,45 @@ impl Flow<'_> {
         }
     }
 
+    /// Пароля в записи нет: логин отправлен, вход подтверждает человек на
+    /// телефоне. Больше ничего не вводится. `login` - метка поля логина.
+    fn wait_for_person(&mut self, login: &Value) -> LoginResult {
+        let started = Instant::now();
+        let mut gone_since: Option<Instant> = None;
+        loop {
+            match self.after_login(login) {
+                Ok(None) => return LoginResult::WrongOrigin,
+                Ok(Some(seen)) => match seen.as_str() {
+                    Some("person") => return LoginResult::PhonePending,
+                    Some("login") => gone_since = None,
+                    _ => {
+                        if gone_since.get_or_insert_with(Instant::now).elapsed() >= self.timing.settle {
+                            return LoginResult::SignedIn;
+                        }
+                    }
+                },
+                Err(CallError::Refused) => gone_since = None,
+                Err(CallError::Gone) => return LoginResult::Error,
+            }
+            // Идущий отсчёт «поле пропало» доводится до конца.
+            if gone_since.is_none() && started.elapsed() >= self.timing.challenge {
+                return LoginResult::PhonePending;
+            }
+            std::thread::sleep(self.timing.poll);
+        }
+    }
+
+    /// `ccfzfAfterLogin`; `None` - вкладка на чужом адресе.
+    fn after_login(&mut self, login: &Value) -> Result<Option<Value>, CallError> {
+        let origin = self.page.origin()?;
+        if !self.allowed(&origin) {
+            return Ok(None);
+        }
+        let world = self.page.world()?;
+        self.page.evaluate(world, FIND_FIELD)?;
+        self.page.invoke(world, "ccfzfAfterLogin", std::slice::from_ref(login)).map(Some)
+    }
+
     /// Ввести в найденное поле; `false` - страница изменилась, искать заново.
     fn type_into(&mut self, field: &Field, text: &str) -> Result<bool, LoginResult> {
         let origin = self.page.origin().map_err(|_| LoginResult::Error)?;
@@ -207,7 +246,8 @@ impl Flow<'_> {
             let code;
             let text = match field.kind {
                 "username" => cred.username.expose(),
-                "password" => cred.password.expose(),
+                // Пароля в записи нет - его вводит человек.
+                "password" => cred.password.as_ref().ok_or(LoginResult::PhonePending)?.expose(),
                 _ => {
                     // Ключа нет - код вводит человек.
                     code = self.totp().ok_or(LoginResult::PhonePending)?;
@@ -226,6 +266,11 @@ impl Flow<'_> {
                     // Поле пароля есть, а годного нет - это не форма входа.
                     if !password && field.form {
                         return Err(LoginResult::FormNotFound);
+                    }
+                    // Без пароля в записи неполную форму не отправляем: сайт счёл
+                    // бы это неудачной попыткой.
+                    if cred.password.is_none() && self.page.invoke(field.world, "ccfzfAsked", &[]).map_err(|_| LoginResult::Error)? == Value::Bool(true) {
+                        return Err(LoginResult::PhonePending);
                     }
                     password
                 }
@@ -246,9 +291,17 @@ impl Flow<'_> {
                     std::thread::sleep(self.timing.poll);
                     continue;
                 }
+                // До Enter: после него прежней страницы может уже не быть.
+                let alone = match cred.password {
+                    Some(_) => None,
+                    None => Some(self.page.invoke(field.world, "ccfzfMark", &[]).map_err(|_| LoginResult::Error)?),
+                };
                 self.page.press_enter().map_err(|_| LoginResult::Error)?;
                 // Прежняя страница ещё на месте: дать ей начать переход.
                 std::thread::sleep(self.timing.poll);
+                if let Some(login) = alone {
+                    return Err(self.wait_for_person(&login));
+                }
             }
         }
         Err(LoginResult::Error)
@@ -276,13 +329,88 @@ mod tests {
     fn cred(password: &str, totp: Option<&str>) -> Credential {
         Credential {
             username: Secret::new("demo@example.com".into()),
-            password: Secret::new(password.into()),
+            password: Some(Secret::new(password.into())),
             totp: totp.map(|t| Secret::new(t.into())),
         }
     }
 
     fn allow(web: &Web) -> Site {
         Site { title: "Demo admin".into(), item: String::new(), origins: vec![web.origin.clone()] }
+    }
+
+    fn login_only() -> Credential {
+        Credential { password: None, ..cred("", None) }
+    }
+
+    /// Запись без пароля: страница с одним полем логина, вход подтверждает телефон.
+    #[test]
+    fn an_entry_without_a_password_sends_the_login_once_and_waits_for_the_phone() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/bank-ok", login_only(), false), LoginResult::SignedIn);
+        assert_eq!(web.posts(), [format!("/bank-ok j_username={EMAIL}&j_password=")]);
+        assert!(web.requests().contains(&"GET /bank-home".to_string()));
+    }
+
+    #[test]
+    fn a_login_nobody_confirms_is_phone_pending() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/bank", login_only(), false), LoginResult::PhonePending);
+        assert_eq!(web.posts().len(), 1, "{:?}", web.posts());
+    }
+
+    /// Пароля или кода ждать незачем: дальше человек, ответ сразу.
+    #[test]
+    fn a_password_asked_after_the_login_is_left_to_the_person() {
+        for path in ["/two", "/bank-otp"] {
+            let web = Web::start();
+            let browser = Browser::start();
+            browser.open(&web.url(path));
+            let site = allow(&web);
+            let tab = find_tab_at(browser.port, &site.origins).expect("вкладка");
+            let started = Instant::now();
+            let timing = Timing { challenge: Duration::from_secs(60), ..timing() };
+            assert_eq!(sign_in_at(browser.port, &timing, "", &site, &login_only(), &tab.id), LoginResult::PhonePending, "{path}");
+            assert!(started.elapsed() < Duration::from_secs(30), "{path}");
+            assert_eq!(web.posts().len(), 1, "{path}: {:?}", web.posts());
+        }
+    }
+
+    /// Пароль на странице уже есть: пустую форму сайт счёл бы неудачной попыткой.
+    #[test]
+    fn a_form_that_already_asks_the_password_is_not_sent_without_one() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/one", login_only(), false), LoginResult::PhonePending);
+        assert!(web.posts().is_empty(), "{:?}", web.posts());
+    }
+
+    #[test]
+    fn a_login_field_rebuilt_under_another_id_is_not_a_sign_in() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/bank-rebuilt", login_only(), false), LoginResult::PhonePending);
+        assert_eq!(web.posts().len(), 1, "{:?}", web.posts());
+    }
+
+    #[test]
+    fn a_form_that_already_asks_a_code_is_not_sent_either() {
+        for path in ["/bank-code", "/bank-code-locked"] {
+            let web = Web::start();
+            assert_eq!(run(&web, path, login_only(), false), LoginResult::PhonePending, "{path}");
+            assert!(web.posts().is_empty(), "{path}: {:?}", web.posts());
+        }
+    }
+
+    #[test]
+    fn another_field_of_the_account_page_is_not_the_login_field() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/bank-nameless", login_only(), false), LoginResult::SignedIn);
+    }
+
+    #[test]
+    fn a_confirmation_that_leads_to_another_address_is_a_wrong_origin() {
+        let away = Web::start();
+        let web = Web::with_other(&away.origin);
+        assert_eq!(run(&web, "/bank-away", login_only(), false), LoginResult::WrongOrigin);
+        assert_eq!(web.posts().len(), 1, "{:?}", web.posts());
     }
 
     /// Открыть `path` и войти; `challenge` - сайт с подтверждением на телефоне.

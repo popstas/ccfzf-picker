@@ -166,6 +166,14 @@ must be exactly
 code of the second factor when the entry has an authenticator key (the picker
 computes the code itself, no Bitwarden Premium needed).
 
+An entry without a password is for a site that asks for the login only and then
+a confirmation on the phone. The picker types the login, presses `Enter` once
+and types nothing more: it is `signed_in` when the login field goes away on a
+listed address, and `phone_pending` when the field is still there after two
+minutes or the page asks for a password or a code. If the password field is
+there next to the login from the start, nothing is submitted. An entry without a
+login is an error.
+
 The master password of that account is typed in the request window once after
 the picker starts and is kept in memory only. `bw` runs with its own data folder,
 `%APPDATA%\ccfzf-picker\bw`, and gets the password and the session key through
@@ -178,7 +186,7 @@ The agent gets one of these:
 
 | Result | Meaning |
 |---|---|
-| `signed_in` | the form went away after the password |
+| `signed_in` | the form went away after the password; without a password - the login field went away |
 | `denied` | **Deny**, `Esc`, the window closed, Windows Hello cancelled or not available |
 | `unknown_service` | the name is not in `logins.yaml` |
 | `no_tab` / `several_tabs` | Chrome must have exactly one tab on the listed address |
