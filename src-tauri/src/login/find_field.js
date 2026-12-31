@@ -83,7 +83,8 @@ function ccfzfMark() {
 function ccfzfAfterLogin([id, name]) {
   const inputs = [...document.querySelectorAll('input')];
   if (inputs.some((el) => ccfzfShown(el) && ['password', 'code'].includes(ccfzfKind(el)))) return 'person';
-  const same = (el) => (id || name ? (id !== '' && el.id === id) || (name !== '' && el.getAttribute('name') === name) : ccfzfKind(el) === 'username');
+  // Без `name` страница вправе пересоздать поле с новым `id` - тогда по виду.
+  const same = (el) => (id !== '' && el.id === id) || (name !== '' ? el.getAttribute('name') === name : ccfzfKind(el) === 'username') || (el.getAttribute('autocomplete') || '').includes('username');
   return inputs.some((el) => same(el) && ccfzfDrawn(el)) ? 'login' : null;
 }
 

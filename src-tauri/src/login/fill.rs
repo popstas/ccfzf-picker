@@ -261,15 +261,17 @@ impl Flow<'_> {
             let same_page = match field.kind {
                 "username" => {
                     self.username = true;
-                    let (_, found) = self.find(&["password"]).map_err(|_| LoginResult::Error)?;
+                    // Без пароля в записи и поле кода - уже не для пикера.
+                    let ahead: &[&str] = if cred.password.is_some() { &["password"] } else { &["password", "code"] };
+                    let (_, found) = self.find(ahead).map_err(|_| LoginResult::Error)?;
+                    // Неполную форму не отправляем: сайт счёл бы это неудачной попыткой.
+                    if cred.password.is_none() && !found["field"].is_null() {
+                        return Err(LoginResult::PhonePending);
+                    }
                     let password = found["field"] == "password";
                     // Поле пароля есть, а годного нет - это не форма входа.
                     if !password && field.form {
                         return Err(LoginResult::FormNotFound);
-                    }
-                    // Страница уже просит пароль, а его нет: пустую форму не отправляем.
-                    if password && cred.password.is_none() {
-                        return Err(LoginResult::PhonePending);
                     }
                     password
                 }
@@ -379,6 +381,20 @@ mod tests {
     fn a_form_that_already_asks_the_password_is_not_sent_without_one() {
         let web = Web::start();
         assert_eq!(run(&web, "/one", login_only(), false), LoginResult::PhonePending);
+        assert!(web.posts().is_empty(), "{:?}", web.posts());
+    }
+
+    #[test]
+    fn a_login_field_rebuilt_under_another_id_is_not_a_sign_in() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/bank-rebuilt", login_only(), false), LoginResult::PhonePending);
+        assert_eq!(web.posts().len(), 1, "{:?}", web.posts());
+    }
+
+    #[test]
+    fn a_form_that_already_asks_a_code_is_not_sent_either() {
+        let web = Web::start();
+        assert_eq!(run(&web, "/bank-code", login_only(), false), LoginResult::PhonePending);
         assert!(web.posts().is_empty(), "{:?}", web.posts());
     }
 

@@ -195,6 +195,14 @@ setTimeout(() => { f.style.display = ''; e.textContent = 'Wrong password'; }, 15
             "<script>setTimeout(() => { modal.remove(); back.removeAttribute('aria-hidden'); back.lastElementChild.style.display = ''; }, 300)</script>",
         ))),
         ("POST", "/bank-away") => ok(bank("/bank-away", Some(&format!("<script>setTimeout(() => location = '{other}/home', 1200)</script>")))),
+        // Отказ без перехода: поле пересоздано с новым `id`, имени у него нет.
+        ("GET", "/bank-rebuilt") => ok(page(
+            r#"<input type="text" id="user-1"><p id="e"></p><script>document.addEventListener('keypress', async (event) => { if (event.which !== 13) return;
+await fetch('/bank-check', { method: 'POST', body: event.target.value }); event.target.outerHTML = '<input type="text" id="user-2">'; e.textContent = 'Unknown user'; });</script>"#,
+        )),
+        ("POST", "/bank-check") => ok("no".into()),
+        // Поле кода рядом с логином уже есть: без кода отправлять нечего.
+        ("GET", "/bank-code") => ok(bank("/bank-code", None).replace(r#"<div id="back">"#, r#"<div id="back"><input name="otp_code">"#)),
         // В кабинете есть своё поле «телефон» - это не поле входа.
         ("GET", "/bank-home") => ok(page(r#"<h1>Account</h1><input name="phone" placeholder="Phone number">"#)),
         _ => (404, String::new(), page("no such page")),
