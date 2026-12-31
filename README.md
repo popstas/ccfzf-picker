@@ -428,6 +428,14 @@ and a session opens in the terminal of your choice.
   more collapsed panels at the bottom of a column share one `⋯` line.
   `Alt+←/→` changes its width and `Alt+↑/↓` its height; the size is remembered.
   Answers mode keeps its own size, changed by the same keys.
+- **Sign-in for agents** (Windows) — an agent asks with
+  `claude-wt login <service> --reason "<why>"`, and the picker shows a window
+  with the service, the address of the Chrome tab, the session and its reason.
+  **Sign in** asks Windows Hello; the picker then takes the entry from Bitwarden
+  and fills the form in Chrome itself. The agent only learns how it ended, never
+  the password. Needs windows11-manager, the official `bw`, Chrome with remote
+  debugging on port 9222 and `logins.yaml`:
+  [Sign-in for agents](docs/configuration.md#sign-in-for-agents).
 - **Configurable without editing files** — a settings window for hotkeys,
   columns, panel layout and window size.
 - **Works with the window closed** — background polling keeps the list ready and
@@ -470,7 +478,7 @@ flowchart TB
 | **ccfzf-picker** | always | The session list of this machine (`localSource: true`), search and modes, the projects panel, status circles, the prompt-cache timer, Enter to resume in a terminal or in Claude Desktop, `^O` to open the folder in an editor, the `^K` menu, wide mode, the settings window. The bundled aggregator needs `bash` and `python3` on Linux and macOS, `python` on `PATH` on Windows. |
 | **[ccfzf]** on another machine | the agents run elsewhere | That machine's sessions, read over ssh (`sshHost`); there it is also an fzf picker in the terminal. One remote machine, merged with this one's list. `*words` searches the text of its Claude sessions. |
 | **Agent hooks** (part of ccfzf) | you want more than the status | The last prompt and the agent's last reply under each row, context used, cost, the permission request a session waits on, the PR link, a session kept live across `/clear`. They need `bash` and `jq`, so not on native Windows. Without hooks the status, the agent's question, the cache timer and the compaction mark still come — read from the transcript tail. |
-| **[windows11-manager]** | Windows | Terminal windows bound to sessions: the window letter in the row, Enter raises the open window instead of starting a second one, sessions open in their Windows Terminal profile, per-project hotkeys, layout snapshots that restore, tile / cascade / group layouts, seen and unread marks shared with the tracker and the taskbar button, taskbar buttons of dimmed sessions hidden by the `hide dimmed windows` checkbox, and the WezTerm bell sound its `wezterm.lua` plays, muted from the picker's status line for every session or only for child sessions. Its file reaches the aggregator through a shared folder; it talks to the picker over http. |
+| **[windows11-manager]** | Windows | Terminal windows bound to sessions: the window letter in the row, Enter raises the open window instead of starting a second one, sessions open in their Windows Terminal profile, per-project hotkeys, layout snapshots that restore, tile / cascade / group layouts, seen and unread marks shared with the tracker and the taskbar button, taskbar buttons of dimmed sessions hidden by the `hide dimmed windows` checkbox, and the WezTerm bell sound its `wezterm.lua` plays, muted from the picker's status line for every session or only for child sessions, and agent sign-in requests delivered to the picker. Its file reaches the aggregator through a shared folder; it talks to the picker over http. |
 | **[macos-windows-manager]** | macOS | Terminal windows bound to sessions, tile and cascade layouts, layout snapshots (the picker restores them itself, session by session). Its file reaches the aggregator over ssh, and the bundled one as well. The picker asks it over http to raise a window on Enter and to tile; with a tracker that announces no http address it still binds windows, and lays them out from its tray menu. |
 | **Home Assistant + openHASP** | a wall panel | Sessions as rows on a touch panel; a tap raises the session's window. Published by windows11-manager. |
 

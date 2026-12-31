@@ -303,6 +303,12 @@ The [Messages window](interface.md#messages-window) has no tab here either.
 - The envelopes in the list have their settings on the **Columns** tab.
 - Its key in the list, `Ctrl+Shift+M`, is not configurable.
 
+## Sign-in request window
+
+No tab here: the sites are listed in
+[`logins.yaml`](configuration.md#sign-in-for-agents), which the picker reads on
+each request.
+
 ## Task window
 
 The **Task window** tab sets up the [task window](interface.md#task-window).

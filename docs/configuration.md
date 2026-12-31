@@ -125,6 +125,68 @@ Answer header (configured on the **Columns** tab):
 Each key is normalized independently: an invalid value falls back to its own
 default. Changes apply immediately without a restart.
 
+## Sign-in for agents
+
+Windows only. An agent asks for a sign-in with
+`claude-wt login <service> --reason "<why>"`; the request comes to the picker
+through windows11-manager, and the picker shows the
+[request window](interface.md#sign-in-request-window). The password never goes
+to the agent.
+
+It needs, on the machine with the picker:
+
+- windows11-manager with sign-in requests;
+- Windows Hello (face or PIN);
+- the official Bitwarden CLI `bw`, and a **separate Bitwarden account** that
+  holds only the entries of the sites below, without two-step login - the picker
+  cannot answer its prompt;
+- Chrome with remote debugging on `127.0.0.1:9222`;
+- `~/.config/ccfzf-picker/logins.yaml`:
+
+```yaml
+server: https://vault.example.com
+email: agent-logins@example.com
+bw: bw.exe                   # or its full path
+sites:
+  demo-admin:                # the name the agent asks for: one word
+    title: Demo admin        # shown in the window and in Windows Hello
+    item: 00000000-0000-0000-0000-000000000000   # id of the vault entry
+    origins: ["https://admin.example.com"]       # scheme, host and port only
+```
+
+A name that is not listed is refused. An origin must be exactly
+`https://host[:port]` - no path, no `*`; `http` is allowed for `localhost` and
+`127.0.0.1` only. The login and the password come from the entry, and so does the
+code of the second factor when the entry has an authenticator key (the picker
+computes the code itself, no Bitwarden Premium needed).
+
+The master password of that account is typed in the request window once after
+the picker starts and is kept in memory only. `bw` runs with its own data folder,
+`%APPDATA%\ccfzf-picker\bw`, and gets the password and the session key through
+environment variables.
+
+Each request is one line in `~/.config/ccfzf-picker/login.log`: time, service,
+address, session, result - no reason and no credentials.
+
+The agent gets one of these:
+
+| Result | Meaning |
+|---|---|
+| `signed_in` | the form went away after the password |
+| `denied` | **Deny**, `Esc`, the window closed, Windows Hello cancelled or not available |
+| `unknown_service` | the name is not in `logins.yaml` |
+| `no_tab` / `several_tabs` | Chrome must have exactly one tab on the listed address |
+| `wrong_origin` | the tab is, or went, somewhere else; nothing was typed there |
+| `form_not_found` | no sign-in form on the page (a form inside a frame, or with two password fields, is not filled) |
+| `rejected` | the site did not take the password or the code; the picker does not try again |
+| `phone_pending` | the site waits for the person: a confirmation or a code on the phone |
+| `vault_locked` | the vault did not open |
+| `timeout`, `busy` | from windows11-manager: nobody answered, or too many requests |
+| `error` | the rest; the picker's log says more |
+
+What this does not protect against: an agent that replaces the picker itself,
+and the page after the sign-in, which the agent can use as before.
+
 ## Feature usage log
 
 The picker notes which of its features you use, to tell which ones are never

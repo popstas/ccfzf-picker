@@ -231,6 +231,26 @@ named).
   A lost connection keeps the last letters until their time runs out; an older
   `ccfzf` shows nothing.
 
+## Sign-in request window
+
+Windows only. It opens when an agent asks to sign in
+([what to set up](configuration.md#sign-in-for-agents)) and shows the service,
+the address of the Chrome tab, the session name and the reason - the reason is
+the agent's own text and is marked so.
+
+- **Deny** has the focus; `Enter` on it, `Esc` or the close button refuse.
+- **Sign in** asks Windows Hello. One confirmation is one sign-in: there is no
+  "allow for a while".
+- While the vault is closed (after a restart of the picker), the window also has
+  a master password field; `Enter` in it is **Sign in**. A wrong password can be
+  typed again.
+- After Windows Hello the window closes and the picker fills the form in Chrome:
+  the login, the password, then the code of the second factor if asked, on one
+  page or in several steps. On a Google phone confirmation it waits up to two
+  minutes.
+- One request is shown at a time; an unanswered window goes away after 30
+  minutes, and at once when the agent stops waiting.
+
 ## Search
 
 A single line at the top filters every panel at once. The list opens without it:
