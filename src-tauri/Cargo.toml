@@ -29,6 +29,10 @@ ureq = { version = "2.12.1", default-features = false }
 png = "0.17"
 # Тот же data-URI: base64 руками — двадцать строк и свой тест, крейт дешевле.
 base64 = "0.22"
+# Ключ сессии `bw` на диске (`login/sealed.rs`): AES-256-GCM под SHA-256
+# подписи ключа Windows Hello. `zeroize` - ключ шифра стирается из памяти.
+aes-gcm = { version = "0.10", features = ["zeroize"] }
+sha2 = "0.10"
 # HMAC-SHA1 для кода второго фактора при входе на сайт (`login/totp.rs`).
 sha1 = "0.10"
 # Протокол отладки Chrome при входе на сайт (`login/cdp.rs`): только
