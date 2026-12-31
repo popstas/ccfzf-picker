@@ -5523,6 +5523,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function answersPaged(frame) {
     if (!answersLog?.items || answersLog.id !== frame?.id) return frame;
     if (window.AnswersLog.isTail(frame)) answersLog.live = frame;
+    else if (frame.closed) answersLog.live ||= window.AnswersLog.closedTail(answersLog.items);
     return window.AnswersLog.withPages(frame, answersPages());
   }
 
