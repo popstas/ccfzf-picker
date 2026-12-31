@@ -149,7 +149,7 @@ trait World {
     fn hello(&self, message: &str) -> bool;
     fn reopen(&self, logins: &config::Logins) -> Reopened<Self::Session>;
     fn key(&self, session: &Self::Session) -> Secret;
-    fn keep(&self, logins: &config::Logins, key: Secret);
+    fn keep(&self, logins: &config::Logins, key: Secret, withdrawn: &dyn Fn() -> bool);
     fn forget(&self);
     fn item(&self, session: &Self::Session, id: &str) -> Result<Credential, VaultError>;
     fn sign_in(&self, site: &Site, cred: &Credential, tab: &TabId) -> LoginResult;
@@ -197,7 +197,7 @@ fn gate<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &config:
         return Gate::Refused(LoginResult::Denied);
     }
     if let Some(key) = fresh.filter(|_| !withdrawn()) {
-        world.keep(logins, key);
+        world.keep(logins, key, withdrawn);
     }
     Gate::Passed
 }
@@ -216,6 +216,10 @@ fn reopen<W: World>(world: &W, vault: &Mutex<Option<W::Session>>, logins: &confi
         }
         Reopened::Denied => Gate::Refused(LoginResult::Denied),
         Reopened::Gone => {
+            // Пока ждали Hello, файл мог переписать следующий запрос.
+            if withdrawn() {
+                return Gate::Refused(LoginResult::Denied);
+            }
             world.forget();
             Gate::Retry("enter the master password".into())
         }
@@ -329,7 +333,7 @@ fn reopen_file<S>(
 }
 
 /// Сохранить ключ сессии под подписью Hello; не вышло - файла нет.
-fn keep_file(file: &Path, logins: &config::Logins, key: Secret, sign: impl FnOnce(&[u8; 32]) -> hello::Signed) {
+fn keep_file(file: &Path, logins: &config::Logins, key: Secret, sign: impl FnOnce(&[u8; 32]) -> hello::Signed, withdrawn: &dyn Fn() -> bool) {
     // Прежний файл уже негоден: вместе с подписью заменяется и ключ Hello.
     sealed::erase(file);
     let challenge = sealed::challenge();
@@ -337,6 +341,10 @@ fn keep_file(file: &Path, logins: &config::Logins, key: Secret, sign: impl FnOnc
         ccfzf_log!("login: the vault key is not saved: Windows Hello gave no signature");
         return;
     };
+    // Запрос сняли, пока человек отвечал: отменённое ничего не сохраняет.
+    if withdrawn() {
+        return;
+    }
     let saved = sealed::seal(logins, challenge, &signature.0, &key).and_then(|sealed| sealed.save(file));
     if let Err(e) = saved {
         ccfzf_log!("login: the vault key is not saved: {e}");
@@ -374,9 +382,9 @@ impl World for Real {
         session.key()
     }
 
-    fn keep(&self, logins: &config::Logins, key: Secret) {
+    fn keep(&self, logins: &config::Logins, key: Secret, withdrawn: &dyn Fn() -> bool) {
         if let Some(file) = &self.key_file {
-            keep_file(file, logins, key, |challenge| hello::create_and_sign(self.hwnd, challenge));
+            keep_file(file, logins, key, |challenge| hello::create_and_sign(self.hwnd, challenge), withdrawn);
         }
     }
 
@@ -791,7 +799,7 @@ mod tests {
             Secret::new("session-key".into())
         }
 
-        fn keep(&self, _: &config::Logins, key: Secret) {
+        fn keep(&self, _: &config::Logins, key: Secret, _: &dyn Fn() -> bool) {
             self.called.borrow_mut().push("keep");
             self.assert_vault_free();
             assert_eq!(key.expose(), "session-key");
@@ -914,6 +922,15 @@ mod tests {
             assert_eq!(*fake.called.borrow(), ["reopen"], "{saved:?}");
             assert!(lock(&session).is_none());
         }
+    }
+
+    /// Пока ждали Hello, следующий запрос мог уже сохранить новый ключ.
+    #[test]
+    fn a_withdrawn_request_erases_no_saved_key() {
+        let fake = Fake::default();
+        let got = gate(&fake, &Mutex::new(None), &logins(), None, "Sign in to Demo admin", &|| true);
+        assert_eq!(got, Gate::Refused(LoginResult::Denied));
+        assert_eq!(*fake.called.borrow(), ["reopen"]);
     }
 
     /// Ключ сессии сохраняется только после мастер-пароля и подтверждения.
@@ -1098,7 +1115,7 @@ mod tests {
     }
 
     fn keep(dir: &KeyDir) {
-        keep_file(&dir.file(), &logins(), Secret::new("session-key".into()), |c| yes(c, false));
+        keep_file(&dir.file(), &logins(), Secret::new("session-key".into()), |c| yes(c, false), &|| false);
     }
 
     fn reopen(dir: &KeyDir, logins: &config::Logins, sign: impl FnOnce(&[u8; 32]) -> hello::Signed) -> Reopened<String> {
@@ -1148,9 +1165,21 @@ mod tests {
         for refusal in [|| hello::Signed::Denied, || hello::Signed::NoKey] {
             keep(&dir);
             assert!(dir.file().exists());
-            keep_file(&dir.file(), &logins(), Secret::new("session-key".into()), |_| refusal());
+            keep_file(&dir.file(), &logins(), Secret::new("session-key".into()), |_| refusal(), &|| false);
             assert!(!dir.file().exists());
         }
+    }
+
+    #[test]
+    fn a_request_withdrawn_while_the_key_was_made_saves_nothing() {
+        let dir = KeyDir::new("late");
+        let signed = std::cell::Cell::new(false);
+        let sign = |c: &[u8; 32]| {
+            signed.set(true);
+            yes(c, false)
+        };
+        keep_file(&dir.file(), &logins(), Secret::new("session-key".into()), sign, &|| signed.get());
+        assert!(signed.get() && !dir.file().exists());
     }
 
     #[test]
