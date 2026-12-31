@@ -42,7 +42,7 @@ pub(crate) fn sign_in_at(port: u16, timing: &Timing, challenge: &str, site: &Sit
     };
     // Человеку видно, что происходит; отказ не мешает вводу.
     let _ = page.call("Page.bringToFront", json!({}));
-    let mut flow = Flow { page, timing, challenge, site, cred, username: false, password: false, code: false };
+    let mut flow = Flow { page, timing, challenge, site, cred, username: false, password: false, code: false, secret_world: None };
     let result = flow.run().unwrap_or_else(|result| result);
     if result != LoginResult::SignedIn && flow.password {
         flow.clear();
@@ -60,6 +60,8 @@ struct Flow<'a> {
     username: bool,
     password: bool,
     code: bool,
+    /// Мир страницы, в котором вводили пароль.
+    secret_world: Option<i64>,
 }
 
 /// Поле, в которое пора вводить, и мир страницы, где оно найдено.
@@ -158,6 +160,9 @@ impl Flow<'_> {
         if !self.allowed(&origin) {
             return Err(LoginResult::WrongOrigin);
         }
+        if field.kind == "password" {
+            self.secret_world = Some(field.world);
+        }
         // Проверки и ввод - одним вызовом в странице; адрес из Chrome сверен выше.
         let args = [json!(field.kind), json!(text), json!(self.site.origins)];
         match self.page.invoke(field.world, "ccfzfFill", &args) {
@@ -188,10 +193,9 @@ impl Flow<'_> {
         if !self.page.origin().is_ok_and(|origin| self.allowed(&origin)) {
             return;
         }
-        let Ok(world) = self.page.world() else { return };
-        if self.page.evaluate(world, FIND_FIELD).is_ok() {
-            let _ = self.page.invoke(world, "ccfzfClear", &[json!(self.cred.password.expose())]);
-        }
+        let Some(world) = self.secret_world else { return };
+        // Набранное помнит мир, где вводили; документ сменился - мира нет, и пароля в нём тоже.
+        let _ = self.page.invoke(world, "ccfzfClear", &[]);
     }
 
     /// Всегда `Err`: итогом кончается любой путь.

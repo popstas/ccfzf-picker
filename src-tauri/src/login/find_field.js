@@ -9,13 +9,13 @@ function ccfzfFindField(want) {
   const form = passwords.length > 0;
   // Рядом с паролем логин и код берутся только из его формы: выше по странице
   // может стоять подписка на рассылку.
-  const own = passwords.length === 1 ? passwords[0].form : null;
+  const password = passwords.length === 1 ? passwords[0] : null;
   for (const kind of want) {
     // Два поля пароля - регистрация или смена пароля, а не вход.
     if (kind === 'password' && passwords.length !== 1) continue;
-    let fit = inputs.filter((el) => !el.disabled && !el.readOnly && ccfzfKind(el) === kind && (kind === 'password' || !own || el.form === own));
+    let fit = inputs.filter((el) => !el.disabled && !el.readOnly && ccfzfKind(el) === kind && (kind === 'password' || !password || el.form === password.form));
     // Без формы пароля два логина не различить - кроме названного самой страницей.
-    if (kind === 'username' && !own && fit.length > 1) {
+    if (kind === 'username' && !password?.form && fit.length > 1) {
       const named = fit.filter((el) => (el.getAttribute('autocomplete') || '').includes('username'));
       fit = named.length === 1 ? named : [];
     }
@@ -46,9 +46,13 @@ function ccfzfFill(kind, text, origins) {
   el.focus();
   el.select();
   if (document.activeElement !== el) return 'gone';
-  if (el.form) ccfzfGuardSubmit(el.form, origins);
+  // До ввода: страница может отправить форму прямо из обработчика `input`.
+  ccfzfGuardSubmit(el, text, origins);
   // `execCommand` пишет только в этот документ и даёт странице те же события, что набор.
-  return document.execCommand('insertText', false, text) ? 'filled' : 'gone';
+  const filled = document.execCommand('insertText', false, text);
+  // Что легло в поле: `maxlength` мог обрезать. Ввод кода пароль не вытесняет.
+  if (kind === 'password') window.ccfzfTyped = { el, value: el.value };
+  return filled ? 'filled' : 'gone';
 }
 
 // Enter уходит туда, где фокус: перед ним фокус возвращается на заполненное поле.
@@ -59,11 +63,14 @@ function ccfzfRefocus() {
   return document.activeElement === el;
 }
 
-// После неудачного входа: убрать введённое этой попыткой, чужого не трогать.
-// Событие `input` - чтобы и скрипт страницы не вернул пароль в поле.
-function ccfzfClear(text) {
-  for (const el of document.querySelectorAll('input')) {
-    if (el.value !== text) continue;
+// После неудачного входа, в мире ввода пароля: убрать набранное этой попыткой - и
+// из того поля, и из пересозданных скриптом страницы. Событие `input` - чтобы
+// скрипт страницы не вернул пароль в поле.
+function ccfzfClear() {
+  const typed = window.ccfzfTyped;
+  if (!typed || !typed.value) return;
+  for (const el of new Set([typed.el, ...document.querySelectorAll('input')])) {
+    if (el.value !== typed.value) continue;
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
@@ -81,10 +88,14 @@ function ccfzfSendsHere(form, submitter, origins) {
 // всё, кроме POST на свой адрес, положило бы введённое в адрес или унесло бы к
 // чужим. Отмена - на захвате: обработчик страницы с `stopPropagation` до всплытия
 // не допустил бы. Скрипт страницы, который шлёт форму сам, отмена не трогает.
-function ccfzfGuardSubmit(form, origins) {
+function ccfzfGuardSubmit(el, text, origins) {
   addEventListener('submit', (event) => {
-    // Прочие формы страницы - дело человека: поиск после входа должен работать.
-    if (event.target !== form) return;
+    // Смотрится то, что в отправляемой форме сейчас: страница может перенести
+    // поле или пересоздать форму. Прочие формы - дело человека.
+    const carries = [...document.querySelectorAll('input, textarea')].some(
+      (input) => input.form === event.target && (input === el || (input.value !== '' && (input.value === text || input.value === el.value))),
+    );
+    if (!carries) return;
     // Негодное значение (`post ` с пробелом, пустое) браузер читает как GET.
     const method = (event.submitter?.getAttribute('formmethod') ?? event.target.getAttribute('method') ?? 'get').toLowerCase();
     if (method === 'dialog') return;

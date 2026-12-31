@@ -183,7 +183,7 @@ The agent gets one of these:
 | `unknown_service` | the name is not in `logins.yaml` |
 | `no_tab` / `several_tabs` | Chrome must have exactly one tab on the listed address |
 | `wrong_origin` | the tab is, or went, somewhere else, or its form sends to an address not in `origins`; nothing was typed there |
-| `form_not_found` | no sign-in form on the page (a form inside a frame or with two password fields is not filled, nor a page with two login fields and no password one) |
+| `form_not_found` | no sign-in form on the page (a form inside a frame or with two password fields is not filled, nor a page with two login fields and no password one, unless one of them is marked `autocomplete="username"`) |
 | `rejected` | the site did not take the password or the code; the picker does not try again |
 | `phone_pending` | the site waits for the person: a confirmation or a code on the phone |
 | `vault_locked` | the vault did not open |

@@ -218,8 +218,52 @@ test('other forms of the page are left alone after the sign-in', async () => {
   assert.strictEqual(await page.run('window.stopped'), false);
 });
 
-test('only what this attempt typed is cleared', async () => {
-  await page.show('<input id="typed" type="password" value="s3cret"><input id="shown" type="text" value="s3cret"><input id="mine" type="password" value="own">');
-  await page.run(`${source}\nccfzfClear("s3cret")`);
-  assert.deepStrictEqual([await value('typed'), await value('shown'), await value('mine')], ['', '', 'own']);
+test('only what this attempt typed is cleared, cut short by the page or not', async () => {
+  await page.show('<form><input id="typed" type="password" maxlength="4"></form><input id="mine" type="text" value="own">');
+  await find(['password']);
+  assert.strictEqual(await fill('password', 's3cret'), 'filled');
+  assert.strictEqual(await value('typed'), 's3cr');
+  // Скрипт страницы пересоздал поле с тем же значением.
+  await page.run('document.body.insertAdjacentHTML("beforeend", `<input id="again" type="text" value="s3cr">`)');
+  await page.run('ccfzfClear()');
+  assert.deepStrictEqual([await value('typed'), await value('again'), await value('mine')], ['', '', 'own']);
+});
+
+test('the guard follows the typed value into a rebuilt or another form', async () => {
+  const after = async (change) => {
+    await page.show('<form id="f"><input id="pass" type="password"></form>');
+    await find(['password']);
+    await fill('password', 's3cret');
+    await page.run(change);
+    await page.run('window.stopped = null; addEventListener("submit", (e) => { window.stopped = e.defaultPrevented; e.preventDefault(); }, true); document.querySelector("button").click()');
+    return page.run('window.stopped');
+  };
+  assert.strictEqual(await after('document.body.innerHTML = `<form><input type="password" value="s3cret"><button>go</button></form>`'), true, 'форму пересоздали');
+  assert.strictEqual(await after('document.body.insertAdjacentHTML("beforeend", `<form id="g"><button>go</button></form>`); g.prepend(document.getElementById("pass"))'), true, 'поле перенесли');
+});
+
+test('a form that submits itself while the text is typed is stopped as well', async () => {
+  await page.show('<form oninput="this.requestSubmit()"><input id="pass" type="password"></form>');
+  await page.main('addEventListener("submit", (e) => { window.auto = e.defaultPrevented; e.preventDefault(); })');
+  await find(['password']);
+  await fill('password', 's3cret');
+  assert.strictEqual(await page.main('window.auto'), true);
+});
+
+test('a password outside any form takes no login from a form', async () => {
+  await page.show('<form><input id="news" type="email"></form><input id="pass" type="password">');
+  assert.deepStrictEqual(await find(['username', 'password']), { field: 'password', form: true });
+  await page.show('<form><input id="news" type="email"></form><input id="user" type="email"><input id="pass" type="password">');
+  assert.deepStrictEqual(await find(['username', 'password']), { field: 'username', form: true });
+  assert.strictEqual(await focused(), 'user');
+});
+
+test('the password is still cleared after the code was typed', async () => {
+  await page.show('<form><input id="pass" type="password"><input id="otp" autocomplete="one-time-code"></form>');
+  await find(['password']);
+  await fill('password', 's3cret');
+  await find(['code']);
+  await fill('code', '123456');
+  await page.run('ccfzfClear()');
+  assert.strictEqual(await value('pass'), '');
 });
