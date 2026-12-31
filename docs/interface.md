@@ -1034,6 +1034,14 @@ sessions on the ssh server that have a message to judge.
   host when a Claude Code turn ends; codex and agy statuses appear only from
   Answer.
 
+A session can move on while its question is still open. When it declares, after
+the question, that it waits for someone else (`claude-wt wait set --kind
+external`), a note appears above the questions (above both copies, see below):
+`HH:MM · waiting for: …`, and under it the first two lines of its last reply,
+unless it is working. It appears and goes away by itself, within the ten seconds
+of the next state poll, and changes nothing else: what you picked and typed stays,
+and the answer can still be sent.
+
 When the agent's last message is too long to fit on screen, the questions are
 repeated below it, so you can answer without scrolling back up. A quote in the
 agent's text (lines starting with `>`) is shown with a bar on the left. `http://` and
