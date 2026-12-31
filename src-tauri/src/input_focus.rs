@@ -1,54 +1,71 @@
 //! Переключение языка в окнах пикера (Windows).
 //!
-//! Скрытое окно, показанное хоткеем, иногда становится активным без события
-//! `EVENT_SYSTEM_FOREGROUND`: клавиши идут ему, а переключатель языка остаётся
-//! привязан к прежнему окну. Индикатор в трее врёт, Win+Space язык не меняет,
-//! пока человек не уйдёт в другое окно и не вернётся (замеры на стенде, 31.12).
-//! `Focused(true)` при этом тоже не приходит, поэтому зовёт нас показ, а не
-//! событие окна. Возврат фокуса внутри окна (`SetFocus`) не лечит.
+//! После активации окна пикера Windows иногда оставляет переключатель языка
+//! привязанным к прежнему окну: клавиши идут пикеру, индикатор в трее врёт, а
+//! Win+Space язык не меняет, пока человек не уйдёт в другое окно и не вернётся.
+//! На стенде так залипал каждый показ окна, скрытого не в фокусе (31.12).
+//! Иногда окно становится активным вовсе без `EVENT_SYSTEM_FOREGROUND` и без
+//! `Focused(true)`, поэтому зовут нас и показ (`shown`), и событие (`focused`).
+//! Возврат фокуса внутри окна (`SetFocus`) не лечит.
 //!
-//! Поэтому после показа пикер меняет активное окно сам: отдаёт передний план
-//! своему прозрачному окну 1×1 и тут же забирает обратно.
+//! Поэтому пикер меняет активное окно сам: отдаёт передний план своему
+//! прозрачному окну 1×1 и тут же забирает обратно. Окно это живёт в отдельном
+//! потоке: с главного, где живёт и сам пикер, залипание проходило не всегда.
 
 #[cfg(windows)]
-pub(crate) use win::settle;
+pub(crate) use win::{focused, shown};
 
 /// Не Windows — раскладка там одна на окно, делать нечего.
 #[cfg(not(windows))]
-pub(crate) fn settle(_window: &tauri::WebviewWindow) {}
+pub(crate) fn shown(_window: &tauri::WebviewWindow) {}
+#[cfg(not(windows))]
+pub(crate) fn focused(_window: &tauri::WebviewWindow) {}
 
 #[cfg(windows)]
 mod win {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
     use windows::core::w;
     use windows::Win32::Foundation::{COLORREF, HWND};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, GetForegroundWindow, SetForegroundWindow, SetLayeredWindowAttributes, ShowWindow, LWA_ALPHA,
-        SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP,
+        CreateWindowExW, DestroyWindow, DispatchMessageW, GetForegroundWindow, PeekMessageW, SetForegroundWindow,
+        SetLayeredWindowAttributes, ShowWindow, LWA_ALPHA, MSG, PM_REMOVE, SW_SHOWNOACTIVATE, WS_EX_LAYERED,
+        WS_EX_TOOLWINDOW, WS_POPUP,
     };
 
-    /// Пауза после показа: переход фокуса внутрь WebView2 должен закончиться.
+    /// Пауза после активации: переход фокуса внутрь WebView2 должен закончиться.
     const DELAY: Duration = Duration::from_millis(120);
     /// Сколько пауз ждать, пока отпустят клавиши и мышь (около 5 с).
     const TRIES: usize = 40;
+    /// Фокус, вернувшийся к тому же окну в этот срок, — наш собственный возврат.
+    const OWN_RETURN: Duration = Duration::from_millis(500);
 
     /// Последняя просьба: прежние, ещё ждущие, бросают работу.
     static ASKED: AtomicU64 = AtomicU64::new(0);
-    /// Служебное окно; живёт до конца процесса, как подложка (`scrim.rs`).
-    static HELPER: Mutex<isize> = Mutex::new(0);
+    static LAST: Mutex<Option<(isize, Instant)>> = Mutex::new(None);
 
-    /// Окно показано и должно стать активным.
-    pub(crate) fn settle(window: &tauri::WebviewWindow) {
-        use tauri::Manager;
+    /// Окно показано с фокусом.
+    pub(crate) fn shown(window: &tauri::WebviewWindow) {
+        if let Ok(hwnd) = window.hwnd() {
+            settle(hwnd.0 as isize);
+        }
+    }
+
+    /// Окно получило фокус (`Focused(true)`).
+    pub(crate) fn focused(window: &tauri::WebviewWindow) {
         let Ok(hwnd) = window.hwnd() else { return };
         let hwnd = hwnd.0 as isize;
+        if !own_return(*LAST.lock().unwrap(), hwnd, Instant::now()) {
+            settle(hwnd);
+        }
+    }
+
+    fn settle(hwnd: isize) {
         let asked = ASKED.fetch_add(1, Ordering::Relaxed) + 1;
-        let app = window.app_handle().clone();
         std::thread::spawn(move || {
             for _ in 0..TRIES {
                 std::thread::sleep(DELAY);
@@ -58,11 +75,17 @@ mod win {
                 // Под зажатыми клавишами не трогаем: Win+Space и Alt+Tab ещё
                 // идут, а мышью выделяют текст.
                 if !input_held() {
-                    let _ = app.run_on_main_thread(move || step_aside(hwnd));
+                    if let Err(e) = step_aside(hwnd) {
+                        ccfzf_log!("cannot create the input focus window: {e}");
+                    }
                     return;
                 }
             }
         });
+    }
+
+    fn own_return(last: Option<(isize, Instant)>, hwnd: isize, now: Instant) -> bool {
+        last.is_some_and(|(h, at)| h == hwnd && now.duration_since(at) < OWN_RETURN)
     }
 
     fn in_front(hwnd: isize) -> bool {
@@ -75,43 +98,52 @@ mod win {
             .any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
     }
 
-    /// Отдать передний план служебному окну и забрать. Только с главного
-    /// потока: окно принадлежит ему.
+    /// Отдать передний план служебному окну этого потока и забрать.
     ///
     /// Гашение по blur этого не замечает: `blur_later` спрашивает фокус через
     /// 50 мс, а он к тому времени уже вернулся.
-    fn step_aside(hwnd: isize) {
-        if !in_front(hwnd) {
-            return;
-        }
-        let helper = match helper() {
-            Ok(h) => h,
-            Err(e) => {
-                ccfzf_log!("cannot create the input focus window: {e}");
-                return;
-            }
-        };
+    fn step_aside(hwnd: isize) -> windows::core::Result<()> {
         unsafe {
+            let helper = CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TOOLWINDOW, w!("Static"), w!(""), WS_POPUP, 0, 0, 1, 1, None, None, None, None,
+            )?;
+            let _ = SetLayeredWindowAttributes(helper, COLORREF(0), 0, LWA_ALPHA);
             let _ = ShowWindow(helper, SW_SHOWNOACTIVATE);
-            let _ = SetForegroundWindow(helper);
-            if !SetForegroundWindow(HWND(hwnd as _)).as_bool() {
-                ccfzf_log!("cannot return the foreground after the input focus window");
+            // Пока создавали окно, человек мог уйти: чужой передний план не трогаем.
+            if in_front(hwnd) {
+                *LAST.lock().unwrap() = Some((hwnd, Instant::now()));
+                let _ = SetForegroundWindow(helper);
+                pump();
+                if in_front(helper.0 as isize) && !SetForegroundWindow(HWND(hwnd as _)).as_bool() {
+                    ccfzf_log!("cannot return the foreground after the input focus window");
+                }
+                pump();
             }
-            let _ = ShowWindow(helper, SW_HIDE);
+            DestroyWindow(helper)
         }
     }
 
-    fn helper() -> windows::core::Result<HWND> {
-        let mut saved = HELPER.lock().unwrap();
-        if *saved == 0 {
-            let hwnd = unsafe {
-                CreateWindowExW(
-                    WS_EX_LAYERED | WS_EX_TOOLWINDOW, w!("Static"), w!(""), WS_POPUP, 0, 0, 1, 1, None, None, None, None,
-                )
-            }?;
-            unsafe { SetLayeredWindowAttributes(hwnd, COLORREF(0), 0, LWA_ALPHA) }?;
-            *saved = hwnd.0 as isize;
+    /// Разобрать сообщения потока: активация доходит до окна через них.
+    fn pump() {
+        let mut msg = MSG::default();
+        while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
+            unsafe { DispatchMessageW(&msg) };
         }
-        Ok(HWND(*saved as _))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Свой возврат не повторяет уход, иначе окно мигало бы без конца;
+        /// чужое окно и поздний фокус — обычные.
+        #[test]
+        fn only_a_quick_return_to_the_same_window_is_ours() {
+            let at = Instant::now();
+            assert!(own_return(Some((1, at)), 1, at + Duration::from_millis(20)));
+            assert!(!own_return(Some((1, at)), 2, at + Duration::from_millis(20)));
+            assert!(!own_return(Some((1, at)), 1, at + OWN_RETURN));
+            assert!(!own_return(None, 1, at));
+        }
     }
 }

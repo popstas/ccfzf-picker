@@ -849,7 +849,7 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
         // свёрнутое не поднимает. `unminimize` возвращает прежние место и размер.
         let _ = window.unminimize();
         let _ = window.set_focus();
-        input_focus::settle(&window);
+        input_focus::shown(&window);
     } else {
         // Под pin окна не topmost (`apply_on_top`), и тихий показ оставил бы
         // Answer под окном, в котором печатают. Заход в topmost и сразу обратно
@@ -4716,6 +4716,9 @@ fn build_window(app: &tauri::AppHandle, win: Win) -> tauri::Result<Option<tauri:
                 blur_later(&handle, win);
             } else {
                 set_quiet(&handle, win, false);
+                if let Some(window) = win.window(&handle) {
+                    input_focus::focused(&window);
+                }
             }
         }
         // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
@@ -5711,7 +5714,7 @@ mod tests {
     fn quiet_show_raises_a_pinned_window() {
         let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
         let show = src.split_once("fn show_window(").unwrap().1.split_once("\n}").unwrap().0;
-        let quiet = show.split_once("input_focus::settle(&window);\n    } else {").expect("нет ветки тихого показа").1;
+        let quiet = show.split_once("input_focus::shown(&window);\n    } else {").expect("нет ветки тихого показа").1;
         let up = quiet.find("set_always_on_top(true)").expect("окно не поднимается");
         let back = quiet.find("set_always_on_top(on_top(pin_now(app)))").expect("pin не возвращён");
         assert!(up < back);
