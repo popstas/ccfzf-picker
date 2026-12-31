@@ -200,7 +200,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
   vm.runInContext(['notesNow', 'sendingThis', 'openDraft', 'placeBox', 'openOwn', 'closeDraft', 'draftKeydown',
     'guardFieldKeys', 'finishDraft', 'replyKeydown', 'dropNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
     'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'lastInQueue', 'withOpenNote', 'flushAnswersDrafts',
-    'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers', 'hasLog',
+    'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers', 'paintAnswersUpdate', 'hasLog',
     'clarifyRefusal', 'sameAsk', 'askable', 'openClarify', 'selectedQuote', 'askKey', 'askDetails', 'settleAsk', 'retryAsk', 'foldAsk', 'headHeight', 'renderKeeping',
     'quotedNow', 'quotedPlaces', 'placeQuoted'].map(sourceOf).join('\n')
     + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}\nfunction answersTextNodes() { return []; }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });

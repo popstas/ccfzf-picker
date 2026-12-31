@@ -160,6 +160,10 @@ and a session opens in the terminal of your choice.
   saved (up to 50, marked `log`, read only).
   If the panel has no answer to show (no window, for example) and the agent is
   not working, `Ctrl+↑` starts from the last answer.
+  When the session has moved on since it asked — it now declares that it waits for
+  someone else (`claude-wt wait set --kind external`) — a note above the questions
+  says since when, what for, and how its last reply begins; the questions stay and
+  can still be answered.
   Any question can be answered in your own words: `Alt+Q` with nothing selected
   (or `✎` at the end of the question) writes an answer to the current one, with
   or without a picked option. Select any text and press `Alt+Q` to comment on it,

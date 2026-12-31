@@ -1376,6 +1376,27 @@
     return [d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
   }
 
+  /**
+   * Сессия после вопроса ушла дальше и объявила, чего ждёт: `{ at, ask, text }`
+   * или `null`. Сам вопрос из кадра не уходит (пункт менеджера живёт до ответа
+   * человека), и без подсказки человек отвечает на уже снятый.
+   * `text` — начало последнего ответа; у идущего хода он прежний, и его нет.
+   */
+  function updateOf(frame, row) {
+    if (frame?.kind !== 'choices' || frame.readOnly || frame.closed || frame.resumable) return null;
+    const asked = frame.history?.at;
+    if (!asked || row?.waitKind !== 'external' || !(row.waitAt > asked)) return null;
+    if (!row.waitAsk || row.waitAsk === '-') return null;
+    return { at: row.waitAt, ask: row.waitAsk, text: (row.agentState !== 'active' && row.agentAnswer) || '' };
+  }
+
+  /** Нутро узла `.ans-update`; пустая строка — подсказки нет. */
+  function updateHtml(update) {
+    if (!update) return '';
+    return `<div><b>${clock(update.at)}</b> · waiting for: ${esc(update.ask)}</div>`
+      + (update.text ? `<div class="ans-update-text">${esc(update.text)}</div>` : '');
+  }
+
   // Действия над сессией и выход — общие для всех кадров с id; ключ добавляется в одном месте.
   // `t status` — только когда клавиша на этом кадре работает.
   const keysAct = status => `q seen · w close · e window · s snooze · ${status ? 't status · ' : ''}^R refresh`;
@@ -1524,7 +1545,8 @@
       const comments = replyCount(notes.filter(n => !isOwn(n)));
       const count = comments && ` + ${comments}`;
       if (!f.readOnly) parts.push(`<div class="ans-line${onSend ? ' current' : ''}">answer: ${esc(line)}${count} <button type="button" class="ans-send" title="Ctrl+click: send and stay on this session">Send</button></div>`);
-      ask = parts.join('');
+      // `.ans-update` страница наполняет мимо этой разметки (`updateOf`); у копии вопросов свой.
+      ask = `<div class="ans-update" hidden></div>${parts.join('')}`;
       out.push(ask);
       const own = f.notesOk === true ? ` · r reply${noteKey ? ` · ${noteKey} own answer` : ''}` : '';
       const keys = f.notesOk === true && noteKey ? ` · select text, ${noteKey} comment` : '';
@@ -1582,5 +1604,5 @@
 
   return { answersArmed, allAnswered, canSnoozeFrame, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, compactBeforeRun, COPY_BUTTON, reasonText,
     SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
-    allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter };
+    allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter, updateOf, updateHtml };
 });
