@@ -642,6 +642,12 @@ pub fn now_sec() -> i64 {
         .unwrap_or(0)
 }
 
+/// Действует ли ещё глобальный режим: отправки идут подряд, каждая до десятков
+/// секунд, и выключить его могли уже после плана. Конфиг не прочитался — не слать.
+fn global_still_on(config: Result<Value, String>) -> bool {
+    config.map(|c| settings_from(&c)).is_ok_and(|s| s.enabled && s.extend_all)
+}
+
 /// Один такт: свежий опрос, шаги, отправки.
 fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
     use tauri::Manager;
@@ -680,6 +686,9 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
                 let src = crate::state_source::Source::from_label(&label);
                 let detail = format!(", context {context}%, idle {idle_min}m");
                 if action == Action::Extend(ExtendMode::Global) {
+                    if !global_still_on(crate::load_config()) {
+                        continue;
+                    }
                     global_attempts.insert(id.clone());
                 }
                 let sent = match action {
@@ -721,7 +730,7 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
     // Обычная глобальная точка проверяет уведомление сама. В остальные
     // минуты, в том числе при snooze, проверяем его без ввода в окно.
     // Отказ не запоминаем: на следующем такте повторим, дедупликация у ccfzf.
-    if s.extend_all {
+    if s.extend_all && global_still_on(crate::load_config()) {
         for row in state["sessions"].as_array().into_iter().flatten() {
             let Some(id) = row["id"].as_str() else { continue };
             if !notify_due(row, now_sec()) || !global_attempts.insert(id.to_string()) {
@@ -1594,6 +1603,19 @@ mod tests {
         row["agent"]["extendNotified"] = json!(false);
         row["agent"]["extendStartedAt"] = json!(0);
         assert!(!notify_due(&row, NOW + 3*3600));
+    }
+
+    #[test]
+    fn global_extend_stops_when_turned_off_mid_queue() {
+        let config = |enabled: bool, all: bool| Ok(json!({"autoCompact":{"enabled":enabled,"extendAll":all}}));
+        assert!(global_still_on(config(true, true)));
+        assert!(!global_still_on(config(true, false)));
+        assert!(!global_still_on(config(false, true)));
+        assert!(!global_still_on(Err("broken yaml".to_string())));
+        // Обе глобальные отправки такта спрашивают настройки заново.
+        let tick = include_str!("auto_compact.rs").split_once("fn tick(").unwrap().1;
+        let tick = tick.split_once("pub fn start(").unwrap().0;
+        assert_eq!(tick.matches("global_still_on(crate::load_config())").count(), 2);
     }
 
     #[test]
