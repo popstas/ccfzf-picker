@@ -298,6 +298,23 @@ test('отмеченную карточку без чата снять можн�
   assert.strictEqual(t.card().checked, false);
 });
 
+test('строка, появившаяся пока шло по ssh, в этот ответ не добавляется: предел считали без неё', async () => {
+  const slow = deferred();
+  const t = page();
+  t.ctx.telegram = () => slow.promise;
+  t.mark();
+  t.enter();
+  await flush();
+  // Так ложится подтверждённый `check` карточки из прошлого сообщения.
+  t.ctx.setCard(`${SID} old`, { block: 0, source: 'old', session: SID, text: 'Old', state: 'sent', checked: false, attempt: 0, messageId: 555, title: 'Team chat' });
+  slow.resolve({ ok: true, messageId: 1, title: 'Team chat' });
+  await flush();
+  const { notes } = t.presses()[0].body;
+  assert.ok(notes.includes('id 1]'), notes);
+  assert.ok(!notes.includes('id 555'), notes);
+  assert.strictEqual(t.ctx.answersCards.get(`${SID} old`)[0].reported, undefined, 'уедет со следующим ответом');
+});
+
 test('check не запускается вторым, пока идёт первый', async () => {
   const slow = deferred();
   const { ctx, mark, act, enter, sends, html } = page();

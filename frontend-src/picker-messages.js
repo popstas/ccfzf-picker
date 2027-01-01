@@ -22,6 +22,9 @@
   /** Предел сообщения Telegram, длина JS-строки. */
   const TEXT_MAX = 4096;
 
+  /** Название чата в строке агенту: под эту длину страница считает предел `notes` до отправки. */
+  const TITLE_MAX = 120;
+
   /**
    * Раньше этого от начала попытки `found:false` карточку не отпирает: сама
    * отправка живёт до 40 с и переживает обрыв ssh, и вторая попытка ушла бы
@@ -174,7 +177,7 @@
   /** Строка агенту об ушедшем сообщении; правленый текст — цитатой под ней. */
   function sentLine(card) {
     const id = card.messageId === undefined ? '' : `, id ${card.messageId}`;
-    const head = `[sent to Telegram: ${oneLine(card.title) || 'chat'}${id}]`;
+    const head = `[sent to Telegram: ${oneLine(card.title).slice(0, TITLE_MAX) || 'chat'}${id}]`;
     if (!card.edited) return `${head} as drafted`;
     return `${head}\n${A.cleanText(card.text).split('\n').map(line => (line ? `> ${line}` : '>')).join('\n')}`;
   }
@@ -227,7 +230,7 @@
   }
 
   return {
-    TEXT_MAX, CHECK_GUARD_MS, messagesOf, cardsOf, pristine, isLive, canSend, mark, edit, undo, starting, sendBody,
+    TEXT_MAX, TITLE_MAX, CHECK_GUARD_MS, messagesOf, cardsOf, pristine, isLive, canSend, mark, edit, undo, starting, sendBody,
     afterSend, afterCheck, afterRewrite, sentLine, unreported, cardHtml,
   };
 });

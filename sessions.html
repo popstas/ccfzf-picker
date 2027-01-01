@@ -6776,8 +6776,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
         return { refused: no };
       }
       // Предел менеджера — до отправки людям: иначе сообщение уйдёт, а ответ получит 400.
-      const planned = marked.map(c => ({ ...c, messageId: Number.MAX_SAFE_INTEGER, title: 'x'.repeat(120) }));
-      const size = notesWith(body.notes, [...told().map(([, c]) => c), ...planned]).length;
+      // Список ушедшего раньше берётся сейчас: подтверждённое `check`, пока идёт ssh,
+      // в расчёт не входило и поедет со следующим ответом.
+      const earlier = told();
+      const planned = marked.map(c => ({ ...c, messageId: Number.MAX_SAFE_INTEGER, title: 'x'.repeat(M.TITLE_MAX) }));
+      const size = notesWith(body.notes, [...earlier.map(([, c]) => c), ...planned]).length;
       const limit = window.PickerAnswers.NOTES_LIMIT;
       if (size > limit) return { refused: `reply is too long (${size} of ${limit}) - shorten it` };
       for (const card of marked) {
@@ -6786,7 +6789,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         // Неясный исход — не «не ушло»: по такой строке послали бы то же руками второй раз.
         return { refused: findCard(key, card)?.state === 'unknown' ? 'unknown whether the message was sent: see the card' : 'the message was not sent: see the card' };
       }
-      const sent = told();
+      const sent = [...earlier, ...marked.map(c => [key, findCard(key, c)])];
       return { sent, body: sent.length ? { ...body, notes: notesWith(body.notes, sent.map(([, c]) => c)) } : body };
     };
   }

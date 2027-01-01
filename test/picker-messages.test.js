@@ -232,6 +232,11 @@ test('строка об отправке: as drafted или итоговый т�
     '[sent to Telegram: Team chat, id 42]\n> Раз\n>\n> Два');
 });
 
+test('название чата в строке об отправке не длиннее заложенного в предел', () => {
+  const line = M.sentLine({ title: 'n'.repeat(500), messageId: 1 });
+  assert.strictEqual(line, `[sent to Telegram: ${'n'.repeat(M.TITLE_MAX)}, id 1] as drafted`);
+});
+
 test('неотчитанные отправки — по сессии и по всем её сообщениям', () => {
   const sent = { ...cardOf(), state: 'sent', messageId: 1 };
   const cards = new Map([
