@@ -8174,17 +8174,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Вышла ли сессия: 15 опросов раз в секунду. Есть её строка — решает она,
-   * отказ другого источника не в счёт. Строки нет — верить только опросу без
-   * отказов: у не ответившего источника строк в списке нет.
+   * Вышла ли сессия: 15 опросов раз в секунду. Живая строка с этим id от любого
+   * источника — ещё нет. Своя закрытая строка — да, отказ другого источника не
+   * в счёт. Своей строки нет — верить только опросу без отказов: у не
+   * ответившего источника строк в списке нет.
    */
   async function sessionExited(row) {
     for (let i = 0; i < 15; i++) {
       await new Promise(resolve => setTimeout(resolve, 1000));
       const { state, error: failed } = await invoke('poll_now');
       if (!Array.isArray(state?.sessions)) continue;
-      const mine = state.sessions.filter(s => s.id === row.id && s.source === row.source);
-      if (mine.length ? !mine.some(s => s.live) : !failed) return true;
+      const same = state.sessions.filter(s => s.id === row.id);
+      if (!same.some(s => s.live) && (!failed || same.some(s => s.source === row.source))) return true;
     }
     return false;
   }

@@ -347,6 +347,15 @@ test('Reopen у codex: отказ чужого источника не пряч�
   assert.deepStrictEqual(opened(p), ['spawn_detached', 'open_session']);
 });
 
+test('Reopen у codex: строку той же сессии отдал другой источник — решает её live', async () => {
+  const other = (live, error = '') => ({ state: { sessions: [{ id: 's1', source: 'local', live }] }, error });
+  // Живая под чужой меткой и чужая закрытая при отказе своего — ещё не выход.
+  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [other(true), other(false, 'src: ssh down'), poll(false)] });
+  await p.ctx.openSession(STRANDED, { reopen: true });
+  assert.deepStrictEqual(p.commands().filter(c => c === 'poll_now').length, 3);
+  assert.deepStrictEqual(opened(p), ['spawn_detached', 'open_session']);
+});
+
 test('Reopen у codex: открыть нечем — ни вопроса, ни SIGHUP', async () => {
   const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'local', command: null });
   await p.ctx.openSession(STRANDED, { reopen: true });
