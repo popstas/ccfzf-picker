@@ -24,6 +24,7 @@ mod local_path;
 // пяти ниже, и все они объявлены после этой строки — макрос виден им всем.
 #[macro_use]
 mod log;
+mod input_focus;
 mod layout_hotkeys;
 mod manager_answers;
 mod manager_http;
@@ -420,8 +421,19 @@ fn blur_later(app: &tauri::AppHandle, win: Win) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(50));
+        // Свой уход на служебное окно — не потеря фокуса, ждём ещё раз после него.
+        while input_focus::busy() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let main = app.clone();
         let _ = app.run_on_main_thread(move || {
+            if win.window(&main).is_some_and(|w| input_focus::is_front(&w)) {
+                // Фокус на месте, а событие о нём не дошло: учёт поправить, не гасить.
+                if let Some(state) = main.try_state::<PickerFocus>() {
+                    state.0.lock().unwrap()[win as usize].0 = true;
+                }
+                return;
+            }
             if win.visible(&main) && blur_hides(hide_on_blur_now(&main), pin_now(&main), own_focused(&main)) {
                 hide_all(&main);
             }
@@ -445,6 +457,7 @@ fn hide_window(app: &tauri::AppHandle, win: Win) {
     if !window.is_visible().unwrap_or(false) {
         return;
     }
+    input_focus::hiding(&window);
     let _ = window.hide();
     webview_memory::set_low(&window, true);
     // `once` снимается здесь, на единственной дороге гашения, и **до**
@@ -848,6 +861,7 @@ fn show_window(app: &tauri::AppHandle, win: Win, mode: Option<&str>, focus: bool
         // свёрнутое не поднимает. `unminimize` возвращает прежние место и размер.
         let _ = window.unminimize();
         let _ = window.set_focus();
+        input_focus::active(&window);
     } else {
         // Под pin окна не topmost (`apply_on_top`), и тихий показ оставил бы
         // Answer под окном, в котором печатают. Заход в topmost и сразу обратно
@@ -4714,6 +4728,9 @@ fn build_window(app: &tauri::AppHandle, win: Win) -> tauri::Result<Option<tauri:
                 blur_later(&handle, win);
             } else {
                 set_quiet(&handle, win, false);
+                if let Some(window) = win.window(&handle) {
+                    input_focus::active(&window);
+                }
             }
         }
         // Alt+F4 прячет окно, а не уничтожает: хоткей открывает его
@@ -5709,7 +5726,7 @@ mod tests {
     fn quiet_show_raises_a_pinned_window() {
         let src = include_str!("main.rs").split_once("#[cfg(test)]\nmod tests {").unwrap().0;
         let show = src.split_once("fn show_window(").unwrap().1.split_once("\n}").unwrap().0;
-        let quiet = show.split_once("window.set_focus();\n    } else {").expect("нет ветки тихого показа").1;
+        let quiet = show.split_once("input_focus::active(&window);\n    } else {").expect("нет ветки тихого показа").1;
         let up = quiet.find("set_always_on_top(true)").expect("окно не поднимается");
         let back = quiet.find("set_always_on_top(on_top(pin_now(app)))").expect("pin не возвращён");
         assert!(up < back);
