@@ -734,7 +734,8 @@ raises its old window.
 **Reopen session** brings such a session back. With the agent gone nothing is
 stopped or asked, for Claude Code, Codex and Antigravity alike: windows11-manager
 on this machine closes the dead window and resumes the session in its place;
-without the manager a new terminal opens and the old window stays. Otherwise it
+without the manager a new terminal opens and the old window stays (always so on
+a Mac: its window manager does not take this request). Otherwise it
 stops the session's process (`SIGHUP`) and resumes the session, after a
 confirmation. That one is there for a stuck ssh link (the agent runs, its link is
 dead) and for a running Codex or Antigravity session with no window anywhere —
