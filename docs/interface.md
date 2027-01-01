@@ -1063,7 +1063,8 @@ quoted text you selected stays in quotes and is never run.
 
 An agent can put a draft of a message to a person into its answer as a code block
 labelled `message` (not nested in a list or quote, with its closing fence). Answer
-draws it as a card: **Message → <chat> (Telegram)**, the text and a **Send with
+draws it as a card: **Message → <chat> (Telegram)** (`<chat>, topic 12` for a
+forum topic), the text and a **Send with
 the answer** checkbox. The chat is the one connected to the session
 ([Telegram mark](#telegram-mark)); the block never names it. The text is literal:
 `**` and `[text](url)` are shown and sent as they are. Without a connected chat

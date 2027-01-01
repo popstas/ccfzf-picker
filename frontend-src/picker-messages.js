@@ -221,7 +221,10 @@
    */
   function cardHtml(card, ctx = {}) {
     const open = !!ctx.live && card.state === 'idle';
-    const to = card.state === 'idle' || card.state === 'rewriting' ? ctx.telegram?.title : card.title;
+    // До отправки — подключённый чат, после — тот, куда ушло. Тема видна: группа одна, а адресат другой.
+    const pending = card.state === 'idle' || card.state === 'rewriting';
+    const chat = pending ? ctx.telegram : card;
+    const to = chat?.title && (chat.topic ? `${chat.title}, topic ${chat.topic}` : chat.title);
     const acts = (open && card.prev !== undefined ? button(card, 'undo', 'Undo the last change', 'undo') : '')
       + (open ? button(card, 'edit', 'Edit the message', '✎') : '');
     const cls = `ans-mcard ${card.state}${card.checked ? ' checked' : ''}`;

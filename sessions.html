@@ -6615,6 +6615,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (act === 'undo') {
+      // Открытое указание писалось про прежний текст.
+      if (answersDraft?.rewrite) closeDraft(false);
       putCard(key, M.undo(card, originalOf(frame, card)));
       globalThis.used?.('answers.message-undo');
     } else if (act === 'mark') {
@@ -6677,8 +6679,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Переписать сообщение форком сессии; поздний ответ прежнего сообщения отбрасывается. */
   async function rewriteCard(key, asked, quote, ask) {
-    const { original, ...card } = asked;
-    const id = card.session;
+    const { original, ...snapshot } = asked;
+    const id = snapshot.session;
+    // Пока писали указание, карточку могли откатить или отправить: старый снимок её не затирает.
+    const card = findCard(key, snapshot) || { ...snapshot, text: original, prev: undefined, edited: undefined };
+    if (card.state !== 'idle' || card.text !== snapshot.text) return;
     const flight = { act: 'rewrite', key, block: card.block, source: card.source };
     // Прежнее переписывание той же карточки вытесняется: его поздний ответ не берётся.
     answersFlights.delete(flightOf('rewrite', key, card));

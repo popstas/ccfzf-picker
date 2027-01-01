@@ -276,6 +276,15 @@ test('живая карточка: получатель, экранирован�
   assert.match(html(M.mark(cardOf(), CHAT)), /aria-checked="true"/);
 });
 
+test('тема чата видна на карточке: до отправки — подключённая, после — та, куда ушло', () => {
+  const card = M.cardsOf({ kind: 'review', id: 's1', text: '```message\nhi\n```' })[0];
+  const telegram = { title: 'Team', chat: '@team', topic: 7, chatId: -1 };
+  assert.ok(M.cardHtml(card, { live: true, telegram }).includes('Message → Team, topic 7 (Telegram)'));
+  const sent = { ...card, state: 'sent', title: 'Team', topic: 3 };
+  assert.ok(M.cardHtml(sent, { live: true, telegram }).includes('Message → Team, topic 3 (Telegram)'));
+  assert.ok(M.cardHtml(card, { live: true, telegram: { ...telegram, topic: null } }).includes('Message → Team (Telegram)'));
+});
+
 test('без чата — no chat connected, правка и копия работают', () => {
   const out = html(cardOf(), { telegram: null });
   assert.ok(out.includes('no chat connected'), out);

@@ -226,6 +226,34 @@ test('ключ черновика сменился, пока писали ука
   assert.deepStrictEqual([t.card().text, t.card().state], ['Hi', 'idle']);
 });
 
+test('пока писали указание, карточку откатили: переписывание по старому снимку не идёт', async () => {
+  const t = page();
+  t.act('edit');
+  type(t, 'Bye');
+  t.press('Enter', 'Enter', { ctrlKey: true });
+  selectIn(t);
+  altQ(t);
+  t.act('undo');
+  t.ctx.answersBox.value = 'короче';
+  t.press('Enter', 'Enter');
+  await flush();
+  assert.strictEqual(t.card().text, 'Hello');
+  assert.strictEqual(t.calls.filter(c => c.cmd === 'rewrite_message').length, 0);
+});
+
+test('переписывание по устаревшему снимку отправленную карточку не отпирает', async () => {
+  const t = page();
+  const stale = { ...t.card(), original: 'Hello' };
+  t.mark();
+  t.enter();
+  await flush();
+  assert.strictEqual(t.card().state, 'sent');
+  t.ctx.rewriteCard(SID, stale, '', 'короче');
+  await flush();
+  assert.deepStrictEqual([t.card().state, t.card().text], ['sent', 'Hello']);
+  assert.strictEqual(t.calls.filter(c => c.cmd === 'rewrite_message').length, 0);
+});
+
 test('Alt+Q вне карточки — прежнее поведение', () => {
   const t = page(choices());
   t.ctx.window.getSelection = () => ({ anchorNode: null, focusNode: null, toString: () => '', removeAllRanges: () => {} });
