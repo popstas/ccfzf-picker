@@ -234,6 +234,9 @@
         #answers .ans-mfoot:empty { display: none; }
         #answers .ans-mcheck { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; color: var(--fg-strong); }
         #answers .ans-mbox { display: inline-flex; align-items: center; justify-content: center; width: 1.1em; height: 1.1em; border: 1px solid var(--fg-dim); border-radius: 3px; }
+        /* Пустая клетка держит базовую линию отмеченной: иначе `(m)` прыгает. */
+        #answers .ans-mbox:empty::before { content: '✓'; visibility: hidden; }
+        #answers .ans-mfoot .ans-mact[data-act="check"] { margin-left: 6px; border: 1px solid var(--border); }
         #answers .ans-mkey { color: var(--fg-dim); }
         #answers .ans-merr { color: var(--danger); }
         #answers div.ans-merr { padding: 0 8px 6px; }
@@ -6761,7 +6764,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (size > limit) return { refused: `reply is too long (${size} of ${limit}) - shorten it` };
       for (const card of marked) {
         globalThis.used?.('answers.message-send');
-        if (!await sendCard(key, card)) return { refused: 'the message was not sent: see the card' };
+        if (await sendCard(key, card)) continue;
+        // Неясный исход — не «не ушло»: по такой строке послали бы то же руками второй раз.
+        return { refused: findCard(key, card)?.state === 'unknown' ? 'unknown whether the message was sent: see the card' : 'the message was not sent: see the card' };
       }
       const sent = told();
       return { sent, body: sent.length ? { ...body, notes: notesWith(body.notes, sent.map(([, c]) => c)) } : body };

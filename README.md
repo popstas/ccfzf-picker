@@ -199,6 +199,10 @@ and a session opens in the terminal of your choice.
   fields suggest `/` commands of the session's project (Claude Code only) and
   `@` sessions (or Telegram usernames and vault tasks), as the task window does. A reply starting with `/` is run by Claude Code as a
   command only if you allow it on the Answers tab; `!` is always refused.
+  A draft of a message to a person (a `message` code block from the agent) is a
+  card with the chat connected to the session: edit it by hand or with `Alt+Q`,
+  tick **Send with the answer** (`m`), and it goes to Telegram before the answer
+  ([details](docs/interface.md#messages-to-people)).
   With a deck board (windows11-manager and the streamdock-http-button plugin)
   the options and actions of Answer are on its keys while it is the active
   window; holding an option opens your own answer to that question.
@@ -496,7 +500,7 @@ flowchart TB
 | Part | Install it when | What it adds |
 |---|---|---|
 | **ccfzf-picker** | always | The session list of this machine (`localSource: true`), search and modes, the projects panel, status circles, the prompt-cache timer, Enter to resume in a terminal or in Claude Desktop, `^O` to open the folder in an editor, the `^K` menu, wide mode, the settings window. The bundled aggregator needs `bash` and `python3` on Linux and macOS, `python` on `PATH` on Windows. |
-| **[ccfzf]** on another machine | the agents run elsewhere | That machine's sessions, read over ssh (`sshHost`); there it is also an fzf picker in the terminal. One remote machine, merged with this one's list. `*words` searches the text of its Claude sessions. |
+| **[ccfzf]** on another machine | the agents run elsewhere | That machine's sessions, read over ssh (`sshHost`); there it is also an fzf picker in the terminal. One remote machine, merged with this one's list. `*words` searches the text of its Claude sessions. Its `claude-wt` sends a message to a person from Answer (`claude-wt telegram send`). |
 | **Agent hooks** (part of ccfzf) | you want more than the status | The last prompt and the agent's last reply under each row, context used, cost, the permission request a session waits on, the PR link, a session kept live across `/clear`. They need `bash` and `jq`, so not on native Windows. Without hooks the status, the agent's question, the cache timer and the compaction mark still come — read from the transcript tail. |
 | **[windows11-manager]** | Windows | Terminal windows bound to sessions: the window letter in the row, Enter raises the open window instead of starting a second one, sessions open in their Windows Terminal profile, per-project hotkeys, layout snapshots that restore, tile / cascade / group layouts, seen and unread marks shared with the tracker and the taskbar button, taskbar buttons of dimmed sessions hidden by the `hide dimmed windows` checkbox, and the WezTerm bell sound its `wezterm.lua` plays, muted from the picker's status line for every session or only for child sessions, and agent sign-in requests delivered to the picker. Its file reaches the aggregator through a shared folder; it talks to the picker over http. |
 | **[macos-windows-manager]** | macOS | Terminal windows bound to sessions, tile and cascade layouts, layout snapshots (the picker restores them itself, session by session). Its file reaches the aggregator over ssh, and the bundled one as well. The picker asks it over http to raise a window on Enter and to tile; with a tracker that announces no http address it still binds windows, and lays them out from its tray menu. |

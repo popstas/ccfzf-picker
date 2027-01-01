@@ -1130,3 +1130,30 @@ windows11-manager, раздел «Контракт».
   `.tsum-more` с `data-pair="tsum"`; второго поповера не заводить. Расхождение —
   та же формула, что `ratio` в `steps.mjs` ccfzf, меньше 1.1 — `on forecast`.
   Сторожа — `test/task-summary.test.js`, `test/answers-task-summary.test.js`.
+
+- **Сообщение человеку (блок `message`) отправляет пикер, а не агент**
+  (`docs/adr/0004-picker-sends-messages.md`; логика — `frontend-src/picker-messages.js`,
+  связка — «Сообщения людям» в `sessions.html`). Цена ошибки — не тот человек,
+  не тот текст или дважды, поэтому:
+  - галочку ставят только клетка карточки и `m`, на диск не идёт и снимается
+    любой правкой; кнопки доски, двойной клик по варианту и `compact` перед
+    планом саму карточку не отмечают и не шлют. Отмеченную с доски не
+    отправить вовсе: пульт не видит, кому уйдёт;
+  - попытка (`sending`, `attempt`, `chatId`, `topic`, текст, `startedAt`)
+    ложится в `ui.json` **до** вызова ssh, и без записи не шлём; `sending` с
+    диска читается как `unknown`;
+  - `unknown` отпирает только `found:false` от `--check`, и не раньше минуты от
+    `startedAt`: отправка у ccfzf живёт до 40 с и поиск в чате может её обогнать.
+    Повтора тем же ключом нет;
+  - сообщения идут раньше ответа агенту, по очереди; отказ любого — ответ не
+    печатается. Строки `[sent to Telegram: …]` об ушедших, до агента не дошедшие,
+    едут со следующим ответом той же сессии один раз (`reported`);
+  - предел `notes` (8000) считается вместе с этими строками **до** отправки
+    людям, иначе сообщение уйдёт, а ответ получит 400;
+  - `telegram_send` и `rewrite_message` идут через `claude-wt` по ssh
+    (`state_source.rs`), не через менеджер; старый ccfzf узнаётся по
+    `unknown option` / `unknown command` при пустом stdout — это «не ушло», а не
+    `unknown`.
+  Сторожа — `test/picker-messages.test.js`, `test/answers-message-send.test.js`,
+  `test/answers-message-page.test.js`.
+

@@ -217,13 +217,15 @@ test('исход неизвестен (код 3, таймаут, обрыв) —
     () => Promise.reject(new Error('no answer in 60 s')),
     { ok: false, error: 'no-answer', why: 'code 255' },
   ]) {
-    const { ctx, mark, enter, sends, presses, card, html } = page();
+    const { ctx, mark, enter, sends, presses, card, html, notices } = page();
     ctx.telegram = telegram;
     mark();
     enter();
     await flush();
     assert.deepStrictEqual([card().state, card().checked, presses().length], ['unknown', false, 0]);
     assert.ok(html().includes('data-act="check"'));
+    // «not sent» здесь было бы неправдой: человек отправил бы то же руками второй раз.
+    assert.strictEqual(ctx.answersState.hint, 'unknown whether the message was sent: see the card');
     mark();
     enter();
     await flush();

@@ -1040,8 +1040,8 @@ Both kinds work
 for Claude Code sessions on the ssh server; otherwise `?` says why not. A fork costs
 money: a few cents when it reuses the session's prompt cache, the price of the whole
 context when it does not.
-Picks, comments and reply text are kept until sent: closing the window or
-restarting it does not lose them (the 50 most recently edited messages; the
+Picks, comments, reply text and message cards are kept until sent: closing the
+window or restarting it does not lose them (the 50 most recently edited messages; the
 `answersDrafts` key of `ui.json`).
 The reply field and the comment field (comments, own answers, details) suggest
 `/` commands and `@` sessions or usernames as the [task window](#task-window)
@@ -1057,6 +1057,54 @@ A reply that starts with `/` or `!`, with no option picked, is refused, because
 Claude Code would run it. **Allow replies starting with /** on the Answers
 settings tab (`answersAllowCommands`) lets the `/` ones through as commands;
 quoted text you selected stays in quotes and is never run.
+
+### Messages to people
+
+An agent can put a draft of a message to a person into its answer as a code block
+labelled `message` (not nested in a list or quote, with its closing fence). Answer
+draws it as a card: **Message → <chat> (Telegram)**, the text and a **Send with
+the answer** checkbox. The chat is the one connected to the session
+([Telegram mark](#telegram-mark)); the block never names it. The text is literal:
+`**` and `[text](url)` are shown and sent as they are. Without a connected chat
+the card says `no chat connected` instead of the checkbox; editing and copying
+still work.
+
+- **Mark** with the checkbox, or with `m` when the answer has one card and the
+  current question has no option `m`. Nothing else marks a card, any change of
+  the text clears the mark, and the mark is not kept over a restart.
+- **Send** is sending the answer. Marked messages go first, one by one, then the
+  answer to the agent with a line
+  `[sent to Telegram: <chat>, id <n>] as drafted`, or with the final text quoted
+  under it if you changed the text. If a message does not go out, nothing is
+  typed to the agent. If it went out and the answer was refused, the line goes
+  with the session's next answer.
+- On an answer without questions a marked card adds a **Send** button and Enter
+  sends at once; `r` writes a reply to go with it. With a saved reply draft Enter
+  opens the field first.
+- A double click on an option sends as usual, marked messages included. From the
+  deck an answer with a marked message is not sent: send it from the window.
+  [Compact before running a plan](#compact-before-running-a-plan) is skipped.
+- **Edit by hand:** `✎` or a double click on the text. Enter is a new line,
+  `Ctrl+Enter` or leaving the field saves, Esc cancels.
+- **Rewrite by instruction:** select words in the card (or nothing, for the whole
+  text), press `Alt+Q` and type what to change, for example `shorter`. A fork of
+  the session rewrites it (`claude-wt session rewrite-message`, Claude Code
+  only); `undo` takes one step back. The instruction is not a comment to the
+  agent.
+- **`unknown whether it was sent`** (a timeout, a broken connection): the card is
+  locked on that text. `check` looks for the message in the chat: found means
+  `sent`, `not found in the chat` unlocks the card so you can mark it again.
+  During the first minute after the attempt `not found` does not unlock, since
+  the message may still be on its way.
+- A message holds up to 4096 characters. If the session was connected to another
+  chat after you marked the card, sending is refused until you mark it again.
+
+Cards can be marked and edited only on the latest answer of a waiting session,
+in the desktop window. In history, on the phone, and for a working or closed
+session they can only be read and copied. Sending needs a session on the ssh
+server with `claude-wt telegram send` from a recent ccfzf (an older one says
+`update ccfzf`) and a windows11-manager whose panel takes replies.
+
 ### Deck keys
 
 With an OpenDeck or Stream Deck board driven by windows11-manager and the
