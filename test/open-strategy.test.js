@@ -742,3 +742,14 @@ test('killCommand — только SIGHUP: без терминала и resume',
   assert.deepStrictEqual(killCommand({ pid: 1 }, { sshHost: 'h' }).slice(0, 2), ['ssh', 'h']);
   assert.deepStrictEqual(killCommand({ pid: 1, source: 'local' }).slice(0, 2), ['/bin/sh', '-c']);
 });
+
+// Сторож: Enter на `lost` поднимает старое окно, как у всякой строки с окном.
+// Без права поднять окно codex и agy не получают `none`: процесса нет, и
+// продолжение второго не поднимет.
+test('Enter на lost: focus, а без подъёма окна — resume', () => {
+  for (const vendor of [undefined, 'codex', 'agy']) {
+    const lost = row({ vendor, live: true, pid: 0, lost: true, window: { host: 'w' } });
+    assert.strictEqual(chooseOpenStrategy(lost, { takeover: true }, { canFocus: true }), 'focus', vendor);
+    assert.strictEqual(chooseOpenStrategy(lost, { takeover: true }, { canFocus: false }), 'resume', vendor);
+  }
+});

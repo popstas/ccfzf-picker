@@ -70,8 +70,8 @@ test('openSession с reopen — takeover местным терминалом, б
   const html = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
   const fn = html.match(/\n {2}async function openSession\(row, opts = \{\}\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(fn, 'openSession не найден — тест сторожит не то');
-  assert.match(fn[0], /const strategy = opts\.reopen \? 'takeover' :/);
-  assert.match(fn[0], /const action = opts\.reopen \? 'local' :/);
+  assert.match(fn[0], /const strategy = opts\.reopen \? \(row\.lost \? 'resume' : 'takeover'\) :/);
+  assert.match(fn[0], /const action = opts\.reopen \? \(row\.lost && /);
   const run = html.match(/\n {2}function runAction\(row, id\) \{[\s\S]*?\n {2}\}\n/)[0];
   assert.match(run, /id === 'reopen'\) \{\s*openSession\(row, \{ reopen: true \}\)/);
 });
@@ -1049,6 +1049,9 @@ test('Close session: отсутствует у закрытых, локальн�
   };
   const absent = [
     ['закрытая ssh-сессия', { ...base, live: false }],
+    // Окно осталось, агента нет: строка живая, а снимать нечего (и Ctrl+W тоже —
+    // runAction берёт только пункты меню).
+    ['lost', { ...base, pid: 0, disconnected: true, lost: true }],
     ['локальная живая сессия', { ...base, source: 'local' }],
     ['пустой source', { ...base, source: '' }],
     ['Claude Desktop', { ...DESKTOP_ROW, live: true }],
@@ -1196,4 +1199,25 @@ test('Autopilot on / off — только по полю autopilot, на Windows,
   assert.strictEqual(item({ ...row, live: false }), undefined, 'печатать некуда');
   assert.strictEqual(item(row, { os: 'windows' }), undefined, 'окна здесь нет');
   assert.strictEqual(item(row, { os: 'macos', windowHere: true }), undefined, 'менеджер ответов только на Windows');
+});
+
+// `lost`: процесса нет — ни pid, ни перехвата, ни reptyr, а поднять есть что.
+const LOST = { id: 'a', cwd: '/home/user/x', live: true, pid: 0, disconnected: true, lost: true };
+
+test('Reopen session у lost — без pid и live, у всех трёх вендоров; reptyr нет', () => {
+  const ids = row => availableActions(row).map(a => a.id);
+  for (const vendor of [undefined, 'codex', 'agy']) {
+    for (const row of [{ ...LOST, vendor }, { ...LOST, vendor, live: false }]) {
+      assert.ok(ids(row).includes('reopen'), `${vendor} live=${row.live}`);
+      // pid мёртвого процесса, приехавший по ошибке, reptyr не возвращает.
+      assert.ok(!ids({ ...row, pid: 42 }).includes('attach'), `${vendor}: attach`);
+    }
+  }
+  assert.ok(!ids({ ...LOST, cwd: '' }).includes('reopen'));
+  assert.ok(!availableActions({ ...LOST, source: 'local' }, {}, { os: 'windows' }).some(a => a.id === 'reopen'));
+  assert.ok(!ids({ ...DESKTOP_ROW, ...LOST, entrypoint: 'claude-desktop' }).includes('reopen'));
+});
+
+test('reopenableRows берёт lost', () => {
+  assert.deepStrictEqual(reopenableRows([LOST], {}, { os: 'windows' }).map(r => r.id), ['a']);
 });

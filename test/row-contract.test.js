@@ -2229,6 +2229,7 @@ function renderSessionRows(state, query, toggles, stale, treeMode, extra = {}) {
     taskTitleHtml: Glyph.taskTitleHtml,
     autopilotNameHtml: Glyph.autopilotNameHtml,
     telegramNameHtml: Glyph.telegramNameHtml,
+    disconnectedNameHtml: Glyph.disconnectedNameHtml,
     worktreeNameHtml: Glyph.worktreeNameHtml,
     deployNameHtml: Glyph.deployNameHtml,
     taskStatusHtml: Glyph.taskStatusHtml,
@@ -4827,4 +4828,43 @@ test('значок telegram тусклый, не сжимается и не пр
   const [, titled] = rules.find(([selector]) => selector.includes('.row.task-title')) || [];
   assert.match(titled || '', /align-self: flex-start; margin-top: 3px/);
   assert.ok(rules.every(([selector]) => !selector.includes('data-apmark')), JSON.stringify(rules));
+});
+
+// `lost` (ccfzf): окно осталось, а процесса агента нет. codex и agy агрегатор
+// оставляет `live: false` — такая всё равно стоит среди живых, а не в истории.
+test('lost доезжает до строки и только булевым', () => {
+  assert.strictEqual(firstRow([aggregatorSession({ lost: true, disconnected: true })]).lost, true);
+  assert.strictEqual(firstRow([aggregatorSession()]).lost, false);
+  assert.strictEqual(firstRow([aggregatorSession({ lost: 'yes' })]).lost, false);
+});
+
+test('закрытая codex- и agy-строка с lost стоит среди живых, а не в истории', () => {
+  for (const vendor of ['codex', 'agy']) {
+    const dead = aggregatorSession({ vendor, live: false, pid: undefined, agent: undefined,
+      lost: true, disconnected: true });
+    const groupsOf = s => buildSessionsPayload({ ok: true, sessions: [s] }, 'cost').groups;
+    const [group] = groupsOf(dead);
+    assert.strictEqual(group.past, undefined, `${vendor}: ушла в историю`);
+    assert.strictEqual(group.sessions[0].live, true, vendor);
+    // Без признака та же запись — обычная история.
+    assert.strictEqual(groupsOf({ ...dead, lost: false, disconnected: false })[0].past, true, vendor);
+  }
+});
+
+test('значок разрыва стоит в подписи строки сразу после имени, перед Telegram', () => {
+  const dead = aggregatorSession({ lost: true, disconnected: true, telegram: { title: 'chat', chat: '@chatname' } });
+  const { items } = renderSessionRows({ ok: true, sessions: [dead] });
+  const { html } = items.find(i => i.html.includes('class="label"'));
+  assert.match(html, /<span class="label">cup-dashboard<\/span><span class="dcname" title="Disconnected: the window is left, the agent is gone"><svg[\s\S]*?<\/svg><\/span><span class="tgname"/);
+});
+
+// Тесты выше подставляют функции значков сами, а страница берёт их у
+// SessionGlyph списком: забытое имя роняет отрисовку только в окне.
+test('всё, чем sessionNameHtml рисует значки, взято у SessionGlyph', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+  const imported = html.match(/const \{([^}]*)\} = window\.SessionGlyph;/)[1].split(/[\s,]+/);
+  const fn = html.match(/\n {2}function sessionNameHtml\([\s\S]*?\n {2}\}\n/)[0];
+  const used = Object.keys(Glyph).filter(name => fn.includes(`${name}(`));
+  assert.ok(used.includes('disconnectedNameHtml'), used.join());
+  assert.deepStrictEqual(used.filter(name => !imported.includes(name)), []);
 });
