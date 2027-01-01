@@ -36,6 +36,7 @@
     tile: { text: '▦' },
     cascade: { text: '❐' },
     close: { text: '×' },
+    'close-window': { text: '×' },
   };
 
   /**

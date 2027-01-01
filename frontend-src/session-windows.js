@@ -231,6 +231,18 @@
     return httpForHost(state, (w || {}).host, configHost);
   }
 
+  /**
+   * Кого просить закрыть мёртвое окно строки (`Close window`) — менеджера машины
+   * этого окна, или пусто. `openSession: false` (трекер мака) такой просьбы не
+   * знает.
+   */
+  function closeHttp(row, state, configHost) {
+    const w = focusWindowOf(row, state, configHost) || windowOf(row, state);
+    const host = normHost((w || {}).host);
+    const entry = host && trackerHosts(state).find(e => normHost(e.host) === host);
+    return entry && entry.openSession !== false ? httpEndpointOf(entry, configHost) : '';
+  }
+
   /** Адрес прямой просьбы к машине, чей менеджер открывает сессии. */
   function managerHttp(state, configHost) {
     const manager = openManager(state, configHost);
@@ -325,6 +337,6 @@
   return {
     trackerIcons,
     windowOf, windowsOf, normHost, canFocusRow, focusWindowOf, trackerHere, trackerHosts, focusPid,
-    httpFor, httpForHost, managerHttp, openManager, unreadTargets, placeIds, minimizedHere, backgroundHere,
+    httpFor, httpForHost, closeHttp, managerHttp, openManager, unreadTargets, placeIds, minimizedHere, backgroundHere,
   };
 });

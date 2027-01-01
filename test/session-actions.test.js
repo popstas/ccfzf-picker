@@ -436,6 +436,7 @@ test('каждый встроенный пункт меню обработан �
     ...availableActions(rich, {}, { snoozedUntil: 1000 }),
     ...availableActions({ ...rich, source: 'remote-host' }, { autoCompact: { enabled: true } }, { autoExtendUntil: 1000 }),
     ...availableActions({ ...rich, disconnected: true }),
+    ...availableActions({ ...rich, lost: true }, {}, { canCloseWindow: true }),
     ...availableActions({ kind: 'snapshot', id: 'snap-1' }),
     ...availableActions({ kind: 'project', id: '/p', cwd: '/p' }),
     // Сессия приложения: у неё свой пункт, и он тоже обязан быть разобран.
@@ -1220,4 +1221,24 @@ test('Reopen session у lost — без pid и live, у всех трёх вен
 
 test('reopenableRows берёт lost', () => {
   assert.deepStrictEqual(reopenableRows([LOST], {}, { os: 'windows' }).map(r => r.id), ['a']);
+});
+
+test('Close window — только у lost с менеджером, следом за Reopen session, у всех агентов', () => {
+  const ids = (row, opts = { os: 'windows', canCloseWindow: true }) =>
+    availableActions(row, {}, opts).map(a => a.id);
+  for (const vendor of [undefined, 'codex', 'agy']) {
+    const got = ids({ ...LOST, vendor });
+    assert.strictEqual(got[got.indexOf('reopen') + 1], 'close-window', `${vendor}: ${got.join()}`);
+  }
+  assert.deepStrictEqual(
+    availableActions(LOST, {}, { canCloseWindow: true }).find(a => a.id === 'close-window'),
+    { id: 'close-window', label: 'Close window' });
+  // Без каталога поднять нечем, а закрыть окно есть что.
+  assert.ok(ids({ ...LOST, cwd: '' }).includes('close-window'));
+  assert.ok(!ids({ ...LOST, lost: false }).includes('close-window'), 'живое окно не трогаем');
+  assert.ok(!ids(LOST, { os: 'windows' }).includes('close-window'), 'менеджер этого не умеет');
+  assert.ok(!ids({ ...LOST, source: 'local' }).includes('close-window'), 'местная строка Windows');
+  assert.ok(!ids({ ...DESKTOP_ROW, ...LOST, entrypoint: 'claude-desktop' }).includes('close-window'));
+  const phone = phoneActions(availableActions(LOST, {}, { canCloseWindow: true }), { canRaise: true });
+  assert.ok(!phone.some(a => a.id === 'close-window'), 'на телефоне пункта нет');
 });

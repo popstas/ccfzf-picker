@@ -23,12 +23,22 @@ use crate::requests::{
 /// человек в этот момент ждёт окна.
 const TIMEOUT: Duration = Duration::from_secs(5);
 
+/// `close-window` отвечает дольше прочих: менеджер читает список процессов и
+/// ждёт исчезновения окна до 3 с.
+const CLOSE_WINDOW_TIMEOUT: Duration = Duration::from_secs(15);
+
+const CLOSE_WINDOW_ROUTE: &str = "/claude-wt/close-window";
+
+fn timeout_of(route: &str) -> Duration {
+    if route == CLOSE_WINDOW_ROUTE { CLOSE_WINDOW_TIMEOUT } else { TIMEOUT }
+}
+
 /// Отказ, когда адреса нет: менеджер не объявил http-сервер, и просить некого.
 const NO_ADDRESS: &str = "no http address for this machine's window manager";
 
 /// Пути просьб у приёмника. Общего источника правды у них нет; согласие держит
 /// сторож `test/manager-routes.test.js`.
-pub const ROUTES: [&str; 12] = [
+pub const ROUTES: [&str; 13] = [
     "/claude-wt/focus",
     "/claude-wt/session-unread",
     "/claude-wt/session-seen",
@@ -41,6 +51,7 @@ pub const ROUTES: [&str; 12] = [
     "/claude-wt/window-taskbar",
     "/claude-wt/codex-new",
     "/claude-wt/agy-new",
+    "/claude-wt/close-window",
 ];
 
 /// `"host:port"` → пара, либо отказ **до** запроса.
@@ -82,7 +93,7 @@ fn send(endpoint: &str, route: &str, body: String) -> Result<ureq::Response, Str
     let (host, port) = parse_endpoint(endpoint)
         .ok_or_else(|| format!("manager address is malformed: {endpoint} (route {route})"))?;
     let url = format!("http://{host}:{port}{route}");
-    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).build();
+    let agent = ureq::AgentBuilder::new().timeout(timeout_of(route)).build();
     agent
         .post(&url)
         .set("Content-Type", "application/json")
@@ -157,6 +168,12 @@ pub fn focus(endpoint: &str, id: &str, raise_only: bool) -> Result<(), String> {
         Some(reason) => Err(reason),
         None => Ok(()),
     }
+}
+
+/// Закрыть мёртвое окно сессии (`Close window` у строки `lost`), ничего не
+/// открывая.
+pub fn close_window(endpoint: &str, id: &str) -> Result<(), String> {
+    post(endpoint, CLOSE_WINDOW_ROUTE, focus_body(id))
 }
 
 /// Вернуть сессию в непрочитанное — у менеджера, а не у себя.
@@ -401,6 +418,14 @@ mod tests {
         assert!(!text.contains("timed out"), "{text}");
     }
 
+    #[test]
+    fn only_close_window_waits_longer() {
+        for route in ROUTES {
+            let want = if route == "/claude-wt/close-window" { 15 } else { 5 };
+            assert_eq!(timeout_of(route), Duration::from_secs(want), "{route}");
+        }
+    }
+
     /// Адрес разбирается ровно в том виде, в каком его собрал фронтенд, и
     /// мусор отвергается **до** запроса: попытка по кривому адресу выглядела бы
     /// как «менеджер не отвечает» и увела бы расследование не туда.
@@ -508,8 +533,9 @@ mod tests {
     #[test]
     fn every_public_request_carries_its_own_route() {
         let placement = Placement::default();
-        let cases: [(&str, Result<(), String>); 16] = [
+        let cases: [(&str, Result<(), String>); 17] = [
             ("/claude-wt/focus", focus("bad", "id", false)),
+            ("/claude-wt/close-window", close_window("bad", "id")),
             ("/claude-wt/session-unread", unread("bad", "id")),
             ("/claude-wt/session-seen", seen("bad", "id")),
             ("/claude-wt/session-open", open("bad", "id", "cwd", placement, false)),

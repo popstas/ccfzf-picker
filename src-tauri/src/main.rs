@@ -2362,6 +2362,13 @@ async fn window_background(target: Target, id: String, on: bool) -> Result<(), S
     send_to_target("window_background", target, body, manager_http::window_taskbar).await
 }
 
+/// Закрыть мёртвое окно строки `lost` (пункт `Close window` в `^K`) менеджеру
+/// машины окна. Отказ уходит странице текстом.
+#[tauri::command]
+async fn close_window(id: String, http: String) -> Result<(), String> {
+    blocking("close_window", move || manager_http::close_window(&http, &id)).await
+}
+
 /// Поставить тип проекта `cwd` (пункт `Type` в `^K`) менеджеру своей машины.
 ///
 /// Цель одна — менеджер этой машины (`CONFIG.windowHost`): у строки проекта
@@ -4800,7 +4807,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             usage::feature_used, hide_picker, open_answers, open_list, app_version, set_picker_size, set_ask_height, page_log, set_pin, resize_picker, poll_now, state_now, spawn_detached, open_pr, open_url, open_local_path, obsidian_vaults, open_note, view::view_file, view::view_current, view::view_preload, chat::chat_open, chat::chat_messages, chat::chat_focus, chat::chat_current, load_seen, save_seen, load_snooze, save_snooze, load_auto_extend, save_auto_extend, load_config,
             terminal_helper, manager_terminal, window_icons,
-            copy_to_clipboard, load_ui, save_ui, focus_window, unread_session, seen_session, cache_warn_send, taskbar_hide_send, window_background, project_type_set,
+            copy_to_clipboard, load_ui, save_ui, focus_window, unread_session, seen_session, cache_warn_send, taskbar_hide_send, window_background, close_window, project_type_set,
             restore_snapshot, place_windows, set_picker_selection, open_session, open_project,
             new_session, vendor_new,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,

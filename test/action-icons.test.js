@@ -27,6 +27,8 @@ test('у каждого встроенного пункта есть свой з
   const ids = [
     ...availableActions(row),
     ...availableActions({ ...row, agentSeen: false }),
+    // `cwd: ''` — без `reopen`: своего значка у него нет и не было.
+    ...availableActions({ ...row, id: 's-lost', lost: true, cwd: '' }, {}, { canCloseWindow: true }),
     // Третья строка — заголовок снимка: его единственный пункт (`restore`)
     // общая ветка сессии не отдаёт вовсе, и без отдельного спроса он приехал
     // бы в меню без значка.
@@ -40,7 +42,7 @@ test('у каждого встроенного пункта есть свой з
     ...availableActions({ ...row, id: 's-agy', live: false, vendor: 'agy', source: 'remote-host' }),
   ].map(a => a.id).filter(id => id !== 'comment');
   assert.ok(ids.length > 1, 'availableActions вернул слишком мало — тест сторожит не то');
-  for (const required of ['codex-new', 'agy-new', 'codex-continue', 'agy-continue', 'close']) {
+  for (const required of ['codex-new', 'agy-new', 'codex-continue', 'agy-continue', 'close', 'close-window']) {
     assert.ok(ids.includes(required), `в выборке сторожа пропал ${required} — тест сторожит не то`);
   }
   // `open-remote` availableActions не отдаёт вовсе — этот пункт добавляет

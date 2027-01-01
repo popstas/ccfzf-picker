@@ -330,6 +330,70 @@ test('closeFromList: защита от дубля на один id разреш�
   assert.strictEqual(ctx.closingSessions.size, 0);
 });
 
+// ── closeDeadWindow (`Close window` у lost) ──────────────────────────────────
+
+function makeCloseWindowPage(invokeImpl) {
+  const log = { invokes: [], notices: [], applied: [] };
+  const ctx = {
+    closingSessions: new Set(),
+    closeHttp: () => '127.0.0.1:9722',
+    sessionName: row => row.label || '',
+    showNotice: msg => log.notices.push(msg),
+    applyState: state => log.applied.push(state),
+    invoke: (cmd, args) => {
+      log.invokes.push({ cmd, args: args === undefined ? undefined : { ...args } });
+      if (cmd === 'poll_now') return Promise.resolve({ fresh: true });
+      return invokeImpl ? invokeImpl() : Promise.resolve(null);
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(functionSource('closeDeadWindow'), ctx, { filename: 'sessions.html' });
+  return { ctx, log };
+}
+
+const DEAD = { id: 'sid-12345678', label: 'demo', lost: true };
+
+test('closeDeadWindow: успех зовёт менеджера машины окна, пишет Closed и переспрашивает список', async () => {
+  const { ctx, log } = makeCloseWindowPage();
+  await ctx.closeDeadWindow(DEAD);
+  await flush();
+  assert.deepStrictEqual(log.notices, ['Closing demo…', 'Closed demo']);
+  assert.deepStrictEqual(log.invokes, [
+    { cmd: 'close_window', args: { id: 'sid-12345678', http: '127.0.0.1:9722' } },
+    { cmd: 'poll_now', args: undefined },
+  ]);
+  assert.deepStrictEqual(log.applied, [{ fresh: true }]);
+  assert.strictEqual(ctx.closingSessions.size, 0);
+});
+
+test('closeDeadWindow: отказ виден словами менеджера, список не переспрашивается', async () => {
+  const at = 'manager at nb:9722 refused /claude-wt/close-window: ';
+  const cases = [
+    [`${at}status 500: close-window: live ssh inside`, 'live ssh inside'],
+    [`${at}status 409: close-window: not lost`, 'not lost'],
+    [`${at}status 404: Not found`, `update windows11-manager (${at}status 404: Not found)`],
+    [`${at}timed out: os error`, `${at}timed out: os error`],
+    ["no http address for this machine's window manager", "no http address for this machine's window manager"],
+  ];
+  for (const [error, why] of cases) {
+    const { ctx, log } = makeCloseWindowPage(() => Promise.reject(error));
+    await ctx.closeDeadWindow(DEAD);
+    assert.deepStrictEqual(log.notices, ['Closing demo…', `Could not close demo: ${why}`]);
+    assert.strictEqual(log.invokes.length, 1);
+    assert.strictEqual(ctx.closingSessions.size, 0, 'замок снят и на отказе');
+  }
+});
+
+test('closeDeadWindow: повторное нажатие не шлёт второй запрос', async () => {
+  let resolve;
+  const { ctx, log } = makeCloseWindowPage(() => new Promise(r => { resolve = r; }));
+  const first = ctx.closeDeadWindow(DEAD);
+  const again = ctx.closeDeadWindow(DEAD);
+  assert.strictEqual(log.invokes.length, 1);
+  resolve();
+  await Promise.all([first, again]);
+});
+
 // ── keydown: closeSessionKey ─────────────────────────────────────────────────
 
 function makeKeydownPage(overrides = {}) {
