@@ -1309,6 +1309,20 @@ test('живой держатель цели помечен знаком вык�
   assert.strictEqual(html, `<span class="deploy" title="Holds deploy target:\nmac:ccfzf-picker feat/x #108\nnb:ccfzf-picker feat/x">${DEPLOY_MARK}</span>`);
 });
 
+test('только стенды — янтарный круг, есть другая машина — малиновый', () => {
+  const { deployNameHtml } = require('../frontend-src/session-glyph');
+  const stand = (...targets) => deployNameHtml({ live: true, deploy: targets.map(target => ({ target })) })
+    .startsWith('<span class="deploy stand"');
+  assert.ok(stand('minipc:ccfzf-picker'));
+  assert.ok(stand('minipc:ccfzf-picker', 'popstas-pc:windows11-manager'));
+  // Цель без `target` в подсказку не идёт и на цвет не влияет.
+  assert.ok(stand('minipc:ccfzf-picker', ''));
+  for (const other of ['nb:ccfzf-picker', 'mac:ccfzf-picker', 'server:ccfzf', 'minipc2:x']) {
+    assert.ok(!stand(other), other);
+    assert.ok(!stand('minipc:ccfzf-picker', other), other);
+  }
+});
+
 test('знак метки выкатки — стрелка вверх U+2191, и рисуется именно он', () => {
   // Глиф проверен по cmap шрифтов обеих машин; смена знака — новая проверка.
   const { deployNameHtml, DEPLOY_MARK } = require('../frontend-src/session-glyph');
