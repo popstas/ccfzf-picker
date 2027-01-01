@@ -27,7 +27,7 @@ test('значения таблицы — те, что в спеке', () => {
     skillSign: '/', skillNames: {},
   };
   const external = {
-    resume: 'ccfzf', attach: false, takeover: false, reptyr: false, secondProcess: false,
+    resume: 'ccfzf', attach: false, takeover: true, reptyr: false, secondProcess: false,
     autoCompact: false, strictState: false, continueItem: true, mark: true, launch: true,
   };
   assert.deepStrictEqual(VENDORS.map(v => ({ ...v })), [

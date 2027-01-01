@@ -23,6 +23,10 @@
   const transportApi = typeof module === 'object' && module.exports
     ? require('./open-transport')
     : globalThis.OpenTransport;
+  // «Окна нет» — той же меркой, что секция «Live without window».
+  const groupsApi = typeof module === 'object' && module.exports
+    ? require('./session-groups')
+    : globalThis.SessionGroups;
   // Что вендору можно — та же таблица, по которой рисуется метка и выбирается
   // стратегия открытия. vendors.js стоит раньше всех в обоих списках загрузки.
   const { vendorOf, launchers } = typeof module === 'object' && module.exports
@@ -329,7 +333,11 @@
     // которых перехвату не из чего собраться: pid (кого снимать) и каталог
     // (где поднимать). На Windows у своей строки и у сессии приложения пункта
     // нет по тем же причинам, что у переклейки ниже.
-    if (row && row.live && row.disconnected === true && Number(row.pid) > 0 && row.cwd
+    // Codex и agy без окна тоже здесь, и с целой связью: Enter их не открывает
+    // (второй процесс), и другой дороги вернуть такую нет (решение Стаса
+    // 01.01.2027).
+    const stranded = row && (row.disconnected === true || (!vendor.secondProcess && !groupsApi.hasWindow(row)));
+    if (stranded && row.live && Number(row.pid) > 0 && row.cwd
       && !winLocal && !transportApi.isDesktopRow(row) && vendor.takeover) {
       actions.push({ id: 'reopen', label: 'Reopen session' });
     }
@@ -347,9 +355,8 @@
     // На Windows у своей строки его нет по второй причине: команда уходит
     // через `/bin/sh -c`, а `reptyr` — про POSIX-машину.
     //
-    // Codex перехвата не получает ни в каком виде (решение head 02.12), даже
-    // с настоящим pid процесса codex: это граница между вендорами, и `^K` её
-    // держит так же, как Enter (chooseOpenStrategy) и Reopen выше.
+    // Codex и agy `reptyr` не получают (решение head 02.12 и Стаса 01.01.2027),
+    // даже с настоящим pid процесса: у них есть только Reopen выше.
     if (row && row.live && !transportApi.isDesktopRow(row) && !winLocal
       && vendor.reptyr && openApi.buildAttachCommand(row)) {
       actions.push({ id: 'attach', label: 'Copy reptyr command' });
@@ -471,10 +478,13 @@
    *
    * Мерка — сам пункт `reopen` у строки, а не вторая копия его условий:
    * трей и `^K` обязаны соглашаться, какую сессию можно снять и поднять.
+   * Сверх пункта — только разорванные: codex без окна с целой связью пачкой не
+   * снимают.
    */
   function reopenableRows(rows, config, opts) {
     return (Array.isArray(rows) ? rows : [])
-      .filter(r => availableActions(r, config, opts).some(a => a.id === 'reopen'));
+      .filter(r => r?.disconnected === true
+        && availableActions(r, config, opts).some(a => a.id === 'reopen'));
   }
 
   /**

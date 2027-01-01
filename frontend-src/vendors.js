@@ -50,22 +50,22 @@
       skillNames: {},
     },
     // У codex скиллы плагина — только с его именем: на `$brainstorming` вставки нет.
-    external('codex', 'Codex', { launch: true, skillSign: '$', skillNames: { brainstorming: 'superpowers:brainstorming' } }),
-    external('agy', 'Antigravity', { launch: true }),
+    external('codex', 'Codex', { launch: true, takeover: true, skillSign: '$', skillNames: { brainstorming: 'superpowers:brainstorming' } }),
+    external('agy', 'Antigravity', { launch: true, takeover: true }),
   ].map(Object.freeze);
 
   /**
    * Запись агента, который не Claude: продолжается через `ccfzf`, помечается в
-   * строке и возможностей Claude не имеет. Общая у codex, agy и у вендора,
-   * которого пикер ещё не знает.
+   * строке и возможностей Claude не имеет, кроме перехвата у codex и agy
+   * («Reopen session»). Общая у них и у вендора, которого пикер ещё не знает.
    */
-  function external(id, name, { launch, skillSign = '/', skillNames = {} }) {
+  function external(id, name, { launch, takeover = false, skillSign = '/', skillNames = {} }) {
     return {
       id,
       name,
       resume: 'ccfzf',
       attach: false,
-      takeover: false,
+      takeover,
       reptyr: false,
       secondProcess: false,
       autoCompact: false,

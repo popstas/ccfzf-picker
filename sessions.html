@@ -8058,11 +8058,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (action === 'focus') return focusSession(row, false, opts.keepShown);
     if (row.missing) return showGone(row);
     // Живая не-Claude, чьё окно отсюда не поднять: продолжение подняло бы
-    // второй процесс на той же сессии, а перехвата у неё нет (решение coord
-    // 02.12). Ничего не запускаем — только говорим, почему.
+    // второй процесс на той же сессии (решение coord 02.12). Ничего не
+    // запускаем — только говорим, почему, и называем пункт `^K`, если он есть.
+    // В окне Answer меню строки нет, и называть там нечего.
     if (action === 'none') {
       const who = window.Vendors.vendorOf(row).name;
-      openFailed(`${who} window not found: "${sessionName(row)}" is running, and its window cannot be raised from here`);
+      const hint = ROLE !== 'answers'
+        && window.SessionActions.availableActions(row, CONFIG, { os: PICKER_OS }).some(a => a.id === 'reopen')
+        ? '. Use ^K → Reopen session' : '';
+      openFailed(`${who} window not found: "${sessionName(row)}" is running, and its window cannot be raised from here${hint}`);
       return;
     }
     // Сессию завело приложение Claude Desktop — туда её и возвращаем. Флаг
@@ -8097,10 +8101,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // Пункт трея спрашивает один раз на весь список и зовёт с `confirmed`.
     if (cmd.destructive && opts.reopen && !opts.confirmed) {
+      // Без разрыва Reopen стоит у codex и agy без окна: процесс жив и, может
+      // быть, занят, а старого окна у него нет.
       const ok = confirm(
         `Reopen session "${sessionName(row)}"?\n\n`
-        + `Process ${row.pid} on ${sourceLabel(row)} will get SIGHUP and exit; the session will be resumed in a new terminal.\n`
-        + `Its old window stays as it is.`,
+        + (row.disconnected === true
+          ? `Process ${row.pid} on ${sourceLabel(row)} will get SIGHUP and exit; the session will be resumed in a new terminal.\n`
+            + `Its old window stays as it is.`
+          : `Process ${row.pid} on ${sourceLabel(row)} will get SIGHUP and exit, and its current turn will be cut off.\n`
+            + `The session will be resumed in a new terminal.`),
       );
       if (!ok) return;
     } else if (cmd.destructive && !opts.reopen) {

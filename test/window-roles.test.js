@@ -201,8 +201,8 @@ test('выданное имя и его снятие доходят до сос�
 });
 
 /** `e` окна Answer: настоящие openFromAnswers, openSession и дороги открытия. */
-function opening({ role = 'answers', action = 'local', command = { argv: ['t'], destructive: false }, fail = '', ssh = 'host', row = {}, pin = 'off' } = {}) {
-  const log = { invoked: [], notices: [], left: 0 };
+function opening({ role = 'answers', action = 'local', command = { argv: ['t'], destructive: false }, fail = '', ssh = 'host', row = {}, pin = 'off', menu = [] } = {}) {
+  const log = { invoked: [], notices: [], asked: [], left: 0 };
   const session = { id: 's1', kind: 'session', cwd: '/x', ...row };
   const ctx = run({
     ROLE: role, pin, CONFIG: { sshHost: ssh, caps: {} }, PICKER_OS: 'windows', error: '',
@@ -213,6 +213,7 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
       },
       OpenTransport: { chooseEnterAction: () => action, rowProjectDir: r => r.cwd, chooseOpenTransport: () => 'manager' },
       Vendors: { vendorOf: () => ({ name: 'Codex' }) },
+      SessionActions: { availableActions: () => menu },
     },
     answersRow: () => session,
     leaveAnswers: () => { log.left++; },
@@ -220,7 +221,7 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
     managerBase: () => 'b', managerHttpHere: () => 'h', focusBase: () => 'b', focusHttp: () => 'h',
     sessionName: r => r.id, sourceLabel: () => 'host',
     currentTerminal: async () => ({}), helperPath: async () => '', helperNeeded: () => false, helperError: '',
-    confirm: () => false,
+    confirm: text => { log.asked.push(text); return false; },
     markSeen: async () => {}, render: () => {}, inBackground: () => false,
     answersReopening: new Set(),
     showNotice: text => log.notices.push(text),
@@ -298,6 +299,27 @@ test('отказ после `e`: причина в кадре, поставле�
     await mine.go();
     assert.ok(!mine.commands().includes('set_pin'), action);
   }
+});
+
+test('Enter на живой без окна подсказывает Reopen session, только если пункт есть', async () => {
+  for (const [menu, hint] of [[[{ id: 'reopen' }], true], [[], false]]) {
+    const p = opening({ role: 'picker', action: 'none', menu });
+    await p.ctx.openSession({ id: 's1', cwd: '/x' });
+    assert.match(p.ctx.error, /window not found/);
+    assert.strictEqual(/Use \^K → Reopen session/.test(p.ctx.error), hint, p.ctx.error);
+    assert.deepStrictEqual(p.commands(), []);
+  }
+});
+
+test('подтверждение Reopen: про разрыв — своё, у строки без окна — про прерванный ход', async () => {
+  const ask = async row => {
+    const p = opening({ role: 'picker', command: { argv: ['t'], destructive: true } });
+    await p.ctx.openSession({ id: 's1', cwd: '/x', pid: 42, ...row }, { reopen: true });
+    assert.deepStrictEqual(p.commands(), [], 'отмена процесс не трогает');
+    return p.log.asked[0];
+  };
+  assert.match(await ask({}), /Process 42 on host will get SIGHUP and exit, and its current turn will be cut off\.\nThe session will be resumed in a new terminal\./);
+  assert.match(await ask({ disconnected: true }), /Its old window stays as it is\./);
 });
 
 test('пункт трея с keepShown pin не ставит и пикер сам не гасит', async () => {

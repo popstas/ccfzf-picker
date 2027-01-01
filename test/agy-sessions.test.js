@@ -74,8 +74,12 @@ test('стратегия открытия, resumeCommand и canOpenRemote для
     inDir('/home/user/x', `ccfzf --session ${q('79f7a294-9a12-41cb-8a0c-cdf78582e273')} --kiosk`),
   );
 
-  // Нет takeover/reptyr и нет голого Windows claude --resume
-  assert.strictEqual(buildOpenCommand(agyRow({ live: true, pid: 42 }), 'takeover', { terminal: { file: 'kitty', args: [] } }), null);
+  // Reopen снимает процесс и продолжает через ccfzf; reptyr и голого Windows claude --resume нет
+  const takeover = buildOpenCommand(agyRow({ live: true, pid: 42 }), 'takeover', { terminal: { file: 'kitty', args: [] } });
+  assert.strictEqual(takeover.destructive, true);
+  assert.ok(takeover.argv.join(' ').includes('ccfzf --session'));
+  assert.ok(!takeover.argv.join(' ').includes(';'));
+  assert.strictEqual(buildOpenCommand(agyRow({ live: true, pid: 42 }), 'reptyr', { terminal: { file: 'kitty', args: [] } }), null);
   assert.strictEqual(buildOpenCommand(agyRow({ source: 'local' }), 'resume', { os: 'windows', terminal: { file: 'wt.exe', args: [] } }), null);
 
   // Живой agy без окна — нельзя open-remote; с окном — можно
@@ -84,7 +88,7 @@ test('стратегия открытия, resumeCommand и canOpenRemote для
   assert.strictEqual(canOpenRemote(agyRow({ live: true, window: { host: 'win-host' } }), mgr, 'mac-host', true), true);
 });
 
-test('меню ^K для agy: Open in Antigravity есть всегда, Continue in Antigravity — у закрытой, без перехвата', () => {
+test('меню ^K для agy: Open in Antigravity есть всегда, Continue — у закрытой, Reopen — у живой без окна', () => {
   const closed = availableActions(agyRow(), {});
   assert.deepStrictEqual(closed.find(a => a.id === 'agy-new'), { id: 'agy-new', label: 'Open in Antigravity' });
   assert.deepStrictEqual(closed.find(a => a.id === 'agy-continue'), { id: 'agy-continue', label: 'Continue in Antigravity' });
@@ -92,10 +96,11 @@ test('меню ^K для agy: Open in Antigravity есть всегда, Continu
   const live = agyRow({ live: true, pid: 42, disconnected: true, agentUpdated: 1 });
   const liveIds = availableActions(live, { autoCompact: { enabled: true } }).map(a => a.id);
   assert.ok(liveIds.includes('agy-new'), `у живой agy-сессии должен быть agy-new в ${liveIds.join(',')}`);
-  for (const forbidden of ['agy-continue', 'reopen', 'attach', 'auto-compact']) {
+  for (const forbidden of ['agy-continue', 'attach', 'auto-compact']) {
     assert.ok(!liveIds.includes(forbidden), `не должно быть ${forbidden} в ${liveIds.join(',')}`);
   }
-  assert.deepStrictEqual(reopenableRows([live], {}), []);
+  assert.ok(liveIds.includes('reopen'), liveIds.join(','));
+  assert.deepStrictEqual(reopenableRows([{ ...live, disconnected: false }], {}), []);
 
   assert.deepStrictEqual(runActionCalls(agyRow(), 'agy-continue'), [['openSession']]);
   assert.ok(

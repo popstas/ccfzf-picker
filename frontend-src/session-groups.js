@@ -688,6 +688,7 @@
   }
 
   return {
+    hasWindow,
     SORT_MODES,
     DEFAULT_SORT,
     normalizeSort,
