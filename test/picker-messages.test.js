@@ -276,6 +276,13 @@ test('живая карточка: получатель, экранирован�
   assert.match(html(M.mark(cardOf(), CHAT)), /aria-checked="true"/);
 });
 
+test('карандаш карточки — та же иконка, что у вопроса', () => {
+  const card = M.cardsOf({ kind: 'review', id: 's1', text: '```message\nhi\n```' })[0];
+  const html = M.cardHtml(card, { live: true, telegram: { title: 'Team', chat: '@team', topic: null, chatId: -1 } });
+  assert.match(PickerAnswers.OWN_ICON, /^<svg /);
+  assert.ok(html.includes(`aria-label="Edit the message">${PickerAnswers.OWN_ICON}</button>`), html);
+});
+
 test('тема чата видна на карточке: до отправки — подключённая, после — та, куда ушло', () => {
   const card = M.cardsOf({ kind: 'review', id: 's1', text: '```message\nhi\n```' })[0];
   const telegram = { title: 'Team', chat: '@team', topic: 7, chatId: -1 };

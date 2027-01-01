@@ -226,7 +226,7 @@
     const chat = pending ? ctx.telegram : card;
     const to = chat?.title && (chat.topic ? `${chat.title}, topic ${chat.topic}` : chat.title);
     const acts = (open && card.prev !== undefined ? button(card, 'undo', 'Undo the last change', 'undo') : '')
-      + (open ? button(card, 'edit', 'Edit the message', '✎') : '');
+      + (open ? button(card, 'edit', 'Edit the message', A.OWN_ICON) : '');
     const cls = `ans-mcard ${card.state}${card.checked ? ' checked' : ''}`;
     return `<div class="${cls}" data-block="${card.block}">`
       + `<div class="ans-mhead"><span class="ans-mto">${to ? `Message → ${A.esc(to)} (Telegram)` : 'Message (Telegram)'}</span>`
