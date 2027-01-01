@@ -642,6 +642,12 @@ pub fn now_sec() -> i64 {
         .unwrap_or(0)
 }
 
+/// Действует ли ещё глобальный режим: отправки идут подряд, каждая до десятков
+/// секунд, и выключить его могли уже после плана. Конфиг не прочитался — не слать.
+fn global_still_on(config: Result<Value, String>) -> bool {
+    config.map(|c| settings_from(&c)).is_ok_and(|s| s.enabled && s.extend_all)
+}
+
 /// Один такт: свежий опрос, шаги, отправки.
 fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
     use tauri::Manager;
@@ -680,6 +686,9 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
                 let src = crate::state_source::Source::from_label(&label);
                 let detail = format!(", context {context}%, idle {idle_min}m");
                 if action == Action::Extend(ExtendMode::Global) {
+                    if !global_still_on(crate::load_config()) {
+                        continue;
+                    }
                     global_attempts.insert(id.clone());
                 }
                 let sent = match action {
@@ -726,6 +735,10 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
             let Some(id) = row["id"].as_str() else { continue };
             if !notify_due(row, now_sec()) || !global_attempts.insert(id.to_string()) {
                 continue;
+            }
+            // Каждое уведомление — свой ssh: режим могли выключить на прошлом.
+            if !global_still_on(crate::load_config()) {
+                break;
             }
             let label = row["source"].as_str().filter(|v| !v.is_empty()).unwrap_or(&ssh_host);
             let src = crate::state_source::Source::from_label(label);
@@ -1594,6 +1607,46 @@ mod tests {
         row["agent"]["extendNotified"] = json!(false);
         row["agent"]["extendStartedAt"] = json!(0);
         assert!(!notify_due(&row, NOW + 3*3600));
+    }
+
+    #[test]
+    fn global_extend_stops_when_turned_off_mid_queue() {
+        let config = |enabled: bool, all: bool| Ok(json!({"autoCompact":{"enabled":enabled,"extendAll":all}}));
+        assert!(global_still_on(config(true, true)));
+        assert!(!global_still_on(config(true, false)));
+        assert!(!global_still_on(config(false, true)));
+        assert!(!global_still_on(Err("broken yaml".to_string())));
+        // Обе глобальные отправки такта спрашивают настройки заново.
+        let tick = include_str!("auto_compact.rs").split_once("fn tick(").unwrap().1;
+        let tick = tick.split_once("pub fn start(").unwrap().0;
+        assert_eq!(tick.matches("global_still_on(crate::load_config())").count(), 2);
+        // Уведомление — свой ssh на каждую сессию: проверка стоит внутри цикла.
+        let notify = tick.split_once(r#"for row in state["sessions"]"#).unwrap().1;
+        let before = notify.split_once("run_extend_notify(").unwrap().0;
+        assert!(before.contains("global_still_on(crate::load_config())"));
+    }
+
+    /// Отбор глобального режима: отложенную и погасшую - по возрасту, после
+    /// сжатия, свёрнутым окном - не берёт, обычную берёт.
+    #[test]
+    fn global_extend_skips_snoozed_and_dimmed() {
+        let config = json!({"windowHost":"this-host","autoCompact":{"enabled":true,"extendAll":true}});
+        let snooze = json!({"active":{HEAD: NOW + MIN}});
+        let picked = |id: &str, patch: Value| {
+            let mut row = session(patch);
+            row["id"] = json!(id);
+            let state = json!({"sessions":[row]});
+            let settings = settings_at(&config, &snooze, NOW);
+            extend_candidates(&state, &settings, "this-host", &Value::Null, NOW).get(id).copied()
+        };
+        let ordinary = json!({"agent":{"updated": NOW - 119 * MIN, "compactAt": NOW - 9 * MIN}});
+        assert_eq!(picked(ID, ordinary), Some(ExtendMode::Global));
+        assert_eq!(picked(HEAD, json!({})), None, "отложена");
+        assert_eq!(picked(ID, json!({"agent":{"updated": NOW - 120 * MIN}})), None, "погасла по возрасту");
+        let compacted = json!({"agent":{"updated": NOW - 20 * MIN, "compactAt": NOW - 10 * MIN}});
+        assert_eq!(picked(ID, compacted), None, "погасла после сжатия");
+        let minimized = json!({"window":{"host":"this-host","app":"wezterm-gui.exe","minimized":true}});
+        assert_eq!(picked(ID, minimized), None, "окно свёрнуто");
     }
 
     #[test]

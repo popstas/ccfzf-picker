@@ -242,10 +242,31 @@ fn own_endpoint(raw: &serde_json::Value, state: &serde_json::Value) -> String {
     crate::place_order::tracker_http(state, own)
 }
 
+/// Адрес из кэша поллера, а пуст он — из дампа, перечитанного один раз.
+///
+/// Кэш мог остаться от времени, когда менеджер лежал дольше срока записи трекера
+/// (120 с), и записи машины в дампе не было. Простаивающий скрытый пикер кэш не
+/// обновляет, и первый кадр Answer после подъёма менеджера читал старое.
+fn endpoint_or_reread(
+    raw: &serde_json::Value,
+    cached: &serde_json::Value,
+    reread: impl FnOnce() -> serde_json::Value,
+) -> String {
+    let http = own_endpoint(raw, cached);
+    if http.is_empty() { own_endpoint(raw, &reread()) } else { http }
+}
+
 pub(crate) fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, String> {
     let raw = crate::load_config()?;
     // Без `cloned()`: state — сотни килобайт, а трей спрашивает адрес каждые 5 с.
     Ok(own_endpoint(&raw, &poller.snapshot()["state"]))
+}
+
+/// `endpoint_or_reread` с опросом поллера — и кадру, и нажатию. Блокирует на
+/// время ssh: звать из `spawn_blocking`.
+fn endpoint_of(app: &tauri::AppHandle, raw: &serde_json::Value, cached: &serde_json::Value) -> String {
+    let reread = || app.state::<crate::poller::Poller>().fresh_state("the answers window");
+    endpoint_or_reread(raw, &cached["state"], reread)
 }
 
 /// Кадр для страницы. Запрос блокирующий, поэтому уходит в пул: синхронная
@@ -255,6 +276,7 @@ pub(crate) fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, Str
 /// уходит в запрос один раз. Tab, `^R` и прочие запросы его не берут.
 #[tauri::command]
 pub async fn answers_frame(
+    app: tauri::AppHandle,
     poller: tauri::State<'_, crate::poller::Poller>,
     foreground: tauri::State<'_, crate::AnswersForeground>,
     first: tauri::State<'_, crate::tray_unread::FirstAnswers>,
@@ -263,9 +285,12 @@ pub async fn answers_frame(
     active: bool,
     entry: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    let http = endpoint_now(&poller)?;
+    let raw = crate::load_config()?;
+    let cached = poller.snapshot();
     let hwnd = if active { foreground.0.lock().unwrap().take() } else { None };
-    let shown = tauri::async_runtime::spawn_blocking(move || frame(&http, id.as_deref(), include_seen, hwnd, entry.as_deref()))
+    let shown = tauri::async_runtime::spawn_blocking(move || {
+        frame(&endpoint_of(&app, &raw, &cached), id.as_deref(), include_seen, hwnd, entry.as_deref())
+    })
         .await
         .map_err(|e| format!("answers_frame task failed: {e}"))?;
     if let Ok(frame) = &shown {
@@ -283,10 +308,14 @@ pub async fn answers_press(
     body: serde_json::Value,
     resumable: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    let http = endpoint_now(&poller)?;
-    let reply = tauri::async_runtime::spawn_blocking(move || press(&http, &body, resumable == Some(true)))
-        .await
-        .map_err(|e| format!("answers_press task failed: {e}"))?;
+    let raw = crate::load_config()?;
+    let cached = poller.snapshot();
+    let reply = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || press(&endpoint_of(&app, &raw, &cached), &body, resumable == Some(true))
+    })
+    .await
+    .map_err(|e| format!("answers_press task failed: {e}"))?;
     // Отвеченную сессию менеджер из `waiting` уже убрал, а после отказа число
     // прежнее — лишний опрос ничего не портит. Вне Windows будильника нет.
     if let Some(wake) = app.try_state::<crate::tray_unread::Wake>() {
@@ -402,6 +431,30 @@ mod tests {
         assert_eq!(own_endpoint(&serde_json::json!({"windowHost": "winbox"}), &state), "127.0.0.1:9722");
         assert_eq!(own_endpoint(&serde_json::json!({"windowHost": "other"}), &state), "");
         assert_eq!(own_endpoint(&serde_json::json!({}), &state), "");
+    }
+
+    #[test]
+    fn a_cache_without_our_tracker_is_reread_once() {
+        use serde_json::json;
+        let raw = json!({"windowHost": "winbox"});
+        let up = json!({"windowHosts": [{"host": "winbox", "pid": 7, "http": {"port": 9722}}]});
+        let down = json!({"windowHosts": []});
+        let mut asked = 0;
+        let mut reread = |state: &serde_json::Value, cached: &serde_json::Value| {
+            endpoint_or_reread(&raw, cached, || {
+                asked += 1;
+                state.clone()
+            })
+        };
+        assert_eq!(reread(&up, &down), "127.0.0.1:9722");
+        assert_eq!(reread(&up, &serde_json::Value::Null), "127.0.0.1:9722");
+        assert_eq!(reread(&down, &down), "");
+        // С адресом в кэше по ssh не ходим.
+        assert_eq!(reread(&down, &up), "127.0.0.1:9722");
+        assert_eq!(asked, 3);
+        // И кадр, и нажатие: кэш после удачного кадра мог ещё не обновиться.
+        let code = include_str!("manager_answers.rs").split_once("mod tests {").unwrap().0;
+        assert_eq!(code.matches("endpoint_of(&app, &raw, &cached)").count(), 2);
     }
 
     /// Редиректы не исполняются: маршрут печатает в терминал, и слушатель на

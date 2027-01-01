@@ -318,7 +318,9 @@ test('Enter на живой без окна подсказывает Reopen sess
 
 const CODEX = { name: 'Codex', reopenClosed: true };
 const STRANDED = { id: 's1', cwd: '/x', pid: 42, live: true, source: 'src', window: { host: 'w' }, disconnected: true };
-const poll = (live, error = '') => ({ state: { sessions: [{ id: 's1', live }] }, error });
+const poll = (live, error = '') => ({ state: { sessions: [{ id: 's1', source: 'src', live }] }, error });
+// Источник строки не ответил: в слитом документе её нет.
+const lost = { state: { sessions: [] }, error: 'src: ssh down' };
 const opened = p => p.commands().filter(c => c === 'open_session' || c === 'spawn_detached');
 
 test('Reopen у codex: отмена процесс не трогает', async () => {
@@ -329,14 +331,38 @@ test('Reopen у codex: отмена процесс не трогает', async (
 });
 
 test('Reopen у codex, и занятого: SIGHUP, дождаться выхода, открыть дорогой Enter на закрытой', async () => {
-  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [poll(true), poll(false, 'ssh down'), poll(false)] });
+  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [poll(true), lost, poll(false)] });
   await p.ctx.openSession({ ...STRANDED, agentState: 'active' }, { reopen: true });
   assert.deepStrictEqual(p.log.invoked[0], ['spawn_detached', { argv: ['kill', 42], hidden: true }]);
-  // Ответ с ошибкой источника не в счёт: до менеджера три опроса.
+  // Строки нет из-за отказа источника — это не выход: до менеджера три опроса.
   assert.deepStrictEqual(p.commands().filter(c => c === 'poll_now').length, 3);
   assert.deepStrictEqual(opened(p), ['spawn_detached', 'open_session']);
   const closed = p.log.entered[0];
   assert.deepStrictEqual([closed.live, closed.pid, closed.window, closed.disconnected], [false, 0, null, false]);
+});
+
+test('Reopen у codex: отказ чужого источника не прячет, что строка уже не live', async () => {
+  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [poll(false, 'local: ccfzf not found')] });
+  await p.ctx.openSession(STRANDED, { reopen: true });
+  assert.deepStrictEqual(opened(p), ['spawn_detached', 'open_session']);
+});
+
+test('Reopen у codex: строку той же сессии отдал другой источник — решает её live', async () => {
+  const other = (live, error = '') => ({ state: { sessions: [{ id: 's1', source: 'local', live }] }, error });
+  // Живая под чужой меткой и чужая закрытая при отказе своего — ещё не выход.
+  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [other(true), other(false, 'src: ssh down'), poll(false)] });
+  await p.ctx.openSession(STRANDED, { reopen: true });
+  assert.deepStrictEqual(p.commands().filter(c => c === 'poll_now').length, 3);
+  assert.deepStrictEqual(opened(p), ['spawn_detached', 'open_session']);
+});
+
+test('Reopen у codex: открыть нечем — ни вопроса, ни SIGHUP', async () => {
+  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'local', command: null });
+  await p.ctx.openSession(STRANDED, { reopen: true });
+  assert.deepStrictEqual(p.commands(), []);
+  assert.deepStrictEqual(p.log.asked, []);
+  assert.match(p.ctx.error, /path with ;/);
+  assert.strictEqual(p.ctx.closingSessions.size, 0);
 });
 
 test('Reopen у codex: процесс не вышел — менеджер не зван', async () => {

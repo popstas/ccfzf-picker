@@ -617,7 +617,8 @@ the same setting. Every eligible remote Claude Code session gets a dot after
 52 idle minutes regardless of `extendAfter`. Snoozed and dimmed sessions are skipped.
 After the first global extension, 3 hours without your input trigger one
 Telegram reminder. At 12 hours global extensions pause until you write again.
-Turning this off leaves manual timers and parent or child rules in effect.
+Turning this off also drops the dots still waiting in the queue, and leaves
+manual timers and parent or child rules in effect.
 
 With **Auto-compact** enabled (`autoCompact.enabled`), `^K` / right-click on any
 live remote Claude session offers **`Auto extend…`** right after
@@ -742,7 +743,9 @@ dead) and for a running Codex or Antigravity session with no window anywhere —
 the ones in **Live without window**. For
 Claude Code the session is resumed in a new terminal on this
 machine. For Codex and Antigravity the confirmation warns that the current turn
-will be cut off; the picker waits up to 15 seconds for the process to leave the
+will be cut off; if there is nothing to open the session with on this machine,
+the picker says why before asking and leaves the process running. Otherwise it
+waits up to 15 seconds for the process to leave the
 list and then opens the session the way `Enter` opens a closed one (through the
 window manager when there is one), so the new window belongs to the row. If the
 process is still running, nothing is opened. `Enter` on a running Codex or

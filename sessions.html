@@ -8096,7 +8096,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (action === 'desktop' && !opts.viaTerminal) return openInDesktopApp(row, opts);
     // Менеджер знает профиль Windows Terminal для этого проекта; собранная
     // здесь команда его теряет.
-    if (action === 'manager') return openViaManager(row, opts);
+    if (action === 'manager') return opts.check ? true : openViaManager(row, opts);
     if (noSources()) return;
     const terminal = await currentTerminal();
     const cmd = window.OpenStrategy.buildOpenCommand(row, strategy, {
@@ -8118,6 +8118,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       else if (ROLE === 'answers') openFailed(`Cannot open "${sessionName(row)}" from here`);
       return;
     }
+    if (opts.check) return true;
     // Пункт трея спрашивает один раз на весь список и зовёт с `confirmed`.
     if (cmd.destructive && opts.reopen && !opts.confirmed) {
       const ok = confirm(
@@ -8160,23 +8161,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
   async function reopenClosed(row, opts) {
     const name = sessionName(row);
     if (closingSessions.has(row.id)) return;
-    if (!opts.confirmed && !confirm(
-      `Reopen session "${name}"?\n\n`
-      + `Process ${row.pid} on ${sourceLabel(row)} will get SIGHUP and exit, and its current turn will be cut off.\n`
-      + `The session will be resumed in a new terminal.`,
-    )) return;
     closingSessions.add(row.id);
     try {
+      const closed = { ...row, live: false, pid: 0, disconnected: false, window: null, windows: [] };
+      // Сначала убедиться, что открыть есть чем: отказ после SIGHUP оставил бы
+      // сессию снятой. Причину называет сам `openSession`.
+      if (!await openSession(closed, { check: true })) return;
+      if (!opts.confirmed && !confirm(
+        `Reopen session "${name}"?\n\n`
+        + `Process ${row.pid} on ${sourceLabel(row)} will get SIGHUP and exit, and its current turn will be cut off.\n`
+        + `The session will be resumed in a new terminal.`,
+      )) return;
       showNotice(`Reopening ${name}…`);
       await invoke('spawn_detached', {
         argv: window.OpenStrategy.killCommand(row, { sshHost: CONFIG.sshHost }), hidden: true,
       });
       // Не `openFailed`: `error` списка стирает следующий же опрос.
-      if (!await sessionExited(row.id)) {
+      if (!await sessionExited(row)) {
         showNotice(`Cannot reopen "${name}": process ${row.pid} is still running`);
         return;
       }
-      const closed = { ...row, live: false, pid: 0, disconnected: false, window: null, windows: [] };
       await openSession(closed, { keepShown: opts.keepShown });
     } catch (e) {
       showNotice(`Cannot reopen "${name}": ${e}`);
@@ -8185,12 +8189,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
   }
 
-  /** Вышла ли сессия: 15 опросов раз в секунду. Ответ с ошибкой источника не в счёт. */
-  async function sessionExited(id) {
+  /**
+   * Вышла ли сессия: 15 опросов раз в секунду. Живая строка с этим id от любого
+   * источника — ещё нет. Своя закрытая строка — да, отказ другого источника не
+   * в счёт. Своей строки нет — верить только опросу без отказов: у не
+   * ответившего источника строк в списке нет.
+   */
+  async function sessionExited(row) {
     for (let i = 0; i < 15; i++) {
       await new Promise(resolve => setTimeout(resolve, 1000));
       const { state, error: failed } = await invoke('poll_now');
-      if (!failed && Array.isArray(state?.sessions) && !state.sessions.some(s => s.id === id && s.live)) return true;
+      if (!Array.isArray(state?.sessions)) continue;
+      const same = state.sessions.filter(s => s.id === row.id);
+      if (!same.some(s => s.live) && (!failed || same.some(s => s.source === row.source))) return true;
     }
     return false;
   }
