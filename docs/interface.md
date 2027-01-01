@@ -1042,7 +1042,7 @@ money: a few cents when it reuses the session's prompt cache, the price of the w
 context when it does not.
 Picks, comments, reply text and message cards are kept until sent: closing the
 window or restarting it does not lose them (the 50 most recently edited messages,
-plus up to 200 with a message that was already tried; the `answersDrafts` key of
+plus up to 200 with a message that was already tried, and every one with an unknown outcome; the `answersDrafts` key of
 `ui.json`).
 The reply field and the comment field (comments, own answers, details) suggest
 `/` commands and `@` sessions or usernames as the [task window](#task-window)

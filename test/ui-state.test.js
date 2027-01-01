@@ -452,7 +452,11 @@ test('черновики с попыткой отправки свежими н�
   assert.deepStrictEqual(keys(normalizeUiState({ answersDrafts: list }, {}).answersDrafts), keys(list));
   // Свой предел есть и у них: ui.json не растёт без конца.
   for (let i = 0; i < 300; i++) list = keepAnswersDraft(list, { key: `s${i}`, messages: [{ ...card, state: 'sent' }] });
-  assert.strictEqual(list.filter(d => d.messages).length, 200);
+  assert.strictEqual(list.filter(d => d.messages?.[0].state === 'sent').length, 200);
+  // Неясный исход не вытесняется вовсе: без него то же ушло бы без `check`.
+  list = keepAnswersDraft(list, { key: 'doubt', messages: [{ ...card, state: 'unknown' }] });
+  for (let i = 0; i < 300; i++) list = keepAnswersDraft(list, { key: `t${i}`, messages: [{ ...card, state: 'sent' }] });
+  assert.ok(keys(list).includes('doubt'));
 });
 
 test('окна пишут в ui.json только своё, а вместе — всё', () => {

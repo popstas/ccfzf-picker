@@ -331,12 +331,15 @@
 
   const holdsSend = d => !!d.messages?.some(m => m.state !== 'idle' && m.state !== 'rewriting' || m.attempt > 0);
 
+  /** Неясный исход не вытесняется вовсе: карточка вернулась бы чистой, без `check`. */
+  const inDoubt = d => !!d.messages?.some(m => m.state === 'unknown');
+
   /** Последние по порядку, у каждого из двух родов свой предел. */
   function capDrafts(list) {
     let sends = 0;
     let plain = 0;
     return list.slice().reverse()
-      .filter(d => (holdsSend(d) ? ++sends <= ANSWERS_SENDS_LIMIT : ++plain <= ANSWERS_DRAFTS_LIMIT))
+      .filter(d => inDoubt(d) || (holdsSend(d) ? ++sends <= ANSWERS_SENDS_LIMIT : ++plain <= ANSWERS_DRAFTS_LIMIT))
       .reverse();
   }
 
