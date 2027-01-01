@@ -358,8 +358,12 @@
           hint: 'While a session down the head tree is running a turn or a background command, types "." '
             + 'into the idle parent session to refresh its prompt cache. Stops when that child has been '
             + 'silent for the "dim stale" hours. Needs Auto-compact on.' },
+        { id: 'autoCompact.extendAll', label: 'Global Auto extend', type: 'bool', default: false,
+          hint: 'Send "." after 52 idle minutes to remote Claude Code sessions except snoozed or dimmed ones. '
+            + 'Needs Auto-compact on. Without your input, Telegram alerts you after 3 hours '
+            + 'and Global Auto extend stops after 12 hours.' },
         { id: 'autoCompact.extendAfter', label: 'Send "." after idle for, minutes', type: 'number', default: 52,
-          hint: 'From 1 to 55: Claude Code compacts on its own at minute 56.' },
+          hint: 'From 1 to 55 for manual, child and parent timers. Global Auto extend always uses 52.' },
         { id: 'autoCompact.extendThreshold', label: 'Send "." from context used, %', type: 'number', default: 10,
           hint: 'Below the compact threshold a session only gets "." and is never compacted.' },
         { id: 'autoCompact.beforeRun', label: 'Compact before running a plan, from (tokens)', type: 'number', default: 250000,

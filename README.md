@@ -114,6 +114,11 @@ and a session opens in the terminal of your choice.
   A child silent for the **dim stale** hours (2) no longer counts, so a
   forgotten background server does not hold the head forever; a minimized child
   window does not matter, a snoozed branch is not kept warm.
+  **Global Auto extend** (`autoCompact.extendAll`, off by default) sends `.` after
+  52 idle minutes regardless of `extendAfter` to live remote Claude Code
+  sessions except snoozed or dimmed ones. Toggle it in the tray or in **Settings → Auto-compact**. From the first
+  successful global extension without further input from you, Telegram warns
+  you after 3 hours and global extensions stop after 12 hours for that session.
   For any single live Claude session, `^K` → **Auto extend…** (right after
   **Auto-compact**) keeps its prompt cache warm for a chosen duration (`1h`–`8h`
   or `Custom…`), regardless of parent-child trees, **Keep child/parent sessions

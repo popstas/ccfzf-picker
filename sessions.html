@@ -11850,6 +11850,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // страницы нет: сменилась тема системы — перерисовать самим.
     window.matchMedia('(prefers-color-scheme: light)')
       .addEventListener('change', () => { if (!drag) render(); });
+    await listen('global-extend-error', event => showNotice(event.payload));
     await listen('reopen-disconnected', requestReopenDisconnected);
 
     // Usage лимитов Claude: снимок приезжает событием, когда поток в Rust его

@@ -2083,7 +2083,13 @@
         // Снимок «что шлём» зафиксирован синхронно, до первого await — та же
         // причина и тот же приём, что у dirtyPanels/dirtyAxes выше.
         dirtyFields.clear();
-        const result = await invoke('save_config', { patch });
+        const result = await invoke('save_config', { patch }).catch(error => {
+          if (patch.autoCompact?.extendAll !== undefined && !dirtyFields.has('autoCompact.extendAll')) {
+            fields['autoCompact.extendAll'] = configToFields(config)['autoCompact.extendAll'];
+            renderPage();
+          }
+          throw error;
+        });
         config = await invoke('load_config') || {};
         const reloaded = configToFields(config);
         // Правка, залетевшая на awaits выше, свежепрочитанный config не
@@ -2202,7 +2208,7 @@
   // Свои записи тоже шлют `config-changed`, но с пустым телом.
   if (window.__TAURI__) {
     await window.__TAURI__.event.listen('config-changed', async (event) => {
-      if (event.payload !== 'pickerSize') return;
+      if (event.payload !== 'extendAll' && event.payload !== 'pickerSize') return;
       config = await invoke('load_config') || {};
       const reloaded = configToFields(config);
       // Ещё не записанная правка человека остаётся поверх.

@@ -439,6 +439,9 @@ autoCompact:
   after: 58
   extend: false
   extendParents: false
+  # Все живые удалённые Claude Code, кроме отложенных и тусклых.
+  # Всегда через 52 минуты, независимо от extendAfter. Требует enabled.
+  extendAll: false
   extendAfter: 52
   extendThreshold: 10
   beforeRun: 250000

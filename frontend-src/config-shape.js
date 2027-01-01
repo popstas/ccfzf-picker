@@ -236,7 +236,7 @@
     // `extendThreshold` (решение 26.12.2026). `extendParents` — та же `.`
     // head, под которой работает дочерняя сессия (решение 27.12.2026).
     autoCompact: {
-      enabled: false, threshold: 16, after: 58, extend: false, extendParents: false, extendAfter: 52,
+      enabled: false, threshold: 16, after: 58, extend: false, extendParents: false, extendAll: false, extendAfter: 52,
       extendThreshold: 10,
       // Compact перед выполнением плана: от скольких токенов контекста ответ
       // «да» на план из Answer сперва шлёт `/compact` (решение Стаса 29.12.2026).
@@ -575,6 +575,7 @@
       after: wholeIn(src.after, 1, 59, d.after),
       extend: src.extend === true,
       extendParents: src.extendParents === true,
+      extendAll: src.extendAll === true,
       extendAfter: wholeIn(src.extendAfter, 1, 55, d.extendAfter),
       extendThreshold: wholeIn(src.extendThreshold, 1, 100, d.extendThreshold),
       beforeRun: wholeIn(src.beforeRun, 0, Number.MAX_SAFE_INTEGER, d.beforeRun),

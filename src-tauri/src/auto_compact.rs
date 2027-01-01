@@ -24,6 +24,7 @@
 // другая набрана руками. Формула общая с хоткеями проектов.
 use crate::place_order::{over_working_descendant, under_live_ancestor, Stale};
 use crate::project_hotkeys::norm_host;
+use crate::state_source::ExtendMode;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -58,6 +59,7 @@ pub struct Settings {
     /// Продлевать кеш head, пока под ней работает ребёнок, — от `extend` не
     /// зависит.
     pub extend_parents: bool,
+    pub extend_all: bool,
     /// Минуты простоя, на которых слать `.`.
     pub extend_after: i64,
     /// Проценты контекста, с которых кеш стоит продлевать: `.` намного дешевле
@@ -67,6 +69,16 @@ pub struct Settings {
     /// читается, иначе со снятой галкой продление шло бы без конца. `now_s`
     /// подставляется при расчёте.
     pub stale: Stale,
+}
+
+impl Settings {
+    // План и повторная проверка на агрегаторе должны использовать один срок.
+    fn min_idle(&self, mode: ExtendMode) -> i64 {
+        match mode {
+            ExtendMode::Global => 52,
+            ExtendMode::Family | ExtendMode::Manual => self.extend_after,
+        }
+    }
 }
 
 /// Целое в границах, иначе умолчание. Строка с числом тоже число: так её
@@ -94,6 +106,7 @@ pub fn settings_from(config: &Value) -> Settings {
         // Больше 59 не бывает: после часа кэш мёртв, и окно отправки пустое.
         after: whole_in(field("after"), 1, 59, DEFAULT_AFTER),
         extend: field("extend").and_then(|v| v.as_bool()) == Some(true),
+        extend_all: field("extendAll").and_then(Value::as_bool) == Some(true),
         extend_parents: field("extendParents").and_then(|v| v.as_bool()) == Some(true),
         extend_after: whole_in(field("extendAfter"), 1, MAX_EXTEND_AFTER, DEFAULT_EXTEND_AFTER),
         extend_threshold: whole_in(field("extendThreshold"), 1, 100, DEFAULT_EXTEND_THRESHOLD),
@@ -115,8 +128,8 @@ fn settings_at(config: &Value, snooze: &Value, now: i64) -> Settings {
 pub enum Action {
     /// `/compact`.
     Compact,
-    /// `.` — продлить кеш. `force: true` — ручной `Auto extend` (`--force`).
-    Extend { force: bool },
+    /// `.` — продлить кеш по одной причине за такт.
+    Extend(ExtendMode),
 }
 
 /// Что таймер сделает с сессией на этом такте.
@@ -236,28 +249,50 @@ pub fn manual_extend_ids(val: &Value, now: i64) -> HashSet<String> {
         .collect()
 }
 
+// Начало серии и сброс по вводу человека хранит агрегатор. Возраст считаем
+// и здесь: снимок --state мог быть взят перед самой границей 12 часов.
+fn global_age(session: &Value, now: i64) -> i64 {
+    number(session["agent"].get("extendStartedAt"))
+        .filter(|&at| at > 0.0)
+        .map_or(0, |at| now.saturating_sub(at as i64))
+}
+
+fn global_expired(session: &Value, now: i64) -> bool {
+    session["agent"]["extendExpired"] == true || global_age(session, now) >= 12 * 3600
+}
+
+fn notify_due(session: &Value, now: i64) -> bool {
+    session["live"] == true
+        && matches!(session["vendor"].as_str().unwrap_or("").trim(), "" | "claude")
+        && session["source"] != crate::state_source::LOCAL_LABEL
+        && session["agent"]["extendNotified"] != true
+        && global_age(session, now) >= 3 * 3600
+        && !global_expired(session, now)
+}
+
 /// Кому продлевать кеш вместо сжатия: всё, кроме минут простоя. Один предикат
 /// на таймер и на метку `autoExtend` для страницы.
 ///
-/// Источника два:
-/// 1. Автоматический (`s.extend` / `s.extend_parents`): уважает `flag_off`,
-///    `extend_threshold`, родство и тусклость/snooze.
-/// 2. Ручной (`auto-extend.json`, `until > now`): действует при `s.enabled`
-///    независимо от галок `extend`/`extend_parents`, родства, тусклости/snooze,
-///    порога `extend_threshold` (K3) и `Auto-compact: off` (K1).
+/// Ручной таймер приоритетен. Если родство уже даёт право на точку,
+/// глобальный бюджет не тратим: его истечение не отменяет прежние режимы.
 pub fn extend_candidates(
     state: &Value,
     s: &Settings,
     window_host: &str,
     auto_extend: &Value,
     now: i64,
-) -> HashSet<String> {
+) -> HashMap<String, ExtendMode> {
     if !s.enabled {
-        return HashSet::new();
+        return HashMap::new();
     }
     let manual = manual_extend_ids(auto_extend, now);
+    let stale = Stale { now_s: now as f64, ..s.stale.clone() };
+    let global = if s.extend_all {
+        crate::place_order::undimmed_ids(state, window_host, &stale)
+    } else {
+        HashSet::new()
+    };
     let held = if s.extend || s.extend_parents {
-        let stale = Stale { now_s: now as f64, ..s.stale.clone() };
         let mut h = if s.extend { under_live_ancestor(state, window_host, &stale) } else { HashSet::new() };
         if s.extend_parents {
             h.extend(over_working_descendant(state, window_host, &stale));
@@ -266,8 +301,8 @@ pub fn extend_candidates(
     } else {
         HashSet::new()
     };
-    if held.is_empty() && manual.is_empty() {
-        return HashSet::new();
+    if held.is_empty() && manual.is_empty() && global.is_empty() {
+        return HashMap::new();
     }
     state
         .get("sessions")
@@ -277,11 +312,18 @@ pub fn extend_candidates(
         .filter(|session| skip_reason(session, window_host).is_none())
         .filter_map(|session| {
             let (id, context) = eligible_session(session)?;
-            let is_manual = manual.contains(id);
-            let is_auto = !flag_off(session)
-                && held.contains(id)
-                && context.is_some_and(|c| c >= s.extend_threshold as f64);
-            (is_manual || is_auto).then(|| id.to_string())
+            let mode = if manual.contains(id) {
+                ExtendMode::Manual
+            } else if flag_off(session) || !context.is_some_and(|c| c >= s.extend_threshold as f64) {
+                return None;
+            } else if held.contains(id) {
+                ExtendMode::Family
+            } else if global.contains(id) && !global_expired(session, now) {
+                ExtendMode::Global
+            } else {
+                return None;
+            };
+            Some((id.to_string(), mode))
         })
         .collect()
 }
@@ -294,7 +336,7 @@ pub fn mark_extend(state: &mut Value, config: &Value, snooze: &Value, auto_exten
     let candidates = extend_candidates(state, &settings_at(config, snooze, now), host, auto_extend, now);
     let Some(sessions) = state.get_mut("sessions").and_then(|v| v.as_array_mut()) else { return };
     for session in sessions {
-        if session.get("id").and_then(|v| v.as_str()).is_some_and(|id| candidates.contains(id)) {
+        if session.get("id").and_then(|v| v.as_str()).is_some_and(|id| candidates.contains_key(id)) {
             session["autoExtend"] = Value::Bool(true);
         } else if let Some(obj) = session.as_object_mut() {
             // При немедленном пересчёте меток на кэше снятая запись обязана уйти.
@@ -366,12 +408,11 @@ impl Memory {
         let Some(sessions) = state.get("sessions").and_then(|v| v.as_array()) else {
             return out;
         };
-        let manual = manual_extend_ids(auto_extend, now);
         let candidates = extend_candidates(state, s, window_host, auto_extend, now);
         for session in sessions {
             let Some((id, context_opt)) = eligible_session(session) else { continue };
-            let is_candidate = candidates.contains(id);
-            let is_manual = is_candidate && manual.contains(id);
+            let candidate = candidates.get(id).copied();
+            let is_manual = candidate == Some(ExtendMode::Manual);
             // Ручной `Auto extend` греет даже без `contextPct` (K3); автоматическим
             // веткам и `/compact` без доли контекста делать нечего.
             let context = match context_opt {
@@ -394,11 +435,11 @@ impl Memory {
             // Ниже `threshold` или при выключенном `autoCompact` — только точка:
             // ни отказ, ни погасший предок `/compact` такой сессии не приносят (K1).
             let compact_due = !off && context_opt.is_some_and(|c| c >= s.threshold as f64) && idle >= s.after * 60;
-            let action = if is_candidate {
+            let action = if let Some(mode) = candidate {
                 // `/compact` не опережает `.`: пока точка не пробована, он
                 // придержан и после `after`.
-                let dot_due = idle >= s.extend_after * 60;
-                let extend = Action::Extend { force: is_manual };
+                let dot_due = idle >= s.min_idle(mode) * 60;
+                let extend = Action::Extend(mode);
                 match self.dots.get(id).filter(|(at, _)| *at == cache_at).map(|(_, hold)| *hold) {
                     None => dot_due.then_some(extend),
                     Some(None) if compact_due => Some(Action::Compact),
@@ -428,7 +469,7 @@ impl Memory {
         }
         // Точки вперёд: отправки идут подряд, и очередь из сжатий утащила бы
         // `.` за 56-ю минуту.
-        out.sort_by_key(|step| !matches!(step, Step::Send { action: Action::Extend { .. }, .. }));
+        out.sort_by_key(|step| !matches!(step, Step::Send { action: Action::Extend(_), .. }));
         out
     }
 
@@ -621,6 +662,7 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
     let snooze = crate::load_json("snooze.json").unwrap_or_default();
     let auto_extend = crate::load_json("auto-extend.json").unwrap_or_default();
     let now = now_sec();
+    let mut global_attempts = HashSet::new();
     for step in memory.plan(&state, &settings_at(&config, &snooze, now), &window_host, &auto_extend, now) {
         match step {
             Step::Skip { id, name, reason } => ccfzf_log!("{}", skip_line(&name, &id, &reason)),
@@ -637,20 +679,23 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
                 let label = if source.is_empty() { ssh_host.clone() } else { source };
                 let src = crate::state_source::Source::from_label(&label);
                 let detail = format!(", context {context}%, idle {idle_min}m");
+                if action == Action::Extend(ExtendMode::Global) {
+                    global_attempts.insert(id.clone());
+                }
                 let sent = match action {
                     Action::Compact => crate::state_source::run_compact(&src, &id, s.after),
-                    Action::Extend { force } => crate::state_source::run_extend(&src, &id, s.extend_after, force),
+                    Action::Extend(mode) => crate::state_source::run_extend(&src, &id, s.min_idle(mode), mode),
                 };
                 match sent {
                     Ok((code, output)) => {
                         let o = match action {
                             Action::Compact => outcome(&name, &id, code, &output, &detail),
-                            Action::Extend { .. } => extend_outcome(&name, &id, code, &output, &detail),
+                            Action::Extend(_) => extend_outcome(&name, &id, code, &output, &detail),
                         };
                         match action {
                             Action::Compact if o.settled => memory.settle(&id, cache_at),
                             Action::Compact => {}
-                            Action::Extend { .. } => memory.settle_extend(&id, cache_at, o.settled, now_sec()),
+                            Action::Extend(_) => memory.settle_extend(&id, cache_at, o.settled, now_sec()),
                         }
                         if memory.note_once(&id, cache_at, &o.what) {
                             ccfzf_log!("{}", o.line);
@@ -658,7 +703,7 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
                     }
                     Err(e) => {
                         // ssh не запустился — точка заведомо не набрана.
-                        let what = if matches!(action, Action::Extend { .. }) {
+                        let what = if matches!(action, Action::Extend(_)) {
                             memory.settle_extend(&id, cache_at, false, now_sec());
                             "extend-error"
                         } else {
@@ -669,6 +714,25 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Обычная глобальная точка проверяет уведомление сама. В остальные
+    // минуты, в том числе при snooze, проверяем его без ввода в окно.
+    // Отказ не запоминаем: на следующем такте повторим, дедупликация у ccfzf.
+    if s.extend_all {
+        for row in state["sessions"].as_array().into_iter().flatten() {
+            let Some(id) = row["id"].as_str() else { continue };
+            if !notify_due(row, now_sec()) || !global_attempts.insert(id.to_string()) {
+                continue;
+            }
+            let label = row["source"].as_str().filter(|v| !v.is_empty()).unwrap_or(&ssh_host);
+            let src = crate::state_source::Source::from_label(label);
+            match crate::state_source::run_extend_notify(&src, id) {
+                Ok((Some(0), _)) => {}
+                Ok((code, _)) => ccfzf_log!("global extend: notify {} exited {code:?}", short(id)),
+                Err(e) => ccfzf_log!("global extend: cannot notify {}: {e}", short(id)),
             }
         }
     }
@@ -709,6 +773,7 @@ mod tests {
             after: 58,
             extend: false,
             extend_parents: false,
+            extend_all: false,
             extend_after: 52,
             extend_threshold: 10,
             stale: Stale { enabled: true, session_hours: 2.0, compact_minutes: 10.0, ..Stale::default() },
@@ -738,8 +803,8 @@ mod tests {
         s
     }
 
-    const EXTEND_AUTO: Action = Action::Extend { force: false };
-    const EXTEND_FORCE: Action = Action::Extend { force: true };
+    const EXTEND_AUTO: Action = Action::Extend(ExtendMode::Family);
+    const EXTEND_FORCE: Action = Action::Extend(ExtendMode::Manual);
 
     fn plan(sessions: Vec<Value>) -> Vec<Step> {
         Memory::default().plan(&json!({"sessions": sessions}), &on(), "this-host", &Value::Null, NOW)
@@ -1077,7 +1142,7 @@ mod tests {
         assert!(fresh(&family(52 * MIN - 1), &on_extend()).is_empty());
         let steps = Memory::default().plan(&family(52 * MIN), &on_extend(), "this-host", &Value::Null, NOW);
         assert!(
-            matches!(steps.as_slice(), [Step::Send { action: Action::Extend { force: false }, idle_min: 52, .. }]),
+            matches!(steps.as_slice(), [Step::Send { action: Action::Extend(ExtendMode::Family), idle_min: 52, .. }]),
             "{steps:?}"
         );
     }
@@ -1105,7 +1170,7 @@ mod tests {
             assert!(fresh(&state, &on_extend()).is_empty(), "{what}: на 52-й тихо");
         }
         let state = family(52 * MIN);
-        assert!(extend_candidates(&state, &on_extend(), "this-host", &Value::Null, NOW).contains(ID));
+        assert!(extend_candidates(&state, &on_extend(), "this-host", &Value::Null, NOW).contains_key(ID));
         assert!(
             extend_candidates(&state, &Settings { enabled: false, ..on_extend() }, "this-host", &Value::Null, NOW)
                 .is_empty()
@@ -1117,7 +1182,7 @@ mod tests {
     fn otlozhennyy_predok_ne_derzhit() {
         let config = json!({"autoCompact": {"enabled": true, "extend": true}});
         let snoozed = |id: &str, until: i64| settings_at(&config, &json!({"active": {id: until}}), NOW);
-        let held = |state: &Value, s: &Settings| extend_candidates(state, s, "this-host", &Value::Null, NOW).contains(ID);
+        let held = |state: &Value, s: &Settings| extend_candidates(state, s, "this-host", &Value::Null, NOW).contains_key(ID);
 
         let s = snoozed(HEAD, NOW + MIN);
         assert!(!held(&family(52 * MIN), &s), "head отложен");
@@ -1210,7 +1275,7 @@ mod tests {
         assert_eq!(fresh(&small(52 * MIN), &on_extend()), [EXTEND_AUTO]);
         assert_eq!(fresh(&small(58 * MIN), &on_extend()), [EXTEND_AUTO], "на 58-й без /compact");
         assert!(
-            extend_candidates(&small(MIN), &on_extend(), "this-host", &Value::Null, NOW).contains(ID),
+            extend_candidates(&small(MIN), &on_extend(), "this-host", &Value::Null, NOW).contains_key(ID),
             "метка autoExtend"
         );
         let alone = json!({"sessions": [kid(58 * MIN, json!({"agent": {"contextPct": 14}}))]});
@@ -1330,11 +1395,11 @@ mod tests {
         let state = waiting_head(52 * MIN, "active");
         let steps = Memory::default().plan(&state, &on_parents(), "this-host", &Value::Null, NOW);
         assert!(
-            matches!(steps.as_slice(), [Step::Send { action: Action::Extend { force: false }, id, .. }] if id == HEAD),
+            matches!(steps.as_slice(), [Step::Send { action: Action::Extend(ExtendMode::Family), id, .. }] if id == HEAD),
             "{steps:?}"
         );
         // Только детская галка head не греет.
-        assert!(!extend_candidates(&state, &on_extend(), "this-host", &Value::Null, NOW).contains(HEAD));
+        assert!(!extend_candidates(&state, &on_extend(), "this-host", &Value::Null, NOW).contains_key(HEAD));
         assert_eq!(fresh(&waiting_head(58 * MIN, "active"), &on_extend()), [Action::Compact]);
     }
 
@@ -1395,7 +1460,7 @@ mod tests {
             "autoCompact": false,
             "agent": {"state": "idle", "contextPct": 3, "cacheAt": NOW - 52 * MIN, "updated": NOW - 5 * 3600},
         }))]});
-        assert!(extend_candidates(&state, &s, "this-host", &manual, NOW).contains(ID));
+        assert!(extend_candidates(&state, &s, "this-host", &manual, NOW).contains_key(ID));
         let steps = Memory::default().plan(&state, &s, "this-host", &manual, NOW);
         assert_eq!(actions(&steps), [EXTEND_FORCE]);
 
@@ -1406,10 +1471,10 @@ mod tests {
         }));
         no_ctx["agent"].as_object_mut().unwrap().remove("contextPct");
         let state_no_ctx = json!({"sessions": [no_ctx]});
-        assert!(extend_candidates(&state_no_ctx, &s, "this-host", &manual, NOW).contains(ID));
+        assert!(extend_candidates(&state_no_ctx, &s, "this-host", &manual, NOW).contains_key(ID));
         let steps_no_ctx = Memory::default().plan(&state_no_ctx, &s, "this-host", &manual, NOW);
         assert!(
-            matches!(steps_no_ctx.as_slice(), [Step::Send { action: Action::Extend { force: true }, context: 0, .. }]),
+            matches!(steps_no_ctx.as_slice(), [Step::Send { action: Action::Extend(ExtendMode::Manual), context: 0, .. }]),
             "{steps_no_ctx:?}"
         );
     }
@@ -1470,5 +1535,86 @@ mod tests {
         // После остановки метка должна исчезнуть с уже помеченного кэша.
         mark_extend(&mut state, &config, &Value::Null, &json!({"active": {}}), NOW);
         assert!(state["sessions"][0].get("autoExtend").is_none());
+    }
+
+    #[test]
+    fn global_extend_single_head_child_and_manual() {
+        let config = json!({"windowHost":"this-host","autoCompact":{"enabled":true,"extendAll":true}});
+        let settings = settings_from(&config);
+        let mut state = json!({"sessions":[session(json!({"agent":{"cacheAt":NOW - 52*MIN}}))]});
+        let mut memory = Memory::default();
+        let plan = |m: &mut Memory, v: &Value, t| m.plan(v, &settings, "this-host", &Value::Null, t);
+        assert!(plan(&mut memory, &state, NOW-1).is_empty());
+        assert_eq!(actions(&plan(&mut memory, &state, NOW)), [Action::Extend(ExtendMode::Global)]);
+        let both = Settings { extend: true, ..settings.clone() };
+        assert_eq!(actions(&Memory::default().plan(&family(52*MIN), &both, "this-host", &Value::Null, NOW)), [EXTEND_AUTO]);
+        memory.settle_extend(ID, NOW-52*MIN, true, NOW);
+        assert!(plan(&mut memory, &state, NOW).is_empty());
+        let manual = json!({"active":{ID:NOW+MIN}});
+        assert_eq!(actions(&Memory::default().plan(&state, &settings, "this-host", &manual, NOW)), [EXTEND_FORCE]);
+
+        state["sessions"][0]["headId"] = json!(HEAD);
+        state["sessions"].as_array_mut().unwrap().push(session(json!({"id":HEAD,"agent":{"cacheAt":NOW-52*MIN}})));
+        assert_eq!(plan(&mut Memory::default(), &state, NOW).len(), 2);
+        mark_extend(&mut state, &config, &json!({"active":{HEAD:NOW+MIN}}), &Value::Null, NOW);
+        assert!(state["sessions"].as_array().unwrap().iter().all(|s| s.get("autoExtend").is_none()));
+        mark_extend(&mut state, &config, &Value::Null, &Value::Null, NOW+MIN);
+        assert!(state["sessions"].as_array().unwrap().iter().all(|s| s["autoExtend"] == true));
+        mark_extend(&mut state, &Value::Null, &Value::Null, &Value::Null, NOW+MIN);
+        assert!(state["sessions"][0].get("autoExtend").is_none());
+    }
+
+    #[test]
+    fn global_extend_fixed_52_minutes() {
+        for minutes in [1, 55] {
+            let settings = Settings { extend_all: true, extend_after: minutes, ..on_extend() };
+            let plan = |v: Value, timers: Value| {
+                actions(&Memory::default().plan(&v, &settings, "this-host", &timers, NOW))
+            };
+            let single = |idle: i64| json!({"sessions":[session(json!({"agent":{"cacheAt":NOW-idle}}))]});
+            assert!(plan(single(52 * MIN - 1), Value::Null).is_empty());
+            assert_eq!(plan(single(52 * MIN), Value::Null), [Action::Extend(ExtendMode::Global)]);
+            assert_eq!(plan(family(minutes * MIN), Value::Null), [EXTEND_AUTO]);
+            let manual = json!({"active":{ID:NOW+MIN}});
+            assert!(plan(single(minutes * MIN - 1), manual.clone()).is_empty());
+            assert_eq!(plan(single(minutes * MIN), manual), [EXTEND_FORCE]);
+        }
+    }
+
+    #[test]
+    fn global_extend_notify_window() {
+        let mut row = session(json!({"agent":{"extendStartedAt":NOW}}));
+        assert!(!notify_due(&row, NOW + 3*3600 - 1));
+        assert!(notify_due(&row, NOW + 3*3600));
+        row["agent"]["cacheAt"] = json!(NOW + 3*3600);
+        assert!(notify_due(&row, NOW + 3*3600 + MIN));
+        assert!(!notify_due(&row, NOW + 12*3600));
+        row["agent"]["extendNotified"] = json!(true);
+        assert!(!notify_due(&row, NOW + 3*3600));
+        row["agent"]["extendNotified"] = json!(false);
+        row["agent"]["extendStartedAt"] = json!(0);
+        assert!(!notify_due(&row, NOW + 3*3600));
+    }
+
+    #[test]
+    fn global_extend_filters_and_budget() {
+        let config = json!({"windowHost":"this-host","autoCompact":{"enabled":true,"extendAll":true}});
+        let marked = |patch: Value| {
+            let mut state = json!({"sessions":[session(patch)]});
+            mark_extend(&mut state, &config, &Value::Null, &Value::Null, NOW);
+            state["sessions"][0]["autoExtend"] == true
+        };
+        for patch in [
+            json!({"vendor":"codex"}), json!({"vendor":"agy"}), json!({"live":false}),
+            json!({"window":null}), json!({"source":crate::state_source::LOCAL_LABEL}),
+            json!({"window":{"host":"this-host","app":"wezterm","minimized":true}}),
+            json!({"agent":{"state":"active"}}), json!({"agent":{"contextPct":9}}),
+            json!({"autoCompact":false}), json!({"agent":{"extendExpired":true}}),
+            json!({"agent":{"extendStartedAt":NOW-12*3600}}),
+        ] {
+            assert!(!marked(patch.clone()), "{patch}");
+        }
+        assert!(marked(json!({"agent":{"extendStartedAt":NOW-12*3600+1}})));
+        assert!(marked(json!({"agent":{"extendStartedAt":0,"userInputAt":NOW-MIN}})));
     }
 }

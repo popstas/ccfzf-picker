@@ -51,7 +51,7 @@
   const CONFIG_FLAGS = [
     'localSource', 'onlyLive', 'hideOnBlur', 'listPersistent', 'listReopen', 'listZoneOpen', 'backgroundRefresh', 'editorSshRemote',
     'answersPersistent', 'answersReopen', 'answersZoneOpen', 'answersIncludeSeen', 'answersDimAnswered', 'answersAllowCommands', 'answersTaskSummary', 'taskStatusShow', 'taskStatusAuto', 'stepTypeColors',
-    'autoCompact.enabled', 'autoCompact.extend', 'autoCompact.extendParents', 'statusline.sortControl', 'statusline.menuHint',
+    'autoCompact.enabled', 'autoCompact.extend', 'autoCompact.extendParents', 'autoCompact.extendAll', 'statusline.sortControl', 'statusline.menuHint',
     'scrim.narrow', 'scrim.wide',
   ];
 
@@ -131,6 +131,7 @@
     f('tray.show-history', 'Tray: History'), f('tray.show-snapshots', 'Tray: Snapshots', true),
     f('tray.tile', 'Tray: Tile windows'),
     f('tray.reopen-disconnected', 'Tray: Reopen disconnected sessions', true),
+    f('tray.global-extend', 'Tray: Global Auto extend', true),
     f('tray.settings', 'Tray: Settings', true), f('tray.quit', 'Tray: Quit', true),
 
     f('hotkey.picker', 'Hotkey: sessions'), f('hotkey.projects', 'Hotkey: projects'),
