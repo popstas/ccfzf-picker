@@ -11242,7 +11242,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     lastMouseY = e.clientY;
     if (menuOpen || infoOpen || keysOpen || commentOpen || answersState || drag) return;
     const node = e.target.closest('.row');
-    if (!node) { dropHeaderSelection(); return; }
+    if (!node) {
+      if (rows[active] && isCard(rows[active]) && !e.target.closest('.card-part')) {
+        active = -1;
+        paint();
+      } else {
+        dropHeaderSelection();
+      }
+      return;
+    }
     const idx = Number(node.dataset.index);
     if (!Number.isInteger(idx) || idx < 0 || idx >= rows.length || idx === active) return;
     active = idx;

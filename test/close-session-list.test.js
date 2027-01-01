@@ -52,6 +52,7 @@ function makeHoverPage(overrides = {}) {
   const log = { paints: 0, renders: 0, scrolls: 0 };
   const ctx = {
     phoneList: () => false,
+    cards: false,
     list: {
       addEventListener: (name, fn) => { listeners[name] = fn; },
     },
@@ -79,7 +80,7 @@ function makeHoverPage(overrides = {}) {
   };
   vm.createContext(ctx);
   vm.runInContext(HEADER_KINDS_SOURCE + functionSource('dropHeaderSelection')
-    + mousemoveSource() + mouseleaveSource(), ctx, { filename: 'sessions.html' });
+    + functionSource('isCard') + mousemoveSource() + mouseleaveSource(), ctx, { filename: 'sessions.html' });
   const rowNode = (index) => ({ dataset: { index: String(index) } });
   const move = (x, y, selectorMap = {}) => {
     listeners.mousemove({
@@ -432,4 +433,16 @@ test('keydown: выключенный closeSessionKey не перехватыв�
 test('openKeys передаёт closeSessionKey в buildKeyReference', () => {
   const src = functionSource('openKeys');
   assert.match(src, /closeSessionKey:\s*CONFIG\.closeSessionKey/);
+});
+
+test('фон списка снимает выбор карточки один раз, субагент и выход из списка сохраняют', () => {
+  const { ctx, log, move, leave } = makeHoverPage({ cards: true });
+  ctx.rows[0].live = true;
+  move(10, 20, { '.subagent-row': {}, '.card-part': {} });
+  leave();
+  assert.equal(ctx.active, 0);
+  move(10, 30);
+  assert.equal(ctx.active, -1);
+  move(10, 40);
+  assert.equal(log.paints, 1);
 });

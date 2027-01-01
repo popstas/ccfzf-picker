@@ -424,6 +424,7 @@ and a session opens in the terminal of your choice.
   sessions as cards: task, status, the question or what the session waits for,
   project and cost, oldest first. **Group active sessions** in Settings can
   group them by status — Needs you, Waiting for someone, Working and so on.
+  Moving the pointer to empty space in the list deselects the card.
 - **Wide mode** — `^F` turns the list into a dashboard: a session card next to
   blocks of groups, projects and snapshots, each with its own scroll. Two or
   more collapsed panels at the bottom of a column share one `⋯` line.

@@ -483,6 +483,9 @@ transcript lies where the session was opened.
 
 ## Card view
 
+Moving the pointer to empty space in the list clears the card selection.
+Enter then has no session to open. Moving over a subagent keeps the card selected.
+
 **`Ctrl+J`**, or the button before the settings gear, switches the list between
 rows and cards; the choice is kept in `ui.json` (`cards`). Only live Claude Code,
 Codex and agy sessions become cards — history, projects, snapshots, zellij and
