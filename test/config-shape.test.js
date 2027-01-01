@@ -573,13 +573,13 @@ test('hideDimmedFromTaskbar: умолчание false, только строго
 // значило бы показывать человеку не то, по чему шлётся `/compact`.
 test('autoCompact: умолчание — выключен, 16% и 58 минут; перед планом от 250K', () => {
   assert.deepStrictEqual(normalizeConfig({}).autoCompact,
-    { enabled: false, threshold: 16, after: 58, extend: false, extendParents: false, extendAfter: 52, extendThreshold: 10, beforeRun: 250000 });
+    { enabled: false, threshold: 16, after: 58, extend: false, extendParents: false, extendAll: false, extendAfter: 52, extendThreshold: 10, beforeRun: 250000 });
 });
 
 test('autoCompact: правильные значения проходят как есть', () => {
   assert.deepStrictEqual(
-    normalizeConfig({ autoCompact: { enabled: true, threshold: 30, after: '50', extend: true, extendParents: true, extendAfter: '40', extendThreshold: '12', beforeRun: '1000' } }).autoCompact,
-    { enabled: true, threshold: 30, after: 50, extend: true, extendParents: true, extendAfter: 40, extendThreshold: 12, beforeRun: 1000 },
+    normalizeConfig({ autoCompact: { enabled: true, threshold: 30, after: '50', extend: true, extendParents: true, extendAll: true, extendAfter: '40', extendThreshold: '12', beforeRun: '1000' } }).autoCompact,
+    { enabled: true, threshold: 30, after: 50, extend: true, extendParents: true, extendAll: true, extendAfter: 40, extendThreshold: 12, beforeRun: 1000 },
   );
 });
 

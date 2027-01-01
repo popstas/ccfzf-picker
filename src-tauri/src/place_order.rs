@@ -503,6 +503,17 @@ fn dim(stale: &Stale, r: &Row, snoozed: &HashSet<String>) -> bool {
 /// Строки своей машины в порядке выбранной сортировки — общее у плитки и у
 /// группы. Отбор и сортировка описаны у `tile_ids`.
 fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> Vec<Row> {
+    let mut rows = undimmed_rows(state, config_host, sort, stale);
+    rows.retain(|r| r.own_window);
+    rows
+}
+
+/// Автопродлению не нужен PID для фокуса: окно проверяет сам таймер.
+pub fn undimmed_ids(state: &Value, host: &str, stale: &Stale) -> HashSet<String> {
+    undimmed_rows(state, host, "recent", stale).into_iter().map(|r| r.id).collect()
+}
+
+fn undimmed_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> Vec<Row> {
     let mine = config_host.trim().to_lowercase();
     if mine.is_empty() {
         return Vec::new();
@@ -511,14 +522,13 @@ fn sorted_rows(state: &Value, config_host: &str, sort: &str, stale: &Stale) -> V
     let snoozed_set = if stale.enabled { snoozed_in_tree(&rows, stale) } else { HashSet::new() };
     let waiting = over_working_descendant(state, config_host, stale);
     rows.retain(|r| {
-        r.own_window
-            && if waiting.contains(&r.id) {
-                // Под строкой работают: возраст и сжатие не спрашиваются,
-                // свёрнутость и snooze гасят по-прежнему.
-                !stale.is_stale(r.minimized, 0.0, 0.0, r.live && snoozed_set.contains(&r.id), 0.0)
-            } else {
-                !dim(stale, r, &snoozed_set)
-            }
+        if waiting.contains(&r.id) {
+            // Под строкой работают: возраст и сжатие не спрашиваются,
+            // свёрнутость и snooze гасят по-прежнему.
+            !stale.is_stale(r.minimized, 0.0, 0.0, r.live && snoozed_set.contains(&r.id), 0.0)
+        } else {
+            !dim(stale, r, &snoozed_set)
+        }
     });
     rows
 }

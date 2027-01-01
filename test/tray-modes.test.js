@@ -90,3 +90,14 @@ test('страница слушает picker-mode и разбирает тело
     'Rust всё ещё шлёт picker-projects — страница его больше не слушает',
   );
 });
+
+test('Global Auto extend перед Settings сохраняет общий ключ и обновляет открытую форму', () => {
+  const settings = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
+  assert.match(MAIN_RS, /items.push\(&global_extend\);\s*items.push\(&settings_item\);/);
+  const handler = MAIN_RS.split('"global-extend" => {')[1].split('"settings" =>')[0];
+  assert.match(handler, /save_config\(.*"autoCompact".*"extendAll"/);
+  assert.match(handler, /item.set_checked\(saved\)/);
+  assert.ok(handler.includes('emit_to("settings", "config-changed", "extendAll")'));
+  assert.match(settings, /event.payload !== 'extendAll'/);
+  assert.match(MAIN_RS, /set_checked\(auto_compact::settings_from\(&config\).extend_all\)/);
+});

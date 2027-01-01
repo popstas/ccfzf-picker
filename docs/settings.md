@@ -137,9 +137,19 @@ a Mac). Tabs on the left, the page on the right.
   [snoozed](interface.md#snooze) branch does not, and a child waiting for your
   answer is not working. The two switches are independent; `extendAfter`,
   `extendThreshold` and the fallback to `/compact` are shared.
+  **Global Auto extend** (`autoCompact.extendAll`, off by default) requires
+  `autoCompact.enabled`. It sends `.` after 52 idle minutes regardless of
+  `extendAfter`. It uses the same context threshold and per-session opt-out for all live remote Claude Code
+  sessions, including new ones. Each minute it skips snoozed branches and
+  dimmed sessions. The matching tray checkbox updates immediately.
+  The first successful global extension starts a timer on the aggregator.
+  Without new input from you in that session, you get one Telegram reminder
+  after 3 hours and global extensions stop after 12 hours. Automatic dots,
+  agent messages and picker restarts leave the timer running. Manual timers
+  take priority. Parent and child rules continue independently.
   For any single live remote Claude session, `^K` → **Auto extend…**
   ([details](interface.md#auto-extend)) forces `.` for a chosen duration (`1h`–`8h`
-  or `Custom…`), independent of `extend`/`extendParents`, `extendThreshold` and
+  or `Custom…`), independent of `extend`, `extendParents`, `extendAll`, `extendThreshold` and
   **Auto-compact: off** (never falling back to `/compact` when Auto-compact is
   off). All auto-extended sessions are also sent to windows11-manager so its
   dashboard and StreamDock do not highlight them red.

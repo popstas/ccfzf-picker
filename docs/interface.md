@@ -611,6 +611,14 @@ restart of the picker.
 
 ## Auto extend
 
+With **Auto-compact** on, check **Global Auto extend** just above **Settings…**
+in the tray menu or in **Settings → Auto-compact**. Both checkboxes control
+the same setting. Every eligible remote Claude Code session gets a dot after
+52 idle minutes regardless of `extendAfter`. Snoozed and dimmed sessions are skipped.
+After the first global extension, 3 hours without your input trigger one
+Telegram reminder. At 12 hours global extensions pause until you write again.
+Turning this off leaves manual timers and parent or child rules in effect.
+
 With **Auto-compact** enabled (`autoCompact.enabled`), `^K` / right-click on any
 live remote Claude session offers **`Auto extend…`** right after
 **`Auto-compact: on/off`** (when active, **`Stop auto extend`** appears right

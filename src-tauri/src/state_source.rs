@@ -412,12 +412,23 @@ fn compact_remote(id: &str, min_idle: i64) -> String {
     format!("exec $SHELL -ic 'claude-wt session compact {id} --min-idle {min_idle} --json'")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtendMode {
+    Manual,
+    Family,
+    Global,
+}
+
 /// Удалённая команда продления кеша — та же форма, что у `compact_remote`.
 /// Набирается `.`, и текст фиксирован на той стороне. При `force` добавляется
 /// `--force`, чтобы ручной `Auto extend` работал и при `Auto-compact: off`.
-fn extend_remote(id: &str, min_idle: i64, force: bool) -> String {
-    let force_flag = if force { " --force" } else { "" };
-    format!("exec $SHELL -ic 'claude-wt session extend {id} --min-idle {min_idle}{force_flag} --json'")
+fn extend_remote(id: &str, min_idle: i64, mode: ExtendMode) -> String {
+    let flag = match mode {
+        ExtendMode::Manual => " --force",
+        ExtendMode::Family => "",
+        ExtendMode::Global => " --global",
+    };
+    format!("exec $SHELL -ic 'claude-wt session extend {id} --min-idle {min_idle}{flag} --json'")
 }
 
 /// Послать сессии `/compact` через `claude-wt session compact` на машине
@@ -431,8 +442,16 @@ pub fn run_compact(source: &Source, id: &str, min_idle: i64) -> Result<(Option<i
 }
 
 /// Продлить кеш: `claude-wt session extend`, разбор — `auto_compact::extend_outcome`.
-pub fn run_extend(source: &Source, id: &str, min_idle: i64, force: bool) -> Result<(Option<i32>, String), String> {
-    run_on_aggregator(source, id, extend_remote(id, min_idle, force))
+pub fn run_extend(source: &Source, id: &str, min_idle: i64, mode: ExtendMode) -> Result<(Option<i32>, String), String> {
+    run_on_aggregator(source, id, extend_remote(id, min_idle, mode))
+}
+
+fn notify_remote(id: &str) -> String {
+    format!("exec $SHELL -ic 'claude-wt session extend {id} --global --notify-only --json'")
+}
+
+pub fn run_extend_notify(source: &Source, id: &str) -> Result<(Option<i32>, String), String> {
+    run_on_aggregator(source, id, notify_remote(id))
 }
 
 /// Общее у двух отправок таймера: проверка id и источника, ssh, склейка вывода.
@@ -738,7 +757,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, answers_args, json_outcome, messages_args, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
+        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, notify_remote, ExtendMode, answers_args, json_outcome, messages_args, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
         task_jev_key, task_jev_key_remote, task_summary, task_summary_remote, task_status, task_status_remote, task_statuses, list_remote, step_types,
     };
@@ -1041,7 +1060,7 @@ mod tests {
 
     #[test]
     fn extend_remote_idyot_cherez_interaktivnyy_shell() {
-        let line = extend_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, false);
+        let line = extend_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, ExtendMode::Family);
         assert_eq!(
             line,
             "exec $SHELL -ic 'claude-wt session extend b5a54ce3-a022-4c9a-aa91-e306d75bdc76 --min-idle 52 --json'"
@@ -1049,7 +1068,13 @@ mod tests {
         assert!(!line.contains(';'), "`;` для Windows Terminal — разделитель панелей");
         assert!(!line.contains("--force"), "автоматический extend без --force");
 
-        let forced = extend_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, true);
+        let id = "b5a54ce3-a022-4c9a-aa91-e306d75bdc76";
+        assert_eq!(extend_remote(id, 52, ExtendMode::Global),
+            format!("exec $SHELL -ic 'claude-wt session extend {id} --min-idle 52 --global --json'"));
+        assert_eq!(notify_remote(id),
+            format!("exec $SHELL -ic 'claude-wt session extend {id} --global --notify-only --json'"));
+
+        let forced = extend_remote("b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, ExtendMode::Manual);
         assert_eq!(
             forced,
             "exec $SHELL -ic 'claude-wt session extend b5a54ce3-a022-4c9a-aa91-e306d75bdc76 --min-idle 52 --force --json'"
@@ -1059,10 +1084,10 @@ mod tests {
 
     #[test]
     fn run_extend_ne_hodit_s_krivym_id_i_mestnym_istochnikom() {
-        assert!(run_extend(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 52, false).is_err());
-        assert!(run_extend(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, false).is_err());
-        assert!(run_extend(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 52, true).is_err());
-        assert!(run_extend(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, true).is_err());
+        assert!(run_extend(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 52, ExtendMode::Family).is_err());
+        assert!(run_extend(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, ExtendMode::Family).is_err());
+        assert!(run_extend(&Source::Ssh("remote-host".into()), "x; rm -rf ~", 52, ExtendMode::Manual).is_err());
+        assert!(run_extend(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", 52, ExtendMode::Manual).is_err());
     }
 
     #[test]

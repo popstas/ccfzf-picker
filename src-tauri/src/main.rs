@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use chrono::{Local, NaiveDate, NaiveDateTime, TimeZone};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager};
 // GlobalShortcutExt — тот самый трейт, без которого `app.global_shortcut()`
@@ -3040,6 +3040,11 @@ fn apply_config(app: &tauri::AppHandle) -> HotkeyOutcome {
     }
 
     apply_tray_icon_color(app, &config);
+    if let Some(item) = app.try_state::<CheckMenuItem<tauri::Wry>>() {
+        if let Err(e) = item.set_checked(auto_compact::settings_from(&config).extend_all) {
+            ccfzf_log!("cannot update Global Auto extend: {e}");
+        }
+    }
 
     // Подложка — тем же приёмом: флаги переставляются здесь, а видимость
     // трогает только показанное окно. Пикер в этот момент скрыт (см. выше про
@@ -5021,6 +5026,11 @@ fn main() {
                 true,
                 None::<&str>,
             )?;
+            let global_extend = CheckMenuItem::with_id(
+                app, "global-extend", "Global Auto extend", true,
+                auto_compact::settings_from(&config).extend_all, None::<&str>,
+            )?;
+            app.manage(global_extend.clone());
             let settings_item =
                 MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -5050,6 +5060,7 @@ fn main() {
             );
             items.push(&tile_item);
             items.push(&reopen_item);
+            items.push(&global_extend);
             items.push(&settings_item);
             items.push(&quit_item);
             items.push(&version_item);
@@ -5067,6 +5078,22 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match usage::tray(event.id.as_ref()) {
                     "show" => toggle_picker(app),
+                    "global-extend" => {
+                        let item = app.state::<CheckMenuItem<tauri::Wry>>();
+                        let result = item.is_checked().map_err(|e| e.to_string()).and_then(|checked| {
+                            save_config(app.clone(), serde_json::json!({"autoCompact":{"extendAll":checked}}))
+                        });
+                        if let Err(e) = result {
+                            let saved = load_config().map(|c| auto_compact::settings_from(&c).extend_all)
+                                .unwrap_or_else(|_| !item.is_checked().unwrap_or(true));
+                            let _ = item.set_checked(saved);
+                            show_window(app, Win::Picker, None, true);
+                            let _ = app.emit_to(Win::Picker.label(), "global-extend-error",
+                                format!("Cannot save Global Auto extend: {e}"));
+                        } else {
+                            let _ = app.emit_to("settings", "config-changed", "extendAll");
+                        }
+                    }
                     // Через spawn, а не вызовом на месте: обработчик меню
                     // крутится в потоке цикла событий, а webview на Windows
                     // дозревает через этот же цикл. Занятый цикл — то самое
@@ -6509,7 +6536,7 @@ mod tests {
             .expect("обработчик меню не закрыт");
         // `version` сюда не входит намеренно: он заведён неактивным (подпись,
         // а не действие), и ветки ему не полагается.
-        for id in ["show", "show-projects", "tile", "reopen-disconnected", "settings", "quit"] {
+        for id in ["show", "show-projects", "tile", "reopen-disconnected", "global-extend", "settings", "quit"] {
             assert!(
                 handler.contains(&format!("\"{id}\"")) || mode_for_menu_id(id).is_some(),
                 "пункт трея {id} не разобран в on_menu_event — нажатие молча не сделает ничего"

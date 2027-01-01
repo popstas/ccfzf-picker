@@ -916,7 +916,7 @@ test('autoCompact: своя вкладка, умолчания совпадаю�
   assert.ok(page, 'вкладки autocompact нет');
   assert.deepStrictEqual(page.fields.map(f => f.id),
     ['autoCompact.enabled', 'autoCompact.threshold', 'autoCompact.after',
-      'autoCompact.extend', 'autoCompact.extendParents', 'autoCompact.extendAfter',
+      'autoCompact.extend', 'autoCompact.extendParents', 'autoCompact.extendAll', 'autoCompact.extendAfter',
       'autoCompact.extendThreshold', 'autoCompact.beforeRun']);
   const fields = configToFields({});
   const shape = normalizeConfig({}).autoCompact;
@@ -1444,4 +1444,14 @@ test('пустая новая строка не даёт сохранить и �
   const rows = [...presetRows(), {}];
   const problems = validate({ ...configToFields({ sshHost: 'host' }), 'ask.presets': rows });
   assert.deepStrictEqual(problems, ['ask.presets #6: needs a name']);
+});
+
+test('Global Auto extend: по умолчанию выключен, сохраняется в обе стороны', () => {
+  const key = 'autoCompact.extendAll';
+  for (const value of [undefined, false, true]) {
+    const config = { ...NO_PICKER_SIZE, autoCompact: { extendAll: value } };
+    const fields = configToFields(config);
+    assert.equal(fields[key], value === true);
+    assert.deepEqual(fieldsToPatch({ ...fields, [key]: !value }, config), { autoCompact: { extendAll: !value } });
+  }
 });
