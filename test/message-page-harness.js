@@ -31,10 +31,10 @@ const FUNCTIONS = [
   'refreshAnswers', 'withOpenNote', 'carriedKeys', 'moveDraftText', 'flushAnswersDrafts', 'keepDraft', 'keepDraftSoon',
   'typeNote', 'restoreAnswersDrafts', 'saveUi', 'annotateSelection', 'selectedQuote', 'openOwn', 'deckField', 'onDeck',
   // Карточки сообщений.
-  'cardChat', 'cardId', 'cardHost', 'cardRefusal', 'cardsNow', 'originalOf', 'findCard', 'setCard', 'putCard', 'cardCounts',
+  'cardChat', 'flightOf', 'cardHost', 'cardRefusal', 'cardsNow', 'originalOf', 'findCard', 'setCard', 'putCard', 'cardCounts',
   'recountCards', 'messageCardHtml', 'openCardEdit', 'typeCardEdit', 'closeCardEdit', 'cardEditKeydown', 'cardBlurred',
   'cardClick', 'cardDblClick', 'cardAct', 'cardSelection', 'cardKey', 'rewriteCard', 'checkCard', 'sendCard',
-  'notesWith', 'cardOutbox', 'markReported',
+  'notesWith', 'cardOutbox', 'markReported', 'followDrafts',
 ];
 
 const plain = v => JSON.parse(JSON.stringify(v));
@@ -90,7 +90,7 @@ function page(frame = review(), over = {}) {
     answersEnding: false, answersDone: new Set(), falseCallFailed: '',
     answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersCarry: new Set(),
     answersAsks: new Map(), answersAllowed: new Map(), answersCompacted: new Map(),
-    answersCards: new Map(), answersCardEdit: null, answersChecking: new Set(), answersRewrites: new Map(),
+    answersCards: new Map(), answersCardEdit: null, answersFlights: new Set(),
     answersDeckPress: false,
     answersDrafts: [], answersDirty: new Set(), answersSaveTimer: 0,
     setTimeout: fn => timers.push(fn),

@@ -240,6 +240,9 @@
   }
 
   const ANSWERS_DRAFTS_LIMIT = 50;
+  // Черновики с попыткой отправки человеку считаются отдельно: вытесненная
+  // карточка вернулась бы чистой, и то же сообщение ушло бы второй раз.
+  const ANSWERS_SENDS_LIMIT = 200;
   const isFilled = v => typeof v === 'string' && v !== '';
 
   /** Выборы `1a 2b`; кривые вопросы отбрасываются: на них `restoreDraft` уронил бы отрисовку. */
@@ -326,12 +329,23 @@
     ...(isFilled(r.qk) && { qk: r.qk }),
   });
 
+  const holdsSend = d => !!d.messages?.some(m => m.state !== 'idle' && m.state !== 'rewriting' || m.attempt > 0);
+
+  /** Последние по порядку, у каждого из двух родов свой предел. */
+  function capDrafts(list) {
+    let sends = 0;
+    let plain = 0;
+    return list.slice().reverse()
+      .filter(d => (holdsSend(d) ? ++sends <= ANSWERS_SENDS_LIMIT : ++plain <= ANSWERS_DRAFTS_LIMIT))
+      .reverse();
+  }
+
   /**
    * Черновики режима ответов — массивом, а не объектом: Rust переписывает ключи
    * объекта по алфавиту, а по порядку здесь отсекаются давние.
    */
   function normalizeAnswersDrafts(raw) {
-    return (Array.isArray(raw) ? raw : []).map(normalizeAnswersDraft).filter(Boolean).slice(-ANSWERS_DRAFTS_LIMIT);
+    return capDrafts((Array.isArray(raw) ? raw : []).map(normalizeAnswersDraft).filter(Boolean));
   }
 
   /**
@@ -343,7 +357,7 @@
     const was = list.find(d => d.key === draft.key);
     if (JSON.stringify(was || null) === JSON.stringify(next)) return list;
     const rest = list.filter(d => d !== was);
-    return (next ? [...rest, next] : rest).slice(-ANSWERS_DRAFTS_LIMIT);
+    return capDrafts(next ? [...rest, next] : rest);
   }
 
   function normalizeUiState(raw, defaults) {

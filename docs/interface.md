@@ -1041,8 +1041,9 @@ for Claude Code sessions on the ssh server; otherwise `?` says why not. A fork c
 money: a few cents when it reuses the session's prompt cache, the price of the whole
 context when it does not.
 Picks, comments, reply text and message cards are kept until sent: closing the
-window or restarting it does not lose them (the 50 most recently edited messages; the
-`answersDrafts` key of `ui.json`).
+window or restarting it does not lose them (the 50 most recently edited messages,
+plus up to 200 with a message that was already tried; the `answersDrafts` key of
+`ui.json`).
 The reply field and the comment field (comments, own answers, details) suggest
 `/` commands and `@` sessions or usernames as the [task window](#task-window)
 does: the same list under the field, the same order, search and keys. While the list is open the
@@ -1098,6 +1099,8 @@ still work.
   the message may still be on its way.
 - A message holds up to 4096 characters. If the session was connected to another
   chat after you marked the card, sending is refused until you mark it again.
+- If a newer answer arrived while you were reading this one, nothing is sent:
+  press `^R` first.
 
 Cards can be marked and edited only on the latest answer of a waiting session,
 in the desktop window. In history, on the phone, and for a working or closed

@@ -436,6 +436,25 @@ test('черновик с одной карточкой не пуст', () => {
   assert.strictEqual(keepAnswersDraft([], { key: 'k', messages: [] }).length, 0);
 });
 
+test('черновики с попыткой отправки свежими не вытесняются: иначе то же ушло бы второй раз', () => {
+  const card = { block: 0, source: 'abc', session: 's1', text: 'Hi', state: 'idle', attempt: 0, checked: false };
+  const tried = [
+    { key: 'sent', messages: [{ ...card, state: 'sent', messageId: 1 }] },
+    { key: 'unknown', messages: [{ ...card, state: 'unknown' }] },
+    { key: 'again', messages: [{ ...card, attempt: 1 }] },
+  ];
+  let list = [];
+  for (const draft of tried) list = keepAnswersDraft(list, draft);
+  for (let i = 0; i < 60; i++) list = keepAnswersDraft(list, { key: `k${i}`, reply: 'x' });
+  const keys = l => l.map(d => d.key);
+  assert.deepStrictEqual(keys(list).slice(0, 4), ['sent', 'unknown', 'again', 'k10']);
+  assert.strictEqual(list.length, 53);
+  assert.deepStrictEqual(keys(normalizeUiState({ answersDrafts: list }, {}).answersDrafts), keys(list));
+  // Свой предел есть и у них: ui.json не растёт без конца.
+  for (let i = 0; i < 300; i++) list = keepAnswersDraft(list, { key: `s${i}`, messages: [{ ...card, state: 'sent' }] });
+  assert.strictEqual(list.filter(d => d.messages).length, 200);
+});
+
 test('окна пишут в ui.json только своё, а вместе — всё', () => {
   const all = Object.keys(saveArgs('name', {}, false));
   const parts = ['picker', 'ask', 'answers', 'view', 'chat'].map((r) => Object.keys(ownedUi(r, saveArgs('name', {}, false))));

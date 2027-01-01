@@ -57,7 +57,9 @@
       found.push(raw);
       return '';
     });
-    const source = hash(A.bodyLines(text).join('\n'));
+    // Строки вопросов выкинуты ради `choices` и `review`, но внутри блока они — текст
+    // сообщения: блоки идут в хеш ещё и буквально.
+    const source = hash(JSON.stringify([A.bodyLines(text), found]));
     return found.map((original, block) => ({ block, source, original }));
   }
 

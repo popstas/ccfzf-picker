@@ -62,6 +62,13 @@ test('source — хеш исходного сообщения: choices и review
   assert.notStrictEqual(a.source, c.source);
 });
 
+test('source различает сообщения, которые отличаются строками вроде вариантов и отступами', () => {
+  const source = text => M.messagesOf({ kind: 'review', id: 's1', text: '```message\n' + text + '\n```' })[0].source;
+  assert.notStrictEqual(source('- a) one'), source('- a) two'));
+  assert.notStrictEqual(source('**1.** one'), source('**1.** two'));
+  assert.notStrictEqual(source('a\nb'), source('a\n\n  b'));
+});
+
 test('markdown отдаёт странице только карточки верхнего уровня, прочее рисует блоком кода', () => {
   const seen = [];
   const html = PickerAnswers.markdown(`${block('<b>')}\n\n\`\`\`js\n1\n\`\`\``, undefined, undefined, undefined, undefined, undefined,

@@ -351,6 +351,51 @@ test('на кадре закрытой сессии строка об отпра
   }
 });
 
+test('пока карточка читалась, вышел новый ответ: ни сообщение, ни ответ не уходят, отметить нельзя', async () => {
+  const { ctx, mark, enter, sends, presses, card } = page(choices());
+  mark();
+  // Так помечает кадр тихое обновление: старое на экране, новое по `^R`.
+  ctx.answersState = { ...ctx.answersState, frame: { ...ctx.answersState.frame, newer: true } };
+  ctx.answersKeydown({ code: 'Digit1', key: '1', preventDefault: () => {} });
+  enter();
+  await flush();
+  assert.deepStrictEqual([sends().length, presses().length], [0, 0]);
+  assert.deepStrictEqual([card().checked, card().why], [false, 'a newer answer arrived: press ^R first']);
+  mark();
+  assert.strictEqual(card().checked, false);
+});
+
+test('переписывание и check переживают смену ключа черновика: ответ ложится на переехавшую карточку', async () => {
+  const withHistory = frame => ({ ...frame, version: 'r2', history: { id: 'h1', index: 1, total: 1 } });
+  const move = (ctx) => {
+    const was = ctx.answersState.frame;
+    const now = withHistory(was);
+    ctx.followDrafts(was, now);
+    ctx.answersState = { ...ctx.answersState, frame: now };
+  };
+  const slow = deferred();
+  const rewriting = page();
+  rewriting.ctx.rewrite = () => slow.promise;
+  rewriting.ctx.rewriteCard(`${SID}`, { ...rewriting.card(), original: 'Hello' }, '', 'короче');
+  move(rewriting.ctx);
+  slow.resolve({ ok: true, text: 'Hi' });
+  await flush();
+  assert.deepStrictEqual([rewriting.card().state, rewriting.card().text], ['idle', 'Hi']);
+
+  const found = deferred();
+  const checking = page();
+  checking.ctx.telegram = call => (call.check ? found.promise : { ok: false, error: 'unknown', why: 'timed out' });
+  checking.mark();
+  checking.enter();
+  await flush();
+  checking.act('check');
+  move(checking.ctx);
+  checking.act('check');
+  found.resolve({ ok: true, found: true, messageId: 7, title: 'Team chat' });
+  await flush();
+  assert.deepStrictEqual([checking.card().state, checking.sends().filter(c => c.check).length], ['sent', 1]);
+});
+
 test('review с непоказанным черновиком ответа: Enter сперва открывает поле', async () => {
   const { ctx, mark, enter, sends, presses } = page();
   ctx.answersReplies.set(SID, 'черновик');

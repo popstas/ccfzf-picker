@@ -2035,9 +2035,9 @@
   const answersCards = new Map();
   // Открытая правка карточки: `{ key, card, original }`, `card` — до правки.
   let answersCardEdit = null;
-  // Идущие `check` и переписывания — по `cardId`: второй не начинается.
-  const answersChecking = new Set();
-  const answersRewrites = new Map();
+  // Идущие `check` и переписывания: `{ act, key, block, source }`. `key` меняет
+  // `followDrafts` — ответ ложится на переехавшую карточку.
+  const answersFlights = new Set();
   // Идёт нажатие с доски: отмеченные сообщения с неё не отправляются.
   let answersDeckPress = false;
   // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
@@ -5871,6 +5871,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (answersCarry.delete(from)) answersCarry.add(to);
       if (answersDraft?.key === from) answersDraft.key = to;
       if (typeof answersCardEdit !== 'undefined' && answersCardEdit?.key === from) answersCardEdit.key = to;
+      if (typeof answersFlights !== 'undefined' && !answersCards.has(from)) {
+        for (const flight of answersFlights) if (flight.key === from) flight.key = to;
+      }
       keepDraft(from);
     }
     const picked = answersPicks.get(to);
@@ -6405,6 +6408,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Почему с кадра нельзя отправлять, или пусто: без `notesOk` агент не узнал бы об отправке. */
   function cardRefusal(frame) {
+    // Тихое обновление оставляет старый кадр: менеджер ответ не примет, а сообщение уже ушло бы.
+    if (frame.newer) return 'a newer answer arrived: press ^R first';
     if (frame.notesOk !== true) return 'update windows11-manager';
     const host = cardHost(frame.id);
     return !host || host === 'local' ? 'sending needs a session on the ssh server' : '';
@@ -6421,8 +6426,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return window.PickerMessages.messagesOf(frame)[card.block]?.original;
   }
 
-  function cardId(key, card) {
-    return `${key}\n${card.block}\n${card.source}`;
+  /** Идущий `act` (`check`, `rewrite`) этой карточки. */
+  function flightOf(act, key, card) {
+    return [...answersFlights].find(f => f.act === act && f.key === key && f.block === card.block && f.source === card.source);
   }
 
   function findCard(key, card) {
@@ -6469,7 +6475,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return M.cardHtml(card, {
       live: M.isLive(frame, onPhone()), phone: onPhone(), telegram: cardChat(frame), refusal: cardRefusal(frame),
       single: cards.length === 1,
-      checking: answersChecking.has(cardId(window.PickerAnswers.draftKey(frame), card)),
+      checking: !!flightOf('check', window.PickerAnswers.draftKey(frame), card),
     });
   }
 
@@ -6663,8 +6669,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   async function rewriteCard(key, asked, quote, ask) {
     const { original, ...card } = asked;
     const id = card.session;
-    const token = {};
-    answersRewrites.set(cardId(key, card), token);
+    const flight = { act: 'rewrite', key, block: card.block, source: card.source };
+    // Прежнее переписывание той же карточки вытесняется: его поздний ответ не берётся.
+    answersFlights.delete(flightOf('rewrite', key, card));
+    answersFlights.add(flight);
     putCard(key, { ...card, state: 'rewriting', checked: false, why: undefined });
     recountCards();
     globalThis.used?.('answers.message-rewrite');
@@ -6674,22 +6682,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } catch (e) {
       reply = { ok: false, why: String(e) };
     }
-    if (answersRewrites.get(cardId(key, card)) !== token) return;
-    answersRewrites.delete(cardId(key, card));
-    const stored = findCard(key, card);
+    if (!answersFlights.delete(flight)) return;
+    const stored = findCard(flight.key, card);
     if (stored?.state !== 'rewriting') return;
     const frame = answersState?.frame;
     const moved = frame?.id === id && !cardsNow(frame).some(c => c.source === card.source);
-    putCard(key, moved ? { ...stored, state: 'idle' } : window.PickerMessages.afterRewrite(stored, reply, original));
+    putCard(flight.key, moved ? { ...stored, state: 'idle' } : window.PickerMessages.afterRewrite(stored, reply, original));
     recountCards();
     render();
   }
 
   /** Найти в чате то, о чём неизвестно, ушло ли. Отпирает карточку только `found:false`. */
   async function checkCard(key, card) {
-    const id = cardId(key, card);
-    if (card.state !== 'unknown' || onPhone() || answersChecking.has(id)) return;
-    answersChecking.add(id);
+    if (card.state !== 'unknown' || onPhone() || flightOf('check', key, card)) return;
+    const flight = { act: 'check', key, block: card.block, source: card.source };
+    answersFlights.add(flight);
     globalThis.used?.('answers.message-check');
     render();
     let reply;
@@ -6699,9 +6706,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } catch (e) {
       reply = { ok: false, why: String(e) };
     }
-    answersChecking.delete(id);
-    const stored = findCard(key, card);
-    if (stored?.state === 'unknown') putCard(key, window.PickerMessages.afterCheck(stored, reply, Date.now()));
+    answersFlights.delete(flight);
+    const stored = findCard(flight.key, card);
+    if (stored?.state === 'unknown') putCard(flight.key, window.PickerMessages.afterCheck(stored, reply, Date.now()));
     recountCards();
     render();
   }
