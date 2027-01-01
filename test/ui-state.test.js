@@ -412,6 +412,53 @@ test('черновик ответов: изменённый уходит в ко
   assert.deepStrictEqual(keepAnswersDraft(list, { key: 'a', notes: [] }), [list[1]]);
 });
 
+test('черновик карточки сообщения: галочка на диск не пишется, sending читается как unknown', () => {
+  const read = messages => (normalizeUiState({ answersDrafts: [{ key: 'k', messages }] }, {}).answersDrafts[0] || {}).messages;
+  const base = { block: 0, source: 'abc', session: 's1', text: 'Hi', state: 'idle', attempt: 0, checked: false };
+  const attempt = { chatId: -100500, topic: 7, title: 'Team', startedAt: 1000 };
+  const [sending] = read([{ ...base, ...attempt, state: 'sending', checked: true }]);
+  assert.deepStrictEqual(sending, { ...base, ...attempt, state: 'unknown', why: 'the picker was closed while sending' },
+    'пикер закрыли посреди отправки: после запуска — unknown и check, не чистая карточка');
+  const sent = { ...base, ...attempt, state: 'sent', messageId: 42, sentAt: 2000, reported: true, edited: true, prev: 'Yo' };
+  assert.deepStrictEqual(read([sent]), [sent]);
+  assert.deepStrictEqual(read([{ ...base, state: 'rewriting', prev: 'Yo', edited: true }]), [{ ...base, prev: 'Yo', edited: true }]);
+  assert.deepStrictEqual(read([{ ...base, attempt: 2, junk: 1 }]), [{ ...base, attempt: 2 }]);
+  // Нечего хранить: одна галочка, чистая карточка и мусор.
+  for (const junk of [undefined, 'x', [null, 1, {}], [base], [{ ...base, checked: true }], [{ ...base, block: -1, attempt: 1 }],
+    [{ ...base, source: '', attempt: 1 }], [{ ...base, text: 5, attempt: 1 }], [{ ...base, state: 'boom', attempt: 1 }]]) {
+    assert.strictEqual(read(junk), undefined, JSON.stringify(junk));
+  }
+});
+
+test('черновик с одной карточкой не пуст', () => {
+  const card = { block: 0, source: 'a', session: 's1', text: 'Hi', state: 'sent', attempt: 0, checked: false, messageId: 1 };
+  assert.strictEqual(keepAnswersDraft([], { key: 'k', messages: [card] }).length, 1);
+  assert.strictEqual(keepAnswersDraft([], { key: 'k', messages: [] }).length, 0);
+});
+
+test('черновики с попыткой отправки свежими не вытесняются: иначе то же ушло бы второй раз', () => {
+  const card = { block: 0, source: 'abc', session: 's1', text: 'Hi', state: 'idle', attempt: 0, checked: false };
+  const tried = [
+    { key: 'sent', messages: [{ ...card, state: 'sent', messageId: 1 }] },
+    { key: 'unknown', messages: [{ ...card, state: 'unknown' }] },
+    { key: 'again', messages: [{ ...card, attempt: 1 }] },
+  ];
+  let list = [];
+  for (const draft of tried) list = keepAnswersDraft(list, draft);
+  for (let i = 0; i < 60; i++) list = keepAnswersDraft(list, { key: `k${i}`, reply: 'x' });
+  const keys = l => l.map(d => d.key);
+  assert.deepStrictEqual(keys(list).slice(0, 4), ['sent', 'unknown', 'again', 'k10']);
+  assert.strictEqual(list.length, 53);
+  assert.deepStrictEqual(keys(normalizeUiState({ answersDrafts: list }, {}).answersDrafts), keys(list));
+  // Свой предел есть и у них: ui.json не растёт без конца.
+  for (let i = 0; i < 300; i++) list = keepAnswersDraft(list, { key: `s${i}`, messages: [{ ...card, state: 'sent' }] });
+  assert.strictEqual(list.filter(d => d.messages?.[0].state === 'sent').length, 200);
+  // Неясный исход не вытесняется вовсе: без него то же ушло бы без `check`.
+  list = keepAnswersDraft(list, { key: 'doubt', messages: [{ ...card, state: 'unknown' }] });
+  for (let i = 0; i < 300; i++) list = keepAnswersDraft(list, { key: `t${i}`, messages: [{ ...card, state: 'sent' }] });
+  assert.ok(keys(list).includes('doubt'));
+});
+
 test('окна пишут в ui.json только своё, а вместе — всё', () => {
   const all = Object.keys(saveArgs('name', {}, false));
   const parts = ['picker', 'ask', 'answers', 'view', 'chat'].map((r) => Object.keys(ownedUi(r, saveArgs('name', {}, false))));

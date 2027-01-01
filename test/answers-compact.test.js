@@ -300,6 +300,11 @@ test('compact перед выполнением: /compact, затем ответ
   assert.deepStrictEqual(run(), { prompt: PROMPT, body: { id: 's1', version: 'v1', picks: [], notes: `1a\n\n${PROMPT}`, compactFirst: true } });
 });
 
+test('compact перед выполнением: блок message промптом не считается', () => {
+  const message = `План.\n\n${ask}\n\`\`\`message\nпривет\n\`\`\``;
+  assert.strictEqual(run({ frame: { ...plan, message } }), null);
+});
+
 test('compact перед выполнением: первая строка - ответ, как у менеджера, затем пустая строка', () => {
   const out = run({ frame: two, send: picksOf([1, 'a'], [2, 'b', true]) });
   assert.deepStrictEqual(out.body.notes.split('\n').slice(0, 3), ['1a 2b!', '', 'имя: head']);

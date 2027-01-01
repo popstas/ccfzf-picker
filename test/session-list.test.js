@@ -1125,6 +1125,12 @@ test('telegram доезжает до строки белым списком', ()
   ]);
 });
 
+test('chatId чата доезжает только целым числом: без него слать некуда', () => {
+  const chatIdOf = chatId => buildSessionList({ sessions: [state({ telegram: { title: 'Проект', chatId } })] })[0].telegram.chatId;
+  assert.strictEqual(chatIdOf(-1001234567890), -1001234567890);
+  for (const junk of [undefined, null, '-100', 1.5, 0, NaN]) assert.strictEqual(chatIdOf(junk), undefined, String(junk));
+});
+
 test('без telegram и с мусором вместо него — null', () => {
   for (const telegram of [undefined, null, 'строка', 5, [], {}, { title: '' }, { title: '  ' }, { title: 7 }, { chat: '@anna_test' }]) {
     const rows = buildSessionList({ sessions: [state({ telegram })] });

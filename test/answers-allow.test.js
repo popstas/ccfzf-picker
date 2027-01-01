@@ -26,6 +26,12 @@ test('один вопрос и один блок', () => assert.deepStrictEqual(
   allowsOf(frame([q(248, 'x')], `Вопросы 1-1\n\n${block('a <b> & "c" \'d\' &lt;\nвторая')}\n\nРазрешаешь?`), sessionOf),
   [{ n: 248, name: 'x', target: 'id-x', command: 'a <b> & "c" \'d\' &lt;\nвторая' }]));
 
+test('блок message — письмо человеку, а не команда: щит его не шлёт и в пары не берёт', () => {
+  const letter = '```message\nпривет\n```';
+  assert.deepStrictEqual(allowsOf(frame([q(1, 'x')], `Черновик:\n\n${letter}`), sessionOf), []);
+  assert.deepStrictEqual(allowsOf(frame([q(1, 'x')], `${letter}\n\n${block('cmd')}`), sessionOf).map(a => a.command), ['cmd']);
+});
+
 test('два вопроса - блоки по порядку; закрытая сессия пары не сдвигает', () => {
   const two = [q(1, 'x'), q(2, 'y')];
   const text = `${block('one')}\n${block('two')}`;

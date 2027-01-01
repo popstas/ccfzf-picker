@@ -1,0 +1,244 @@
+// Loaded twice: as a <script> in sessions.html and as a module in the tests.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./picker-answers'));
+  else root.PickerMessages = factory(root.PickerAnswers);
+})(typeof self !== 'undefined' ? self : this, function (A) {
+  /**
+   * Карточка сообщения человеку: блок `message` в тексте агента, который
+   * человек вычитывает в Answer и отпускает в чат Telegram, подключённый к
+   * сессии (`claude-wt telegram send`). Здесь только чистые функции: разбор,
+   * переходы состояния, тело отправки и разметка. Сеть и диск — у страницы.
+   *
+   * Цена ошибки — сообщение не тому, не то или дважды, поэтому всё неясное
+   * запирает карточку (`unknown`), а отпирает только `found:false` от `check`.
+   *
+   * Карточка: `{block, source, session, text, prev?, edited?, checked, state,
+   * attempt, chatId?, topic?, title?, startedAt?, messageId?, sentAt?, why?,
+   * reported?}`, `state` — idle | rewriting | sending | unknown | sent.
+   * `source` — хеш исходного сообщения агента: ключ черновика без истории равен
+   * id сессии, и тот же текст в новом сообщении иначе считался бы отправленным.
+   */
+
+  /** Предел сообщения Telegram, длина JS-строки. */
+  const TEXT_MAX = 4096;
+
+  /** Название чата в строке агенту: под эту длину страница считает предел `notes` до отправки. */
+  const TITLE_MAX = 120;
+
+  /**
+   * Раньше этого от начала попытки `found:false` карточку не отпирает: сама
+   * отправка живёт до 40 с и переживает обрыв ssh, и вторая попытка ушла бы
+   * вторым сообщением. Считается от `startedAt`, а он лежит на диске.
+   */
+  const CHECK_GUARD_MS = 60000;
+
+  /** Отказы, при которых сообщение точно не ушло (контракт claude-wt). */
+  const NOT_SENT = new Set(['usage', 'from-agent', 'not-connected', 'chat-changed', 'denied', 'busy', 'flood']);
+
+  /** Поле кадра, из которого `render` рисует текст агента. */
+  function textOf(frame) {
+    const t = frame?.kind === 'review' ? frame.text : frame?.kind === 'none' ? frame.last?.text : frame?.message;
+    return typeof t === 'string' ? t : '';
+  }
+
+  /** FNV-1a двумя затравками: нужен синхронный хеш, а не стойкость. */
+  function hash(text) {
+    return [0x811c9dc5, 0x01000193].map((seed) => {
+      let h = seed;
+      for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+      return (h >>> 0).toString(16).padStart(8, '0');
+    }).join('');
+  }
+
+  // Последний разбор: кадр рисуется поблочно, и каждый блок спрашивает весь список.
+  let parsed = { text: '', list: [] };
+
+  /** Закрытые блоки `message` верхнего уровня: `[{block, source, original}]`. */
+  function messagesOf(frame) {
+    const text = textOf(frame);
+    if (text === parsed.text) return parsed.list;
+    const found = [];
+    // Тем же разбором, что рисует кадр: иначе номера блоков разошлись бы с экраном.
+    A.markdown(text, undefined, undefined, undefined, undefined, undefined, (raw) => {
+      found.push(raw);
+      return '';
+    });
+    // Строки вопросов выкинуты ради `choices` и `review`, но внутри блока они — текст
+    // сообщения: блоки идут в хеш ещё и буквально.
+    const source = hash(JSON.stringify([A.bodyLines(text), found]));
+    parsed = { text, list: found.map((original, block) => ({ block, source, original })) };
+    return parsed.list;
+  }
+
+  /** Карточки кадра: сохранённая по блоку и сообщению, иначе свежая из блока. */
+  function cardsOf(frame, stored = []) {
+    return messagesOf(frame).map(({ block, source, original }) => stored.find(c => c.block === block && c.source === source)
+      || { block, source, session: frame.id, text: original, checked: false, state: 'idle', attempt: 0 });
+  }
+
+  /** Карточку нечем отличить от свежей — хранить нечего. */
+  const pristine = c => c.state === 'idle' && !c.checked && c.prev === undefined && !c.edited && !c.attempt && !c.why;
+
+  /**
+   * Живая — только на последнем ответе сессии в `choices` и `review`. В истории,
+   * на телефоне, у работающей и закрытой сессии — чтение и копия.
+   */
+  function isLive(frame, phone = false) {
+    if (phone || !frame || (frame.kind !== 'choices' && frame.kind !== 'review')) return false;
+    if (frame.readOnly || frame.closed || frame.resumable || frame.loading) return false;
+    return !(frame.history && frame.history.index < frame.history.total);
+  }
+
+  const locked = card => card.state !== 'idle';
+
+  const sameChat = (card, telegram) => card.chatId === telegram.chatId && (card.topic ?? null) === (telegram.topic ?? null);
+
+  /** Пусто — отправить можно, иначе причина для человека. */
+  function canSend(card, telegram) {
+    if (locked(card)) return card.state === 'sent' ? 'already sent' : card.state === 'unknown' ? 'check it first' : `${card.state}…`;
+    if (!telegram) return 'no chat connected';
+    if (!Number.isSafeInteger(telegram.chatId)) return 'the chat id is unknown: reconnect the chat or update ccfzf';
+    if (!card.text.trim()) return 'empty message';
+    if (card.text.length > TEXT_MAX) return `too long (${card.text.length} of ${TEXT_MAX})`;
+    if (card.checked && !sameChat(card, telegram)) return 'the session is connected to another chat now: mark it again';
+    return '';
+  }
+
+  /**
+   * Поставить или снять галочку. Чат запоминается тот, что человек видел:
+   * переподключили после отметки — отправка его не подменит.
+   */
+  function mark(card, telegram) {
+    if (locked(card)) return card;
+    if (card.checked && !canSend(card, telegram)) return { ...card, checked: false, why: undefined };
+    // Отметить заново нечем (чат отключён) — отметка только снимается.
+    if (canSend({ ...card, checked: false }, telegram)) return card.checked ? { ...card, checked: false, why: undefined } : card;
+    const { chatId, topic, title } = telegram;
+    return { ...card, checked: true, chatId, topic: topic ?? null, title, why: undefined };
+  }
+
+  /** Новый текст: галочка снимается, прежний остаётся для `undo`. */
+  function edit(card, text, original) {
+    if (locked(card) || text === card.text) return card;
+    return { ...card, text, prev: card.text, edited: text !== original || undefined, checked: false, why: undefined };
+  }
+
+  function undo(card, original) {
+    if (locked(card) || card.prev === undefined) return card;
+    return { ...card, text: card.prev, prev: undefined, edited: card.prev !== original || undefined, checked: false, why: undefined };
+  }
+
+  /** Начало попытки: на диск это ложится до вызова ssh. */
+  const starting = (card, now) => ({ ...card, state: 'sending', startedAt: now, why: undefined });
+
+  /** stdin `claude-wt telegram send`; `check` ищет то, что было в попытке. */
+  function sendBody(card, key, check = false) {
+    return {
+      v: 1, key, block: card.block, source: card.source, attempt: card.attempt,
+      chatId: card.chatId, topic: card.topic ?? null, text: card.text,
+      ...(check && { startedAt: card.startedAt }),
+    };
+  }
+
+  const oneLine = s => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').trim();
+
+  const sentCard = (card, reply, now) => ({
+    ...card, state: 'sent', checked: false, why: undefined, prev: undefined,
+    messageId: Number.isSafeInteger(reply.messageId) ? reply.messageId : undefined,
+    title: oneLine(reply.title) || card.title, sentAt: now,
+  });
+
+  const whyOf = (reply, fallback) => oneLine(reply?.why || reply?.error) || fallback;
+
+  /** Ответ команды отправки. Всё, что не «ушло» и не «точно не ушло», — `unknown`. */
+  function afterSend(card, reply, now) {
+    if (reply?.ok === true) return sentCard(card, reply, now);
+    const old = reply?.error === 'failed' && reply.why === 'update ccfzf';
+    if (reply?.ok === false && (old || NOT_SENT.has(reply.error))) {
+      // Галочка на месте: причину прочли, поправили — и тот же Enter шлёт снова.
+      return { ...card, state: 'idle', checked: true, why: old ? reply.why : `${reply.error}: ${whyOf(reply, 'refused')}` };
+    }
+    return { ...card, state: 'unknown', checked: false, why: whyOf(reply, 'no answer') };
+  }
+
+  /** Ответ `--check`. Отпирает только `found:false`, и не раньше `CHECK_GUARD_MS`. */
+  function afterCheck(card, reply, now) {
+    // Имя чата — то, что человек видел при отметке: после переподключения `--check` отдаёт номер.
+    if (reply?.ok === true && reply.found === true) return sentCard(card, { ...reply, title: card.title || reply.title }, now);
+    if (reply?.ok !== true || reply.found !== false) return { ...card, why: whyOf(reply, 'check failed') };
+    if (!(now - card.startedAt >= CHECK_GUARD_MS)) {
+      return { ...card, why: 'not found yet, it may still be on its way: check again in a minute' };
+    }
+    return { ...card, state: 'idle', checked: false, attempt: card.attempt + 1, why: 'not found in the chat' };
+  }
+
+  /** Ответ `session rewrite-message`: новый текст или прежний с причиной. */
+  function afterRewrite(card, reply, original) {
+    const idle = { ...card, state: 'idle' };
+    const text = reply?.ok === true && typeof reply.text === 'string' ? reply.text : '';
+    return text.trim() ? edit(idle, text, original) : { ...idle, why: whyOf(reply, 'rewrite failed') };
+  }
+
+  /** Строка агенту об ушедшем сообщении; правленый текст — цитатой под ней. */
+  function sentLine(card) {
+    const id = card.messageId === undefined ? '' : `, id ${card.messageId}`;
+    const head = `[sent to Telegram: ${oneLine(card.title).slice(0, TITLE_MAX) || 'chat'}${id}]`;
+    if (!card.edited) return `${head} as drafted`;
+    return `${head}\n${A.cleanText(card.text).split('\n').map(line => (line ? `> ${line}` : '>')).join('\n')}`;
+  }
+
+  /** Ушедшее, о чём агенту ещё не сказано: `[[ключ черновика, карточка]]`. */
+  function unreported(cards, session) {
+    return [...cards].flatMap(([key, list]) => list
+      .filter(c => c.session === session && c.state === 'sent' && !c.reported)
+      .map(c => [key, c]));
+  }
+
+  /** Кнопка карточки: страница разбирает клик по `.ans-mact`, `data-act` и `data-block`. */
+  const button = (card, act, label, text) => `<button type="button" class="ans-mact" data-act="${act}" data-block="${card.block}" title="${label}" aria-label="${label}">${text}</button>`;
+
+  /** Низ карточки: галочка, причина, ход отправки. */
+  function footHtml(card, { live, phone, telegram, refusal, single, checking }) {
+    if (card.state === 'sending') return 'sending…';
+    if (card.state === 'rewriting') return 'rewriting…';
+    if (card.state === 'sent') return `sent${card.sentAt ? ` ${A.clock(card.sentAt / 1000)}` : ''}`;
+    if (card.state === 'unknown') {
+      const check = checking ? 'checking…' : phone ? '' : button(card, 'check', 'Look for it in the chat', 'check');
+      return `unknown whether it was sent ${check}`;
+    }
+    if (!live) return '';
+    const reason = refusal || canSend(card, telegram);
+    // Отмеченная с причиной остаётся с галочкой на вид снятой: иначе причину нечем исправить.
+    if (reason && !card.checked) return A.esc(reason);
+    const on = card.checked && !reason;
+    return `<button type="button" class="ans-mact ans-mcheck" data-act="mark" data-block="${card.block}" role="checkbox" aria-checked="${on}">`
+      + `<span class="ans-mbox">${on ? '✓' : ''}</span>Send with the answer</button>${single ? ' <span class="ans-mkey">(m)</span>' : ''}`
+      + `${reason ? ` <span class="ans-merr">${A.esc(reason)}</span>` : ''}`;
+  }
+
+  /**
+   * Разметка карточки. Текст буквальный: `**` и `[a](b)` видны и уходят как есть.
+   * Кнопка копирования берёт следующий за ней узел (`copyCode`).
+   */
+  function cardHtml(card, ctx = {}) {
+    const open = !!ctx.live && card.state === 'idle';
+    // До отправки — подключённый чат, после — тот, куда ушло. Тема видна: группа одна, а адресат другой.
+    const pending = card.state === 'idle' || card.state === 'rewriting';
+    const chat = pending ? ctx.telegram : card;
+    const to = chat?.title && (chat.topic ? `${chat.title}, topic ${chat.topic}` : chat.title);
+    const acts = (open && card.prev !== undefined ? button(card, 'undo', 'Undo the last change', 'undo') : '')
+      + (open ? button(card, 'edit', 'Edit the message', A.OWN_ICON) : '');
+    const cls = `ans-mcard ${card.state}${card.checked ? ' checked' : ''}`;
+    return `<div class="${cls}" data-block="${card.block}">`
+      + `<div class="ans-mhead"><span class="ans-mto">${to ? `Message → ${A.esc(to)} (Telegram)` : 'Message (Telegram)'}</span>`
+      + `<span class="ans-macts">${acts}</span></div>`
+      + `<div class="ans-mbody">${A.COPY_BUTTON}<div class="ans-mtext">${A.esc(card.text)}</div></div>`
+      + `<div class="ans-mfoot">${footHtml(card, ctx)}</div>`
+      + `${card.why ? `<div class="ans-merr">${A.esc(card.why)}</div>` : ''}</div>`;
+  }
+
+  return {
+    TEXT_MAX, TITLE_MAX, CHECK_GUARD_MS, messagesOf, cardsOf, pristine, isLive, canSend, mark, edit, undo, starting, sendBody,
+    afterSend, afterCheck, afterRewrite, sentLine, unreported, cardHtml,
+  };
+});

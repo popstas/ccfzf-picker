@@ -32,7 +32,7 @@ function page(frame = frameOf()) {
     answersState: PickerAnswers.initialState(frame),
     answersLog: null, answersBusy: false, answersReopening: new Set(), answersEnding: false,
     answersSeq: 0, answersQuiet: false, answersDraft: null, answersDone: new Set(),
-    answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersAsks: new Map(), answersCarry: new Set(),
+    answersDirty: new Set(), answersNotes: new Map(), answersPicks: new Map(), answersReplies: new Map(), answersAsks: new Map(), answersCarry: new Set(),
     answersPanel: { scrollTop: 250 },
     CONFIG: { answersIncludeSeen: true },
     invoke: (cmd, args) => {

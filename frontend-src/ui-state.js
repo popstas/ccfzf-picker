@@ -240,6 +240,9 @@
   }
 
   const ANSWERS_DRAFTS_LIMIT = 50;
+  // Черновики с попыткой отправки человеку считаются отдельно: вытесненная
+  // карточка вернулась бы чистой, и то же сообщение ушло бы второй раз.
+  const ANSWERS_SENDS_LIMIT = 200;
   const isFilled = v => typeof v === 'string' && v !== '';
 
   /** Выборы `1a 2b`; кривые вопросы отбрасываются: на них `restoreDraft` уронил бы отрисовку. */
@@ -282,10 +285,41 @@
         text: a.text,
         ...(a.folded === true && { folded: true }),
       }));
-    if (!notes.length && !picks && !reply && !asks.length) return null;
+    const messages = (Array.isArray(raw.messages) ? raw.messages : []).map(normalizeMessage).filter(Boolean);
+    if (!notes.length && !picks && !reply && !asks.length && !messages.length) return null;
     // `carry` — набранное не привязано к сообщению: идёт за сессией, пока не отправлено.
     const carry = raw.carry === true && (notes.length > 0 || reply !== '');
-    return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }), ...(asks.length && { asks }), ...(carry && { carry }) };
+    return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }), ...(asks.length && { asks }), ...(messages.length && { messages }), ...(carry && { carry }) };
+  }
+
+  const MESSAGE_STATES = new Set(['idle', 'rewriting', 'sending', 'unknown', 'sent']);
+
+  /**
+   * Карточка сообщения человеку (`picker-messages.js`) на диске. Галочка сюда не
+   * пишется — иначе Enter после перезапуска отправил бы забытое. `sending`
+   * читается как `unknown`: исход неизвестен, и проверяет его `check`.
+   * `rewriting` — прежний текст: ответ форка уже некому отдать. Карточка,
+   * неотличимая от свежей, не хранится.
+   */
+  function normalizeMessage(m) {
+    if (!m || !Number.isInteger(m.block) || m.block < 0 || !isFilled(m.source) || !isFilled(m.session)
+      || typeof m.text !== 'string' || !MESSAGE_STATES.has(m.state)) return null;
+    const state = m.state === 'sending' ? 'unknown' : m.state === 'rewriting' ? 'idle' : m.state;
+    const attempt = Number.isInteger(m.attempt) && m.attempt > 0 ? m.attempt : 0;
+    const why = m.state === 'sending' ? 'the picker was closed while sending' : isFilled(m.why) ? m.why : '';
+    const prev = typeof m.prev === 'string' ? m.prev : undefined;
+    if (state === 'idle' && prev === undefined && m.edited !== true && !attempt && !why) return null;
+    const numbers = ['chatId', 'topic', 'startedAt', 'messageId', 'sentAt']
+      .filter(k => Number.isFinite(m[k])).map(k => [k, m[k]]);
+    return {
+      block: m.block, source: m.source, session: m.session, text: m.text, state, attempt, checked: false,
+      ...Object.fromEntries(numbers),
+      ...(isFilled(m.title) && { title: m.title }),
+      ...(prev !== undefined && { prev }),
+      ...(m.edited === true && { edited: true }),
+      ...(why && { why }),
+      ...(m.reported === true && { reported: true }),
+    };
   }
 
   /** Привязка комментария или уточнения к вопросу — только заполненные поля. */
@@ -295,12 +329,26 @@
     ...(isFilled(r.qk) && { qk: r.qk }),
   });
 
+  const holdsSend = d => !!d.messages?.some(m => m.state !== 'idle' && m.state !== 'rewriting' || m.attempt > 0);
+
+  /** Неясный исход не вытесняется вовсе: карточка вернулась бы чистой, без `check`. */
+  const inDoubt = d => !!d.messages?.some(m => m.state === 'unknown');
+
+  /** Последние по порядку, у каждого из двух родов свой предел. */
+  function capDrafts(list) {
+    let sends = 0;
+    let plain = 0;
+    return list.slice().reverse()
+      .filter(d => inDoubt(d) || (holdsSend(d) ? ++sends <= ANSWERS_SENDS_LIMIT : ++plain <= ANSWERS_DRAFTS_LIMIT))
+      .reverse();
+  }
+
   /**
    * Черновики режима ответов — массивом, а не объектом: Rust переписывает ключи
    * объекта по алфавиту, а по порядку здесь отсекаются давние.
    */
   function normalizeAnswersDrafts(raw) {
-    return (Array.isArray(raw) ? raw : []).map(normalizeAnswersDraft).filter(Boolean).slice(-ANSWERS_DRAFTS_LIMIT);
+    return capDrafts((Array.isArray(raw) ? raw : []).map(normalizeAnswersDraft).filter(Boolean));
   }
 
   /**
@@ -312,7 +360,7 @@
     const was = list.find(d => d.key === draft.key);
     if (JSON.stringify(was || null) === JSON.stringify(next)) return list;
     const rest = list.filter(d => d !== was);
-    return (next ? [...rest, next] : rest).slice(-ANSWERS_DRAFTS_LIMIT);
+    return capDrafts(next ? [...rest, next] : rest);
   }
 
   function normalizeUiState(raw, defaults) {
