@@ -89,10 +89,11 @@ test('хоткей решает по toggle_action и по своему учёт
   assert.doesNotMatch(body, /is_focused\(/);
 });
 
-test('показ с фокусом и событие фокуса чинят переключение языка, тихий показ - нет', () => {
+test('скрытие не в фокусе запоминается, показ и событие фокуса чинят переключение языка', () => {
+  assert.match(fnBody('hide_window'), /input_focus::hiding\(&window\);\s*let _ = window\.hide\(\)/);
   // Скрытое окно Windows иногда активирует без `Focused(true)`: одного события мало.
   const [loud, quiet] = fnBody('show_window').split(/\n {4}if focus \{/)[1].split('} else {');
-  assert.match(loud, /set_focus\(\);\s*input_focus::shown\(&window\)/);
+  assert.match(loud, /set_focus\(\);\s*input_focus::active\(&window\)/);
   assert.doesNotMatch(quiet, /input_focus/);
-  assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) =>[\s\S]*?\} else \{[\s\S]{0,200}?input_focus::focused\(&window\)/);
+  assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) =>[\s\S]*?\} else \{[\s\S]{0,200}?input_focus::active\(&window\)/);
 });
