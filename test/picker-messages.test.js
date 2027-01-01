@@ -187,6 +187,13 @@ test('check нашёл — sent', () => {
   assert.deepStrictEqual([card.state, card.messageId], ['sent', 7]);
 });
 
+test('check нашёл после переподключения — остаётся имя чата, запомненное при отметке, а не id', () => {
+  // Чат сессии уже другой: вместо названия команда отдаёт номер того, куда ушло.
+  const card = M.afterCheck({ ...unknown(), title: 'Team chat' }, { ok: true, found: true, messageId: 7, title: '-100500' }, 100000);
+  assert.strictEqual(card.title, 'Team chat');
+  assert.strictEqual(M.sentLine(card), '[sent to Telegram: Team chat, id 7] as drafted');
+});
+
 test('found:false отпирает карточку следующей попыткой, галочка снята', () => {
   const card = M.afterCheck(unknown(), { ok: true, found: false }, 1000 + 60000);
   assert.deepStrictEqual([card.state, card.attempt, card.checked, card.why], ['idle', 1, false, 'not found in the chat']);

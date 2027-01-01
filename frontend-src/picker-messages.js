@@ -163,7 +163,8 @@
 
   /** Ответ `--check`. Отпирает только `found:false`, и не раньше `CHECK_GUARD_MS`. */
   function afterCheck(card, reply, now) {
-    if (reply?.ok === true && reply.found === true) return sentCard(card, reply, now);
+    // Имя чата — то, что человек видел при отметке: после переподключения `--check` отдаёт номер.
+    if (reply?.ok === true && reply.found === true) return sentCard(card, { ...reply, title: card.title || reply.title }, now);
     if (reply?.ok !== true || reply.found !== false) return { ...card, why: whyOf(reply, 'check failed') };
     if (!(now - card.startedAt >= CHECK_GUARD_MS)) {
       return { ...card, why: 'not found yet, it may still be on its way: check again in a minute' };
