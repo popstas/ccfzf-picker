@@ -315,6 +315,38 @@ test('строка, появившаяся пока шло по ssh, в этот
   assert.strictEqual(t.ctx.answersCards.get(`${SID} old`)[0].reported, undefined, 'уедет со следующим ответом');
 });
 
+test('накопившиеся строки сверх предела едут по частям и ответ не запирают', async () => {
+  const t = page();
+  for (const id of [1, 2]) {
+    t.ctx.setCard(`${SID} old${id}`, { block: 0, source: `old${id}`, session: SID, text: 'y'.repeat(4090), edited: true, state: 'sent', checked: false, attempt: 0, messageId: id, title: 'Team chat' });
+  }
+  t.ctx.recountCards();
+  for (const n of [1, 2]) {
+    t.enter();
+    await flush();
+    const { notes } = t.presses()[n - 1].body;
+    assert.ok(notes.length <= 8000 && notes.includes(`id ${n}]`) && !notes.includes(`id ${3 - n}]`), `ответ ${n}: ${notes.slice(0, 80)}`);
+  }
+});
+
+test('смена ключа черновика пишется одной записью: на диске карточка есть всегда', async () => {
+  const t = page();
+  t.ctx.telegram = { ok: false, error: 'unknown', why: 'x' };
+  t.mark();
+  t.enter();
+  await flush();
+  const written = [];
+  const { invoke } = t.ctx;
+  t.ctx.invoke = (cmd, args) => {
+    if (cmd === 'save_ui') written.push(plain(args.ui.answersDrafts));
+    return invoke(cmd, args);
+  };
+  const was = t.ctx.answersState.frame;
+  t.ctx.followDrafts(was, { ...was, version: 'r2', history: { id: 'h1', index: 1, total: 1 } });
+  assert.ok(written.length > 0);
+  for (const drafts of written) assert.ok(drafts.some(d => d.messages?.[0].state === 'unknown'), JSON.stringify(drafts));
+});
+
 test('check не запускается вторым, пока идёт первый', async () => {
   const slow = deferred();
   const { ctx, mark, act, enter, sends, html } = page();

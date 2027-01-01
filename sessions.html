@@ -5875,7 +5875,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (typeof answersFlights !== 'undefined' && !answersCards.has(from)) {
         for (const flight of answersFlights) if (flight.key === from) flight.key = to;
       }
-      keepDraft(from);
+      // Не `keepDraft`: прежний ключ стёрся бы на диске раньше, чем записался новый.
+      answersDirty.add(from);
     }
     const picked = answersPicks.get(to);
     if (picked?.version === was.version) answersPicks.set(to, { ...picked, version: now.version });
@@ -6778,10 +6779,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Предел менеджера — до отправки людям: иначе сообщение уйдёт, а ответ получит 400.
       // Список ушедшего раньше берётся сейчас: подтверждённое `check`, пока идёт ssh,
       // в расчёт не входило и поедет со следующим ответом.
-      const earlier = told();
       const planned = marked.map(c => ({ ...c, messageId: Number.MAX_SAFE_INTEGER, title: 'x'.repeat(M.TITLE_MAX) }));
-      const size = notesWith(body.notes, [...earlier.map(([, c]) => c), ...planned]).length;
       const limit = window.PickerAnswers.NOTES_LIMIT;
+      // Прежние строки — сколько влезает: не влезшие ждут следующего ответа, а не запирают этот.
+      const earlier = [];
+      const sizeWith = entries => notesWith(body.notes, [...entries.map(([, c]) => c), ...planned]).length;
+      for (const entry of told()) if (sizeWith([...earlier, entry]) <= limit) earlier.push(entry);
+      const size = sizeWith(earlier);
       if (size > limit) return { refused: `reply is too long (${size} of ${limit}) - shorten it` };
       for (const card of marked) {
         globalThis.used?.('answers.message-send');

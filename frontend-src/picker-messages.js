@@ -50,11 +50,14 @@
     }).join('');
   }
 
+  // Последний разбор: кадр рисуется поблочно, и каждый блок спрашивает весь список.
+  let parsed = { text: '', list: [] };
+
   /** Закрытые блоки `message` верхнего уровня: `[{block, source, original}]`. */
   function messagesOf(frame) {
-    const found = [];
     const text = textOf(frame);
-    if (!text) return found;
+    if (text === parsed.text) return parsed.list;
+    const found = [];
     // Тем же разбором, что рисует кадр: иначе номера блоков разошлись бы с экраном.
     A.markdown(text, undefined, undefined, undefined, undefined, undefined, (raw) => {
       found.push(raw);
@@ -63,7 +66,8 @@
     // Строки вопросов выкинуты ради `choices` и `review`, но внутри блока они — текст
     // сообщения: блоки идут в хеш ещё и буквально.
     const source = hash(JSON.stringify([A.bodyLines(text), found]));
-    return found.map((original, block) => ({ block, source, original }));
+    parsed = { text, list: found.map((original, block) => ({ block, source, original })) };
+    return parsed.list;
   }
 
   /** Карточки кадра: сохранённая по блоку и сообщению, иначе свежая из блока. */
