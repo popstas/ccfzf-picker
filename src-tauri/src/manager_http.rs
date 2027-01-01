@@ -204,8 +204,9 @@ pub fn open(
     id: &str,
     cwd: &str,
     place: Placement,
+    reopen: bool,
 ) -> Result<(), String> {
-    post(endpoint, "/claude-wt/session-open", open_payload(id, cwd, place))
+    post(endpoint, "/claude-wt/session-open", open_payload(id, cwd, place, reopen))
 }
 
 /// Попросить открыть проект по каталогу — какую сессию, решит менеджер.
@@ -511,7 +512,7 @@ mod tests {
             ("/claude-wt/focus", focus("bad", "id", false)),
             ("/claude-wt/session-unread", unread("bad", "id")),
             ("/claude-wt/session-seen", seen("bad", "id")),
-            ("/claude-wt/session-open", open("bad", "id", "cwd", placement)),
+            ("/claude-wt/session-open", open("bad", "id", "cwd", placement, false)),
             ("/claude-wt/session-open", open_project("bad", "cwd", placement)),
             ("/claude-wt/session-open", open_new("bad", "cwd", "name", "", placement)),
             ("/claude-wt/session-open", open_prompt("bad", "cwd", "name", "hi", "", "", placement, false)),

@@ -1168,10 +1168,12 @@
            иконки окна: строка имени — flex по `baseline`, а у SVG базовой
            линии нет, и контур вставал бы на неё нижним краем, выше букв со
            спуском. Не сжимается: ужимать надо имя, у него есть многоточие. */
-        .name .wtname, .name .tgname, .name > .apname {
+        .name .wtname, .name .tgname, .name > .apname, .name .dcname {
             flex: 0 0 auto; align-self: center; display: inline-flex;
             margin-left: 5px; color: var(--fg-dim); font-weight: normal;
         }
+        /* Разрыв связи (disconnectedNameHtml) — красным: это поломка. */
+        .name .dcname { color: var(--danger); }
         /* Задача вольта (taskNameHtml) — подпись, но длинная: до 120 знаков от
            агрегатора. Поэтому своя обрезка многоточием и сжатие вдесятеро
            быстрее имени — в узком окне уступает место задача, а не имя, по
@@ -1209,6 +1211,7 @@
         .row.task-title .name .vicon { align-self: flex-start; margin-top: 3px; }
         .row.task-title .name .wtname { align-self: flex-start; margin-top: 4px; }
         .row.task-title .name .tgname { align-self: flex-start; margin-top: 3px; }
+        .row.task-title .name .dcname { align-self: flex-start; margin-top: 3px; }
         .row.task-title .name > .apname { align-self: flex-start; margin-top: 3px; }
         /* `autopilotMark`: только список, шапка Answer (`#answers`) его не читает
            (там значок прячет ось `answer`). `hoverName` прячет через visibility — место за значком
@@ -2604,7 +2607,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     docsBadgeHtml, promptsHtml, commentHtml, shellHtml,
     windowHtml, windowHostHtml, shortPath, titleAttr, escapeHtml, prBadgeHtml, projectLine,
     windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml, snapshotNameHtml,
-    telegramNameHtml, autopilotNameHtml, worktreeNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
+    disconnectedNameHtml, telegramNameHtml, autopilotNameHtml, worktreeNameHtml, vendorNameHtml, deployNameHtml, modelNameHtml,
     taskStatusHtml, taskStatusBarHtml,
     visibleSubagents, subagentRowHtml, subagentMoreHtml,
   } = window.SessionGlyph;
@@ -3416,6 +3419,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // Codex- и agy-сессия — знак вендора (или слово) у имени: Enter у неё
       // другой (без перехвата, продолжение через ccfzf). См. vendorNameHtml.
       vendorNameHtml(session, CONFIG.vendorMark, resolvedTheme()) +
+      // Связь с агентом разорвана — см. disconnectedNameHtml.
+      disconnectedNameHtml(session) +
       // К сессии подключён чат Telegram — см. telegramNameHtml.
       telegramNameHtml(session) +
       // Значок автопилота или, по настройке, его отсутствия — см. autopilotNameHtml.
@@ -4898,14 +4903,21 @@ const infoBackdrop = document.getElementById('info-backdrop');
       showNotice('No disconnected sessions');
       return;
     }
-    const names = targets.map(r => `  ${sessionName(r)} — process ${r.pid} on ${sourceLabel(r)}`).join('\n');
-    const ok = confirm(
-      `Reopen ${targets.length} disconnected session${targets.length === 1 ? '' : 's'}?\n\n${names}\n\n`
-      + 'Each process will get SIGHUP and exit; the session will be resumed in a new terminal.\n'
-      + 'Old windows stay as they are.',
-    );
-    if (!ok) return;
-    for (const row of targets) await openSession(row, { reopen: true, confirmed: true, keepShown: true });
+    // Спрашиваем только про живые процессы: у `lost` снимать нечего, и отказ
+    // их подъём не отменяет.
+    const running = targets.filter(r => !r.lost);
+    let chosen = targets;
+    if (running.length) {
+      const names = running.map(r => `  ${sessionName(r)} — process ${r.pid} on ${sourceLabel(r)}`).join('\n');
+      const ok = confirm(
+        `Reopen ${running.length} disconnected session${running.length === 1 ? '' : 's'}?\n\n${names}\n\n`
+        + 'Each process will get SIGHUP and exit; the session will be resumed in a new terminal.\n'
+        + 'Old windows stay as they are.',
+      );
+      if (!ok) chosen = targets.filter(r => r.lost);
+    }
+    if (!chosen.length) return;
+    for (const row of chosen) await openSession(row, { reopen: true, confirmed: true, keepShown: true });
     if (!listStays()) invoke('hide_picker');
   }
 
@@ -8038,14 +8050,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!row) return;
     // Codex и agy перехватом не поднять: свой терминал пикера не даёт их окну
     // имени, и трекер его не привязывает. Их снимают и открывают как закрытую.
-    if (opts.reopen && window.Vendors.vendorOf(row).reopenClosed) return reopenClosed(row, opts);
+    if (opts.reopen && !row.lost && window.Vendors.vendorOf(row).reopenClosed) return reopenClosed(row, opts);
     // `reopen` — перехват разорванной сессии («Reopen session», пункт трея):
     // стратегия принудительно `takeover`, а развилка Enter не спрашивается.
     // Подъём окна (`focus`) у разорванной поднял бы труп — запись окна у
     // трекера бывает и свежая, — а менеджер звал бы `ccfzf --session` со своим
     // решением вместо перехвата. Цена: открывает местный терминал, и профиль
     // Windows Terminal по каталогу (его знает только менеджер) теряется.
-    const strategy = opts.reopen ? 'takeover' : window.OpenStrategy.chooseOpenStrategy(
+    // У `lost` снимать некого, это `resume` без вопроса и SIGHUP: менеджером
+    // своей машины (он закроет мёртвое окно), а без него — местным терминалом.
+    const strategy = opts.reopen ? (row.lost ? 'resume' : 'takeover') : window.OpenStrategy.chooseOpenStrategy(
       row, CONFIG.caps, { canFocus: rowCanFocus(row) },
     );
     // Развилку целиком решает chooseEnterAction (open-transport.js), а не
@@ -8053,7 +8067,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // состояния трекера, а у пары if-ов в этом файле их не было — отсюда и
     // взялись подъём окна мимо права на передний план и Enter, не сделавший
     // ничего у незнакомой трекеру сессии.
-    const action = opts.reopen ? 'local' : window.OpenTransport.chooseEnterAction(
+    const action = opts.reopen ? (row.lost && window.OpenTransport.chooseOpenTransport(
+      openManagerHere(), CONFIG.windowHost, managerReachable(),
+    ) === 'manager' ? 'manager' : 'local') : window.OpenTransport.chooseEnterAction(
       row, strategy, openManagerHere(), CONFIG.windowHost, managerReachable(),
     );
     // Окно уже открыто, и поднять его умеет только эта дорога: она гасит пикер
@@ -8213,6 +8229,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
         // ничего бы не значила. Пункт «Open on <host>» сюда же приходит без
         // модификатора и потому просит как всегда.
         noAutoplace: opts.noAutoplace === true,
+        // Reopen у `lost`: менеджер закрывает мёртвое окно и поднимает сессию.
+        reopen: opts.reopen === true,
         // Своя ли это машина. Единственное, чем два повода одного входа
         // различаются: точку курсора Rust приложит к просьбе только здесь, а с
         // пункта «Open on <host>» она уехала бы координатой чужого стола.

@@ -516,3 +516,38 @@ test('клик по имени в переписке поднимает окно
   assert.match(SESSIONS_HTML, /listen\('chat-focus', \(event\) => raiseNamed\(event\.payload\)\)/);
   assert.match(SESSIONS_HTML, /if \(session\) \{[\s\S]{0,300}?raiseNamed\(session\);/);
 });
+
+// Reopen у `lost`: окно осталось, процесса нет — снимать и спрашивать нечего.
+const LOST = { id: 's1', cwd: '/x', pid: 0, live: true, source: 'src', window: { host: 'w' }, disconnected: true, lost: true };
+const LOST_VENDORS = [{ name: 'Claude', takeover: true }, CODEX, { name: 'Antigravity', reopenClosed: true }];
+
+test('Reopen у lost с менеджером: open_session с reopen, без вопроса и SIGHUP', async () => {
+  for (const vendor of LOST_VENDORS) {
+    const p = opening({ role: 'picker', vendor });
+    await p.ctx.openSession(LOST, { reopen: true });
+    assert.deepStrictEqual(opened(p), ['open_session'], vendor.name);
+    assert.strictEqual(p.log.invoked.find(([cmd]) => cmd === 'open_session')[1].reopen, true, vendor.name);
+    assert.deepStrictEqual(p.log.asked, [], vendor.name);
+  }
+});
+
+test('Reopen у lost без менеджера: местный терминал командой resume, без вопроса и SIGHUP', async () => {
+  for (const vendor of LOST_VENDORS) {
+    const p = opening({ role: 'picker', vendor });
+    const built = [];
+    p.ctx.window.OpenStrategy.buildOpenCommand = (row, strategy) => { built.push(strategy); return { argv: ['t'], destructive: false }; };
+    p.ctx.window.OpenStrategy.killCommand = () => { throw new Error('SIGHUP мёртвой сессии'); };
+    p.ctx.window.OpenTransport.chooseOpenTransport = () => 'local';
+    await p.ctx.openSession(LOST, { reopen: true });
+    assert.deepStrictEqual(built, ['resume'], vendor.name);
+    assert.deepStrictEqual(opened(p), ['spawn_detached'], vendor.name);
+    assert.deepStrictEqual(p.log.asked, [], vendor.name);
+    assert.ok(!p.commands().includes('poll_now'), vendor.name);
+  }
+});
+
+test('Enter на lost не просит reopen', async () => {
+  const p = opening({ role: 'picker', action: 'manager' });
+  await p.ctx.openSession(LOST);
+  assert.strictEqual(p.log.invoked.find(([cmd]) => cmd === 'open_session')[1].reopen, false);
+});

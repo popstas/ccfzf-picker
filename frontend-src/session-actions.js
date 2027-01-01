@@ -328,7 +328,7 @@
     actions.push(...projectTypeActions(row, opts));
     // Разорванную сессию (агент жив, его ssh мёртв — признак агрегатора)
     // поднимает перехват: SIGHUP сироте и `--resume` в новом терминале. Окно-
-    // труп не трогается: привязка окна к сессии у трекера по заголовку, и
+    // труп здесь не трогается: привязка окна к сессии у трекера по заголовку, и
     // закрытие могло бы унести живых соседей по вкладкам. Условия — те, без
     // которых перехвату не из чего собраться: pid (кого снимать) и каталог
     // (где поднимать). На Windows у своей строки и у сессии приложения пункта
@@ -336,8 +336,11 @@
     // Codex и agy без окна тоже здесь, и с целой связью: Enter их не открывает
     // (второй процесс), и другой дороги вернуть такую нет (решение Стаса
     // 01.01.2027).
+    // У `lost` окно есть, а процесса нет: снимать некого, pid и live не нужны,
+    // мёртвое окно закрывает менеджер.
+    const lost = row?.lost === true;
     const stranded = row && (row.disconnected === true || (!vendor.secondProcess && !groupsApi.hasWindow(row)));
-    if (stranded && row.live && Number(row.pid) > 0 && row.cwd
+    if ((lost || (stranded && row.live && Number(row.pid) > 0)) && row.cwd
       && !winLocal && !transportApi.isDesktopRow(row) && (vendor.takeover || vendor.reopenClosed)) {
       actions.push({ id: 'reopen', label: 'Reopen session' });
     }
@@ -357,7 +360,7 @@
     //
     // Codex и agy `reptyr` не получают (решение head 02.12 и Стаса 01.01.2027),
     // даже с настоящим pid процесса: у них есть только Reopen выше.
-    if (row && row.live && !transportApi.isDesktopRow(row) && !winLocal
+    if (row && row.live && !lost && !transportApi.isDesktopRow(row) && !winLocal
       && vendor.reptyr && openApi.buildAttachCommand(row)) {
       actions.push({ id: 'attach', label: 'Copy reptyr command' });
     }

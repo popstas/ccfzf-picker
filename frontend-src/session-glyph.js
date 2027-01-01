@@ -1483,6 +1483,24 @@
       + `<span class="sub-desc">+${Number(more)} more</span></div>`;
   }
 
+  // Разорванная цепь: звенья врозь и искры у разрыва.
+  const UNLINK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor"'
+    + ' stroke-width="1.6" stroke-linecap="round" aria-hidden="true">'
+    + '<path d="M9.5 4.2l1-1a2.3 2.3 0 0 1 3.3 3.3l-2 2M6.5 11.8l-1 1a2.3 2.3 0 0 1-3.3-3.3l2-2'
+    + 'M5 1.5v2M1.5 5h2M11 14.5v-2M14.5 11h-2"/></svg>';
+
+  /**
+   * Значок разрыва у имени — или ничего. `lost`: окно осталось, а агента нет;
+   * один `disconnected` — агент жив, застрял его ssh.
+   */
+  function disconnectedNameHtml(session) {
+    if (!session?.disconnected && !session?.lost) return '';
+    const tip = session.lost
+      ? 'Disconnected: the window is left, the agent is gone'
+      : 'Disconnected: the ssh link is stuck, the agent is running';
+    return `<span class="dcname" title="${tip}">${UNLINK_SVG}</span>`;
+  }
+
   return {
     needsAttention, quietUnseen, dotState, statusDotHtml, formatAge, ageHtml, stateText, shortSessionId, stateHtml,
     sessionIdHtml, sessionName, hotkeyHtml, CONTEXT_LEVELS, CONTEXT_TOKEN_LEVELS, contextLevel, formatTokens: listApi.formatTokens, usageHtml, costHtml,
@@ -1491,7 +1509,7 @@
     TERMINAL_GLYPHS, terminalOf,
     shortPath, rowTitle, titleAttr, escapeHtml,
     prNumber, prBadgeHtml, wordSet, sameWords, hidesProject, projectLine, windowNameHtml, windowIconHtml, zellijNameHtml, headNameHtml, taskNameHtml, taskTitleHtml,
-    telegramNameHtml, autopilotNameHtml, worktreeNameHtml, vendorNameHtml, snapshotNameHtml,
+    disconnectedNameHtml, telegramNameHtml, autopilotNameHtml, worktreeNameHtml, vendorNameHtml, snapshotNameHtml,
     DEPLOY_MARK, deployNameHtml, deployText, modelLetter, modelNameHtml,
     docsBadgeHtml, docKindOf, PROMPT_LEVELS, promptLevel, promptsHtml, commentHtml, shellHtml,
     taskStatusHtml, taskStatusBarHtml, taskStatusParts,

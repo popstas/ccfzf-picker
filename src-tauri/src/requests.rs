@@ -182,7 +182,7 @@ fn put_placement(body: &mut serde_json::Map<String, serde_json::Value>, place: P
 /// Пустого ключа в теле нет вовсе: приёмник читает пустую строку как «каталога
 /// не знаем», а отсутствие ключа говорит то же самое честнее — то же правило,
 /// что у `restore_payload`.
-pub(crate) fn open_payload(id: &str, cwd: &str, place: Placement) -> String {
+pub(crate) fn open_payload(id: &str, cwd: &str, place: Placement, reopen: bool) -> String {
     let mut body = serde_json::Map::new();
     body.insert("id".to_string(), serde_json::Value::String(id.to_string()));
     body.insert(
@@ -191,6 +191,11 @@ pub(crate) fn open_payload(id: &str, cwd: &str, place: Placement) -> String {
     );
     put_if_set(&mut body, "cwd", cwd);
     put_placement(&mut body, place);
+    // Reopen сессии с мёртвым окном (`lost`): менеджер закроет его и поднимет
+    // сессию заново. Только `true`.
+    if reopen {
+        body.insert("reopen".to_string(), serde_json::Value::Bool(true));
+    }
     serde_json::Value::Object(body).to_string()
 }
 
@@ -382,7 +387,7 @@ mod tests {
     #[test]
     fn open_body_carries_the_project_dir() {
         assert_eq!(
-            open_payload("s1", "/p/site", NOWHERE),
+            open_payload("s1", "/p/site", NOWHERE, false),
             r#"{"action":"terminal","cwd":"/p/site","id":"s1"}"#
         );
     }
@@ -399,7 +404,7 @@ mod tests {
             let raw = serde_json::json!({ "terminal": { "file": file } });
             assert_ne!(terminal_name(&raw), "", "{file}: конфиг обязан называть терминал, иначе тест пуст");
             for body in [
-                open_payload("s1", "/p/site", NOWHERE),
+                open_payload("s1", "/p/site", NOWHERE, false),
                 open_project_payload("/p/site", NOWHERE),
                 open_new_payload("/p/site", "site-2", "", NOWHERE),
             ] {
@@ -452,7 +457,7 @@ mod tests {
     #[test]
     fn open_bodies_leave_the_terminal_to_the_manager() {
         assert_eq!(
-            open_payload("s1", "", NOWHERE),
+            open_payload("s1", "", NOWHERE, false),
             r#"{"action":"terminal","id":"s1"}"#
         );
         assert_eq!(
@@ -554,7 +559,7 @@ mod tests {
     #[test]
     fn the_cursor_point_rides_along_when_asked() {
         assert_eq!(
-            open_payload("s1", "", at(2560.0, 300.0)),
+            open_payload("s1", "", at(2560.0, 300.0), false),
             r#"{"action":"terminal","cursor":{"x":2560,"y":300},"id":"s1"}"#
         );
         assert_eq!(
@@ -573,7 +578,7 @@ mod tests {
     // отрицательную точку, и усечение уводило бы её от края наружу.
     #[test]
     fn the_cursor_point_is_whole_pixels() {
-        assert!(open_payload("s1", "", at(2559.6, -0.4))
+        assert!(open_payload("s1", "", at(2559.6, -0.4), false)
             .contains(r#""cursor":{"x":2560,"y":0}"#));
     }
 
@@ -584,7 +589,7 @@ mod tests {
     #[test]
     fn every_terminal_request_can_carry_the_cursor() {
         let point = at(10.0, 20.0);
-        assert!(open_payload("s1", "/p/site", point).contains(r#""cursor""#));
+        assert!(open_payload("s1", "/p/site", point, false).contains(r#""cursor""#));
         assert!(open_project_payload("/p/site", point).contains(r#""cursor""#));
         assert!(open_new_payload("/p/site", "site-2", "", point).contains(r#""cursor""#));
     }
@@ -593,7 +598,7 @@ mod tests {
     // знаком: приёмник читает отсутствие ключа как «ставь как ставил».
     #[test]
     fn no_cursor_means_no_key() {
-        assert!(!open_payload("s1", "/p/site", NOWHERE).contains("cursor"));
+        assert!(!open_payload("s1", "/p/site", NOWHERE, false).contains("cursor"));
         assert!(!open_project_payload("/p/site", NOWHERE).contains("cursor"));
         assert!(!open_new_payload("/p/site", "s-2", "", NOWHERE).contains("cursor"));
     }
@@ -605,7 +610,7 @@ mod tests {
     #[test]
     fn every_terminal_request_can_ask_to_skip_autoplacement() {
         assert_eq!(
-            open_payload("s1", "", pinned(2560.0, 300.0)),
+            open_payload("s1", "", pinned(2560.0, 300.0), false),
             r#"{"action":"terminal","cursor":{"x":2560,"y":300},"id":"s1","noAutoplace":true}"#
         );
         assert!(open_project_payload("/p/site", pinned(10.0, 20.0)).contains(r#""noAutoplace":true"#));
@@ -620,8 +625,8 @@ mod tests {
     // ровно так же, как у пикера прежней версии.
     #[test]
     fn no_mark_means_no_key() {
-        assert!(!open_payload("s1", "/p/site", NOWHERE).contains("noAutoplace"));
-        assert!(!open_payload("s1", "/p/site", at(10.0, 20.0)).contains("noAutoplace"));
+        assert!(!open_payload("s1", "/p/site", NOWHERE, false).contains("noAutoplace"));
+        assert!(!open_payload("s1", "/p/site", at(10.0, 20.0), false).contains("noAutoplace"));
         assert!(!open_project_payload("/p/site", at(10.0, 20.0)).contains("noAutoplace"));
         assert!(!open_new_payload("/p/site", "s-2", "", at(10.0, 20.0)).contains("noAutoplace"));
     }
@@ -665,7 +670,16 @@ mod tests {
     // отсутствие каталога отличает от «каталог — пустая строка».
     #[test]
     fn open_body_without_a_dir_carries_no_key() {
-        assert_eq!(open_payload("s1", "", NOWHERE), r#"{"action":"terminal","id":"s1"}"#);
+        assert_eq!(open_payload("s1", "", NOWHERE, false), r#"{"action":"terminal","id":"s1"}"#);
+    }
+
+    #[test]
+    fn open_body_carries_reopen_only_when_asked() {
+        assert_eq!(
+            open_payload("s1", "", NOWHERE, true),
+            r#"{"action":"terminal","id":"s1","reopen":true}"#
+        );
+        assert!(!open_payload("s1", "", NOWHERE, false).contains("reopen"));
     }
 
     // Тело просьбы проектного хоткея: каталог есть, `id` нет вовсе. Пустую

@@ -396,7 +396,10 @@
       const sessionWindows = own.length ? own : windowApi.windowsOf(worker, state);
       // Живость складывается, а не подменяется: форк кончился, а родитель
       // работает — строка обязана остаться живой.
-      const live = Boolean(s.live) || (active.background && Boolean(worker.live));
+      // `lost` — окно осталось, а процесса агента нет (ccfzf). codex и agy там
+      // остаются `live: false`, а в списке стоят среди живых, как Claude.
+      const lost = s.lost === true;
+      const live = Boolean(s.live) || lost || (active.background && Boolean(worker.live));
       const mark = marks[s.id] || 0;
 
       // Сессия с N окнами даёт N карточек — по одной на окно, — а сессия без
@@ -452,6 +455,7 @@
           // «окна нет, значит разорвана» разошлось бы с правилом трекера про
           // то, где стоит терминал. Строго `true`: поле пишет чужой репозиторий.
           disconnected: s.disconnected === true,
+          lost,
           kind: s.kind || 'interactive',
           // Имя head-сессии, открывшей эту под свою задачу. Ключ ставит ccfzf
           // по реестру `~/.ccfzf/children/<id>.json`, и только у дочерних;

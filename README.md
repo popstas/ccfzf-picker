@@ -89,11 +89,15 @@ and a session opens in the terminal of your choice.
   and resumes a closed one (**Continue in Antigravity** in `^K`); `Enter` leaves
   a running `agy` without a window here alone, and **Reopen session** works for it
   as it does for codex.
-- **Reopen disconnected sessions** — a session whose ssh link died while the
-  agent lived on (the laptop slept, the network dropped) gets a hollow circle.
-  `^K` → **Reopen session**, or **Reopen disconnected sessions** in the tray menu,
-  stops the orphaned agent and resumes it in a new terminal; the dead window is
-  left as it is. The sign comes from `ccfzf` and works on Linux ssh hosts.
+- **Reopen disconnected sessions** — a session that lost its ssh link (the
+  laptop slept, the network dropped) gets a red broken-chain icon after its name
+  and a hollow circle. `^K` → **Reopen session**, or **Reopen disconnected
+  sessions** in the tray menu, brings it back. If the window is left but the
+  agent is gone, nothing is asked: windows11-manager closes the dead WezTerm
+  window and resumes the session in its place (without it, a new terminal opens
+  and the old window stays). If the agent is still running, it is stopped after a
+  confirmation and resumed in a new terminal; the dead window is left as it is.
+  `Enter` still raises the old window. The signs come from `ccfzf`.
 - **Auto-compact before the cache expires** (off by default, settings →
   Auto-compact) — an idle session with 16% of context or more gets `/compact`
   at the 58th minute after its last reply, while the prompt cache is still warm.

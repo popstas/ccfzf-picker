@@ -162,7 +162,8 @@
     // `claude-wt agent codex --resume` всегда шлёт промпт. Решение coord
     // 02.12 — ничего не запускать, сказать в статусе. Закрытая продолжается
     // `resume`, а команду ей собирает `resumeCommand` по вендору.
-    if (row.live && !v.secondProcess) return 'none';
+    // У `lost` процесса нет — второго `resume` не поднимет.
+    if (row.live && !row.lost && !v.secondProcess) return 'none';
     // tmux и zellij есть только у Claude: codex и agy обёртка claude-wt
     // открывает своим окном, и полей этих у их строк нет.
     if (v.attach && (row.tmux || row.zellij)) return 'attach';

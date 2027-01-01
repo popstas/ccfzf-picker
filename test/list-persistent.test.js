@@ -267,3 +267,27 @@ test('render берёт ключ до пересборки строк и при�
   assert.ok(applied > render.indexOf('selectionReset = false;'), 'после сброса выбора');
   assert.ok(applied < render.indexOf('if (active >= rows.length)'), 'до зажима');
 });
+
+test('трей: lost поднимаются без вопроса, вопрос перечисляет только живые процессы', async () => {
+  const lost = { id: 'gone', lost: true };
+  const stuck = { id: 'stuck', pid: 7 };
+  const run = async (targets, answer) => {
+    const asked = [];
+    const done = [];
+    const { ctx } = page(['listStays', 'reopenDisconnected'], {
+      CONFIG: {}, openSession: async row => { done.push(row.id); }, confirm: text => { asked.push(text); return answer; },
+      sessionName: r => r.id, sourceLabel: () => 'h',
+    });
+    await ctx.reopenDisconnected(targets);
+    return { asked, done };
+  };
+  assert.deepStrictEqual(await run([lost, { ...lost, id: 'gone2' }], false), { asked: [], done: ['gone', 'gone2'] });
+  const mixed = await run([lost, stuck], true);
+  assert.deepStrictEqual(mixed.done, ['gone', 'stuck']);
+  assert.strictEqual(mixed.asked.length, 1);
+  assert.match(mixed.asked[0], /^Reopen 1 disconnected session\?\n\n {2}stuck — process 7 on h\n/);
+  assert.ok(!mixed.asked[0].includes('gone'), mixed.asked[0]);
+  // Отказ — только про живые процессы: мёртвые поднимаются всё равно.
+  assert.deepStrictEqual((await run([lost, stuck], false)).done, ['gone']);
+  assert.deepStrictEqual((await run([stuck], false)).done, []);
+});
