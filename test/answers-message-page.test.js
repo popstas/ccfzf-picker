@@ -42,6 +42,22 @@ test('Enter в поле — новая строка, а не отправка; E
   assert.deepStrictEqual([t.card().text, t.card().checked, t.sends().length], ['Hello', true, 0]);
 });
 
+test('правка туда и обратно к тому же тексту галочку снимает; Esc — возвращает как было', () => {
+  const t = page();
+  t.mark();
+  t.act('edit');
+  type(t, 'Hello!');
+  type(t, 'Hello');
+  assert.strictEqual(t.card().checked, false, 'уже во время набора');
+  t.press('Enter', 'Enter', { ctrlKey: true });
+  assert.deepStrictEqual([t.card().text, t.card().checked], ['Hello', false]);
+  t.mark();
+  t.act('edit');
+  type(t, 'Bye');
+  t.press('Escape', 'Escape');
+  assert.deepStrictEqual([t.card().text, t.card().checked], ['Hello', true]);
+});
+
 test('правка без изменений галочку не снимает', () => {
   const t = page();
   t.mark();

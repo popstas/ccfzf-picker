@@ -6494,10 +6494,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Набор в поле правки: пишется сразу, галочка снимается с первой правки. */
   function typeCardEdit() {
     if (!answersCardEdit) return;
-    const { key, card, original } = answersCardEdit;
-    setCard(key, window.PickerMessages.edit(card, answersMedit.value, original));
+    const { key, original } = answersCardEdit;
+    setCard(key, window.PickerMessages.edit(editedCard(), answersMedit.value, original));
     recountCards();
     keepDraftSoon(key);
+  }
+
+  /** Карточка, от которой идёт правка: раз изменённый текст отметку не возвращает, даже вернувшись. */
+  function editedCard() {
+    const { card } = answersCardEdit;
+    if (answersMedit.value !== card.text) answersCardEdit.touched = true;
+    return answersCardEdit.touched ? { ...card, checked: false } : card;
   }
 
   /** Закрыть правку: `save` — с набранным, иначе вернуть карточку, какой она была. */
@@ -6505,11 +6512,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!answersCardEdit) return;
     const { key, card, original } = answersCardEdit;
     const text = answersMedit.value;
+    const next = save ? window.PickerMessages.edit(editedCard(), text, original) : card;
     // Раньше всего: `blur` от скрытия поля увидел бы правку открытой.
     answersCardEdit = null;
     answersMedit.value = '';
     answersMedit.hidden = true;
-    putCard(key, save ? window.PickerMessages.edit(card, text, original) : card);
+    putCard(key, next);
     recountCards();
     focusSearch();
   }
@@ -6611,7 +6619,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } else if (act === 'mark') {
       const refusal = cardRefusal(frame);
       if (refusal && !card.checked) return;
-      putCard(key, M.mark(card, cardChat(frame)));
+      putCard(key, refusal ? { ...card, checked: false } : M.mark(card, cardChat(frame)));
       globalThis.used?.('answers.message-mark');
     }
     recountCards();
@@ -6700,6 +6708,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersFlights.add(flight);
     globalThis.used?.('answers.message-check');
     render();
+    // Минута защиты — до начала проверки: ответ мог пролежать в транспорте.
+    const asked = Date.now();
     let reply;
     try {
       const body = JSON.stringify(window.PickerMessages.sendBody(card, key, true));
@@ -6709,7 +6719,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     answersFlights.delete(flight);
     const stored = findCard(flight.key, card);
-    if (stored?.state === 'unknown') putCard(flight.key, window.PickerMessages.afterCheck(stored, reply, Date.now()));
+    if (stored?.state === 'unknown') putCard(flight.key, window.PickerMessages.afterCheck(stored, reply, asked));
     recountCards();
     render();
   }

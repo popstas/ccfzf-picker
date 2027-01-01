@@ -32,7 +32,7 @@ const FUNCTIONS = [
   'typeNote', 'restoreAnswersDrafts', 'saveUi', 'annotateSelection', 'selectedQuote', 'openOwn', 'deckField', 'onDeck',
   // Карточки сообщений.
   'cardChat', 'flightOf', 'cardHost', 'cardRefusal', 'cardsNow', 'originalOf', 'findCard', 'setCard', 'putCard', 'cardCounts',
-  'recountCards', 'messageCardHtml', 'openCardEdit', 'typeCardEdit', 'closeCardEdit', 'cardEditKeydown', 'cardBlurred',
+  'recountCards', 'messageCardHtml', 'openCardEdit', 'typeCardEdit', 'editedCard', 'closeCardEdit', 'cardEditKeydown', 'cardBlurred',
   'cardClick', 'cardDblClick', 'cardAct', 'cardSelection', 'cardKey', 'rewriteCard', 'checkCard', 'sendCard',
   'notesWith', 'cardOutbox', 'markReported', 'followDrafts',
 ];

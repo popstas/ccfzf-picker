@@ -267,6 +267,37 @@ test('found:false раньше минуты — карточка заперта,
   assert.deepStrictEqual([next.card().state, next.card().attempt], ['unknown', 0]);
 });
 
+test('минута считается до начала check: поздно пришедший found:false ранней проверки не отпирает', async () => {
+  const slow = deferred();
+  let now = 1_000_000;
+  const t = page(review(), { Date: { now: () => now } });
+  t.ctx.telegram = { ok: false, error: 'unknown', why: 'timed out' };
+  t.mark();
+  t.enter();
+  await flush();
+  now += 39_000;
+  t.ctx.telegram = () => slow.promise;
+  t.act('check');
+  now += 30_000;
+  slow.resolve({ ok: true, found: false });
+  await flush();
+  assert.deepStrictEqual([t.card().state, t.card().attempt], ['unknown', 0]);
+});
+
+test('отмеченную карточку без чата снять можно, и с новым чатом отметка не возвращается', async () => {
+  const t = page();
+  t.mark();
+  t.ctx.row = { telegram: null };
+  t.mark();
+  assert.strictEqual(t.card().checked, false);
+  // То же при вышедшем новом ответе: причина вместо отметки, клик снимает.
+  t.ctx.row = { telegram: { ...CHAT, chatId: -2 } };
+  t.mark();
+  t.ctx.answersState = { ...t.ctx.answersState, frame: { ...t.ctx.answersState.frame, newer: true } };
+  t.mark();
+  assert.strictEqual(t.card().checked, false);
+});
+
 test('check не запускается вторым, пока идёт первый', async () => {
   const slow = deferred();
   const { ctx, mark, act, enter, sends, html } = page();

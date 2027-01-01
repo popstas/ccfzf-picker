@@ -104,7 +104,8 @@
   function mark(card, telegram) {
     if (locked(card)) return card;
     if (card.checked && !canSend(card, telegram)) return { ...card, checked: false, why: undefined };
-    if (canSend({ ...card, checked: false }, telegram)) return card;
+    // Отметить заново нечем (чат отключён) — отметка только снимается.
+    if (canSend({ ...card, checked: false }, telegram)) return card.checked ? { ...card, checked: false, why: undefined } : card;
     const { chatId, topic, title } = telegram;
     return { ...card, checked: true, chatId, topic: topic ?? null, title, why: undefined };
   }
