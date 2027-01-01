@@ -1626,6 +1626,29 @@ mod tests {
         assert!(before.contains("global_still_on(crate::load_config())"));
     }
 
+    /// Отбор глобального режима: отложенную и погасшую - по возрасту, после
+    /// сжатия, свёрнутым окном - не берёт, обычную берёт.
+    #[test]
+    fn global_extend_skips_snoozed_and_dimmed() {
+        let config = json!({"windowHost":"this-host","autoCompact":{"enabled":true,"extendAll":true}});
+        let snooze = json!({"active":{HEAD: NOW + MIN}});
+        let picked = |id: &str, patch: Value| {
+            let mut row = session(patch);
+            row["id"] = json!(id);
+            let state = json!({"sessions":[row]});
+            let settings = settings_at(&config, &snooze, NOW);
+            extend_candidates(&state, &settings, "this-host", &Value::Null, NOW).get(id).copied()
+        };
+        let ordinary = json!({"agent":{"updated": NOW - 119 * MIN, "compactAt": NOW - 9 * MIN}});
+        assert_eq!(picked(ID, ordinary), Some(ExtendMode::Global));
+        assert_eq!(picked(HEAD, json!({})), None, "отложена");
+        assert_eq!(picked(ID, json!({"agent":{"updated": NOW - 120 * MIN}})), None, "погасла по возрасту");
+        let compacted = json!({"agent":{"updated": NOW - 20 * MIN, "compactAt": NOW - 10 * MIN}});
+        assert_eq!(picked(ID, compacted), None, "погасла после сжатия");
+        let minimized = json!({"window":{"host":"this-host","app":"wezterm-gui.exe","minimized":true}});
+        assert_eq!(picked(ID, minimized), None, "окно свёрнуто");
+    }
+
     #[test]
     fn global_extend_filters_and_budget() {
         let config = json!({"windowHost":"this-host","autoCompact":{"enabled":true,"extendAll":true}});
