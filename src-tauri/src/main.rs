@@ -427,6 +427,13 @@ fn blur_later(app: &tauri::AppHandle, win: Win) {
         }
         let main = app.clone();
         let _ = app.run_on_main_thread(move || {
+            if win.window(&main).is_some_and(|w| input_focus::is_front(&w)) {
+                // Фокус на месте, а событие о нём не дошло: учёт поправить, не гасить.
+                if let Some(state) = main.try_state::<PickerFocus>() {
+                    state.0.lock().unwrap()[win as usize].0 = true;
+                }
+                return;
+            }
             if win.visible(&main) && blur_hides(hide_on_blur_now(&main), pin_now(&main), own_focused(&main)) {
                 hide_all(&main);
             }

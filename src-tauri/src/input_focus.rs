@@ -12,7 +12,7 @@
 //! Остальные показы не трогает: буква, пришедшаяся на эту смену, пропадает.
 
 #[cfg(windows)]
-pub(crate) use win::{active, busy, hiding};
+pub(crate) use win::{active, busy, hiding, is_front};
 
 /// Не Windows — раскладка там одна на окно, делать нечего.
 #[cfg(not(windows))]
@@ -21,6 +21,10 @@ pub(crate) fn hiding(_window: &tauri::WebviewWindow) {}
 pub(crate) fn active(_window: &tauri::WebviewWindow) {}
 #[cfg(not(windows))]
 pub(crate) fn busy() -> bool {
+    false
+}
+#[cfg(not(windows))]
+pub(crate) fn is_front(_window: &tauri::WebviewWindow) -> bool {
     false
 }
 
@@ -53,6 +57,12 @@ mod win {
     /// Идёт ли свой уход: гашение по blur обязано его переждать.
     pub(crate) fn busy() -> bool {
         BUSY.load(Ordering::Relaxed)
+    }
+
+    /// Окно на деле переднее. Событие о вернувшемся фокусе идёт из WebView2 и
+    /// после своего ухода опаздывает или теряется.
+    pub(crate) fn is_front(window: &tauri::WebviewWindow) -> bool {
+        window.hwnd().is_ok_and(|h| in_front(h.0 as isize))
     }
 
     /// Окно сейчас скроют. Звать до `hide()`: после него впереди уже другое.

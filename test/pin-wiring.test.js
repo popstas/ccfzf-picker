@@ -38,6 +38,7 @@ test('обработчик blur ждёт фокуса соседа и спраш
   assert.match(body, /sleep\(Duration::from_millis\(50\)\)/);
   // Свой уход на служебное окно (`input_focus.rs`) - не потеря фокуса.
   assert.match(body, /while input_focus::busy\(\)/);
+  assert.match(body, /input_focus::is_front\(&w\)[\s\S]*?return;[\s\S]*blur_hides/);
   assert.match(body, /run_on_main_thread/);
   assert.match(body, /blur_hides\(hide_on_blur_now\(&main\), pin_now\(&main\), own_focused\(&main\)\)/);
   // Окно, погашенное нами же (Esc, Enter), остальные за собой не уводит.
