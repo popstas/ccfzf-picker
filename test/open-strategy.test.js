@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const {
   q, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand, newSessionCommand, modelProblem,
-  newSessionName, terminalCommand, commandParts, LOCAL_SOURCE, pathProblem, takeoverPrefix,
+  newSessionName, terminalCommand, commandParts, LOCAL_SOURCE, pathProblem, takeoverPrefix, killCommand,
 } = require('../frontend-src/open-strategy');
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
@@ -732,4 +732,15 @@ test('altModel: запасная вместо альтернативной, со
   for (const d of [undefined, null, 7]) {
     assert.strictEqual(require('../frontend-src/open-strategy.js').altModel('opus', 'sonnet', d), 'opus', String(d));
   }
+});
+
+test('killCommand — только SIGHUP: без терминала и resume, на Windows без консоли', () => {
+  const row = { id: 'a', pid: 4242, source: 'remote-host' };
+  const [file, host, remote, ...rest] = killCommand(row, { os: 'linux' });
+  assert.deepStrictEqual([file, host, rest], ['ssh', 'remote-host', []]);
+  assert.strictEqual(remote, takeoverPrefix(4242));
+  // `ssh.exe` из GUI-пикера открыл бы окно Windows Terminal и забрал фокус.
+  assert.deepStrictEqual(killCommand(row, { os: 'windows' }), ['conhost.exe', '--headless', 'ssh', host, remote]);
+  assert.deepStrictEqual(killCommand({ pid: 1 }, { sshHost: 'h', os: 'linux' }).slice(0, 2), ['ssh', 'h']);
+  assert.deepStrictEqual(killCommand({ pid: 1, source: 'local' }, { os: 'linux' }).slice(0, 2), ['/bin/sh', '-c']);
 });

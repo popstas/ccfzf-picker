@@ -615,12 +615,30 @@
   Enter на разорванной строке не менялся (подъём окна или менеджер, как у
   любой строки) — вопрос отдан владельцу.
 
-  Пункт `^K` стоит ещё у живой codex и agy без окна, с целой связью
-  (`secondProcess: false` и нет `hasWindow` из `session-groups.js` — мерка
-  секции «Live without window»; решение Стаса 01.01.2027: только «Reopen
-  session» с подтверждением, `reptyr` не делать). Подтверждение у такой строки
-  своё — оно говорит о прерванном ходе. Трей берёт только `disconnected`
-  (`reopenableRows`): иначе он пачкой снял бы рабочие процессы без окна.
+  Всё выше — про Claude. У codex и agy тот же пункт (`reopenClosed` в
+  `vendors.js`) стоит и у разорванной, и у живой без окна с целой связью
+  (нет `hasWindow` из `session-groups.js` — мерка секции «Live without
+  window»; решение Стаса 01.01.2027: только «Reopen session» с
+  подтверждением, `reptyr` не делать), а идёт он иначе (`reopenClosed` в
+  `sessions.html`): SIGHUP тем же `takeoverPrefix` без терминала
+  (`killCommand`), ожидание по списку 15 с, что сессия не live, и та же дорога,
+  что Enter на закрытой — менеджер, а без него местный терминал. Не вышел —
+  ничего не открывается. Повторный Reopen той же строки на это время
+  заперт (`closingSessions`).
+
+  Почему не `takeover` местным терминалом, как у Claude: проверка 01.01 на nb —
+  имя окну codex ставит только обёртка claude-wt, одним `OSC 0` первыми
+  байтами, в окне пикера оно терялось (заголовок `ssh.exe`), трекер окно не
+  привязывал, и строка оставалась «без окна» с тем же пунктом. Окно от
+  менеджера привязывается.
+
+  `claude-wt session end` здесь не годится: занятую он не снимает, а зависшую
+  посреди хода как раз и надо вернуть. `killCommand` на Windows идёт через
+  `conhost --headless`: `spawn_detached` без `CREATE_NO_WINDOW`, и `ssh.exe`
+  открывал окно Windows Terminal с фокусом.
+
+  Трей берёт только `disconnected` (`reopenableRows`): иначе он пачкой снял бы
+  рабочие процессы без окна.
 - **Codex и Antigravity продолжает ccfzf, а живую сессию без окна Enter не
   запускает.** Что вендору можно, решает одна таблица —
   `frontend-src/vendors.js`: запись на агента (`claude`, `codex`, `agy`), флаг
@@ -630,9 +648,9 @@
   командой `ccfzf --session <id> --kiosk` внутри `inDir` (`resume: 'ccfzf'`,
   читает `resumeCommand`): флаги прав запуска знает только ccfzf, без них он
   отказывает (решение 4a — иначе codex получил бы `danger-full-access` из
-  конфига), и пикер их не знает намеренно. `reptyr` нет ни в каком виде (ни
-  стратегии, ни «Copy reptyr command», навязанному отказывает
-  `buildOpenCommand`), а `takeover: true` — только ради «Reopen session» (см.
+  конфига), и пикер их не знает намеренно. Перехвата нет ни в каком виде: по
+  `reptyr` и `takeover` — ни стратегии, ни «Copy reptyr command», и
+  `buildOpenCommand` отказывает навязанному («Reopen session» у них свой, см.
   выше); по `autoCompact` нет пункта
   `auto-compact`, а таймер `auto_compact.rs` берёт только пустой `vendor` и
   `claude`. Живая, чьё окно отсюда не поднять (`secondProcess: false`),

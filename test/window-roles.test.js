@@ -201,8 +201,8 @@ test('выданное имя и его снятие доходят до сос�
 });
 
 /** `e` окна Answer: настоящие openFromAnswers, openSession и дороги открытия. */
-function opening({ role = 'answers', action = 'local', command = { argv: ['t'], destructive: false }, fail = '', ssh = 'host', row = {}, pin = 'off', menu = [] } = {}) {
-  const log = { invoked: [], notices: [], asked: [], left: 0 };
+function opening({ role = 'answers', action = 'local', command = { argv: ['t'], destructive: false }, fail = '', ssh = 'host', row = {}, pin = 'off', menu = [], vendor = { name: 'Codex' }, ok = false, polls = [] } = {}) {
+  const log = { invoked: [], notices: [], asked: [], entered: [], left: 0 };
   const session = { id: 's1', kind: 'session', cwd: '/x', ...row };
   const ctx = run({
     ROLE: role, pin, CONFIG: { sshHost: ssh, caps: {} }, PICKER_OS: 'windows', error: '',
@@ -210,9 +210,10 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
       OpenStrategy: {
         chooseOpenStrategy: () => 'takeover', buildOpenCommand: () => command,
         pathProblem: () => 'path with ; is refused',
+        killCommand: r => ['kill', r.pid],
       },
-      OpenTransport: { chooseEnterAction: () => action, rowProjectDir: r => r.cwd, chooseOpenTransport: () => 'manager' },
-      Vendors: { vendorOf: () => ({ name: 'Codex' }) },
+      OpenTransport: { chooseEnterAction: (r) => { log.entered.push(r); return action; }, rowProjectDir: r => r.cwd, chooseOpenTransport: () => 'manager' },
+      Vendors: { vendorOf: () => vendor },
       SessionActions: { availableActions: () => menu },
     },
     answersRow: () => session,
@@ -221,16 +222,19 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
     managerBase: () => 'b', managerHttpHere: () => 'h', focusBase: () => 'b', focusHttp: () => 'h',
     sessionName: r => r.id, sourceLabel: () => 'host',
     currentTerminal: async () => ({}), helperPath: async () => '', helperNeeded: () => false, helperError: '',
-    confirm: text => { log.asked.push(text); return false; },
+    confirm: text => { log.asked.push(text); return ok; },
+    closingSessions: new Set(), setTimeout: fn => fn(),
     markSeen: async () => {}, render: () => {}, inBackground: () => false,
     answersReopening: new Set(),
     showNotice: text => log.notices.push(text),
     invoke: async (cmd, args) => {
       log.invoked.push([cmd, args && JSON.parse(JSON.stringify(args))]);
       if (cmd === fail) throw new Error('boom');
+      // Опросы по очереди; последний повторяется.
+      if (cmd === 'poll_now') return polls.length > 1 ? polls.shift() : polls[0];
     },
   }, 'openFromAnswers', 'openSession', 'focusSession', 'openViaManager', 'openInDesktopApp', 'showGone',
-  'noSources', 'openFailed', 'listStays', 'makeWay');
+  'noSources', 'openFailed', 'listStays', 'makeWay', 'reopenClosed', 'sessionExited');
   const commands = () => log.invoked.map(([cmd]) => cmd);
   return { ctx, log, commands, go: async () => { ctx.openFromAnswers('s1'); await flush(); await flush(); } };
 }
@@ -311,15 +315,55 @@ test('Enter на живой без окна подсказывает Reopen sess
   }
 });
 
-test('подтверждение Reopen: про разрыв — своё, у строки без окна — про прерванный ход', async () => {
-  const ask = async row => {
-    const p = opening({ role: 'picker', command: { argv: ['t'], destructive: true } });
-    await p.ctx.openSession({ id: 's1', cwd: '/x', pid: 42, ...row }, { reopen: true });
-    assert.deepStrictEqual(p.commands(), [], 'отмена процесс не трогает');
-    return p.log.asked[0];
-  };
-  assert.match(await ask({}), /Process 42 on host will get SIGHUP and exit, and its current turn will be cut off\.\nThe session will be resumed in a new terminal\./);
-  assert.match(await ask({ disconnected: true }), /Its old window stays as it is\./);
+const CODEX = { name: 'Codex', reopenClosed: true };
+const STRANDED = { id: 's1', cwd: '/x', pid: 42, live: true, source: 'src', window: { host: 'w' }, disconnected: true };
+const poll = (live, error = '') => ({ state: { sessions: [{ id: 's1', live }] }, error });
+const opened = p => p.commands().filter(c => c === 'open_session' || c === 'spawn_detached');
+
+test('Reopen у codex: отмена процесс не трогает', async () => {
+  const p = opening({ role: 'picker', vendor: CODEX });
+  await p.ctx.openSession(STRANDED, { reopen: true });
+  assert.deepStrictEqual(p.commands(), []);
+  assert.match(p.log.asked[0], /Process 42 on host will get SIGHUP and exit, and its current turn will be cut off\.\nThe session will be resumed in a new terminal\./);
+});
+
+test('Reopen у codex, и занятого: SIGHUP, дождаться выхода, открыть дорогой Enter на закрытой', async () => {
+  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [poll(true), poll(false, 'ssh down'), poll(false)] });
+  await p.ctx.openSession({ ...STRANDED, agentState: 'active' }, { reopen: true });
+  assert.deepStrictEqual(p.log.invoked[0], ['spawn_detached', { argv: ['kill', 42] }]);
+  // Ответ с ошибкой источника не в счёт: до менеджера три опроса.
+  assert.deepStrictEqual(p.commands().filter(c => c === 'poll_now').length, 3);
+  assert.deepStrictEqual(opened(p), ['spawn_detached', 'open_session']);
+  const closed = p.log.entered[0];
+  assert.deepStrictEqual([closed.live, closed.pid, closed.window, closed.disconnected], [false, 0, null, false]);
+});
+
+test('Reopen у codex: процесс не вышел — менеджер не зван', async () => {
+  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [poll(true)] });
+  await p.ctx.openSession(STRANDED, { reopen: true });
+  assert.deepStrictEqual(opened(p), ['spawn_detached']);
+  assert.match(p.ctx.error, /Cannot reopen "s1": process 42 is still running/);
+});
+
+test('Reopen у codex: двойное нажатие — один SIGHUP и одно открытие', async () => {
+  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [poll(false)] });
+  await Promise.all([p.ctx.openSession(STRANDED, { reopen: true }), p.ctx.openSession(STRANDED, { reopen: true })]);
+  assert.deepStrictEqual(opened(p), ['spawn_detached', 'open_session']);
+});
+
+test('Reopen у codex из трея без менеджера: без второго вопроса, местный терминал', async () => {
+  const p = opening({ role: 'picker', vendor: CODEX, action: 'local', polls: [poll(false)] });
+  await p.ctx.openSession(STRANDED, { reopen: true, confirmed: true, keepShown: true });
+  assert.deepStrictEqual(p.log.asked, []);
+  assert.deepStrictEqual(opened(p), ['spawn_detached', 'spawn_detached']);
+  assert.deepStrictEqual(p.log.invoked.at(-1)[1].argv, ['t']);
+});
+
+test('Reopen у Claude — прежний перехват и прежний вопрос', async () => {
+  const p = opening({ role: 'picker', command: { argv: ['t'], destructive: true } });
+  await p.ctx.openSession({ id: 's1', cwd: '/x', pid: 42, disconnected: true }, { reopen: true });
+  assert.deepStrictEqual(p.commands(), []);
+  assert.match(p.log.asked[0], /will get SIGHUP and exit; the session will be resumed[\s\S]*Its old window stays as it is\./);
 });
 
 test('пункт трея с keepShown pin не ставит и пикер сам не гасит', async () => {

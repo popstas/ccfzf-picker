@@ -78,7 +78,7 @@ and a session opens in the terminal of your choice.
   (`ccfzf --session`); `Enter` leaves a running codex without a window here
   alone, and `^K` → **Reopen session** brings back one that has no window at all:
   after a confirmation the process is stopped, its current turn cut off, and the
-  session resumed in a new terminal.
+  session resumed in a new window.
   `^K` → **Open in Codex** starts a new codex in the folder of a project or a
   Claude session, **Continue in Codex** resumes a closed codex. Rows from the
   ssh host only; needs `ccfzf` and `claude-wt` there.

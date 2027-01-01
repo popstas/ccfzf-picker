@@ -338,7 +338,7 @@
     // 01.01.2027).
     const stranded = row && (row.disconnected === true || (!vendor.secondProcess && !groupsApi.hasWindow(row)));
     if (stranded && row.live && Number(row.pid) > 0 && row.cwd
-      && !winLocal && !transportApi.isDesktopRow(row) && vendor.takeover) {
+      && !winLocal && !transportApi.isDesktopRow(row) && (vendor.takeover || vendor.reopenClosed)) {
       actions.push({ id: 'reopen', label: 'Reopen session' });
     }
     // Переклейка предлагается только там, где ей есть за что тянуть: живая

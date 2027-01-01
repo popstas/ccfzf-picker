@@ -8036,6 +8036,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   async function openSession(row, opts = {}) {
     if (!row) return;
+    // Codex и agy перехватом не поднять: свой терминал пикера не даёт их окну
+    // имени, и трекер его не привязывает. Их снимают и открывают как закрытую.
+    if (opts.reopen && window.Vendors.vendorOf(row).reopenClosed) return reopenClosed(row, opts);
     // `reopen` — перехват разорванной сессии («Reopen session», пункт трея):
     // стратегия принудительно `takeover`, а развилка Enter не спрашивается.
     // Подъём окна (`focus`) у разорванной поднял бы труп — запись окна у
@@ -8101,15 +8104,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     // Пункт трея спрашивает один раз на весь список и зовёт с `confirmed`.
     if (cmd.destructive && opts.reopen && !opts.confirmed) {
-      // Без разрыва Reopen стоит у codex и agy без окна: процесс жив и, может
-      // быть, занят, а старого окна у него нет.
       const ok = confirm(
         `Reopen session "${sessionName(row)}"?\n\n`
-        + (row.disconnected === true
-          ? `Process ${row.pid} on ${sourceLabel(row)} will get SIGHUP and exit; the session will be resumed in a new terminal.\n`
-            + `Its old window stays as it is.`
-          : `Process ${row.pid} on ${sourceLabel(row)} will get SIGHUP and exit, and its current turn will be cut off.\n`
-            + `The session will be resumed in a new terminal.`),
+        + `Process ${row.pid} on ${sourceLabel(row)} will get SIGHUP and exit; the session will be resumed in a new terminal.\n`
+        + `Its old window stays as it is.`,
       );
       if (!ok) return;
     } else if (cmd.destructive && !opts.reopen) {
@@ -8136,6 +8134,48 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // `keepShown` — у пункта трея, который поднимает несколько строк подряд и
     // гасит пикер сам, после последней, и у Answer (`e`, кружок ребёнка).
     if (!opts.keepShown && !stays) invoke('hide_picker');
+  }
+
+  /**
+   * «Reopen session» у codex и agy: SIGHUP без терминала, дождаться по списку,
+   * что сессия не live, и открыть дорогой Enter на закрытой. Не вышел — не
+   * открываем: это был бы второй процесс на той же сессии.
+   */
+  async function reopenClosed(row, opts) {
+    const name = sessionName(row);
+    if (closingSessions.has(row.id)) return;
+    if (!opts.confirmed && !confirm(
+      `Reopen session "${name}"?\n\n`
+      + `Process ${row.pid} on ${sourceLabel(row)} will get SIGHUP and exit, and its current turn will be cut off.\n`
+      + `The session will be resumed in a new terminal.`,
+    )) return;
+    closingSessions.add(row.id);
+    try {
+      showNotice(`Reopening ${name}…`);
+      await invoke('spawn_detached', {
+        argv: window.OpenStrategy.killCommand(row, { sshHost: CONFIG.sshHost, os: PICKER_OS }),
+      });
+      if (!await sessionExited(row.id)) {
+        await openFailed(`Cannot reopen "${name}": process ${row.pid} is still running`);
+        return;
+      }
+      const closed = { ...row, live: false, pid: 0, disconnected: false, window: null, windows: [] };
+      await openSession(closed, { keepShown: opts.keepShown });
+    } catch (e) {
+      await openFailed(String(e));
+    } finally {
+      closingSessions.delete(row.id);
+    }
+  }
+
+  /** Вышла ли сессия: 15 опросов раз в секунду. Ответ с ошибкой источника не в счёт. */
+  async function sessionExited(id) {
+    for (let i = 0; i < 15; i++) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      const { state, error: failed } = await invoke('poll_now');
+      if (!failed && Array.isArray(state?.sessions) && !state.sessions.some(s => s.id === id && s.live)) return true;
+    }
+    return false;
   }
 
   /**

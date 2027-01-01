@@ -18,6 +18,7 @@
    * | resume        | `resumeCommand` и windows-ветка `buildOpenCommand`      |
    * | attach        | `chooseOpenStrategy`: tmux и zellij                     |
    * | takeover      | стратегия `takeover` и пункт `reopen`                   |
+   * | reopenClosed  | пункт `reopen`: снять и открыть как закрытую            |
    * | reptyr        | стратегия `reptyr` и пункт `attach`                     |
    * | secondProcess | `false` — живой сессии без своего окна не открывать     |
    * |               | вторую копию (`chooseOpenStrategy`, `canOpenRemote`)    |
@@ -39,6 +40,7 @@
       resume: 'claude',
       attach: true,
       takeover: true,
+      reopenClosed: false,
       reptyr: true,
       secondProcess: true,
       autoCompact: true,
@@ -50,22 +52,23 @@
       skillNames: {},
     },
     // У codex скиллы плагина — только с его именем: на `$brainstorming` вставки нет.
-    external('codex', 'Codex', { launch: true, takeover: true, skillSign: '$', skillNames: { brainstorming: 'superpowers:brainstorming' } }),
-    external('agy', 'Antigravity', { launch: true, takeover: true }),
+    external('codex', 'Codex', { launch: true, reopenClosed: true, skillSign: '$', skillNames: { brainstorming: 'superpowers:brainstorming' } }),
+    external('agy', 'Antigravity', { launch: true, reopenClosed: true }),
   ].map(Object.freeze);
 
   /**
    * Запись агента, который не Claude: продолжается через `ccfzf`, помечается в
-   * строке и возможностей Claude не имеет, кроме перехвата у codex и agy
-   * («Reopen session»). Общая у них и у вендора, которого пикер ещё не знает.
+   * строке и возможностей Claude не имеет. Общая у codex, agy и у вендора,
+   * которого пикер ещё не знает.
    */
-  function external(id, name, { launch, takeover = false, skillSign = '/', skillNames = {} }) {
+  function external(id, name, { launch, reopenClosed = false, skillSign = '/', skillNames = {} }) {
     return {
       id,
       name,
       resume: 'ccfzf',
       attach: false,
-      takeover,
+      takeover: false,
+      reopenClosed,
       reptyr: false,
       secondProcess: false,
       autoCompact: false,

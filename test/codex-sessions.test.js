@@ -6,7 +6,8 @@
 // пикер их не знает), reptyr и attach им не предлагаются, а Enter на живом без
 // окна ничего не запускает — это был бы второй процесс на той же сессии
 // (решение coord 02.12). Вернуть такой можно только пунктом «Reopen session»:
-// SIGHUP, дождаться выхода, продолжить (решение Стаса 01.01.2027).
+// завершить процесс, дождаться выхода, открыть как закрытую (решение Стаса
+// 01.01.2027).
 //
 // Вторая половина файла — сторожа того, что сессии Claude не изменились:
 // буквальные ожидания на строках без `vendor`.
@@ -195,15 +196,10 @@ test('закрытый codex продолжается ccfzf --session --kiosk ч
   assert.strictEqual(resumeCommand(row.cwd, row.id, 'codex'), inDir(row.cwd, `ccfzf --session ${q(row.id)} --kiosk`));
 });
 
-test('Reopen у codex: снять процесс и продолжить через ccfzf, reptyr не собирается', () => {
-  const row = codexRow({ live: true, pid: 4242 });
+test('перехват codex не собирается, даже если стратегию навязали', () => {
+  const row = codexRow({ live: true, pid: 4242, disconnected: true });
   const opts = { terminal: { file: 'kitty', args: [] } };
-  const cmd = buildOpenCommand(row, 'takeover', opts);
-  assert.strictEqual(cmd.destructive, true);
-  const line = cmd.argv.join(' ');
-  assert.ok(line.includes('ccfzf --session'), line);
-  assert.ok(!line.includes('claude --resume'), line);
-  assert.ok(!line.includes(';'), line);
+  assert.strictEqual(buildOpenCommand(row, 'takeover', opts), null);
   assert.strictEqual(buildOpenCommand(row, 'reptyr', opts), null);
 });
 

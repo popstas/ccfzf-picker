@@ -74,12 +74,8 @@ test('стратегия открытия, resumeCommand и canOpenRemote для
     inDir('/home/user/x', `ccfzf --session ${q('79f7a294-9a12-41cb-8a0c-cdf78582e273')} --kiosk`),
   );
 
-  // Reopen снимает процесс и продолжает через ccfzf; reptyr и голого Windows claude --resume нет
-  const takeover = buildOpenCommand(agyRow({ live: true, pid: 42 }), 'takeover', { terminal: { file: 'kitty', args: [] } });
-  assert.strictEqual(takeover.destructive, true);
-  assert.ok(takeover.argv.join(' ').includes('ccfzf --session'));
-  assert.ok(!takeover.argv.join(' ').includes(';'));
-  assert.strictEqual(buildOpenCommand(agyRow({ live: true, pid: 42 }), 'reptyr', { terminal: { file: 'kitty', args: [] } }), null);
+  // Нет takeover/reptyr и нет голого Windows claude --resume
+  assert.strictEqual(buildOpenCommand(agyRow({ live: true, pid: 42 }), 'takeover', { terminal: { file: 'kitty', args: [] } }), null);
   assert.strictEqual(buildOpenCommand(agyRow({ source: 'local' }), 'resume', { os: 'windows', terminal: { file: 'wt.exe', args: [] } }), null);
 
   // Живой agy без окна — нельзя open-remote; с окном — можно
