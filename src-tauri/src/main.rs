@@ -2457,6 +2457,7 @@ async fn open_session(
     http: Option<String>,
     same_machine: Option<bool>,
     no_autoplace: Option<bool>,
+    reopen: Option<bool>,
     poller: tauri::State<'_, poller::Poller>,
 ) -> Result<(), String> {
     allow_any_foreground();
@@ -2468,7 +2469,8 @@ async fn open_session(
         requests::Placement::default()
     };
     let endpoint = http.unwrap_or_default();
-    let result = blocking("open_session", move || manager_http::open(&endpoint, &id, &cwd, place)).await;
+    let reopen = reopen.unwrap_or(false);
+    let result = blocking("open_session", move || manager_http::open(&endpoint, &id, &cwd, place, reopen)).await;
     if result.is_ok() {
         // Расписание опроса, а не опрос: терминал поднимется через секунды, и
         // список обязан узнать о нём раньше, чем через минуту бэкоффа.

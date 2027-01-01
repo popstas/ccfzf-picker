@@ -1759,3 +1759,14 @@ test('название чата пишут чужие люди: подсказк
   assert.ok(!html.includes('<img') && !html.includes('<b>'), html);
   assert.ok(html.includes('title="Telegram: &quot;&gt;&lt;img src=x&gt;"'), html);
 });
+
+test('значок разрыва: разорванная цепь 13px, подсказка по виду разрыва, без признака пусто', () => {
+  const { disconnectedNameHtml } = require('../frontend-src/session-glyph');
+  const tip = s => disconnectedNameHtml(s).match(/^<span class="dcname" title="([^"]*)"><svg /)[1];
+  assert.strictEqual(tip({ disconnected: true, lost: true }), 'Disconnected: the window is left, the agent is gone');
+  assert.strictEqual(tip({ disconnected: true }), 'Disconnected: the ssh link is stuck, the agent is running');
+  const html = disconnectedNameHtml({ disconnected: true });
+  assert.ok(html.includes('width="13" height="13"') && html.includes('stroke="currentColor"'), html);
+  assert.ok(!/#[0-9a-f]{3,8}\b|\bid=/i.test(html), html);
+  for (const s of [{}, { disconnected: false, lost: false }, null]) assert.strictEqual(disconnectedNameHtml(s), '');
+});
