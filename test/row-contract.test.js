@@ -3445,6 +3445,9 @@ test('метка выкатки — залитый круг, не сжимает
   const theme = fs.readFileSync(path.join(__dirname, '..', 'frontend-src', 'theme.css'), 'utf8');
   assert.strictEqual((theme.match(/--deploy:/g) || []).length, 1, '--deploy объявлен не один раз');
   assert.strictEqual((theme.match(/--deploy-fg:/g) || []).length, 1, '--deploy-fg объявлен не один раз');
+  // Стенды — янтарный шага check, знак цвета фона; обе темы берут это через токены.
+  assert.match(style, /\.deploy\.stand \{ --deploy: var\(--deploy-stand\); --deploy-fg: var\(--deploy-stand-fg\); \}/);
+  assert.match(theme, /html \{[^}]*--deploy-stand: oklch\(var\(--step-lc\) 82\);[^}]*--deploy-stand-fg: var\(--bg\);/);
 });
 
 // ── сессия из git worktree ──────────────────────────────────────────────────

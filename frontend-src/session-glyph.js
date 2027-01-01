@@ -1130,9 +1130,17 @@
    * стека `.name` на обеих машинах: Segoe UI / Segoe UI Bold на nb, Arial /
    * Arial Bold на маке (Segoe там нет, стек падает на Arial). Другой символ
    * проверять заново — квадрат вместо глифа отсюда не увидеть. Цвет круга —
-   * токен `--deploy` в theme.css, тоже одной строкой.
+   * токены `--deploy` и `--deploy-stand` в theme.css.
    */
   const DEPLOY_MARK = '↑';
+
+  /**
+   * Машины тестовых стендов (часть цели до `:`). Держит только их — круг
+   * янтарный; есть хоть одна другая, незнакомая тоже, — малиновый: занята
+   * рабочая машина (решение Стаса 01.01.2027). Тот же список — в
+   * windows11-manager (доска и дашборд).
+   */
+  const STAND_MACHINES = ['minipc', 'popstas-pc'];
 
   /**
    * Метка выкатки у имени: сессия держит цель выкатки (`claude-wt deploy`) —
@@ -1149,10 +1157,11 @@
    */
   function deployNameHtml(session) {
     if (!session?.live || !Array.isArray(session.deploy) || !session.deploy.length) return '';
-    const lines = session.deploy.map(deployText).filter(Boolean);
-    if (!lines.length) return '';
-    const title = `Holds deploy target:\n${lines.join('\n')}`;
-    return `<span class="deploy" title="${escapeHtml(title)}">${DEPLOY_MARK}</span>`;
+    const held = session.deploy.filter(d => deployText(d));
+    if (!held.length) return '';
+    const title = `Holds deploy target:\n${held.map(deployText).join('\n')}`;
+    const stand = held.every(d => STAND_MACHINES.includes(d.target.trim().split(':')[0]));
+    return `<span class="deploy${stand ? ' stand' : ''}" title="${escapeHtml(title)}">${DEPLOY_MARK}</span>`;
   }
 
   /**

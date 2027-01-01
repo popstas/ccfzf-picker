@@ -325,6 +325,12 @@ that has `ccfzf --search`.
 
 Name, project, the human's last request and the agent's reply.
 
+**Deploy mark** — `↑` in a filled circle after the name: the session holds a
+deploy target (`claude-wt deploy`), so its branch is running on that machine.
+The circle is amber when every held target is a test stand (`minipc`,
+`popstas-pc`) and crimson when at least one is any other machine. The tooltip
+lists the targets with branch and PR.
+
 A session recorded under a vault task shows the task after its name. With the
 `task title` column on (it needs `task`) the task takes the name's place —
 larger, up to two lines, a closed one green with `✓` — and the name moves to the

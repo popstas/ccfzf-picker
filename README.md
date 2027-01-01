@@ -50,7 +50,8 @@ and a session opens in the terminal of your choice.
   of a head's child sessions: `full` (like any other row), `compact` (no reply,
   project at the end of the name line, or next to the session name under a task
   title) and `minimal` — one row under the head
-  with a status circle (and the deploy mark) per descendant; a click on the row
+  with a status circle (and the deploy mark, amber for test stands
+  only) per descendant; a click on the row
   unfolds it, a click on a circle opens that session.
 - **Claude usage in the statusline** — `5h: 43% -117m 54m left | week: 87% +1.4d`:
   how far you run ahead of an even pace in the five-hour window and the week,
