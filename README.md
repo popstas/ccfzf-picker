@@ -75,7 +75,10 @@ and a session opens in the terminal of your choice.
   host show up with the OpenAI icon after the name (or the word `codex` — see
   `vendorMark` in [settings](docs/settings.md)). Enter raises a running one's
   window and resumes a closed one with the permissions it was started with
-  (`ccfzf --session`); a running codex without a window here is left alone.
+  (`ccfzf --session`); `Enter` leaves a running codex without a window here
+  alone, and `^K` → **Reopen session** brings back one that has no window at all:
+  after a confirmation the process is stopped, its current turn cut off, and the
+  session resumed in a new window.
   `^K` → **Open in Codex** starts a new codex in the folder of a project or a
   Claude session, **Continue in Codex** resumes a closed codex. Rows from the
   ssh host only; needs `ccfzf` and `claude-wt` there.
@@ -83,8 +86,9 @@ and a session opens in the terminal of your choice.
   in the folder of a project, a Claude session or a Codex session. Rows from
   the ssh host only; needs `ccfzf` and `agy` there. The `agy` sessions are
   listed with the Antigravity icon after the name (or the word `agy`): Enter raises a running one's window
-  and resumes a closed one (**Continue in Antigravity** in `^K`); a running
-  `agy` without a window here is left alone.
+  and resumes a closed one (**Continue in Antigravity** in `^K`); `Enter` leaves
+  a running `agy` without a window here alone, and **Reopen session** works for it
+  as it does for codex.
 - **Reopen disconnected sessions** — a session whose ssh link died while the
   agent lived on (the laptop slept, the network dropped) gets a hollow circle.
   `^K` → **Reopen session**, or **Reopen disconnected sessions** in the tray menu,

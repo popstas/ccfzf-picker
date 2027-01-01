@@ -714,6 +714,21 @@ without Ctrl. For your own actions from `config.yaml` the letter is set by the
 the highlighted item when the menu opens. Project, snapshot and zellij rows and
 the phone menu have no **Show**.
 
+**Reopen session** stops the session's process (`SIGHUP`) and resumes the
+session, after a confirmation. It is there for a disconnected session (hollow
+circle: the agent runs, its ssh link is dead) and for a running Codex or
+Antigravity session with no window anywhere — the ones in **Live without
+window**. For Claude Code the session is resumed in a new terminal on this
+machine. For Codex and Antigravity the confirmation warns that the current turn
+will be cut off; the picker waits up to 15 seconds for the process to leave the
+list and then opens the session the way `Enter` opens a closed one (through the
+window manager when there is one), so the new window belongs to the row. If the
+process is still running, nothing is opened. `Enter` on a running Codex or
+Antigravity session without a window only says the window was not found and
+points here. A row needs a process id and a folder, and a local session on
+Windows has no item. The tray's **Reopen disconnected sessions** takes the
+disconnected ones only.
+
 **Click and Ctrl+click** (`Cmd+click` on a Mac) on a session row do what
 `Click on a session` and `Ctrl+click on a session` say: `Show the session` (the
 default for both) or `Open Answer`. `Open Answer` works where the row has an

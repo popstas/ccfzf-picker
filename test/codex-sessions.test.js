@@ -3,9 +3,11 @@
 // Строки codex приезжают от того же `ccfzf --state` с полем `vendor: "codex"`
 // (участники шины claude-wt на ssh-машине). Отличаются они тремя вещами:
 // продолжает их `ccfzf --session <id> --kiosk` (флаги прав подставляет ccfzf,
-// пикер их не знает), перехват (reptyr, takeover) им не предлагается вовсе, и
-// живой codex без окна не запускается заново — второй процесс на той же
-// сессии (решение coord 02.12).
+// пикер их не знает), reptyr и attach им не предлагаются, а Enter на живом без
+// окна ничего не запускает — это был бы второй процесс на той же сессии
+// (решение coord 02.12). Вернуть такой можно только пунктом «Reopen session»:
+// завершить процесс, дождаться выхода, открыть как закрытую (решение Стаса
+// 01.01.2027).
 //
 // Вторая половина файла — сторожа того, что сессии Claude не изменились:
 // буквальные ожидания на строках без `vendor`.
@@ -133,7 +135,7 @@ test('цвет метки — токеном палитры, а не литер�
 
 // --- стратегия открытия ---
 
-test('codex с pid: ни reptyr, ни takeover ни при каких caps', () => {
+test('codex с pid: Enter не выбирает ни reptyr, ни takeover ни при каких caps', () => {
   for (const caps of ALL_CAPS) {
     for (const live of [true, false]) {
       const s = chooseOpenStrategy(codexRow({ live, pid: 4242 }), caps, {});
@@ -194,7 +196,7 @@ test('закрытый codex продолжается ccfzf --session --kiosk ч
   assert.strictEqual(resumeCommand(row.cwd, row.id, 'codex'), inDir(row.cwd, `ccfzf --session ${q(row.id)} --kiosk`));
 });
 
-test('перехват codex не собирается, даже если стратегию навязали (Reopen)', () => {
+test('перехват codex не собирается, даже если стратегию навязали', () => {
   const row = codexRow({ live: true, pid: 4242, disconnected: true });
   const opts = { terminal: { file: 'kitty', args: [] } };
   assert.strictEqual(buildOpenCommand(row, 'takeover', opts), null);
@@ -231,6 +233,28 @@ test('новый codex в каталоге: ccfzf --codex-new через инт�
   assert.ok(!vendorNewCommand('codex', '/home/user/projects/x').includes(';'));
 });
 
+test('Reopen session: живой codex без окна, с pid и каталогом', () => {
+  const live = codexRow({ live: true, pid: 4242 });
+  const has = (row, opts) => availableActions(row, {}, opts).some(a => a.id === 'reopen');
+  assert.ok(has(live));
+  // Окно есть (хоть и на чужой машине) и связь цела — снимать нечего.
+  assert.ok(!has({ ...live, window: { host: 'win-host' } }));
+  assert.ok(has({ ...live, window: { host: 'win-host' }, disconnected: true }));
+  assert.ok(!has({ ...live, pid: 0 }));
+  assert.ok(!has({ ...live, cwd: '' }));
+  assert.ok(!has({ ...live, live: false }));
+  assert.ok(!has({ ...live, source: 'local' }, { os: 'windows' }));
+  // Claude без окна и без разрыва — как было: Enter, а не Reopen.
+  assert.ok(!has(claudeRow({ live: true, pid: 4242 })));
+});
+
+test('трей «Reopen disconnected» не берёт codex без окна с целой связью', () => {
+  const live = codexRow({ live: true, pid: 4242, disconnected: false });
+  assert.deepStrictEqual(reopenableRows([live], {}), []);
+  const cut = { ...live, disconnected: true };
+  assert.deepStrictEqual(reopenableRows([cut], {}), [cut]);
+});
+
 test('живой codex с окном на чужой машине — none, а не второй процесс', () => {
   const row = codexRow({ live: true, window: { id: 1 } });
   assert.strictEqual(chooseOpenStrategy(row, { reptyr: true, takeover: true }, { canFocus: false }), 'none');
@@ -239,6 +263,7 @@ test('живой codex с окном на чужой машине — none, а �
 // --- неизвестный вендор (ccfzf новее пикера) ---
 
 test('неизвестный вендор: закрытый — resume через ccfzf, живой без окна — none, перехвата нет', () => {
+  assert.ok(!ids(codexRow({ vendor: 'gemini', live: true, pid: 5 })).includes('reopen'));
   const closed = codexRow({ vendor: 'gemini', pid: 5 });
   const caps = { reptyr: true, takeover: true };
   const opts = { terminal: { file: 'kitty', args: [] } };
@@ -328,12 +353,11 @@ test('у живого codex нет Continue, но есть Open in Codex', () =>
   }
 });
 
-test('у codex с pid в меню нет перехвата: ни reptyr, ни Reopen, ни auto-compact', () => {
+test('у codex с pid в меню есть Reopen, но нет reptyr и auto-compact', () => {
   const row = codexRow({ live: true, pid: 4242, disconnected: true, agentUpdated: 1 });
   const got = ids(row);
   assert.ok(!got.includes('attach'), got.join());
-  assert.ok(!got.includes('reopen'), got.join());
-  assert.deepStrictEqual(reopenableRows([row], {}), []);
+  assert.ok(got.includes('reopen'), got.join());
   const compact = availableActions(row, { autoCompact: { enabled: true } }).map(a => a.id);
   assert.ok(!compact.includes('auto-compact'), compact.join());
 });

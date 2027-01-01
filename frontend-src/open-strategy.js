@@ -429,6 +429,15 @@
   }
 
   /**
+   * Только снять процесс: тот же `takeoverPrefix`, без терминала и resume.
+   * Запускать `spawn_detached` с `hidden`, иначе на Windows `ssh.exe` откроет
+   * окно с фокусом.
+   */
+  function killCommand(row, { sshHost } = {}) {
+    return commandParts(takeoverPrefix(row.pid), row.source || sshHost).filter(a => a !== '-t');
+  }
+
+  /**
    * argv для запуска терминала. Ввод-вывод делает вызывающий.
    *
    * `destructive` поднимается только у перехвата: это единственная ветка, где
@@ -594,7 +603,7 @@
   // рано или поздно разойдётся с первым.
   return {
     q, inDir, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand,
-    takeoverPrefix, newSessionCommand, modelProblem, altModel, newSessionName, terminalCommand, vendorNewCommand, terminalArgv, toBase64, pathProblem,
+    takeoverPrefix, killCommand, newSessionCommand, modelProblem, altModel, newSessionName, terminalCommand, vendorNewCommand, terminalArgv, toBase64, pathProblem,
     promptProblem, PROMPT_MAX_BYTES,
     commandParts, LOCAL_SOURCE,
     HELPER_PLACEHOLDER, COMMAND_B64_PLACEHOLDER,

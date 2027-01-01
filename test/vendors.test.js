@@ -11,7 +11,7 @@ const SESSIONS_HTML = fs.readFileSync(path.resolve(__dirname, '..', 'sessions.ht
 const MANAGER_HTTP_RS = path.resolve(__dirname, '..', 'src-tauri', 'src', 'manager_http.rs');
 
 test('у каждой записи заполнены все поля, «нет» — явное значение', () => {
-  const KEYS = ['id', 'name', 'resume', 'attach', 'takeover', 'reptyr', 'secondProcess',
+  const KEYS = ['id', 'name', 'resume', 'attach', 'takeover', 'reopenClosed', 'reptyr', 'secondProcess',
     'autoCompact', 'strictState', 'continueItem', 'mark', 'launch', 'skillSign', 'skillNames'];
   for (const v of VENDORS) {
     for (const k of KEYS) assert.ok(Object.hasOwn(v, k) && v[k] !== undefined, `${v.id}.${k}`);
@@ -22,12 +22,12 @@ test('у каждой записи заполнены все поля, «нет�
 
 test('значения таблицы — те, что в спеке', () => {
   const claude = {
-    id: 'claude', name: 'Claude', resume: 'claude', attach: true, takeover: true, reptyr: true,
+    id: 'claude', name: 'Claude', resume: 'claude', attach: true, takeover: true, reopenClosed: false, reptyr: true,
     secondProcess: true, autoCompact: true, strictState: true, continueItem: false, mark: false, launch: false,
     skillSign: '/', skillNames: {},
   };
   const external = {
-    resume: 'ccfzf', attach: false, takeover: false, reptyr: false, secondProcess: false,
+    resume: 'ccfzf', attach: false, takeover: false, reopenClosed: true, reptyr: false, secondProcess: false,
     autoCompact: false, strictState: false, continueItem: true, mark: true, launch: true,
   };
   assert.deepStrictEqual(VENDORS.map(v => ({ ...v })), [
@@ -51,7 +51,7 @@ test('неизвестный вендор — запись без возможн
   assert.strictEqual(v.id, 'gemini');
   assert.strictEqual(v.name, 'gemini');
   assert.strictEqual(v.resume, 'ccfzf');
-  for (const k of ['attach', 'takeover', 'reptyr', 'secondProcess', 'autoCompact', 'strictState', 'launch']) {
+  for (const k of ['attach', 'takeover', 'reopenClosed', 'reptyr', 'secondProcess', 'autoCompact', 'strictState', 'launch']) {
     assert.strictEqual(v[k], false, k);
   }
   assert.strictEqual(v.continueItem, true);

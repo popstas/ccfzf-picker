@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const {
   q, chooseOpenStrategy, buildOpenCommand, buildAttachCommand, resumeCommand, newSessionCommand, modelProblem,
-  newSessionName, terminalCommand, commandParts, LOCAL_SOURCE, pathProblem, takeoverPrefix,
+  newSessionName, terminalCommand, commandParts, LOCAL_SOURCE, pathProblem, takeoverPrefix, killCommand,
 } = require('../frontend-src/open-strategy');
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
@@ -732,4 +732,13 @@ test('altModel: запасная вместо альтернативной, со
   for (const d of [undefined, null, 7]) {
     assert.strictEqual(require('../frontend-src/open-strategy.js').altModel('opus', 'sonnet', d), 'opus', String(d));
   }
+});
+
+test('killCommand — только SIGHUP: без терминала и resume', () => {
+  const row = { id: 'a', pid: 4242, source: 'remote-host' };
+  const [file, host, remote, ...rest] = killCommand(row);
+  assert.deepStrictEqual([file, host, rest], ['ssh', 'remote-host', []]);
+  assert.strictEqual(remote, takeoverPrefix(4242));
+  assert.deepStrictEqual(killCommand({ pid: 1 }, { sshHost: 'h' }).slice(0, 2), ['ssh', 'h']);
+  assert.deepStrictEqual(killCommand({ pid: 1, source: 'local' }).slice(0, 2), ['/bin/sh', '-c']);
 });
