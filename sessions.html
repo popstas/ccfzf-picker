@@ -216,6 +216,29 @@
         #answers .ans-copy.done { color: var(--ok); }
         #answers .ans-copy svg { display: block; width: 14px; height: 14px; }
         #answers .ans-copy:not(.done) svg + svg, #answers .ans-copy.done svg:first-child { display: none; }
+        /* Карточка сообщения человеку: рамка и шапка отличают её от блока кода. */
+        #answers .ans-mcard { margin: var(--ans-par-space) 0; background: var(--bg); border: 1px solid var(--link); border-radius: 8px; color: var(--fg); }
+        #answers .ans-mcard.checked { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+        #answers .ans-mcard.sent { border-color: var(--ok); }
+        #answers .ans-mcard.unknown { border-color: var(--danger); }
+        #answers .ans-mhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; background: var(--surface); border-radius: 7px 7px 0 0; }
+        #answers .ans-mto { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fg-strong); font-weight: 600; }
+        #answers .ans-macts { display: flex; flex: 0 0 auto; gap: 4px; }
+        #answers .ans-mact { padding: 0 6px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; border-radius: 4px; }
+        #answers .ans-mact:hover { color: var(--fg-strong); background: var(--row-active); }
+        #answers .ans-mbody { position: relative; padding: 8px; }
+        #answers .ans-mbody:hover .ans-copy { opacity: 1; }
+        /* Текст буквальный: переносы и отступы те же, что уйдут в чат. */
+        #answers .ans-mtext { min-height: 1.4em; padding-right: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #answers .ans-mfoot { padding: 0 8px 6px; }
+        #answers .ans-mfoot:empty { display: none; }
+        #answers .ans-mcheck { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; color: var(--fg-strong); }
+        #answers .ans-mbox { display: inline-flex; align-items: center; justify-content: center; width: 1.1em; height: 1.1em; border: 1px solid var(--fg-dim); border-radius: 3px; }
+        #answers .ans-mkey { color: var(--fg-dim); }
+        #answers .ans-merr { color: var(--danger); }
+        #answers div.ans-merr { padding: 0 8px 6px; }
+        #ans-medit { position: absolute; z-index: 1; box-sizing: border-box; min-height: 1.4em; margin: 0; padding: 0; overflow: hidden; resize: none; font-family: inherit; font-size: calc(var(--ans-zoom, 1) * 13px); line-height: var(--ans-line-height); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); background: var(--surface); border: 0; outline: 1px solid var(--warn); }
+        #ans-medit[hidden] { display: none; }
         /* «Compact, then continue»: видна всегда, текст блока обтекает; копирование — левее. */
         #answers .ans-compact { float: right; margin: -2px -4px 0 6px; padding: 3px; font-size: 14px; color: var(--fg-dim); background: var(--row-active); border: 0; border-radius: 4px; cursor: pointer; }
         #answers .ans-compact:hover { color: var(--fg-strong); }
@@ -1622,7 +1645,7 @@
 <body>
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
-<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div></div>
+<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div><textarea id="ans-medit" hidden aria-label="Edit the message"></textarea></div>
 <div id="ask" hidden><div id="ask-main"><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-corner"></div><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-over"><div id="ask-agents" role="listbox" aria-label="Agent" hidden></div></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div><div id="ask-presets" hidden></div></div>
 <div id="message">Loading…</div>
 <div id="letters-pop" hidden></div>
@@ -1792,6 +1815,7 @@
 <script src="picker-mode.js"></script>
 <script src="picker-answers.js"></script>
 <script src="deck.js"></script>
+<script src="picker-messages.js"></script>
 <script src="answers-log.js"></script>
 <script src="task-status.js"></script>
 <script src="task-summary.js"></script>
@@ -2003,6 +2027,16 @@
   const answersAllowed = new Map();
   // Кнопки compact: `PickerAnswers.compactKey` → `busy`, `done`, `fail`.
   const answersCompacted = new Map();
+  // Карточки сообщений людям (`PickerMessages`): ключ черновика → тронутые
+  // карточки; на диск идут с черновиком, кроме галочки.
+  const answersCards = new Map();
+  // Открытая правка карточки: `{ key, card, original }`, `card` — до правки.
+  let answersCardEdit = null;
+  // Идущие `check` и переписывания — по `cardId`: второй не начинается.
+  const answersChecking = new Set();
+  const answersRewrites = new Map();
+  // Идёт нажатие с доски: отмеченные сообщения с неё не отправляются.
+  let answersDeckPress = false;
   // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
   // ключи, чьи изменения туда ещё не переложены.
   let answersDrafts = [];
@@ -2433,6 +2467,7 @@ let commentRow = null;
   const answersBody = document.getElementById('answers-body');
   const answersBox = document.getElementById('ans-box');
   const answersReply = document.getElementById('ans-reply');
+  const answersMedit = document.getElementById('ans-medit');
   const answersBoxSkills = document.getElementById('ans-box-skills');
   const answersReplySkills = document.getElementById('ans-reply-skills');
   // Размер окна и Ctrl+= меняют, нужен ли повтор вопросов под текстом хода.
@@ -3135,16 +3170,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // плоской картой обнулила бы её при первом же save_ui, включая тот, что
     // зовётся сменой сортировки (ниже, не только из чекбокса).
     // `view` и `chat` — поля окон View и переписки: `ownedUi` их отсюда не шлёт.
-    invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave({
+    return invoke('save_ui', { ui: window.UiState.ownedUi(ROLE, window.UiState.uiStateToSave({
       sort: sortMode, toggles: uiToggles, fullscreen, collapsed, order, hidden, tree, wideSplit, cards,
       answersZoom, pin, ask: askUi, childRows, answersDrafts, phone: phonePrefs,
       view: null, chat: null,
     })) })
+      .then(() => true)
       .catch((e) => {
         error = String(e);
         // Панель ответов `error` не показывает: размер текста пропал бы молча.
         if (answersState) showNotice(error);
         render();
+        return false;
       });
   }
 
@@ -5822,13 +5859,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const from = window.PickerAnswers.draftKey(was);
     const to = window.PickerAnswers.draftKey(now);
     if (from !== to) {
-      for (const map of [answersNotes, answersReplies, answersPicks, answersAsks]) {
+      const cards = typeof answersCards === 'undefined' ? [] : [answersCards];
+      for (const map of [answersNotes, answersReplies, answersPicks, answersAsks, ...cards]) {
         if (!map.has(from) || map.has(to)) continue;
         map.set(to, map.get(from));
         map.delete(from);
       }
       if (answersCarry.delete(from)) answersCarry.add(to);
       if (answersDraft?.key === from) answersDraft.key = to;
+      if (typeof answersCardEdit !== 'undefined' && answersCardEdit?.key === from) answersCardEdit.key = to;
       keepDraft(from);
     }
     const picked = answersPicks.get(to);
@@ -5850,7 +5889,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersReply.value = text;
       state = window.PickerAnswers.setReply(state, text);
     }
-    return window.PickerAnswers.restoreDraft(state, answersPicks.get(key), text);
+    const restored = window.PickerAnswers.restoreDraft(state, answersPicks.get(key), text);
+    return typeof cardCounts === 'function' ? { ...restored, ...cardCounts(restored.frame) } : restored;
   }
 
   /** Ключи сессии `id`, под которыми лежит несданный текст. */
@@ -6038,6 +6078,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const key = window.PickerAnswers.draftKey(answersState.frame);
     // `generated` (`Close task`) — не набранное человеком: черновики после `sent` остаются.
     const sentNotes = body.notes && !generated ? answersNotes.get(key) || [] : [];
+    // Отмеченные сообщения и строки об ушедших — до ответа; `generated` их не берёт.
+    const cards = !generated && typeof cardOutbox === 'function' ? cardOutbox(body) : null;
     // Не ушло: набранное дальше идёт за сессией, а не за сообщением.
     const carry = () => {
       if (answersNotes.get(key)?.length || answersReplies.get(key)) answersCarry.add(key);
@@ -6054,8 +6096,25 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (stay && pin === 'off' && !globalThis.document?.body?.classList?.contains('phone')) {
         await invoke('set_pin', { mode: 'once' }).catch(() => {});
       }
+      let outgoing = body;
+      let told = [];
+      if (cards) {
+        const ready = await cards();
+        recountCards();
+        if (ready.refused) {
+          release();
+          // Ни одно сообщение не ушло или ушло не всё: ответ агенту не печатается.
+          if (answersState?.frame?.id === body.id) {
+            answersState = { ...answersState, hint: ready.refused };
+            stayed = true;
+          }
+          showNotice(named(ready.refused));
+          return;
+        }
+        ({ body: outgoing, sent: told } = ready);
+      }
       const reply = await invoke('answers_press', {
-        body: window.PickerAnswers.pressBody(body, CONFIG.answersIncludeSeen, CONFIG.answersAllowCommands),
+        body: window.PickerAnswers.pressBody(outgoing, CONFIG.answersIncludeSeen, CONFIG.answersAllowCommands),
         ...(reopen && { resumable: true }),
       });
       // Дальше синхронно: принятый кадр вправе забрать набранное.
@@ -6071,6 +6130,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
         }
         // Без списка такт опроса — 10 с, а точка состояния в шапке ждала бы его.
         invoke('poll_now').catch(() => {});
+        if (told.length) markReported(told);
         answersNotes.set(key, (answersNotes.get(key) || []).filter(n => !sentNotes.includes(n)));
         // Текст уходит только в `notes`: выбор пункта диалога ждущее не отправлял.
         if (body.notes && !generated) {
@@ -6326,6 +6386,396 @@ const infoBackdrop = document.getElementById('info-backdrop');
       || (!!answersBusy && answersBusy.id === f.id && answersBusy.version === f.version && answersBusy.entry === f.entry);
   }
 
+  // ── Сообщения людям ─────────────────────────────────────────────────────────
+  // Карточка блока `message` (`picker-messages.js`): галочка, правка и отправка
+  // в чат сессии. Отправить не тот текст, не в тот чат или дважды нельзя.
+
+  function cardChat(frame) {
+    return answersRow(frame?.id)?.telegram || null;
+  }
+
+  /** Машина с `claude-wt` — та же, что у `?` (`clarifyRefusal`). */
+  function cardHost(id) {
+    const row = answersRow(id);
+    return (row && row.source) || CONFIG.sshHost;
+  }
+
+  /** Почему с кадра нельзя отправлять, или пусто: без `notesOk` агент не узнал бы об отправке. */
+  function cardRefusal(frame) {
+    if (frame.notesOk !== true) return 'update windows11-manager';
+    const host = cardHost(frame.id);
+    return !host || host === 'local' ? 'sending needs a session on the ssh server' : '';
+  }
+
+  /** Карточки кадра с сохранённым состоянием. */
+  function cardsNow(frame = answersState?.frame) {
+    if (!window.PickerMessages || !frame?.id) return [];
+    return window.PickerMessages.cardsOf(frame, answersCards.get(window.PickerAnswers.draftKey(frame)) || []);
+  }
+
+  /** Текст блока, как его написал агент: по нему «правили ли». */
+  function originalOf(frame, card) {
+    return window.PickerMessages.messagesOf(frame)[card.block]?.original;
+  }
+
+  function cardId(key, card) {
+    return `${key}\n${card.block}\n${card.source}`;
+  }
+
+  function findCard(key, card) {
+    return (answersCards.get(key) || []).find(c => c.block === card.block && c.source === card.source);
+  }
+
+  /** Состояние карточки в памяти; неотличимая от свежей не хранится. */
+  function setCard(key, card) {
+    const rest = (answersCards.get(key) || []).filter(c => !(c.block === card.block && c.source === card.source));
+    const list = window.PickerMessages.pristine(card) ? rest : [...rest, card];
+    if (list.length) answersCards.set(key, list);
+    else answersCards.delete(key);
+  }
+
+  /** То же и сразу на диск; ответ — записалось ли. */
+  function putCard(key, card) {
+    setCard(key, card);
+    answersDirty.add(key);
+    return flushAnswersDrafts();
+  }
+
+  /** Сколько на кадре отмеченных и об ушедших агенту ещё не сказано: по ним `onKey` решает, есть ли что слать. */
+  function cardCounts(frame) {
+    const M = window.PickerMessages;
+    if (!M || !frame?.id) return {};
+    const marked = M.isLive(frame, onPhone()) ? cardsNow(frame).filter(c => c.checked).length : 0;
+    const unreported = frame.kind === 'dialog' ? 0 : M.unreported(answersCards, frame.id).length;
+    return { ...(marked && { marked }), ...(unreported && { unreported }) };
+  }
+
+  function recountCards() {
+    if (!answersState) return;
+    const { marked, unreported, ...rest } = answersState;
+    answersState = { ...rest, ...cardCounts(rest.frame) };
+  }
+
+  /** Разметка карточки блока `block` для `render`. */
+  function messageCardHtml(block) {
+    const frame = answersState.frame;
+    const cards = cardsNow(frame);
+    const card = cards[block];
+    if (!card) return null;
+    const M = window.PickerMessages;
+    return M.cardHtml(card, {
+      live: M.isLive(frame, onPhone()), phone: onPhone(), telegram: cardChat(frame), refusal: cardRefusal(frame),
+      single: cards.length === 1,
+      checking: answersChecking.has(cardId(window.PickerAnswers.draftKey(frame), card)),
+    });
+  }
+
+  function openCardEdit(card) {
+    closeDraft(true);
+    const frame = answersState.frame;
+    answersCardEdit = { key: window.PickerAnswers.draftKey(frame), card, original: originalOf(frame, card) };
+    answersMedit.value = card.text;
+    answersMedit.hidden = false;
+    globalThis.used?.('answers.message-edit');
+    render();
+    answersMedit.focus({ preventScroll: true });
+  }
+
+  /** Набор в поле правки: пишется сразу, галочка снимается с первой правки. */
+  function typeCardEdit() {
+    if (!answersCardEdit) return;
+    const { key, card, original } = answersCardEdit;
+    setCard(key, window.PickerMessages.edit(card, answersMedit.value, original));
+    recountCards();
+    keepDraftSoon(key);
+  }
+
+  /** Закрыть правку: `save` — с набранным, иначе вернуть карточку, какой она была. */
+  function closeCardEdit(save) {
+    if (!answersCardEdit) return;
+    const { key, card, original } = answersCardEdit;
+    const text = answersMedit.value;
+    // Раньше всего: `blur` от скрытия поля увидел бы правку открытой.
+    answersCardEdit = null;
+    answersMedit.value = '';
+    answersMedit.hidden = true;
+    putCard(key, save ? window.PickerMessages.edit(card, text, original) : card);
+    recountCards();
+    focusSearch();
+  }
+
+  /** Клавиши правки: Enter — перенос, `Ctrl+Enter` — сохранить, Esc — отменить, Alt+Q — переписать. */
+  function cardEditKeydown(e) {
+    if (e.isComposing) return true;
+    const { matchesHotkey, parseAnnotateKey } = window.ActionHotkey;
+    if (matchesHotkey(e, parseAnnotateKey(CONFIG.annotateKey))) {
+      e.preventDefault();
+      if (!e.repeat) cardKey(e);
+    } else if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+      e.preventDefault();
+      closeCardEdit(e.key === 'Enter');
+      render();
+    } else guardFieldKeys(e, answersMedit);
+    return true;
+  }
+
+  /** Уход фокуса сохраняет. Ушло из фокуса всё окно — только записать: вернутся в то же поле. */
+  function cardBlurred() {
+    if (!answersCardEdit) return;
+    if (document.activeElement === answersMedit) {
+      keepDraft(answersCardEdit.key);
+      return;
+    }
+    closeCardEdit(true);
+    render();
+  }
+
+  /** Поле правки — поверх текста своей карточки: панель перерисовывается, а набранное остаётся. */
+  function placeCardEdit() {
+    if (!answersCardEdit) return;
+    const slot = answersBody.querySelector(`.ans-mcard[data-block="${answersCardEdit.card.block}"] .ans-mtext`);
+    if (!slot) {
+      closeCardEdit(true);
+      return;
+    }
+    answersMedit.style.width = `${slot.clientWidth}px`;
+    answersMedit.style.height = 'auto';
+    answersMedit.style.height = `${answersMedit.scrollHeight}px`;
+    slot.style.height = answersMedit.style.height;
+    slot.style.visibility = 'hidden';
+    const at = slot.getBoundingClientRect();
+    const panel = answersPanel.getBoundingClientRect();
+    answersMedit.style.top = `${at.top - panel.top + answersPanel.scrollTop}px`;
+    answersMedit.style.left = `${at.left - panel.left}px`;
+  }
+
+  /** Клик по кнопке карточки и клик мимо открытой правки; true — дальше не разбирать. */
+  function cardClick(e) {
+    if (e.target === answersMedit) return true;
+    const el = e.target.closest('.ans-mact');
+    let unmarked = false;
+    if (answersCardEdit) {
+      const { key, card } = answersCardEdit;
+      closeCardEdit(true);
+      unmarked = card.checked && !findCard(key, card)?.checked;
+      render();
+    }
+    if (el) {
+      cardAct(el.dataset.act, Number(el.dataset.block));
+      return true;
+    }
+    // Правка сняла галочку: Send по привычке отправил бы ответ без сообщения.
+    if (unmarked && e.target.closest('.ans-send')) {
+      answersState = { ...answersState, hint: 'edited: mark the message again' };
+      render();
+      return true;
+    }
+    return false;
+  }
+
+  function cardDblClick(e) {
+    const el = e.target.closest('.ans-mtext') && e.target.closest('.ans-mcard');
+    if (el && !answersCardEdit) cardAct('edit', Number(el.dataset.block));
+  }
+
+  /** Кнопка карточки блока `block`: `mark`, `edit`, `undo`, `check`. */
+  function cardAct(act, block) {
+    const frame = answersState?.frame;
+    const card = cardsNow(frame)[block];
+    if (!card) return;
+    const M = window.PickerMessages;
+    const key = window.PickerAnswers.draftKey(frame);
+    // `check` людям ничего не шлёт и доступен и на прошлом ответе.
+    if (act === 'check') {
+      checkCard(key, card);
+      return;
+    }
+    if (sendingThis() || !M.isLive(frame, onPhone())) return;
+    if (act === 'edit') {
+      if (card.state === 'idle') openCardEdit(card);
+      return;
+    }
+    if (act === 'undo') {
+      putCard(key, M.undo(card, originalOf(frame, card)));
+      globalThis.used?.('answers.message-undo');
+    } else if (act === 'mark') {
+      const refusal = cardRefusal(frame);
+      if (refusal && !card.checked) return;
+      putCard(key, M.mark(card, cardChat(frame)));
+      globalThis.used?.('answers.message-mark');
+    }
+    recountCards();
+    render();
+  }
+
+  /** Живая карточка, в тексте которой стоит курсор или выделение: `{ card, quote }` или null. */
+  function cardSelection() {
+    const frame = answersState.frame;
+    if (answersCardEdit) {
+      const { value, selectionStart, selectionEnd } = answersMedit;
+      return { block: answersCardEdit.card.block, quote: value.slice(selectionStart || 0, selectionEnd || 0).trim() };
+    }
+    if (!window.PickerMessages.isLive(frame, onPhone())) return null;
+    const selection = window.getSelection();
+    const up = (node, selector) => (node?.closest ? node : node?.parentElement)?.closest(selector);
+    const card = up(selection.anchorNode, '.ans-mcard');
+    if (!card || up(selection.focusNode, '.ans-mcard') !== card) return null;
+    const inText = up(selection.anchorNode, '.ans-mtext') && up(selection.focusNode, '.ans-mtext');
+    return { block: Number(card.dataset.block), quote: inText ? String(selection).trim() : '' };
+  }
+
+  /** Alt+Q в карточке — указание переписать, `m` — галочка единственной. true — клавиша съедена. */
+  function cardKey(e) {
+    const M = window.PickerMessages;
+    if (!M) return false;
+    const { matchesHotkey, parseAnnotateKey } = window.ActionHotkey;
+    if (matchesHotkey(e, parseAnnotateKey(CONFIG.annotateKey))) {
+      const target = cardSelection();
+      if (!target) return false;
+      e.preventDefault();
+      if (e.repeat || sendingThis()) return true;
+      closeDraft(true);
+      const frame = answersState.frame;
+      const card = cardsNow(frame)[target.block];
+      if (card?.state !== 'idle') return true;
+      const key = window.PickerAnswers.draftKey(frame);
+      const anchor = answersBody.querySelector(`.ans-mcard[data-block="${target.block}"]`);
+      // `clarify`: набранное — не комментарий агенту, в `notes` и на диск не идёт.
+      openDraft({ key, clarify: true, quote: target.quote, rewrite: { key, card: { ...card, original: originalOf(frame, card) } } }, anchor);
+      render();
+      return true;
+    }
+    if (e.code !== 'KeyM' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    const frame = answersState.frame;
+    if (!M.isLive(frame, onPhone()) || cardsNow(frame).length !== 1) return false;
+    // Буква варианта главнее: при тринадцати вариантах `m` — один из них.
+    const q = frame.kind === 'choices' && frame.questions?.find(x => x.n === answersState.current);
+    if (q && q.options?.some(o => String(o.letter).toLowerCase() === 'm')) return false;
+    e.preventDefault();
+    if (!e.repeat) cardAct('mark', 0);
+    return true;
+  }
+
+  /** Переписать сообщение форком сессии; поздний ответ прежнего сообщения отбрасывается. */
+  async function rewriteCard(key, asked, quote, ask) {
+    const { original, ...card } = asked;
+    const id = card.session;
+    const token = {};
+    answersRewrites.set(cardId(key, card), token);
+    putCard(key, { ...card, state: 'rewriting', checked: false, why: undefined });
+    recountCards();
+    globalThis.used?.('answers.message-rewrite');
+    let reply;
+    try {
+      reply = await invoke('rewrite_message', { source: cardHost(id), id, body: JSON.stringify({ text: card.text, ...(quote && { quote }), ask }) });
+    } catch (e) {
+      reply = { ok: false, why: String(e) };
+    }
+    if (answersRewrites.get(cardId(key, card)) !== token) return;
+    answersRewrites.delete(cardId(key, card));
+    const stored = findCard(key, card);
+    if (stored?.state !== 'rewriting') return;
+    const frame = answersState?.frame;
+    const moved = frame?.id === id && !cardsNow(frame).some(c => c.source === card.source);
+    putCard(key, moved ? { ...stored, state: 'idle' } : window.PickerMessages.afterRewrite(stored, reply, original));
+    recountCards();
+    render();
+  }
+
+  /** Найти в чате то, о чём неизвестно, ушло ли. Отпирает карточку только `found:false`. */
+  async function checkCard(key, card) {
+    const id = cardId(key, card);
+    if (card.state !== 'unknown' || onPhone() || answersChecking.has(id)) return;
+    answersChecking.add(id);
+    globalThis.used?.('answers.message-check');
+    render();
+    let reply;
+    try {
+      const body = JSON.stringify(window.PickerMessages.sendBody(card, key, true));
+      reply = await invoke('telegram_send', { source: cardHost(card.session), id: card.session, body, check: true });
+    } catch (e) {
+      reply = { ok: false, why: String(e) };
+    }
+    answersChecking.delete(id);
+    const stored = findCard(key, card);
+    if (stored?.state === 'unknown') putCard(key, window.PickerMessages.afterCheck(stored, reply, Date.now()));
+    recountCards();
+    render();
+  }
+
+  /** Одна отправка; true — ушло. Попытка ложится на диск до вызова ssh. */
+  async function sendCard(key, card) {
+    const M = window.PickerMessages;
+    if (card.state !== 'idle') return false;
+    const next = M.starting(card, Date.now());
+    if (await putCard(key, next) === false) {
+      // Не записали — после перезапуска карточка вышла бы чистой и ушла бы второй раз.
+      putCard(key, { ...card, why: 'cannot save the draft, not sent' });
+      return false;
+    }
+    render();
+    let reply;
+    try {
+      const body = JSON.stringify(M.sendBody(next, key));
+      reply = await invoke('telegram_send', { source: cardHost(card.session), id: card.session, body, check: false });
+    } catch (e) {
+      reply = { ok: false, error: 'unknown', why: String(e) };
+    }
+    const done = M.afterSend(findCard(key, next) || next, reply, Date.now());
+    await putCard(key, done);
+    render();
+    return done.state === 'sent';
+  }
+
+  function notesWith(notes, cards) {
+    return [notes, ...cards.map(window.PickerMessages.sentLine)].filter(Boolean).join('\n\n');
+  }
+
+  /**
+   * Что идёт людям перед ответом `body`: отмеченные сообщения кадра и строки об
+   * ушедших. null — ответ уходит как обычно. Иначе функция: шлёт по очереди и
+   * отдаёт `{ body, sent }` с дополненными `notes` или `{ refused }`.
+   */
+  function cardOutbox(body) {
+    const M = window.PickerMessages;
+    const frame = answersState.frame || {};
+    // Пункт диалога — не ответ с `notes`; без `notesOk` строка пропала бы.
+    if (!M || frame.kind === 'dialog' || frame.notesOk !== true) return null;
+    const key = window.PickerAnswers.draftKey(frame);
+    const marked = M.isLive(frame, onPhone()) ? cardsNow(frame).filter(c => c.checked) : [];
+    if (!marked.length && !M.unreported(answersCards, body.id).length) return null;
+    const telegram = cardChat(frame);
+    const refusal = cardRefusal(frame);
+    const told = () => M.unreported(answersCards, body.id);
+    return async () => {
+      for (const card of marked) {
+        const no = refusal || M.canSend(card, telegram);
+        if (!no) continue;
+        putCard(key, { ...card, checked: false, why: no });
+        return { refused: no };
+      }
+      // Предел менеджера — до отправки людям: иначе сообщение уйдёт, а ответ получит 400.
+      const planned = marked.map(c => ({ ...c, messageId: Number.MAX_SAFE_INTEGER, title: 'x'.repeat(120) }));
+      const size = notesWith(body.notes, [...told().map(([, c]) => c), ...planned]).length;
+      const limit = window.PickerAnswers.NOTES_LIMIT;
+      if (size > limit) return { refused: `reply is too long (${size} of ${limit}) - shorten it` };
+      for (const card of marked) {
+        globalThis.used?.('answers.message-send');
+        if (!await sendCard(key, card)) return { refused: 'the message was not sent: see the card' };
+      }
+      const sent = told();
+      return { sent, body: sent.length ? { ...body, notes: notesWith(body.notes, sent.map(([, c]) => c)) } : body };
+    };
+  }
+
+  /** Строки дошли до агента: второй раз не идут. */
+  function markReported(sent) {
+    for (const [key, card] of sent) {
+      const stored = findCard(key, card);
+      if (stored) putCard(key, { ...stored, reported: true });
+    }
+  }
+
   /** Текстовые узлы того, что комментируют: вопросы, варианты, текст хода. */
   function answersTextNodes() {
     const nodes = [];
@@ -6334,7 +6784,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (area.closest('.ans-detail')) continue;
       const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
       // Блоки уточнений цитат стоят внутри текста хода (`placeQuoted`).
-      for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement?.closest('.ans-detail')) nodes.push(n);
+      // Карточка сообщения правится своим Alt+Q и комментарием агенту не становится.
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement?.closest('.ans-detail, .ans-mcard')) nodes.push(n);
     }
     return nodes;
   }
@@ -6503,11 +6954,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function openDraft(draft, anchor, text = '') {
     answersDraft = draft;
     answersBox.value = text;
-    const own = draft.q !== undefined ? (draft.clarify ? `Ask for details on ${draft.q}` : `Own answer to ${draft.q}`)
-      : draft.clarify && 'Ask about the selected text';
+    const own = draft.rewrite ? 'Rewrite the message'
+      : draft.q !== undefined ? (draft.clarify ? `Ask for details on ${draft.q}` : `Own answer to ${draft.q}`)
+        : draft.clarify && 'Ask about the selected text';
     const what = own || (draft.quote ? 'Comment' : 'Reply');
     answersBox.ariaLabel = own || (draft.quote ? 'Comment on the selected text' : 'Your reply');
-    answersBox.placeholder = `${what} - Enter ${draft.clarify ? 'asks' : 'saves'}, Shift+Enter new line, Esc cancels`;
+    const enter = draft.rewrite ? 'rewrites' : draft.clarify ? 'asks' : 'saves';
+    answersBox.placeholder = `${what} - Enter ${enter}, Shift+Enter new line, Esc cancels`;
     placeBox(anchor);
     answersBox.hidden = false;
     openAnswersSuggest(noteField);
@@ -6899,13 +7352,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       if (answersDraft?.key === key && !answersDraft.clarify && answersBox.value.trim()) notes = withOpenNote(notes);
       next = window.UiState.keepAnswersDraft(next, {
         key, notes, picks: answersPicks.get(key), reply: answersReplies.get(key), asks: answersAsks.get(key),
+        messages: typeof answersCards === 'undefined' ? undefined : answersCards.get(key),
         carry: answersCarry.has(key),
       });
     }
     answersDirty.clear();
-    if (next === answersDrafts) return;
+    if (next === answersDrafts) return undefined;
     answersDrafts = next;
-    saveUi();
+    return saveUi();
   }
 
   function keepDraft(key) {
@@ -6927,8 +7381,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
   /** Черновики из ui.json — в словари страницы; только на старте. */
   function restoreAnswersDrafts(list) {
     answersDrafts = list;
-    for (const { key, notes, picks, reply, asks, carry } of list) {
+    for (const { key, notes, picks, reply, asks, messages, carry } of list) {
       if (carry) answersCarry.add(key);
+      if (messages) answersCards.set(key, messages);
       if (asks) answersAsks.set(key, asks);
       if (notes) answersNotes.set(key, notes);
       if (picks) answersPicks.set(key, picks);
@@ -6943,6 +7398,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * перерисовывает: зовётся и из render.
    */
   function closeDraft(save) {
+    // Тем же путём уводит с кадра и поле правки сообщения.
+    if (typeof closeCardEdit === 'function') closeCardEdit(true);
     if (!answersDraft) return;
     const { key, note } = answersDraft;
     if (save && !answersDraft.clarify && (answersBox.value.trim() || note)) answersNotes.set(key, withOpenNote(answersNotes.get(key) || []));
@@ -6956,12 +7413,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Enter в поле (`send`) или Esc: закрыть его и сделать, что оно просило. */
   function finishDraft(send) {
-    const { q, clarify, quote, at } = answersDraft;
+    const { q, clarify, quote, at, rewrite } = answersDraft;
     const text = answersBox.value.trim();
     // Сохранённый свой ответ уводит к неотвеченному; пустой (удаление) и Esc — нет.
     const answered = send && q !== undefined && !clarify && text;
     closeDraft(send);
-    if (clarify && send) askDetails(q, text, quote && { quote, near: at });
+    if (rewrite) {
+      if (send && text) rewriteCard(rewrite.key, rewrite.card, quote, text);
+      render();
+    } else if (clarify && send) askDetails(q, text, quote && { quote, near: at });
     else if (answered) applyAnswers(window.PickerAnswers.ownAnswered(answersState, q, notesNow()));
     else render();
   }
@@ -7075,6 +7535,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return true;
     }
     // Пока открыто поле, буквы и цифры — его, а не ответ.
+    if (typeof answersCardEdit !== 'undefined' && answersCardEdit) return cardEditKeydown(e);
     if (answersDraft) return draftKeydown(e);
     if (answersState.reply) return replyKeydown(e);
     // Alt+стрелки — размер рамы ответов, и автоповтор им нужен: ветка ниже
@@ -7092,6 +7553,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       return true;
     }
+    // Alt+Q в карточке сообщения и `m` — раньше комментария и букв вариантов.
+    if (typeof cardKey === 'function' && cardKey(e)) return true;
     // Раньше разбора ответа: Alt+Q не должен пройти ни буквой, ни мимо.
     // В `dialog` и `none` клавиша не наша: назначенный ею `^C` обязан копировать.
     const { matchesHotkey: isKey, parseAnnotateKey } = window.ActionHotkey;
@@ -7132,7 +7595,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function deckField() {
     const f = answersState?.frame;
     if (menuOpen || infoOpen || keysOpen || commentOpen || (f && taskStatusMenu === taskStatusKey(f))) return 'menu';
-    return answersDraft || answersState?.reply ? 'text' : '';
+    const card = typeof answersCardEdit !== 'undefined' && answersCardEdit;
+    return answersDraft || answersState?.reply || card ? 'text' : '';
   }
 
   /** Вид Answer менеджеру: при смене, а `again` — и прежний (менеджер мог перезапуститься). */
@@ -7165,8 +7629,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       if (what === 'enter' || what === 'esc') {
         const key = what === 'enter' ? 'Enter' : 'Escape';
+        answersDeckPress = true;
         (document.activeElement || document.body)
           .dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }));
+        answersDeckPress = false;
         return;
       }
       if (!nav || field === 'menu') return;
@@ -7176,7 +7642,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const out = window.Deck.step(answersState, { do: what, arg }, notesNow());
     if (!out.handled) return;
     globalThis.used?.('answers.deck');
+    answersDeckPress = true;
     applyAnswers(out);
+    answersDeckPress = false;
     if (out.own !== undefined) openOwn(out.own);
   }
 
@@ -7264,6 +7732,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Пока ответ уходит, выбор того же кадра не меняется: на экране оказался бы
     // не тот ответ, что печатается. Tab и Esc (`go`) работают.
     if (!out.go && sendingThis()) return;
+    // С доски людям не отправляют: с отмеченным сообщением ответ ждёт окна.
+    if (out.send && typeof answersDeckPress !== 'undefined' && answersDeckPress && answersState.marked) {
+      out = { ...out, send: undefined, state: { ...out.state, hint: 'a message is marked: send it from the window' } };
+    }
     if (out.older !== undefined && askLog(out.older)) return;
     const changed = out.state !== answersState;
     // Тронут последний вопрос (выбран или стал текущим) — нужна и строка с Send под ним.
@@ -7287,7 +7759,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (out.falseCall) reportFalseCall(out.seen, out.falseCall);
     // План с промптом после compact, выбран первый вариант — сперва `/compact` (Стас 29.12).
-    const from = out.send && CONFIG.autoCompact?.beforeRun;
+    // Отмеченное сообщение уходит обычной отправкой: строка о нём с промптом не мешается.
+    const from = out.send && !answersState.marked && !answersState.unreported && CONFIG.autoCompact?.beforeRun;
     const row = from && answersRow(id);
     const run = row && window.PickerAnswers.compactBeforeRun(frame, out.send, row, from);
     // Промпт этого блока уже уходил (кнопкой или прошлой попыткой) — второй раз не сжимаем.
@@ -7345,6 +7818,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function answersMouseDown(e) {
     if (e.target.closest('.ans-copy') || e.target.closest('.ans-compact')
       || (e.detail > 1 && e.target.closest('.ans-opt'))
+      // Клик мимо открытой правки фокус не уводит: её сохраняет `cardClick`.
+      || (typeof answersCardEdit !== 'undefined' && answersCardEdit && e.target !== answersMedit)
       || (e.shiftKey && e.target.closest('.ans-opt[data-letter], .md-link[data-path], .md-link[data-note]'))) e.preventDefault();
   }
 
@@ -7382,6 +7857,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       compactFromAnswers(compact);
       return;
     }
+    if (typeof cardClick === 'function' && cardClick(e)) return;
     const el = e.target.closest('.ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     // Shift по варианту с буквой — метка (в диалоге букв нет, там всё по-прежнему).
     // Выделения он не тянет (mousedown погашен), и прежнее выделенное клику не помеха.
@@ -7577,6 +8053,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       logKeys: hasLog(answersState.frame),
       // Класс ставит `web/shim.js`: вопросы одни, под текстом.
       askLast: globalThis.document?.body?.classList?.contains('phone'),
+      messageCard: typeof messageCardHtml === 'function' ? messageCardHtml : null,
     });
     // Та же разметка заново не пишется: переписанная панель теряла бы клик,
     // начатый на прежнем узле, и выделение в комментарии.
@@ -7594,6 +8071,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersBody.querySelector('.ans-update')) paintAnswersUpdate(row);
     // До `syncAgain` и `paintNotes`: блоки меняют высоту и места.
     if (rewritten) placeQuoted();
+    if (typeof placeCardEdit === 'function') placeCardEdit();
     // Очередь меняется сама (тихий кадр) — тоже мимо неё, и до замера кружков.
     const queue = answersBody.querySelector('.ans-head .ans-queue');
     if (queue) {
@@ -11389,6 +11867,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Refresh: кадр этой сессии заново, после отказа без кадра — первой ждущей.
     else if (answersState) refreshAnswers();
   });
+  // Правка сообщения человеку: двойной клик по тексту, набор и уход фокуса.
+  answersPanel.addEventListener('dblclick', cardDblClick);
+  answersMedit.addEventListener('input', () => { typeCardEdit(); placeCardEdit(); });
+  answersMedit.addEventListener('blur', cardBlurred);
   answersPanel.addEventListener('mousedown', answersMouseDown);
   answersPanel.addEventListener('click', answersClick);
   // Наведение на путь готовит скрытое окно View, и клик только показывает файл.

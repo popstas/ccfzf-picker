@@ -519,6 +519,9 @@
    * соседней, черновик остаётся) и Enter без Shift (отправить). Shift+Enter —
    * перенос строки, `q` и цифры — ввод.
    */
+  /** Есть отмеченное сообщение или строка об ушедшем: ответ уходит и без выборов и текста. */
+  const tells = state => state.marked > 0 || state.unreported > 0;
+
   function replyKey(state, { key, shift, ctrl }, notes) {
     const frame = state.frame || {};
     if (!ctrl && key === 'Escape') return { state: { ...state, reply: null, draft: '', hint: '' }, handled: true };
@@ -526,9 +529,9 @@
     if (ctrl || key !== 'Enter' || shift) return { state, handled: false };
     const text = [cleanText(state.reply.text), notesText(notes)].filter(Boolean).join('\n\n');
     const no = hint => ({ state: { ...state, hint }, handled: true });
-    if (!text) return no('type a reply');
+    if (!text && !tells(state)) return no('type a reply');
     if (text.length > NOTES_LIMIT) return no(`reply is too long (${text.length} of ${NOTES_LIMIT}) - shorten it`);
-    return { state, handled: true, send: { ...sendOf(frame), picks: [], notes: text } };
+    return { state, handled: true, send: { ...sendOf(frame), picks: [], ...(text && { notes: text }) } };
   }
 
   /** Открыть поле ответа `review` с черновиком, если он есть; без `notesOk` — подсказка. */
@@ -681,7 +684,18 @@
       return { state, handled: eaten };
     }
 
-    if (takesReply(frame) && key === 'Enter') return openReply(state);
+    if (takesReply(frame) && key === 'Enter') {
+      // `review` с отмеченным сообщением шлёт сразу, ответ пишется по `r`.
+      // Непоказанный черновик сперва открывается: вслепую он уходить не должен.
+      if (frame.kind === 'review' && !frame.resumable && tells(state) && !state.draft && !annotateRefusal(frame)) {
+        const text = notesText(notes);
+        if (text.length > NOTES_LIMIT) {
+          return { state: { ...state, hint: `comments are too long (${text.length} of ${NOTES_LIMIT}) - delete some` }, handled: true };
+        }
+        return { ...same, send: { ...sendOf(frame), picks: [], ...(text && { notes: text }) } };
+      }
+      return openReply(state);
+    }
     if (frame.kind !== 'choices') return { state, handled: eaten };
 
     const qs = questionsOf(frame);
@@ -706,7 +720,7 @@
     if (key === 'Enter') {
       const text = notesText(notes);
       const no = hint => ({ state: { ...state, hint }, handled: true });
-      if (!state.picks.length && !text) return no('choose an answer');
+      if (!state.picks.length && !text && !tells(state)) return no('choose an answer');
       if (text && annotateRefusal(frame)) return no(annotateRefusal(frame));
       if (text.length > NOTES_LIMIT) return no(`comments are too long (${text.length} of ${NOTES_LIMIT}) - delete some`);
       const picks = state.picks.slice().sort((a, b) => a.n - b.n).map(p => ({ n: p.n, letter: p.letter, ...(p.auto && { auto: true }) }));
@@ -1256,10 +1270,12 @@
    * `choices` — без строк вопросов (`message`): их и пустые строки выкидываем.
    */
   function compactKey(frame, block) {
-    const body = String((frame?.kind === 'review' ? frame.text : frame?.message) || '')
-      .split('\n').map(line => line.trim()).filter(line => line && !QUESTION_LINE.test(line));
+    const body = bodyLines((frame?.kind === 'review' ? frame.text : frame?.message) || '');
     return JSON.stringify([frame?.id, body.join('\n'), block]);
   }
+
+  /** Строки хода без пустых и строк вопросов: одни и те же у `choices` и `review`. */
+  const bodyLines = text => String(text).split('\n').map(line => line.trim()).filter(line => line && !QUESTION_LINE.test(line));
 
   /** Обе иконки сразу, как у копирования: какая видна — решает класс. Без текстовых узлов. */
   const compactButton = state => `<button type="button" class="ans-compact${state ? ` ${state}` : ''}" aria-label="Compact, then send this prompt">`
@@ -1270,12 +1286,12 @@
    * списки, цитаты, таблицы, блоки кода и `inline`. Весь текст экранируется **до** разбора —
    * CSP у окна выключен, и тег из сообщения выполнился бы.
    */
-  function markdown(text, pathOf, sessionOf, vault, imageOf, compact) {
-    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, sessionOf, 0, vault, imageOf, compact);
+  function markdown(text, pathOf, sessionOf, vault, imageOf, compact, message) {
+    return blocks(esc(String(text).replace(/\u0000/g, '')).split(/\r?\n/), pathOf, sessionOf, 0, vault, imageOf, compact, message);
   }
 
   /** Блоки уже экранированных строк; `depth` — сколько цитат вокруг них. */
-  function blocks(lines, pathOf, sessionOf, depth, vault, imageOf, compact) {
+  function blocks(lines, pathOf, sessionOf, depth, vault, imageOf, compact, message) {
     const out = [];
     let para = [];
     let item = null;
@@ -1289,9 +1305,14 @@
       para = [];
       item = null;
     };
-    // `compact` в цитату не передаётся: кнопка — только у блока верхнего уровня.
+    // `compact` и `message` в цитату не передаются: кнопка и карточка — только у
+    // блока верхнего уровня.
     const pre = closed => {
       const text = code.lines.join('\n');
+      // Карточка сообщения человеку: закрытая ограда `message` без отступа —
+      // с отступом она в пункте списка. Текст отдаётся сырым.
+      const card = closed && message && code.lang === 'message' && code.indent === 0 ? message(blockText(unesc(text))) : null;
+      if (card != null) { out.push(card); return; }
       const button = closed && compact ? compact(compactPrompt(code.before, text)) : '';
       out.push(`<pre>${button}${COPY_BUTTON}<code>${text}</code></pre>`);
     };
@@ -1317,10 +1338,14 @@
         out.push(`<blockquote>${blocks(inner, pathOf, sessionOf, depth + 1, vault, imageOf)}</blockquote>`);
         continue;
       }
-      const fence = line.match(/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/);
+      const fence = line.match(/^\s*(?:(`{3,})([^`]*)|(~{3,})(.*))$/);
       const head = line.match(/^(#{1,6})\s+(.*)/);
       const li = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/);
-      if (fence) { flush(); code = { fence: fence[1] || fence[2], indent: line.search(/\S/), before: lines.slice(0, i).findLast(l => l.trim()) || '', lines: [] }; }
+      if (fence) {
+        flush();
+        const [, ticks, info, tildes, rest] = fence;
+        code = { fence: ticks || tildes, lang: (info ?? rest).trim(), indent: line.search(/\S/), before: lines.slice(0, i).findLast(l => l.trim()) || '', lines: [] };
+      }
       else if (!line.trim()) flush();
       else if (head) {
         flush();
@@ -1405,6 +1430,7 @@
   const KEYS_NONE = 'Tab next · Esc close';
   const keysSeen = act => `${act} · Tab next · Esc close`;
   const keysReview = (act, draft) => `${act} · Tab next · Enter or r reply${draft ? ' (draft)' : ''} · Ctrl+Enter send and stay · Esc close`;
+  const keysSend = act => `${act} · Tab next · Enter send · r reply · Ctrl+Enter send and stay · Esc close`;
   const KEYS_REPLY = 'Enter send · Ctrl+Enter send and stay · Shift+Enter new line · Tab next · Esc cancel';
   const replyCount = notes => (notes.length ? `${notes.length} comment${notes.length > 1 ? 's' : ''}` : '');
 
@@ -1460,7 +1486,7 @@
    * запасная: имя и состояние из кадра.
    * `taskHtml` — задача сессии своей строкой под шапкой, тоже готовая.
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, taskHtml = '', statusHtml = '', statusKey = false, askLast = false, compacted = () => '' } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, taskHtml = '', statusHtml = '', statusKey = false, askLast = false, compacted = () => '', messageCard = null } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1489,7 +1515,12 @@
       const sent = prompt ? compacted(prompt) : '';
       return prompt && (sent || f.compactOk) ? compactButton(sent) : '';
     };
-    const turnHtml = text => markdown(text, pathOf, sessionOf, vault, undefined, compact);
+    // Номер блока `message` — его порядок в тексте (`PickerMessages.messagesOf`).
+    const cards = () => {
+      let block = 0;
+      return messageCard ? () => messageCard(block++) : undefined;
+    };
+    const turnHtml = text => markdown(text, pathOf, sessionOf, vault, undefined, compact, cards());
     const act = closed ? `q seen · e reopen · ${canSnoozeFrame(f) ? 's snooze · ' : ''}^R refresh` : keysAct(statusKey);
     const falseKey = !state.reply && falseCallOf(f) ? ' · Shift+Q false call' : '';
     // Строка под кадром: видно только состояние, клавиши — под закреплённым `?` вверху справа.
@@ -1569,14 +1600,17 @@
       const replying = !!state.reply;
       const keys = f.notesOk === true && noteKey && !replying ? ` · select text, ${noteKey} comment` : '';
       const asking = canClarify && !replying ? ' · select text, ? ask' : '';
-      const actions = f.readOnly ? keysSeen(act) : keysReview(act, state.draft) + keys + asking;
+      // Send — только когда есть что слать без текста: сообщение или строка о нём.
+      const send = !f.readOnly && !closed && !replying && tells(state);
+      if (send) out.push('<div class="ans-line"><button type="button" class="ans-send" title="Ctrl+click: send and stay on this session">Send</button></div>');
+      const actions = f.readOnly ? keysSeen(act) : (send && !state.draft ? keysSend(act) : keysReview(act, state.draft)) + keys + asking;
       if (replying) keysLine(KEYS_REPLY, replyCount(notes));
       else keysLine(actions + pages, f.readOnly ? '' : draftMark);
     } else {
       out.push(`<div class="ans-reason">${esc(reasonText(f.reason) || 'no questions')}</div>`);
       // Последнее сообщение работающей сессии: страница догружает его из лога.
       if (f.last?.text) {
-        out.push(`<div class="ans-note">last message ${clock(f.last.at)}</div><div class="ans-msg ans-review">${markdown(f.last.text, pathOf, sessionOf, vault)}</div>`);
+        out.push(`<div class="ans-note">last message ${clock(f.last.at)}</div><div class="ans-msg ans-review">${markdown(f.last.text, pathOf, sessionOf, vault, undefined, undefined, cards())}</div>`);
       }
       if (!takesReply(f)) keysLine(`${f.id && !f.loading ? keysSeen(act) : KEYS_NONE}${pages}`);
       else if (state.reply) keysLine(KEYS_REPLY, replyCount(notes));
@@ -1603,6 +1637,6 @@
   }
 
   return { answersArmed, allAnswered, canSnoozeFrame, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, compactBeforeRun, COPY_BUTTON, reasonText,
-    SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
+    esc, clock, cleanText, bodyLines, SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter, updateOf, updateHtml };
 });

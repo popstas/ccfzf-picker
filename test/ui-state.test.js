@@ -412,6 +412,30 @@ test('черновик ответов: изменённый уходит в ко
   assert.deepStrictEqual(keepAnswersDraft(list, { key: 'a', notes: [] }), [list[1]]);
 });
 
+test('черновик карточки сообщения: галочка на диск не пишется, sending читается как unknown', () => {
+  const read = messages => (normalizeUiState({ answersDrafts: [{ key: 'k', messages }] }, {}).answersDrafts[0] || {}).messages;
+  const base = { block: 0, source: 'abc', session: 's1', text: 'Hi', state: 'idle', attempt: 0, checked: false };
+  const attempt = { chatId: -100500, topic: 7, title: 'Team', startedAt: 1000 };
+  const [sending] = read([{ ...base, ...attempt, state: 'sending', checked: true }]);
+  assert.deepStrictEqual(sending, { ...base, ...attempt, state: 'unknown', why: 'the picker was closed while sending' },
+    'пикер закрыли посреди отправки: после запуска — unknown и check, не чистая карточка');
+  const sent = { ...base, ...attempt, state: 'sent', messageId: 42, sentAt: 2000, reported: true, edited: true, prev: 'Yo' };
+  assert.deepStrictEqual(read([sent]), [sent]);
+  assert.deepStrictEqual(read([{ ...base, state: 'rewriting', prev: 'Yo', edited: true }]), [{ ...base, prev: 'Yo', edited: true }]);
+  assert.deepStrictEqual(read([{ ...base, attempt: 2, junk: 1 }]), [{ ...base, attempt: 2 }]);
+  // Нечего хранить: одна галочка, чистая карточка и мусор.
+  for (const junk of [undefined, 'x', [null, 1, {}], [base], [{ ...base, checked: true }], [{ ...base, block: -1, attempt: 1 }],
+    [{ ...base, source: '', attempt: 1 }], [{ ...base, text: 5, attempt: 1 }], [{ ...base, state: 'boom', attempt: 1 }]]) {
+    assert.strictEqual(read(junk), undefined, JSON.stringify(junk));
+  }
+});
+
+test('черновик с одной карточкой не пуст', () => {
+  const card = { block: 0, source: 'a', session: 's1', text: 'Hi', state: 'sent', attempt: 0, checked: false, messageId: 1 };
+  assert.strictEqual(keepAnswersDraft([], { key: 'k', messages: [card] }).length, 1);
+  assert.strictEqual(keepAnswersDraft([], { key: 'k', messages: [] }).length, 0);
+});
+
 test('окна пишут в ui.json только своё, а вместе — всё', () => {
   const all = Object.keys(saveArgs('name', {}, false));
   const parts = ['picker', 'ask', 'answers', 'view', 'chat'].map((r) => Object.keys(ownedUi(r, saveArgs('name', {}, false))));

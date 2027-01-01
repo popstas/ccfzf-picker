@@ -625,6 +625,51 @@ pub fn clarify_question(source: &Source, id: &str, body: &str) -> Result<serde_j
     Ok(clarify_outcome(code, &output))
 }
 
+/// Отправка сообщения человеку и его поиск (`--check`) — `claude-wt telegram
+/// send` на машине агрегатора; текст и адресат едут через stdin.
+fn telegram_remote(id: &str, check: bool) -> String {
+    let flag = if check { " --check" } else { "" };
+    format!("exec $SHELL -ic 'claude-wt telegram send --session-id {id}{flag}'")
+}
+
+/// Потолок всей команды `telegram send`: telegram-assistant она обрывает через
+/// 40 с, остальное — ssh и rc интерактивного шелла.
+const TELEGRAM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Ответ `claude-wt telegram send`. `update ccfzf` отпирает карточку в пикере,
+/// поэтому признаётся строже, чем у прочих команд: старый `claude-wt` отвечает
+/// разбором аргументов — код 1 и пустой stdout. Всё прочее без ответа страница
+/// считает неизвестным исходом.
+pub fn telegram_outcome(code: Option<i32>, output: &str) -> serde_json::Value {
+    let v = end_outcome(code, output);
+    let old = code == Some(1)
+        && output.starts_with('\n')
+        && (output.contains("unknown option") || output.contains("unknown command"));
+    if v["error"] == "no-answer" && old {
+        return serde_json::json!({"ok": false, "error": "failed", "why": "update ccfzf"});
+    }
+    v
+}
+
+/// `body` — JSON карточки на stdin команды; `check` — только поискать в чате.
+pub fn telegram_send(source: &Source, id: &str, body: &str, check: bool) -> Result<serde_json::Value, String> {
+    let (code, output) = run_bounded(source, id, telegram_remote(id, check), Some(body), TELEGRAM_TIMEOUT)?;
+    Ok(telegram_outcome(code, &output))
+}
+
+/// Переписать сообщение по указанию человека (Alt+Q в карточке). Отдельная
+/// команда, а не режим `clarify`: старый ccfzf вернул бы пояснение, и оно
+/// попало бы в сообщение человеку.
+fn rewrite_remote(id: &str) -> String {
+    format!("exec $SHELL -ic 'claude-wt session rewrite-message --session-id {id}'")
+}
+
+/// `body` — `{text, quote?, ask}`. Форк тот же, что у `clarify`, и потолок тот же.
+pub fn rewrite_message(source: &Source, id: &str, body: &str) -> Result<serde_json::Value, String> {
+    let (code, output) = run_bounded(source, id, rewrite_remote(id), Some(body), CLARIFY_TIMEOUT)?;
+    Ok(clarify_outcome(code, &output))
+}
+
 /// Итоги закрытой задачи для карточки Answer: только чтение, в шелл уезжает один id.
 fn task_summary_remote(id: &str) -> String {
     format!("exec $SHELL -ic 'claude-wt task summary --session-id {id}'")
@@ -757,7 +802,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, notify_remote, ExtendMode, answers_args, json_outcome, messages_args, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
+        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, rewrite_message, rewrite_remote, telegram_outcome, telegram_remote, telegram_send, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, notify_remote, ExtendMode, answers_args, json_outcome, messages_args, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
         task_jev_key, task_jev_key_remote, task_summary, task_summary_remote, task_status, task_status_remote, task_statuses, list_remote, step_types,
     };
@@ -867,6 +912,53 @@ mod tests {
         );
         assert!(session_false_call(&Source::Local, "b5a54ce3-a022-4c9a-aa91-e306d75bdc76", "{}").is_err());
         assert!(session_false_call(&Source::Ssh("h".into()), "x; rm -rf ~", "{}").is_err());
+    }
+
+    #[test]
+    fn telegram_remote_i_rewrite_remote_idut_cherez_interaktivnyy_shell() {
+        let id = "b5a54ce3-a022-4c9a-aa91-e306d75bdc76";
+        assert_eq!(
+            telegram_remote(id, false),
+            "exec $SHELL -ic 'claude-wt telegram send --session-id b5a54ce3-a022-4c9a-aa91-e306d75bdc76'"
+        );
+        assert_eq!(
+            telegram_remote(id, true),
+            "exec $SHELL -ic 'claude-wt telegram send --session-id b5a54ce3-a022-4c9a-aa91-e306d75bdc76 --check'"
+        );
+        assert_eq!(
+            rewrite_remote(id),
+            "exec $SHELL -ic 'claude-wt session rewrite-message --session-id b5a54ce3-a022-4c9a-aa91-e306d75bdc76'"
+        );
+    }
+
+    /// `update ccfzf` — это «точно не ушло», и карточка отпирается: признать им
+    /// можно только отказ разбора аргументов с пустым stdout и кодом 1.
+    #[test]
+    fn telegram_outcome_otlichaet_staryy_claude_wt_ot_neizvestnogo_ishoda() {
+        let old = "\nclaude-wt: unknown command: telegram send\nusage: claude-wt <group> <action>\n";
+        assert_eq!(telegram_outcome(Some(1), old)["why"], "update ccfzf");
+        assert_eq!(telegram_outcome(Some(1), old)["error"], "failed");
+        // Те же слова от шелла рядом с оборванным ssh, с другим кодом или после вывода — исход неизвестен.
+        for (code, output) in [
+            (Some(255), old),
+            (None, old),
+            (Some(1), "half a line\nunknown option: -x\n"),
+        ] {
+            assert_eq!(telegram_outcome(code, output)["error"], "no-answer", "{code:?} {output:?}");
+        }
+        let lost = telegram_outcome(Some(3), "{\"ok\":false,\"error\":\"unknown\",\"why\":\"timed out\"}\n");
+        assert_eq!(lost["error"], "unknown");
+        let sent = telegram_outcome(Some(0), "{\"ok\":true,\"messageId\":7}\n");
+        assert_eq!(sent["messageId"], 7);
+    }
+
+    #[test]
+    fn telegram_i_rewrite_ne_hodyat_po_mestnomu_istochniku_i_chuzhomu_id() {
+        let id = "b5a54ce3-a022-4c9a-aa91-e306d75bdc76";
+        assert!(telegram_send(&Source::Local, id, "{}", false).is_err());
+        assert!(telegram_send(&Source::Ssh("h".into()), "x; rm -rf ~", "{}", true).is_err());
+        assert!(rewrite_message(&Source::Local, id, "{}").is_err());
+        assert!(rewrite_message(&Source::Ssh("h".into()), "x; rm -rf ~", "{}").is_err());
     }
 
     #[test]

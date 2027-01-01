@@ -1,0 +1,302 @@
+// Карточка сообщения человеку (блок `message` в ответе агента): разбор, состояние
+// и тело отправки. Здесь только чистые функции `picker-messages.js`; страница —
+// в answers-message-page.test.js и answers-message-send.test.js.
+const { test } = require('node:test');
+const assert = require('node:assert');
+
+const PickerAnswers = require('../frontend-src/picker-answers.js');
+const M = require('../frontend-src/picker-messages.js');
+
+const block = text => '```message\n' + text + '\n```';
+const review = (text, over = {}) => ({ kind: 'review', id: 's1', version: 'r1', notesOk: true, text, ...over });
+const choices = (message, over = {}) => ({
+  kind: 'choices', id: 's1', version: 'v1', notesOk: true, message,
+  questions: [{ n: 1, text: 'Один?', options: [{ letter: 'a', text: 'x' }] }], ...over,
+});
+const CHAT = { title: 'Team chat', chat: '@team', topic: null, chatId: -100500 };
+
+/** Карточка первого блока кадра. */
+const cardOf = (frame = review(block('Hello')), stored = []) => M.cardsOf(frame, stored)[0];
+
+// ── разбор ──────────────────────────────────────────────────────────────────
+
+test('закрытый блок message верхнего уровня — карточка, текст буквальный', () => {
+  const text = 'Привет **всем** 👋\n\n__init__ [a](b) <i>x</i> &amp;\n  отступ';
+  const found = M.messagesOf(review(`Черновик:\n\n${block(text)}\n\nОтправить?`));
+  assert.deepStrictEqual(found.map(f => [f.block, f.original]), [[0, text]]);
+});
+
+test('незакрытый, в цитате, в пункте списка, другой метки и внутри другого блока — не карточка', () => {
+  for (const text of [
+    '```message\nобрезано',
+    '> ```message\n> в цитате\n> ```',
+    '- пункт\n  ```message\n  в пункте\n  ```',
+    '```text\nне то\n```',
+    '```\nбез метки\n```',
+    '```messages\nне то\n```',
+    '````md\n```message\nпример\n```\n````',
+  ]) assert.deepStrictEqual(M.messagesOf(review(text)), [], text);
+});
+
+test('два блока — две карточки по порядку', () => {
+  const found = M.messagesOf(review(`${block('Раз')}\n\n~~~message\nДва\n~~~`));
+  assert.deepStrictEqual(found.map(f => [f.block, f.original]), [[0, 'Раз'], [1, 'Два']]);
+});
+
+test('текст берётся с того поля кадра, что рисуется: message у choices и dialog, last у none', () => {
+  for (const frame of [
+    choices(block('Hi')),
+    { kind: 'dialog', id: 's1', message: block('Hi'), dialog: { options: [] } },
+    { kind: 'none', id: 's1', last: { text: block('Hi'), at: 1 } },
+  ]) assert.deepStrictEqual(M.messagesOf(frame).map(f => f.original), ['Hi'], frame.kind);
+  assert.deepStrictEqual(M.messagesOf(null), []);
+});
+
+test('source — хеш исходного сообщения: choices и review одного хода совпадают, новое сообщение другое', () => {
+  const body = `Черновик:\n\n${block('Hi')}`;
+  const [a] = M.messagesOf(choices(body));
+  const [b] = M.messagesOf(review(`${body}\n\n**1.** Отправить?\n- a) Да`));
+  const [c] = M.messagesOf(review(`Ещё раз:\n\n${block('Hi')}`));
+  assert.ok(a.source, 'source пуст');
+  assert.strictEqual(a.source, b.source);
+  assert.notStrictEqual(a.source, c.source);
+});
+
+test('markdown отдаёт странице только карточки верхнего уровня, прочее рисует блоком кода', () => {
+  const seen = [];
+  const html = PickerAnswers.markdown(`${block('<b>')}\n\n\`\`\`js\n1\n\`\`\``, undefined, undefined, undefined, undefined, undefined,
+    text => { seen.push(text); return '<div class="card"></div>'; });
+  assert.deepStrictEqual(seen, ['<b>'], 'сырой текст: экранирует сама карточка');
+  assert.ok(html.startsWith('<div class="card"></div>'), html);
+  assert.ok(html.includes('<pre>'), html);
+  assert.ok(PickerAnswers.markdown(block('x')).includes('<pre>'), 'без обработчика — обычный блок кода');
+});
+
+// ── карточка ────────────────────────────────────────────────────────────────
+
+test('свежая карточка — из блока, не отмечена; сохранённая берётся по блоку и source', () => {
+  const frame = review(`${block('Раз')}\n\n${block('Два')}`);
+  const [first, second] = M.cardsOf(frame, []);
+  assert.deepStrictEqual(
+    { ...first, source: 'x' },
+    { block: 0, source: 'x', session: 's1', text: 'Раз', checked: false, state: 'idle', attempt: 0 });
+  const stored = [{ ...second, text: 'Правка' }, { ...first, source: 'другое', text: 'старое' }];
+  assert.deepStrictEqual(M.cardsOf(frame, stored).map(c => c.text), ['Раз', 'Правка']);
+});
+
+test('любая правка снимает галочку; undo возвращает на один шаг', () => {
+  const checked = M.mark(cardOf(), CHAT);
+  assert.strictEqual(checked.checked, true);
+  const edited = M.edit(checked, 'Bye', 'Hello');
+  assert.deepStrictEqual([edited.text, edited.prev, edited.checked, edited.edited], ['Bye', 'Hello', false, true]);
+  assert.strictEqual(M.edit(checked, 'Hello', 'Hello'), checked, 'без изменения — та же карточка');
+  const back = M.undo(M.mark(edited, CHAT), 'Hello');
+  assert.deepStrictEqual([back.text, back.prev, back.checked, back.edited], ['Hello', undefined, false, undefined]);
+  assert.strictEqual(M.undo(back, 'Hello'), back);
+});
+
+test('отметка запоминает чат, который видел человек; повторная снимает', () => {
+  const on = M.mark(cardOf(), { ...CHAT, topic: 7 });
+  assert.deepStrictEqual([on.checked, on.chatId, on.topic, on.title], [true, -100500, 7, 'Team chat']);
+  assert.strictEqual(M.mark(on, { ...CHAT, topic: 7 }).checked, false);
+});
+
+test('запертую карточку не отметить и не править', () => {
+  for (const state of ['rewriting', 'sending', 'unknown', 'sent']) {
+    const card = { ...cardOf(), state };
+    assert.strictEqual(M.mark(card, CHAT), card, state);
+    assert.strictEqual(M.edit(card, 'x', 'Hello'), card, state);
+    assert.strictEqual(M.undo({ ...card, prev: 'y' }, 'Hello').text, 'Hello', state);
+    assert.ok(M.canSend(card, CHAT), state);
+  }
+});
+
+test('canSend называет причину', () => {
+  const card = cardOf();
+  assert.strictEqual(M.canSend(card, CHAT), '');
+  assert.strictEqual(M.canSend(card, null), 'no chat connected');
+  assert.match(M.canSend(card, { ...CHAT, chatId: null }), /chat id is unknown/);
+  assert.strictEqual(M.canSend({ ...card, text: '  \n ' }, CHAT), 'empty message');
+  assert.match(M.canSend({ ...card, text: 'x'.repeat(4097) }, CHAT), /too long \(4097 of 4096\)/);
+  assert.strictEqual(M.canSend({ ...card, text: 'x'.repeat(4096) }, CHAT), '');
+});
+
+test('чат сменился после отметки — отказ chat-changed', () => {
+  const card = M.mark(cardOf(), CHAT);
+  for (const telegram of [{ ...CHAT, chatId: -200 }, { ...CHAT, topic: 3 }]) {
+    assert.match(M.canSend(card, telegram), /another chat/);
+  }
+  assert.strictEqual(M.canSend(card, CHAT), '');
+});
+
+test('тело отправки — по контракту claude-wt, текст без изменений', () => {
+  const text = '**a** __init__ [b](c) 👋\n\nxx';
+  const card = M.starting(M.mark(cardOf(review(block(text))), CHAT), 1000);
+  assert.deepStrictEqual([card.state, card.startedAt], ['sending', 1000]);
+  assert.deepStrictEqual(M.sendBody(card, 's1 h1'), {
+    v: 1, key: 's1 h1', block: 0, source: card.source, attempt: 0, chatId: -100500, topic: null, text,
+  });
+  assert.strictEqual(M.sendBody(card, 's1', true).startedAt, 1000, '--check требует startedAt');
+});
+
+// ── исход отправки ──────────────────────────────────────────────────────────
+
+const sending = () => M.starting(M.mark(cardOf(), CHAT), 1000);
+
+test('удача — sent с id и названием чата', () => {
+  const sent = M.afterSend(sending(), { ok: true, messageId: 42, title: 'Team\nchat ', replayed: false }, 2000);
+  assert.deepStrictEqual(
+    [sent.state, sent.messageId, sent.title, sent.sentAt, sent.checked, sent.why], ['sent', 42, 'Team chat', 2000, false, undefined]);
+});
+
+test('точно не ушло — карточка свободна, галочка и причина на месте, попытка та же', () => {
+  for (const error of ['usage', 'from-agent', 'not-connected', 'chat-changed', 'denied', 'busy', 'flood']) {
+    const card = M.afterSend(sending(), { ok: false, error, why: 'why it failed' }, 2000);
+    assert.deepStrictEqual([card.state, card.checked, card.attempt, card.why], ['idle', true, 0, `${error}: why it failed`], error);
+  }
+  const old = M.afterSend(sending(), { ok: false, error: 'failed', why: 'update ccfzf' }, 2000);
+  assert.deepStrictEqual([old.state, old.why], ['idle', 'update ccfzf']);
+});
+
+test('всё прочее — unknown: таймаут, обрыв, мусор вместо ответа', () => {
+  for (const reply of [
+    { ok: false, error: 'unknown', why: 'timed out' },
+    { ok: false, error: 'no-answer', why: 'code 255' },
+    { ok: false, error: 'failed', why: 'boom' },
+    { ok: false }, null, 'text',
+  ]) {
+    const card = M.afterSend(sending(), reply, 2000);
+    assert.deepStrictEqual([card.state, card.checked], ['unknown', false], JSON.stringify(reply));
+    assert.ok(card.why, JSON.stringify(reply));
+  }
+});
+
+// ── check ───────────────────────────────────────────────────────────────────
+
+const unknown = () => M.afterSend(sending(), { ok: false, error: 'unknown', why: 'timed out' }, 2000);
+
+test('check нашёл — sent', () => {
+  const card = M.afterCheck(unknown(), { ok: true, found: true, messageId: 7, title: 'Team chat' }, 100000);
+  assert.deepStrictEqual([card.state, card.messageId], ['sent', 7]);
+});
+
+test('found:false отпирает карточку следующей попыткой, галочка снята', () => {
+  const card = M.afterCheck(unknown(), { ok: true, found: false }, 1000 + 60000);
+  assert.deepStrictEqual([card.state, card.attempt, card.checked, card.why], ['idle', 1, false, 'not found in the chat']);
+});
+
+test('found:false раньше минуты от попытки не отпирает: отправка может ещё идти', () => {
+  const card = M.afterCheck(unknown(), { ok: true, found: false }, 1000 + 59999);
+  assert.deepStrictEqual([card.state, card.attempt], ['unknown', 0]);
+  assert.match(card.why, /check again/);
+});
+
+test('любой ok:false и ответ без found — карточка остаётся unknown', () => {
+  for (const reply of [
+    { ok: false, error: 'unknown', why: 'read failed' }, { ok: false, error: 'denied', why: 'x' },
+    { ok: false, error: 'failed', why: 'update ccfzf' }, { ok: true }, null,
+  ]) {
+    const card = M.afterCheck(unknown(), reply, 100000);
+    assert.deepStrictEqual([card.state, card.attempt], ['unknown', 0], JSON.stringify(reply));
+    assert.ok(card.why);
+  }
+});
+
+// ── переписывание ───────────────────────────────────────────────────────────
+
+test('пришёл переписанный текст — в карточке, с undo и без галочки; ошибка — прежний', () => {
+  const busy = { ...M.mark(cardOf(), CHAT), state: 'rewriting', checked: false };
+  const done = M.afterRewrite(busy, { ok: true, text: 'Hi' }, 'Hello');
+  assert.deepStrictEqual([done.state, done.text, done.prev, done.checked], ['idle', 'Hi', 'Hello', false]);
+  for (const reply of [{ ok: false, error: 'timeout', why: 'no answer' }, { ok: true, text: '' }, null]) {
+    const card = M.afterRewrite(busy, reply, 'Hello');
+    assert.deepStrictEqual([card.state, card.text, card.prev], ['idle', 'Hello', undefined], JSON.stringify(reply));
+    assert.ok(card.why);
+  }
+});
+
+// ── строка агенту ───────────────────────────────────────────────────────────
+
+test('строка об отправке: as drafted или итоговый текст цитатой', () => {
+  const card = { ...cardOf(), state: 'sent', messageId: 42, title: 'Team chat' };
+  assert.strictEqual(M.sentLine(card), '[sent to Telegram: Team chat, id 42] as drafted');
+  assert.strictEqual(
+    M.sentLine({ ...card, edited: true, text: 'Раз\n\nДва\u0007' }),
+    '[sent to Telegram: Team chat, id 42]\n> Раз\n>\n> Два');
+});
+
+test('неотчитанные отправки — по сессии и по всем её сообщениям', () => {
+  const sent = { ...cardOf(), state: 'sent', messageId: 1 };
+  const cards = new Map([
+    ['s1 a', [sent, { ...sent, block: 1, reported: true }]],
+    ['s1', [{ ...sent, block: 2 }, { ...sent, block: 3, state: 'unknown' }]],
+    ['s2', [{ ...sent, session: 's2' }]],
+  ]);
+  assert.deepStrictEqual(M.unreported(cards, 's1').map(([key, c]) => [key, c.block]), [['s1 a', 0], ['s1', 2]]);
+});
+
+// ── где живая и что на экране ───────────────────────────────────────────────
+
+test('карточка живая только на последнем ответе choices и review', () => {
+  assert.strictEqual(M.isLive(review('x')), true);
+  assert.strictEqual(M.isLive(choices('x', { history: { index: 2, total: 2 } })), true);
+  for (const frame of [
+    review('x', { readOnly: true }), review('x', { closed: true }), review('x', { resumable: true }),
+    review('x', { history: { index: 1, total: 2 } }), review('x', { loading: true }),
+    { kind: 'none', id: 's1', notesOk: true }, { kind: 'dialog', id: 's1' }, null,
+  ]) assert.strictEqual(M.isLive(frame), false, JSON.stringify(frame));
+  assert.strictEqual(M.isLive(review('x'), true), false, 'телефон');
+});
+
+const html = (card, ctx = {}) => M.cardHtml(card, { live: true, telegram: CHAT, ...ctx });
+
+test('живая карточка: получатель, экранированный текст, карандаш, галочка и копия', () => {
+  const out = html({ ...cardOf(), text: '<img src=x onerror=1> & "q"' }, { single: true });
+  assert.ok(out.includes('Message → Team chat (Telegram)'), out);
+  assert.ok(out.includes('&lt;img src=x onerror=1&gt; &amp; &quot;q&quot;'), out);
+  assert.ok(!out.includes('<img'), out);
+  assert.match(out, /data-act="check-box"[^>]*aria-checked="false"|role="checkbox"[^>]*aria-checked="false"/);
+  assert.ok(out.includes('Send with the answer'), out);
+  assert.ok(out.includes('(m)'), out);
+  assert.ok(out.includes('data-act="edit"'), out);
+  assert.ok(out.includes('ans-copy'), out);
+  assert.ok(!html(cardOf()).includes('(m)'), 'две карточки — клавиши m нет');
+  assert.match(html(M.mark(cardOf(), CHAT)), /aria-checked="true"/);
+});
+
+test('без чата — no chat connected, правка и копия работают', () => {
+  const out = html(cardOf(), { telegram: null });
+  assert.ok(out.includes('no chat connected'), out);
+  assert.ok(!out.includes('role="checkbox"'), out);
+  assert.ok(out.includes('data-act="edit"') && out.includes('ans-copy'), out);
+});
+
+test('только чтение: без галочки и правки, копия на месте', () => {
+  const out = html(cardOf(), { live: false });
+  assert.ok(!out.includes('role="checkbox"') && !out.includes('data-act="edit"'), out);
+  assert.ok(out.includes('ans-copy'), out);
+});
+
+test('состояния: sending, rewriting, sent, unknown', () => {
+  const at = new Date(2027, 0, 1, 23, 10).getTime();
+  assert.ok(html({ ...cardOf(), state: 'sending' }).includes('sending…'));
+  assert.ok(html({ ...cardOf(), state: 'rewriting' }).includes('rewriting…'));
+  const sent = html({ ...cardOf(), state: 'sent', sentAt: at, title: 'Old chat' });
+  assert.ok(sent.includes('sent 23:10') && sent.includes('Message → Old chat (Telegram)'), sent);
+  const lost = html({ ...cardOf(), state: 'unknown', why: 'timed out' }, { live: false });
+  assert.ok(lost.includes('data-act="check"') && lost.includes('timed out'), 'check и на неживом кадре');
+  assert.ok(!html({ ...cardOf(), state: 'unknown' }, { phone: true, live: false }).includes('data-act="check"'), 'с телефона команды нет');
+  assert.ok(html({ ...cardOf(), state: 'unknown' }, { checking: true }).includes('checking…'));
+  for (const state of ['sending', 'rewriting', 'sent', 'unknown']) {
+    const out = html({ ...cardOf(), state });
+    assert.ok(!out.includes('role="checkbox"') && !out.includes('data-act="edit"'), state);
+  }
+});
+
+test('после правки и переписывания рядом undo; отмеченная при сменившемся чате не выглядит отмеченной', () => {
+  assert.ok(html({ ...cardOf(), prev: 'x' }).includes('data-act="undo"'));
+  assert.ok(!html(cardOf()).includes('data-act="undo"'));
+  const out = html(M.mark(cardOf(), CHAT), { telegram: { ...CHAT, chatId: -2 } });
+  assert.match(out, /aria-checked="false"/);
+  assert.ok(out.includes('another chat'), out);
+});

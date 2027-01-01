@@ -282,10 +282,41 @@
         text: a.text,
         ...(a.folded === true && { folded: true }),
       }));
-    if (!notes.length && !picks && !reply && !asks.length) return null;
+    const messages = (Array.isArray(raw.messages) ? raw.messages : []).map(normalizeMessage).filter(Boolean);
+    if (!notes.length && !picks && !reply && !asks.length && !messages.length) return null;
     // `carry` — набранное не привязано к сообщению: идёт за сессией, пока не отправлено.
     const carry = raw.carry === true && (notes.length > 0 || reply !== '');
-    return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }), ...(asks.length && { asks }), ...(carry && { carry }) };
+    return { key: raw.key, ...(notes.length && { notes }), ...(picks && { picks }), ...(reply && { reply }), ...(asks.length && { asks }), ...(messages.length && { messages }), ...(carry && { carry }) };
+  }
+
+  const MESSAGE_STATES = new Set(['idle', 'rewriting', 'sending', 'unknown', 'sent']);
+
+  /**
+   * Карточка сообщения человеку (`picker-messages.js`) на диске. Галочка сюда не
+   * пишется — иначе Enter после перезапуска отправил бы забытое. `sending`
+   * читается как `unknown`: исход неизвестен, и проверяет его `check`.
+   * `rewriting` — прежний текст: ответ форка уже некому отдать. Карточка,
+   * неотличимая от свежей, не хранится.
+   */
+  function normalizeMessage(m) {
+    if (!m || !Number.isInteger(m.block) || m.block < 0 || !isFilled(m.source) || !isFilled(m.session)
+      || typeof m.text !== 'string' || !MESSAGE_STATES.has(m.state)) return null;
+    const state = m.state === 'sending' ? 'unknown' : m.state === 'rewriting' ? 'idle' : m.state;
+    const attempt = Number.isInteger(m.attempt) && m.attempt > 0 ? m.attempt : 0;
+    const why = m.state === 'sending' ? 'the picker was closed while sending' : isFilled(m.why) ? m.why : '';
+    const prev = typeof m.prev === 'string' ? m.prev : undefined;
+    if (state === 'idle' && prev === undefined && m.edited !== true && !attempt && !why) return null;
+    const numbers = ['chatId', 'topic', 'startedAt', 'messageId', 'sentAt']
+      .filter(k => Number.isFinite(m[k])).map(k => [k, m[k]]);
+    return {
+      block: m.block, source: m.source, session: m.session, text: m.text, state, attempt, checked: false,
+      ...Object.fromEntries(numbers),
+      ...(isFilled(m.title) && { title: m.title }),
+      ...(prev !== undefined && { prev }),
+      ...(m.edited === true && { edited: true }),
+      ...(why && { why }),
+      ...(m.reported === true && { reported: true }),
+    };
   }
 
   /** Привязка комментария или уточнения к вопросу — только заполненные поля. */

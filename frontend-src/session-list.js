@@ -228,7 +228,7 @@
 
   /**
    * Подключённый к сессии чат Telegram (`telegram-connect`) — `{title, chat,
-   * topic}` или `null`. Файлы обмена с telegram-resender читает агрегатор,
+   * topic, chatId?}` или `null`. Файлы обмена с telegram-resender читает агрегатор,
    * здесь только разбор белым списком. Название пишут чужие люди: переводы
    * строк и пробелы схлопываются, иначе подсказка значка рвётся на строки.
    */
@@ -240,6 +240,8 @@
       title,
       chat: typeof telegram.chat === 'string' ? telegram.chat.trim() : '',
       topic: Number.isInteger(telegram.topic) && telegram.topic > 0 ? telegram.topic : null,
+      // Числовой адресат: по нему Answer шлёт сообщение. `chat` у `connect last` — буквально `last`.
+      ...(Number.isSafeInteger(telegram.chatId) && telegram.chatId !== 0 && { chatId: telegram.chatId }),
     };
   }
 
