@@ -36,6 +36,9 @@ test('обработчик blur ждёт фокуса соседа и спраш
   assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) =>[\s\S]*?blur_later\(&handle, win\)/);
   const body = fnBody('blur_later');
   assert.match(body, /sleep\(Duration::from_millis\(50\)\)/);
+  // Свой уход на служебное окно (`input_focus.rs`) - не потеря фокуса.
+  assert.match(body, /while input_focus::busy\(\)/);
+  assert.match(body, /input_focus::is_front\(&w\)[\s\S]*?return;[\s\S]*blur_hides/);
   assert.match(body, /run_on_main_thread/);
   assert.match(body, /blur_hides\(hide_on_blur_now\(&main\), pin_now\(&main\), own_focused\(&main\)\)/);
   // Окно, погашенное нами же (Esc, Enter), остальные за собой не уводит.
@@ -85,4 +88,13 @@ test('хоткей решает по toggle_action и по своему учёт
   // дочернем окне WebView2.
   assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) =>[\s\S]{0,400}?PickerFocus/);
   assert.doesNotMatch(body, /is_focused\(/);
+});
+
+test('скрытие не в фокусе запоминается, показ и событие фокуса чинят переключение языка', () => {
+  assert.match(fnBody('hide_window'), /input_focus::hiding\(&window\);\s*let _ = window\.hide\(\)/);
+  // Скрытое окно Windows иногда активирует без `Focused(true)`: одного события мало.
+  const [loud, quiet] = fnBody('show_window').split(/\n {4}if focus \{/)[1].split('} else {');
+  assert.match(loud, /set_focus\(\);\s*input_focus::active\(&window\)/);
+  assert.doesNotMatch(quiet, /input_focus/);
+  assert.match(MAIN_RS, /WindowEvent::Focused\(focused\) =>[\s\S]*?\} else \{[\s\S]{0,200}?input_focus::active\(&window\)/);
 });
