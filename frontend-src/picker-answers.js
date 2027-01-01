@@ -1012,6 +1012,8 @@
 
   // Щит «разрешить» (Стас 25.12): вопрос-разрешение о вставке строки в окно сессии.
   const CONFIRM_RE = /\((?:ок|ok)\)/i;
+  /** `message` для разборов, которым письмо человеку не нужно: блок пропадает. */
+  const noCard = () => '';
   const PASTE_RE = /(?<!\p{L})(?:встав|paste|insert)/iu;
 
   /**
@@ -1035,8 +1037,9 @@
       if (names.size) asking.push({ n: q.n, a, names: [...names] });
     }
     if (!asking.length) return [];
-    // Блоки — из готовой разметки: уходит то, что показано.
-    const commands = [...markdown(message).matchAll(/<code>([^<]*)<\/code><\/pre>/g)].map(m => blockText(unesc(m[1])));
+    // Блоки — из готовой разметки: уходит то, что показано. Блок `message` — письмо
+    // человеку, в чужой терминал не идёт.
+    const commands = [...markdown(message, undefined, undefined, undefined, undefined, undefined, noCard).matchAll(/<code>([^<]*)<\/code><\/pre>/g)].map(m => blockText(unesc(m[1])));
     if (commands.length !== asking.length) return [];
     return asking.flatMap(({ n, a, names }, i) => {
       const target = a && names.length === 1 && sessionOf(names[0]);
@@ -1251,7 +1254,7 @@
     markdown(frame.message || '', undefined, undefined, undefined, undefined, prompt => {
       if (prompt) prompts.push(prompt);
       return '';
-    });
+    }, noCard);
     if (prompts.length !== 1) return null;
     // Первая строка — как печатает менеджер (`1a 2b!`), затем пустая: по ней
     // такие отправки находят в транскриптах.

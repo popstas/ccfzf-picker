@@ -964,7 +964,7 @@ click types the question's command into another session and answers `a`. It is
 there when all of this holds: the question says `(ок)` or `(ok)`, names exactly one
 open session as `@name` (not the one asking), has `insert`, `paste` or `встав…` in
 its text or in option `a`, and the message holds exactly as many code blocks as
-there are such questions — they pair up in order. A read-only item and a message
+there are such questions (`message` blocks are not counted) — they pair up in order. A read-only item and a message
 cut short (it ends with `…`) get no button. Hover or focus shows
 `Send to @name, then answer 248a` and the whole command. The click types the
 command and Enter into `@name` (a working Claude Code session queues it); `a` is

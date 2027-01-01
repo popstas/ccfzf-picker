@@ -196,6 +196,20 @@ test('поздний ответ переписывания после смены
   assert.deepStrictEqual([t.card().text, t.card().state], ['Hello', 'idle']);
 });
 
+test('ключ черновика сменился, пока писали указание: переписанное ложится на переехавшую карточку', async () => {
+  const t = page();
+  selectIn(t);
+  altQ(t);
+  const was = t.ctx.answersState.frame;
+  const now = { ...was, version: 'r2', history: { id: 'h1', index: 1, total: 1 } };
+  t.ctx.followDrafts(was, now);
+  t.ctx.answersState = { ...t.ctx.answersState, frame: now };
+  t.ctx.answersBox.value = 'короче';
+  t.press('Enter', 'Enter');
+  await flush();
+  assert.deepStrictEqual([t.card().text, t.card().state], ['Hi', 'idle']);
+});
+
 test('Alt+Q вне карточки — прежнее поведение', () => {
   const t = page(choices());
   t.ctx.window.getSelection = () => ({ anchorNode: null, focusNode: null, toString: () => '', removeAllRanges: () => {} });

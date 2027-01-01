@@ -5870,6 +5870,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
       if (answersCarry.delete(from)) answersCarry.add(to);
       if (answersDraft?.key === from) answersDraft.key = to;
+      if (answersDraft?.rewrite?.key === from && !answersCards?.has(from)) answersDraft.rewrite.key = to;
       if (typeof answersCardEdit !== 'undefined' && answersCardEdit?.key === from) answersCardEdit.key = to;
       if (typeof answersFlights !== 'undefined' && !answersCards.has(from)) {
         for (const flight of answersFlights) if (flight.key === from) flight.key = to;
