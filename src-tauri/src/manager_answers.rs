@@ -262,6 +262,13 @@ pub(crate) fn endpoint_now(poller: &crate::poller::Poller) -> Result<String, Str
     Ok(own_endpoint(&raw, &poller.snapshot()["state"]))
 }
 
+/// `endpoint_or_reread` с опросом поллера — и кадру, и нажатию. Блокирует на
+/// время ssh: звать из `spawn_blocking`.
+fn endpoint_of(app: &tauri::AppHandle, raw: &serde_json::Value, cached: &serde_json::Value) -> String {
+    let reread = || app.state::<crate::poller::Poller>().fresh_state("the answers window");
+    endpoint_or_reread(raw, &cached["state"], reread)
+}
+
 /// Кадр для страницы. Запрос блокирующий, поэтому уходит в пул: синхронная
 /// команда Tauri держала бы главный поток до пяти секунд таймаута.
 ///
@@ -282,9 +289,7 @@ pub async fn answers_frame(
     let cached = poller.snapshot();
     let hwnd = if active { foreground.0.lock().unwrap().take() } else { None };
     let shown = tauri::async_runtime::spawn_blocking(move || {
-        let reread = || app.state::<crate::poller::Poller>().fresh_state("the answers frame");
-        let http = endpoint_or_reread(&raw, &cached["state"], reread);
-        frame(&http, id.as_deref(), include_seen, hwnd, entry.as_deref())
+        frame(&endpoint_of(&app, &raw, &cached), id.as_deref(), include_seen, hwnd, entry.as_deref())
     })
         .await
         .map_err(|e| format!("answers_frame task failed: {e}"))?;
@@ -303,10 +308,14 @@ pub async fn answers_press(
     body: serde_json::Value,
     resumable: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    let http = endpoint_now(&poller)?;
-    let reply = tauri::async_runtime::spawn_blocking(move || press(&http, &body, resumable == Some(true)))
-        .await
-        .map_err(|e| format!("answers_press task failed: {e}"))?;
+    let raw = crate::load_config()?;
+    let cached = poller.snapshot();
+    let reply = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || press(&endpoint_of(&app, &raw, &cached), &body, resumable == Some(true))
+    })
+    .await
+    .map_err(|e| format!("answers_press task failed: {e}"))?;
     // Отвеченную сессию менеджер из `waiting` уже убрал, а после отказа число
     // прежнее — лишний опрос ничего не портит. Вне Windows будильника нет.
     if let Some(wake) = app.try_state::<crate::tray_unread::Wake>() {
@@ -424,9 +433,6 @@ mod tests {
         assert_eq!(own_endpoint(&serde_json::json!({}), &state), "");
     }
 
-    /// Редиректы не исполняются: маршрут печатает в терминал, и слушатель на
-    /// порту трекера не должен уводить запрос с loopback (ревью codex 06.12).
-    /// 302 — отказ с кодом, а не поход по `Location`.
     #[test]
     fn a_cache_without_our_tracker_is_reread_once() {
         use serde_json::json;
@@ -446,8 +452,14 @@ mod tests {
         // С адресом в кэше по ssh не ходим.
         assert_eq!(reread(&down, &up), "127.0.0.1:9722");
         assert_eq!(asked, 3);
+        // И кадр, и нажатие: кэш после удачного кадра мог ещё не обновиться.
+        let code = include_str!("manager_answers.rs").split_once("mod tests {").unwrap().0;
+        assert_eq!(code.matches("endpoint_of(&app, &raw, &cached)").count(), 2);
     }
 
+    /// Редиректы не исполняются: маршрут печатает в терминал, и слушатель на
+    /// порту трекера не должен уводить запрос с loopback (ревью codex 06.12).
+    /// 302 — отказ с кодом, а не поход по `Location`.
     #[test]
     fn redirect_is_refused_not_followed() {
         use std::io::{Read, Write};

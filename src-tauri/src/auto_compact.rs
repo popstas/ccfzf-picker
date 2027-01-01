@@ -730,11 +730,15 @@ fn tick(app: &tauri::AppHandle, memory: &mut Memory) {
     // Обычная глобальная точка проверяет уведомление сама. В остальные
     // минуты, в том числе при snooze, проверяем его без ввода в окно.
     // Отказ не запоминаем: на следующем такте повторим, дедупликация у ccfzf.
-    if s.extend_all && global_still_on(crate::load_config()) {
+    if s.extend_all {
         for row in state["sessions"].as_array().into_iter().flatten() {
             let Some(id) = row["id"].as_str() else { continue };
             if !notify_due(row, now_sec()) || !global_attempts.insert(id.to_string()) {
                 continue;
+            }
+            // Каждое уведомление — свой ssh: режим могли выключить на прошлом.
+            if !global_still_on(crate::load_config()) {
+                break;
             }
             let label = row["source"].as_str().filter(|v| !v.is_empty()).unwrap_or(&ssh_host);
             let src = crate::state_source::Source::from_label(label);
@@ -1616,6 +1620,10 @@ mod tests {
         let tick = include_str!("auto_compact.rs").split_once("fn tick(").unwrap().1;
         let tick = tick.split_once("pub fn start(").unwrap().0;
         assert_eq!(tick.matches("global_still_on(crate::load_config())").count(), 2);
+        // Уведомление — свой ssh на каждую сессию: проверка стоит внутри цикла.
+        let notify = tick.split_once(r#"for row in state["sessions"]"#).unwrap().1;
+        let before = notify.split_once("run_extend_notify(").unwrap().0;
+        assert!(before.contains("global_still_on(crate::load_config())"));
     }
 
     #[test]
