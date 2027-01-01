@@ -734,13 +734,11 @@ test('altModel: запасная вместо альтернативной, со
   }
 });
 
-test('killCommand — только SIGHUP: без терминала и resume, на Windows без консоли', () => {
+test('killCommand — только SIGHUP: без терминала и resume', () => {
   const row = { id: 'a', pid: 4242, source: 'remote-host' };
-  const [file, host, remote, ...rest] = killCommand(row, { os: 'linux' });
+  const [file, host, remote, ...rest] = killCommand(row);
   assert.deepStrictEqual([file, host, rest], ['ssh', 'remote-host', []]);
   assert.strictEqual(remote, takeoverPrefix(4242));
-  // `ssh.exe` из GUI-пикера открыл бы окно Windows Terminal и забрал фокус.
-  assert.deepStrictEqual(killCommand(row, { os: 'windows' }), ['conhost.exe', '--headless', 'ssh', host, remote]);
-  assert.deepStrictEqual(killCommand({ pid: 1 }, { sshHost: 'h', os: 'linux' }).slice(0, 2), ['ssh', 'h']);
-  assert.deepStrictEqual(killCommand({ pid: 1, source: 'local' }, { os: 'linux' }).slice(0, 2), ['/bin/sh', '-c']);
+  assert.deepStrictEqual(killCommand({ pid: 1 }, { sshHost: 'h' }).slice(0, 2), ['ssh', 'h']);
+  assert.deepStrictEqual(killCommand({ pid: 1, source: 'local' }).slice(0, 2), ['/bin/sh', '-c']);
 });

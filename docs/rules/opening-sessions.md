@@ -633,9 +633,12 @@
   менеджера привязывается.
 
   `claude-wt session end` здесь не годится: занятую он не снимает, а зависшую
-  посреди хода как раз и надо вернуть. `killCommand` на Windows идёт через
-  `conhost --headless`: `spawn_detached` без `CREATE_NO_WINDOW`, и `ssh.exe`
-  открывал окно Windows Terminal с фокусом.
+  посреди хода как раз и надо вернуть. Окно прячет флаг
+  `hidden` у `spawn_detached` (`CREATE_NO_WINDOW`): без него `ssh.exe` открывал
+  окно Windows Terminal с фокусом. `conhost --headless` тот же вопрос не
+  решает — со stdin в никуда, как у `spawn_detached`, он выходит с кодом 0, не
+  запустив команду (проверено 01.01 на minipc). Отказ здесь — `showNotice`, а
+  не `openFailed`: `error` списка стирает следующий опрос.
 
   Трей берёт только `disconnected` (`reopenableRows`): иначе он пачкой снял бы
   рабочие процессы без окна.

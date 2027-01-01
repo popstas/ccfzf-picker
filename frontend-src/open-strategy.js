@@ -430,12 +430,11 @@
 
   /**
    * Только снять процесс: тот же `takeoverPrefix`, без терминала и resume.
-   * На Windows `spawn_detached` идёт без `CREATE_NO_WINDOW`, и `ssh.exe` открыл
-   * бы окно с фокусом — прячет его `conhost --headless`.
+   * Запускать `spawn_detached` с `hidden`, иначе на Windows `ssh.exe` откроет
+   * окно с фокусом.
    */
-  function killCommand(row, { sshHost, os } = {}) {
-    const argv = commandParts(takeoverPrefix(row.pid), row.source || sshHost).filter(a => a !== '-t');
-    return os === 'windows' ? ['conhost.exe', '--headless', ...argv] : argv;
+  function killCommand(row, { sshHost } = {}) {
+    return commandParts(takeoverPrefix(row.pid), row.source || sshHost).filter(a => a !== '-t');
   }
 
   /**

@@ -242,7 +242,7 @@ pub fn open(path: &str, app: &str, show: impl FnOnce(view::Kind) -> Option<Resul
             if let Some(done) = view::kind(path).filter(|_| meta.is_file()).and_then(show) {
                 return done;
             }
-            crate::spawn_detached_argv(guard(preview_argv(path, meta.is_dir(), Os::current(), peek_exe()))?, None)
+            crate::spawn_detached_argv(guard(preview_argv(path, meta.is_dir(), Os::current(), peek_exe()))?, None, false)
         }
         "obsidian" => {
             if meta.is_dir() {

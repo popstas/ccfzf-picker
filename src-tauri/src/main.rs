@@ -3264,14 +3264,16 @@ async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
 /// юнит-тест зовёт её напрямую двумя аргументами — без `tauri::State`, которого
 /// в юнит-тесте не собрать вовсе.
 ///
-/// Единственное место, которое сознательно идёт мимо `proc::hidden_command`:
-/// здесь окно и есть цель. Спрятать его значило бы открыть сессию, которую
-/// человек не увидит.
-fn spawn_detached_argv(argv: Vec<String>, cwd: Option<String>) -> Result<(), String> {
+/// По умолчанию — сознательно мимо `proc::hidden_command`: здесь окно и есть
+/// цель. Спрятать его значило бы открыть сессию, которую человек не увидит.
+/// `hidden` — для команды без терминала (SIGHUP по ssh у «Reopen session»).
+/// `conhost --headless` со страницы вместо него не годится: со stdin в никуда
+/// он выходит, не запустив команду.
+fn spawn_detached_argv(argv: Vec<String>, cwd: Option<String>, hidden: bool) -> Result<(), String> {
     let Some((file, args)) = argv.split_first() else {
         return Err("empty argv".into());
     };
-    let mut command = std::process::Command::new(file);
+    let mut command = if hidden { proc::hidden_command(file) } else { std::process::Command::new(file) };
     command.args(args);
     // Каталог ставится процессу, а не собирается в команду: у местной строки
     // на Windows шелла нет, и `cd` было бы негде выполнить.
@@ -3304,9 +3306,10 @@ fn spawn_detached(
     argv: Vec<String>,
     cwd: Option<String>,
     terminal: Option<bool>,
+    hidden: Option<bool>,
     poller: tauri::State<poller::Poller>,
 ) -> Result<(), String> {
-    let result = spawn_detached_argv(argv, cwd);
+    let result = spawn_detached_argv(argv, cwd, hidden.unwrap_or(false));
     if result.is_ok() && terminal.unwrap_or(true) {
         // Не запустилось — окна не будет, и всплеск гнал бы ssh впустую.
         poller.opened();
@@ -3622,7 +3625,7 @@ fn open_in_editor(editor: String, path: String) -> Result<(), String> {
         // spawn_detached_argv, а не команда: открытие спеки в редакторе
         // терминала за собой не оставляет, и всплеск опроса тут гнал бы ssh
         // впустую.
-        return spawn_detached_argv(argv, None);
+        return spawn_detached_argv(argv, None, false);
     }
     let (file, args) = argv.split_first().expect("argv пускача не бывает пустым");
     let out = std::process::Command::new(file)
@@ -5210,7 +5213,18 @@ mod tests {
         } else {
             vec!["pwd".to_string()]
         };
-        assert!(super::spawn_detached_argv(argv, Some(dir.to_string_lossy().into_owned())).is_ok());
+        assert!(super::spawn_detached_argv(argv, Some(dir.to_string_lossy().into_owned()), false).is_ok());
+    }
+
+    /// Окно прячется только по просьбе: без `hidden` оно и есть цель.
+    ///
+    /// Текстовый: флаг создания у готового `Command` не прочитать.
+    #[test]
+    fn spawn_detached_hides_the_window_only_when_asked() {
+        let src = include_str!("main.rs");
+        let body = |name: &str| src.split_once(name).unwrap().1.split_once("\n}\n").unwrap().0;
+        assert!(body("fn spawn_detached(").contains("hidden.unwrap_or(false)"));
+        assert!(body("fn spawn_detached_argv(").contains("proc::hidden_command(file)"));
     }
 
     /// Каждая ветка, кончающаяся терминалом, заводит всплеск опроса.

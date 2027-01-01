@@ -8153,16 +8153,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     try {
       showNotice(`Reopening ${name}…`);
       await invoke('spawn_detached', {
-        argv: window.OpenStrategy.killCommand(row, { sshHost: CONFIG.sshHost, os: PICKER_OS }),
+        argv: window.OpenStrategy.killCommand(row, { sshHost: CONFIG.sshHost }), hidden: true,
       });
+      // Не `openFailed`: `error` списка стирает следующий же опрос.
       if (!await sessionExited(row.id)) {
-        await openFailed(`Cannot reopen "${name}": process ${row.pid} is still running`);
+        showNotice(`Cannot reopen "${name}": process ${row.pid} is still running`);
         return;
       }
       const closed = { ...row, live: false, pid: 0, disconnected: false, window: null, windows: [] };
       await openSession(closed, { keepShown: opts.keepShown });
     } catch (e) {
-      await openFailed(String(e));
+      showNotice(`Cannot reopen "${name}": ${e}`);
     } finally {
       closingSessions.delete(row.id);
     }

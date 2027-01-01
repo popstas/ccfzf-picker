@@ -201,7 +201,7 @@ test('выданное имя и его снятие доходят до сос�
 });
 
 /** `e` окна Answer: настоящие openFromAnswers, openSession и дороги открытия. */
-function opening({ role = 'answers', action = 'local', command = { argv: ['t'], destructive: false }, fail = '', ssh = 'host', row = {}, pin = 'off', menu = [], vendor = { name: 'Codex' }, ok = false, polls = [] } = {}) {
+function opening({ role = 'answers', action = 'local', command = { argv: ['t'], destructive: false }, fail = '', ssh = 'host', row = {}, pin = 'off', menu = [], vendor = { name: 'Codex' }, ok = false, polls = [], spawnError = '' } = {}) {
   const log = { invoked: [], notices: [], asked: [], entered: [], left: 0 };
   const session = { id: 's1', kind: 'session', cwd: '/x', ...row };
   const ctx = run({
@@ -231,6 +231,7 @@ function opening({ role = 'answers', action = 'local', command = { argv: ['t'], 
       log.invoked.push([cmd, args && JSON.parse(JSON.stringify(args))]);
       if (cmd === fail) throw new Error('boom');
       // Опросы по очереди; последний повторяется.
+      if (cmd === 'spawn_detached' && spawnError) throw new Error(spawnError);
       if (cmd === 'poll_now') return polls.length > 1 ? polls.shift() : polls[0];
     },
   }, 'openFromAnswers', 'openSession', 'focusSession', 'openViaManager', 'openInDesktopApp', 'showGone',
@@ -330,7 +331,7 @@ test('Reopen у codex: отмена процесс не трогает', async (
 test('Reopen у codex, и занятого: SIGHUP, дождаться выхода, открыть дорогой Enter на закрытой', async () => {
   const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [poll(true), poll(false, 'ssh down'), poll(false)] });
   await p.ctx.openSession({ ...STRANDED, agentState: 'active' }, { reopen: true });
-  assert.deepStrictEqual(p.log.invoked[0], ['spawn_detached', { argv: ['kill', 42] }]);
+  assert.deepStrictEqual(p.log.invoked[0], ['spawn_detached', { argv: ['kill', 42], hidden: true }]);
   // Ответ с ошибкой источника не в счёт: до менеджера три опроса.
   assert.deepStrictEqual(p.commands().filter(c => c === 'poll_now').length, 3);
   assert.deepStrictEqual(opened(p), ['spawn_detached', 'open_session']);
@@ -342,7 +343,16 @@ test('Reopen у codex: процесс не вышел — менеджер не 
   const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', polls: [poll(true)] });
   await p.ctx.openSession(STRANDED, { reopen: true });
   assert.deepStrictEqual(opened(p), ['spawn_detached']);
-  assert.match(p.ctx.error, /Cannot reopen "s1": process 42 is still running/);
+  // Не в `error`: его стирает следующий же опрос.
+  assert.match(p.log.notices.at(-1), /Cannot reopen "s1": process 42 is still running/);
+  assert.strictEqual(p.ctx.error, '');
+});
+
+test('Reopen у codex: команда не запустилась — отказ сразу, списка не ждут', async () => {
+  const p = opening({ role: 'picker', vendor: CODEX, ok: true, action: 'manager', spawnError: 'no ssh' });
+  await p.ctx.openSession(STRANDED, { reopen: true });
+  assert.deepStrictEqual(p.commands(), ['spawn_detached']);
+  assert.match(p.log.notices.at(-1), /Cannot reopen "s1": .*no ssh/);
 });
 
 test('Reopen у codex: двойное нажатие — один SIGHUP и одно открытие', async () => {
