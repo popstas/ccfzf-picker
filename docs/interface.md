@@ -736,8 +736,9 @@ without the manager a new terminal opens and the old window stays. Otherwise it
 stops the session's process (`SIGHUP`) and resumes the session, after a
 confirmation. That one is there for a stuck ssh link (the agent runs, its link is
 dead) and for a running Codex or Antigravity session with no window anywhere —
-the ones in **Live without window**. For Claude Code the session is resumed in a
-new terminal on this machine. For Codex and Antigravity the confirmation warns that the current turn
+the ones in **Live without window**. For
+Claude Code the session is resumed in a new terminal on this
+machine. For Codex and Antigravity the confirmation warns that the current turn
 will be cut off; the picker waits up to 15 seconds for the process to leave the
 list and then opens the session the way `Enter` opens a closed one (through the
 window manager when there is one), so the new window belongs to the row. If the
