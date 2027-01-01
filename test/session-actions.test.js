@@ -1049,6 +1049,9 @@ test('Close session: отсутствует у закрытых, локальн�
   };
   const absent = [
     ['закрытая ssh-сессия', { ...base, live: false }],
+    // Окно осталось, агента нет: строка живая, а снимать нечего (и Ctrl+W тоже —
+    // runAction берёт только пункты меню).
+    ['lost', { ...base, pid: 0, disconnected: true, lost: true }],
     ['локальная живая сессия', { ...base, source: 'local' }],
     ['пустой source', { ...base, source: '' }],
     ['Claude Desktop', { ...DESKTOP_ROW, live: true }],

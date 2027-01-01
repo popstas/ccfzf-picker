@@ -437,7 +437,8 @@
     // Закрыть живую ssh-сессию (`claude-wt session end`). Работает для Claude,
     // Codex и agy на машине агрегатора; локальный источник и Claude Desktop
     // `run_end` не закрывает.
-    if (row && row.id && row.live && transportApi.isSshRow(row) && !transportApi.isDesktopRow(row)) {
+    // У `lost` процесса нет: «Closed» ответил бы, а строка и окно остались бы.
+    if (row && row.id && row.live && !lost && transportApi.isSshRow(row) && !transportApi.isDesktopRow(row)) {
       const item = { id: 'close', label: 'Close session' };
       if (cfg.closeSessionKey) item.hotkey = cfg.closeSessionKey;
       actions.push(item);

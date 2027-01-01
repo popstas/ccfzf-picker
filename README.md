@@ -387,7 +387,8 @@ and a session opens in the terminal of your choice.
   without closing the picker; moving the mouse highlights the row under the
   pointer, while arrow keys take selection back. A group header loses the
   highlight as soon as the mouse leaves it. Running (`active`) sessions are
-  skipped with a statusline notice.
+  skipped with a statusline notice. A session whose agent is already gone has no
+  **Close session**.
 - **Snooze a session** — `Ctrl+S` on the highlighted row, `^K` / right-click →
   **Snooze…**, or `s` in answers mode puts a live session of this machine or an
   unread self-closed session aside for 30m, 1h, 2h, 3h, 4h, 6h, 8h or a custom
