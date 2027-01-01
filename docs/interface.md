@@ -725,7 +725,9 @@ the phone menu have no **Show**.
 A disconnected session has a red broken-chain icon right after its name, in the
 list and in the Answer header, and a hollow circle. The icon's tooltip says which
 case it is: `Disconnected: the window is left, the agent is gone`, or
-`Disconnected: the ssh link is stuck, the agent is running`. A session whose
+`Disconnected: the ssh link is stuck, the agent is running`. After a link is lost
+in the middle of work the icon and **Reopen session** appear in about 3 minutes,
+for an idle session in about 1. A session whose
 agent is gone stays among the live ones, Codex and Antigravity too, and `Enter`
 raises its old window.
 
@@ -748,7 +750,9 @@ points here. A row needs a folder — and a process id, unless the agent is gone
 and a local session on Windows has no item. The tray's **Reopen disconnected
 sessions** takes the disconnected ones only; its confirmation lists the ones with
 a running process, and those with the agent gone are brought back even if you
-cancel it.
+cancel it. Right after the picker was hidden for a long time, with both kinds at
+once, it brings back the ones with the agent gone; press it again for the stuck
+ones.
 
 **Click and Ctrl+click** (`Cmd+click` on a Mac) on a session row do what
 `Click on a session` and `Ctrl+click on a session` say: `Show the session` (the
