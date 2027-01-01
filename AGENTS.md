@@ -12,6 +12,10 @@ npm test                      # фронтенд, node --test, без завис
 cd src-tauri && cargo test    # оболочка
 ```
 
+**На удалённой Linux-машине с сессиями `cargo` напрямую не запускать** (`test`, `build`, `check`, `clippy`, `bench`; в ревью тоже):
+каждая копия получает `target` на 2-3 ГБ и занимает все ядра. Вместо него из `src-tauri` -
+`bash ~/.claude/skills/rust-popstas-pc/scripts/rust-pc.sh test`: сборка идёт на маке или popstas-pc.
+
 На маке Node стоит через nvm и в неинтерактивном ssh не подхватывается:
 тесты там гонять `zsh -lc 'source ~/.nvm/nvm.sh && npm test'`.
 
