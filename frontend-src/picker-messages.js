@@ -50,30 +50,58 @@
     }).join('');
   }
 
+  /** Адрес в `to=`: логин, ссылка на него или числовой id. Имя не принимается: тёзки. */
+  const ADDRESS = /^(@|(https:\/\/)?t\.me\/)[A-Za-z][A-Za-z0-9_]{2,31}$|^-?[1-9]\d*$/;
+  const ID = /^[1-9]\d*$/;
+
+  /**
+   * Параметры метки блока `message to=… reply=… topic=…`: без них — `{}`. Всё
+   * незнакомое и кривое — `{error}`: такую карточку отметить нельзя.
+   */
+  function paramsOf(tag) {
+    const params = {};
+    for (const word of String(tag).trim().split(/\s+/).slice(1)) {
+      const [, name, value] = word.match(/^([^=]*)=?(.*)$/);
+      if (!['to', 'reply', 'topic'].includes(name)) return { error: `bad block: unknown parameter "${name}"` };
+      if (Object.hasOwn(params, name)) return { error: `bad block: "${name}" is repeated` };
+      if (name === 'to' ? !ADDRESS.test(value) : !(ID.test(value) && Number.isSafeInteger(Number(value)))) {
+        return { error: `bad block: bad ${name} "${value}"` };
+      }
+      params[name] = name === 'to' ? value : Number(value);
+    }
+    return params;
+  }
+
   // Последний разбор: кадр рисуется поблочно, и каждый блок спрашивает весь список.
   let parsed = { text: '', list: [] };
 
-  /** Закрытые блоки `message` верхнего уровня: `[{block, source, original}]`. */
+  /** Закрытые блоки `message` верхнего уровня: `[{block, source, original, params}]`. */
   function messagesOf(frame) {
     const text = textOf(frame);
     if (text === parsed.text) return parsed.list;
     const found = [];
+    const params = [];
     // Тем же разбором, что рисует кадр: иначе номера блоков разошлись бы с экраном.
-    A.markdown(text, undefined, undefined, undefined, undefined, undefined, (raw) => {
+    A.markdown(text, undefined, undefined, undefined, undefined, undefined, (raw, tag) => {
       found.push(raw);
+      params.push(paramsOf(tag));
       return '';
     });
     // Строки вопросов выкинуты ради `choices` и `review`, но внутри блока они — текст
-    // сообщения: блоки идут в хеш ещё и буквально.
+    // сообщения: блоки идут в хеш ещё и буквально. Метка с адресатом в хеш входит строкой хода.
     const source = hash(JSON.stringify([A.bodyLines(text), found]));
-    parsed = { text, list: found.map((original, block) => ({ block, source, original })) };
+    parsed = { text, list: found.map((original, block) => ({ block, source, original, params: params[block] })) };
     return parsed.list;
   }
 
   /** Карточки кадра: сохранённая по блоку и сообщению, иначе свежая из блока. */
   function cardsOf(frame, stored = []) {
-    return messagesOf(frame).map(({ block, source, original }) => stored.find(c => c.block === block && c.source === source)
-      || { block, source, session: frame.id, text: original, checked: false, state: 'idle', attempt: 0 });
+    return messagesOf(frame).map(({ block, source, original, params }) => {
+      const card = stored.find(c => c.block === block && c.source === source)
+        || { block, source, session: frame.id, text: original, checked: false, state: 'idle', attempt: 0 };
+      // Параметры — из метки, а не с диска: они часть `source`.
+      return Object.keys(params).length ? { ...card, params } : card;
+    });
   }
 
   /** Карточку нечем отличить от свежей — хранить нечего. */
@@ -253,7 +281,7 @@
   }
 
   return {
-    TEXT_MAX, TITLE_MAX, CHECK_GUARD_MS, messagesOf, cardsOf, pristine, isLive, canSend, mark, edit, undo, starting, sendBody,
+    TEXT_MAX, TITLE_MAX, CHECK_GUARD_MS, paramsOf, messagesOf, cardsOf, pristine, isLive, canSend, mark, edit, undo, starting, sendBody,
     afterSend, afterCheck, afterRewrite, quoteLines, onlyQuotes, rewriteAsk, sentLine, unreported, cardHtml,
   };
 });

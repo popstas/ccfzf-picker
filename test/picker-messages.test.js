@@ -335,3 +335,41 @@ test('после правки и переписывания рядом undo; о�
   assert.match(out, /aria-checked="false"/);
   assert.ok(out.includes('another chat'), out);
 });
+
+// ── адресат в метке блока ───────────────────────────────────────────────────
+
+const tagged = (tag, text = 'Hello') => '```message' + (tag ? ` ${tag}` : '') + '\n' + text + '\n```';
+const paramsOfBlock = tag => M.messagesOf(review(tagged(tag)))[0]?.params;
+
+test('метка: message без параметров — прежняя карточка, to, reply и topic разбираются', () => {
+  assert.deepStrictEqual(paramsOfBlock(''), {});
+  assert.deepStrictEqual(paramsOfBlock('to=@login reply=12345 topic=12'), { to: '@login', reply: 12345, topic: 12 });
+  for (const to of ['https://t.me/login', 't.me/login', '555', '-100500']) assert.deepStrictEqual(paramsOfBlock(`to=${to}`), { to }, to);
+  assert.deepStrictEqual(M.paramsOf('message reply=7'), { reply: 7 });
+  assert.strictEqual('params' in cardOf(review(tagged(''))), false, 'у карточки без параметров поля нет');
+  assert.deepStrictEqual(cardOf(review(tagged('to=@login'))).params, { to: '@login' });
+});
+
+test('метка: messages и message-x — обычный блок кода', () => {
+  for (const text of ['```messages to=@login\nx\n```', '```message-x\nx\n```']) {
+    assert.deepStrictEqual(M.messagesOf(review(text)), [], text);
+  }
+});
+
+test('метка: незнакомый ключ, повтор, кривое значение и имя вместо адреса — bad block', () => {
+  for (const tag of [
+    'cc=@login', 'to=@login to=@other', 'reply=abc', 'reply=0', 'reply=99999999999999999999', 'topic=-1', 'to=Марина',
+    'to=Marina', 'to=+79990000000', 'to=https://t.me/+abc', 'to=https://t.me/c/1/2', 'to=https://t.me/login/12', 'to=', 'reply',
+  ]) {
+    const params = paramsOfBlock(tag);
+    assert.match(params?.error || '', /^bad block: /, tag);
+    assert.deepStrictEqual(Object.keys(params), ['error'], tag);
+  }
+});
+
+test('source: у блока без параметров хеш прежний, другой to или reply — другой', () => {
+  const source = tag => M.messagesOf(review(`Черновик:\n\n${tagged(tag)}\n\n**1.** Отправить? (ок)\n- a) Да`))[0].source;
+  // Значение снято с master до появления параметров: отправленные карточки остаются `sent`.
+  assert.strictEqual(source(''), '626a0ae70de522b9');
+  assert.strictEqual(new Set(['', 'to=@login', 'to=@other', 'to=@login reply=1', 'to=@login reply=2'].map(source)).size, 5);
+});
