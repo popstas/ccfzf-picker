@@ -6534,9 +6534,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /** Новый ответ Telegram назвал не того, кого видели при галочке, — она снимается с причиной. */
-  function retireMarks() {
-    const frame = answersState?.frame;
-    if (!frame?.id) return;
+  function retireMarks(frame) {
     for (const card of cardsNow(frame)) {
       if (!card.checked || !card.params) continue;
       const found = foundOf(frame, card);
@@ -6563,7 +6561,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       reply = { ok: false, why: String(e) };
     }
     answersTargets.set(ask.key, reply || { ok: false });
-    retireMarks();
+    // Кадр запроса, а не тот, что на экране: пока ждали, могли уйти к другому.
+    retireMarks(frame);
     recountCards();
     render();
     // Карточка выросла (имя, цитата) — поле указания переезжает под неё.

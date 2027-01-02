@@ -499,3 +499,18 @@ test('строка агенту: имя, логин, id и reply; без пар�
   const plain = M.afterSend(M.starting(M.mark(cardOf(), CHAT), 1000), { ok: true, messageId: 7, title: 'Team chat' }, 2000);
   assert.strictEqual(M.sentLine(plain), '[sent to Telegram: Team chat, id 7] as drafted');
 });
+
+test('targetOf: Telegram вернул не то сообщение, что в метке, — отказ: ответ ушёл бы на другое', () => {
+  const card = named('to=@login reply=12345');
+  const other = found({ reply: { ...QUOTE, id: 7 } });
+  assert.match(M.targetOf(card, { found: other }).error, /another message/);
+  assert.strictEqual(M.mark(card, CHAT, other).checked, false);
+});
+
+test('у ушедшей цитата только из того чата, куда ушло: после переподключения чужую под прежним именем не показать', () => {
+  const here = found({ chatId: CHAT.chatId, reply: QUOTE });
+  const sent = M.afterSend(M.starting(M.mark(named('reply=12345'), CHAT, here), 1), { ok: true, messageId: 1 }, 2);
+  const html = (telegram, seen) => M.cardHtml(sent, { live: true, telegram, found: seen });
+  assert.ok(html(CHAT, here).includes('ans-mreply'));
+  assert.ok(!html({ ...CHAT, chatId: -200 }, found({ chatId: -200, reply: QUOTE })).includes('ans-mreply'));
+});

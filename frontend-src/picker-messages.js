@@ -171,6 +171,7 @@
     if (!Number.isSafeInteger(found.chatId)) return { error: 'the chat id is unknown: update ccfzf' };
     // Без цитаты человек не увидел бы, на что отвечает.
     if (params.reply !== undefined && !found.reply) return { error: 'reply-gone: the message to reply to is not found' };
+    if (params.reply !== undefined && found.reply.id !== params.reply) return { error: 'Telegram returned another message, not the one to reply to' };
     const target = {
       chatId: found.chatId, topic: found.topic ?? null, title: oneLine(found.title), username: oneLine(found.username),
       kind: found.kind, members: found.members ?? null, reply: found.reply ?? null,
@@ -328,8 +329,7 @@
    * при галочке. Пока имени нет (ищем, отказ, история, телефон) — как в метке.
    */
   function addresseeHtml(card, { telegram, found }) {
-    const gone = card.state === 'sending' || card.state === 'unknown' || card.state === 'sent';
-    const target = gone ? card : targetOf(card, { telegram, found });
+    const target = gone(card) ? card : targetOf(card, { telegram, found });
     if (target && !target.error && target.chatId !== undefined) {
       const kind = target.kind === 'channel' ? 'channel'
         : target.kind === 'group' ? `group${Number.isInteger(target.members) ? `, ${target.members} members` : ''}` : '';
@@ -342,11 +342,15 @@
     return `<span class="ans-mto">${tag ? `Message → ${A.esc(tag)} (Telegram)` : 'Message (Telegram)'}</span>`;
   }
 
+  /** Попытка была: адресат карточки — тот, что сохранён при галочке, а не из нового ответа. */
+  const gone = card => card.state === 'sending' || card.state === 'unknown' || card.state === 'sent';
+
   /** Цитата сообщения, на которое отвечаем, — как его отдал Telegram. */
   function replyHtml(card, { telegram, found }) {
     const target = card.params && targetOf(card, { telegram, found });
     const reply = target && !target.error && target.reply;
-    if (!reply) return '';
+    // Подписку переподключили после отправки: тот же номер в другом чате — чужое сообщение.
+    if (!reply || (gone(card) && !sameChat(card, target))) return '';
     const head = [oneLine(reply.author), when(reply.date)].filter(Boolean).join(', ');
     return `<div class="ans-mreply"><div class="ans-mreply-head">${A.esc(head)}</div>`
       + `<div class="ans-mreply-text">${A.esc(A.cleanText(reply.text || '') || '(no text)')}</div></div>`;

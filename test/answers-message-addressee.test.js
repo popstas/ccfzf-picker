@@ -319,3 +319,19 @@ test('ответ Telegram пришёл при открытом поле указ
   await flush();
   assert.strictEqual(t.ctx.answersBox.style.top, '94px');
 });
+
+test('ответ на retry пришёл, когда смотрят другой кадр: галочка прежнего всё равно снята (ревью 5)', async () => {
+  const frame = frameOf(['to=@marina', 'to=@gone']);
+  const t = page(frame);
+  t.ctx.resolve = answer(item(), { ok: false, error: 'not-found', why: 'w' });
+  await draw(t);
+  t.mark(0);
+  const slow = deferred();
+  t.ctx.resolve = () => slow.promise;
+  t.act('retry', 1);
+  await t.load(review(tagged('', 'Other'), { id: OTHER_SID, waiting: [{ id: OTHER_SID }] }));
+  slow.resolve(answer(item({ chatId: 777 }), item()));
+  await flush();
+  await t.load(frame);
+  assert.deepStrictEqual([t.card(0).checked, t.card(0).why], [false, 'the addressee changed: mark it again']);
+});
