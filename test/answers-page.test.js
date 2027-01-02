@@ -1337,3 +1337,30 @@ test('кнопки сессии при открытом ответе объяс�
   assert.equal(notices.length, 2);
   assert.equal(ctx.answersState.reply.text, 'draft');
 });
+
+test('меню без строки использует кадр, глаз отмечает его и переходит дальше', () => {
+  for (const extra of [{ closed: true }, { closed: true, closedUnread: true }, { state: 'review' }, { state: 'active' }]) {
+    const frame = { kind: 'review', id: 'current', name: 'test', waiting: [{ id: 'current' }, { id: 'next' }], ...extra };
+    const { ctx, notices } = page(frame);
+    const calls = [];
+    Object.assign(ctx, { rows: [{ id: 'other' }], active: 0, answersRow: () => undefined,
+      CONFIG: { sshHost: 'remote', actions: [] }, rowKey: row => row.id, menuSubmenu: null,
+      renderMenu: data => Object.assign(ctx, { menuMainData: data, menuKey: data.key, menuActions: data.actions }),
+      closeMenu: () => { ctx.menuMainData = null; },
+      pressAnswersKey: key => ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, key)),
+      seenFromAnswers: id => calls.push(id), goToNeighbour: (f, id, dir) => calls.push(PickerAnswers.neighbour(f, id, dir)) });
+    vm.runInContext(['openMenu', 'openAnswersMenu', 'runMenuAction'].map(sourceOf).join('\n'), ctx);
+    ctx.openAnswersMenu();
+    assert.equal(ctx.menuKey, frame.id);
+    const ids = ctx.menuActions.map(a => a.id);
+    assert.equal(ids.includes('close'), !frame.closed && frame.state !== 'active');
+    assert.equal(ids.includes('show'), !frame.closed);
+    assert.equal(ids.includes('snooze'), !frame.closed || !!frame.closedUnread);
+    ctx.menuActive = ids.indexOf('seen');
+    ctx.runMenuAction();
+    assert.deepEqual(calls, ['current', 'next']);
+    ctx.answersState.frame = {};
+    ctx.openAnswersMenu();
+    assert.match(notices.at(-1), /No session actions/);
+  }
+});

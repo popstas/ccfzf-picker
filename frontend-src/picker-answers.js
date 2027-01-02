@@ -612,6 +612,20 @@
     return true;
   }
 
+  // Без строки источник для endSession — sshHost. Остальные команды
+  // менеджера работают по одному id, без каталога и сведений о процессе.
+  function frameMenuActions(frame, sshHost) {
+    if (!frame?.id || frame.loading || frame.nobody) return [];
+    const actions = [];
+    if (!shut(frame)) actions.push({ id: 'show', label: 'Show', key: 'e' });
+    actions.push({ id: 'seen', label: 'Mark seen', key: 'q' });
+    if (canSnoozeFrame(frame)) actions.push({ id: 'snooze', label: 'Snooze…' });
+    if (!shut(frame) && frame.state !== 'active' && sshHost && sshHost !== 'local') {
+      actions.push({ id: 'close', label: 'Close session', key: 'w' });
+    }
+    return actions;
+  }
+
   function onKey(state, raw, all = []) {
     const { key, shift, ctrl } = normKey(raw);
     const notes = notesFor(all, state.frame);
@@ -1646,7 +1660,7 @@
     return out.join('');
   }
 
-  return { answersArmed, allAnswered, canSnoozeFrame, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, compactBeforeRun, COPY_BUTTON, reasonText,
+  return { answersArmed, allAnswered, canSnoozeFrame, frameMenuActions, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, compactBeforeRun, COPY_BUTTON, reasonText,
     esc, clock, cleanText, bodyLines, OWN_ICON, SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter, updateOf, updateHtml };
 });

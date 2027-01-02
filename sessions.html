@@ -7762,7 +7762,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * Шапка кадра — первая строка списка: точка состояния, иконка окна, имя
    * и прочие метки, теми же функциями, что строка (`sessionNameHtml`). Сессии
    * нет в списке (в режиме ответов он не строится, сессия может прийти только
-   * из `waiting` менеджера) — пусто, и `render` рисует запасную шапку.
+   * из `waiting` менеджера) — имя, состояние и действия берутся из кадра.
    * `.meta` и место под кружки детей здесь пустые: их наполняет `renderAnswers`
    * мимо этой разметки.
    */
@@ -7774,19 +7774,26 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const rows = frame && frame.id && lastState && lastState.sessions
       ? window.SessionGroups.labelSessions(rowsOf(lastState)) : [];
     const row = rows.find(r => r.id === frame.id);
-    if (!row) return '';
-    // Имя кликается — кроме телефона: окна списка там нет.
-    // Что показывать, решает ось `answer`; номер, если включён, стоит в `.meta`.
-    const axes = window.UiState.answerColumns(uiToggles);
-    const name = sessionNameHtml(
-      axes.showAutopilot === false ? { ...row, hideAutopilotMark: true } : row, 0, '', '', '', false);
+    if (!frame?.id || frame.loading || frame.nobody) return '';
     const phone = globalThis.document?.body?.classList?.contains('phone');
+    if (!row && phone) return '';
+    const axes = window.UiState.answerColumns(uiToggles);
+    const fallback = !row && window.PickerAnswers.frameMenuActions(frame, CONFIG.sshHost);
     const action = (key, title, icon) => `<button type="button" class="ans-action" data-key="${key}" title="${title}" aria-label="${title}">`
       + `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">${icon}</svg></button>`;
     const seen = !phone && axes.showAnswerSeen ? action('q', 'Mark seen (Q)',
       '<path d="M1 8Q8 -2 15 8Q8 18 1 8Z"/><circle cx="8" cy="8" r="2"/>') : '';
     const close = !phone && axes.showAnswerClose && !frame.closed && !frame.resumable
+      && (row ? frame.state !== 'active' : fallback.some(a => a.id === 'close'))
       ? action('w', 'Close session (W)', '<path d="M3 3L13 13M13 3L3 13"/>') : '';
+    if (!row) {
+      const label = escapeHtml(frame.name || frame.id);
+      const state = frame.state ? ' · ' + escapeHtml(frame.state) : '';
+      return `<div class="text"><div class="name"><span class="label ans-name" title="Session menu">${label}</span>${state}</div></div>`
+        + `<div class="meta">${sessionIdHtml(frame, axes.showId)}</div>` + seen + close;
+    }
+    const name = sessionNameHtml(
+      axes.showAutopilot === false ? { ...row, hideAutopilotMark: true } : row, 0, '', '', '', false);
     const shown = phone ? name
       : name.replace('<span class="label">', '<span class="label ans-name" title="Show in the list">');
     return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${shown}`
@@ -9772,7 +9779,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     menuActive = 0;
     const name = data.label ? sessionName(data) : '';
     const title = name
-      ? `${name} — ${shortPath(data.cwd || '')}`
+      ? (data.cwd ? `${name} — ${shortPath(data.cwd)}` : name)
       : shortPath(data.cwd || '') || 'Session';
     actionsTitle.textContent = title;
     if (!menuActions.length) {
@@ -10029,7 +10036,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function openAnswersMenu() {
     const frame = answersState?.frame;
     const row = frame?.id && answersRow(frame.id);
-    if (row) openMenu({ ...row, label: row.label || frame.name || row.title || row.id }, true);
+    if (row) return openMenu({ ...row, label: row.label || frame.name || row.title || row.id }, true);
+    const actions = window.PickerAnswers.frameMenuActions(frame, CONFIG.sshHost);
+    if (!actions.length) return showNotice('No session actions available');
+    globalThis.used?.('menu.open');
+    renderMenu({ key: frame.id, id: frame.id, label: frame.name || frame.id, actions,
+      answers: true, frameOnly: true, closed: Boolean(frame.closed || frame.resumable) });
   }
 
   function openMenu(session = rows[active], answers = false) {
@@ -10045,7 +10057,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // закрывается второй клавишей вместо одной. Пусто бывает у строки внутри
     // снимка без каталога — тянуть там не за что, а восстановление у неё
     // висит на Enter.
-    if (!actions.length) return;
+    if (!actions.length) {
+      if (answers) showNotice('No session actions available');
+      return;
+    }
     globalThis.used?.('menu.open');
     renderMenu({
       key: rowKey(session),
@@ -10774,7 +10789,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     closeMenu();
     if (target) {
       if (answersState?.frame?.id !== target.id) return;
-      if (actionId === 'close' && !CONFIG.actions.some(a => a.id === actionId)) {
+      if (target.frameOnly) {
+        const current = window.PickerAnswers.frameMenuActions(answersState.frame, CONFIG.sshHost);
+        if (!current.some(a => a.id === actionId)) return showNotice('Action no longer available');
+        answerSessionAction(action.key);
+      } else if (actionId === 'close' && !CONFIG.actions.some(a => a.id === actionId)) {
         answerSessionAction('w');
       } else runAction(answersRow(target.id), actionId);
       return;
