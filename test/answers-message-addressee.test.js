@@ -258,7 +258,7 @@ test('после перезапуска unknown с to проверяется che
 
 /** Выделение в карточке: `where` — класс узла, в котором оно стоит. */
 function selectIn(t, quote, where = 'ans-mtext') {
-  const card = { dataset: { block: '0' }, getBoundingClientRect: () => ({ top: 0, bottom: 10, left: 0, width: 10 }) };
+  const card = { dataset: { block: '0' }, style: {}, getBoundingClientRect: () => ({ top: 0, bottom: 10, left: 0, width: 10 }) };
   card.closest = sel => (sel === '.ans-mcard' ? card : null);
   const text = { closest: sel => (sel === '.ans-mcard' ? card : sel === `.${where}` ? text : null) };
   t.ctx.window.getSelection = () => ({ anchorNode: text, focusNode: text, toString: () => quote, removeAllRanges: () => {} });
@@ -282,10 +282,11 @@ test('Alt+Q, правка, Esc и Enter работают и на карточк�
   selectIn(t, 'By');
   altQ(t);
   assert.strictEqual(t.ctx.answersBox.value, '> By\n');
-  // Пока поле открыто, двойной клик по тексту выделяет слово, а не открывает правку.
+  // Двойной клик по тексту открывает правку, поле указания остаётся.
   const inCard = { dataset: { block: '0' } };
   t.ctx.cardDblClick({ target: { closest: sel => (sel === '.ans-mcard' ? inCard : {}) } });
-  assert.strictEqual(t.ctx.answersCardEdit, null);
+  assert.ok(t.ctx.answersCardEdit && t.ctx.answersDraft);
+  t.press('Escape', 'Escape');
   t.ctx.answersBox.value = '> By\nкороче';
   t.press('Enter', 'Enter');
   await flush();
