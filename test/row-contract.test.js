@@ -1473,7 +1473,7 @@ test('окно настроек знает все галки пикера и н�
   assert.deepStrictEqual(
     // showAutopilot — только ось answer: в list у него выбор вида
     // (autopilotMark), галки в пикере нет.
-    settings.defaults.filter(key => key !== 'showAutopilot').sort(),
+    settings.defaults.filter(key => !['showAutopilot', 'showAnswerSeen', 'showAnswerClose'].includes(key)).sort(),
     [...settings.toggles, ...settings.filters].sort(),
   );
 });
@@ -2950,7 +2950,7 @@ test('сброс выбора уводит его с заголовка, а на
 test('меню не открывается на заголовке секции', () => {
   // Ни id, ни имени у него нет: меню вышло бы озаглавленным «undefined» и без
   // единого работающего пункта.
-  const source = SESSIONS_HTML.match(/\n {2}function openMenu\(\) \{[\s\S]*?\n {2}\}\n/);
+  const source = SESSIONS_HTML.match(/\n {2}function openMenu\([^\n]*\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(source, 'openMenu не найден в sessions.html — тест сторожит не то');
   const calls = [];
   const ctx = {

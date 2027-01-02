@@ -612,6 +612,20 @@
     return true;
   }
 
+  // Без строки источник для endSession — sshHost. Остальные команды
+  // менеджера работают по одному id, без каталога и сведений о процессе.
+  function frameMenuActions(frame, sshHost) {
+    if (!frame?.id || frame.loading || frame.nobody) return [];
+    const actions = [];
+    if (!shut(frame)) actions.push({ id: 'show', label: 'Show', key: 'e' });
+    actions.push({ id: 'seen', label: 'Mark seen', key: 'q' });
+    if (canSnoozeFrame(frame)) actions.push({ id: 'snooze', label: 'Snooze…' });
+    if (!shut(frame) && frame.state !== 'active' && sshHost && sshHost !== 'local') {
+      actions.push({ id: 'close', label: 'Close session', key: 'w' });
+    }
+    return actions;
+  }
+
   function onKey(state, raw, all = []) {
     const { key, shift, ctrl } = normKey(raw);
     const notes = notesFor(all, state.frame);
@@ -1383,10 +1397,15 @@
     return out.join('');
   }
 
-  function waitingText(frame) {
+  function nav(action, label) {
+    return `<span class="ans-nav" data-nav="${action}">${esc(String(label))}</span>`;
+  }
+
+  function waitingText(frame, html) {
     const ids = (Array.isArray(frame?.waiting) ? frame.waiting : []).map(w => w && w.id);
     if (!ids.length || frame.nobody) return '';
     const i = ids.indexOf(frame.id);
+    if (html && i >= 0 && ids.length > 1) return `${nav('prev', i + 1)} of ${nav('next', ids.length)} waiting`;
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
@@ -1395,9 +1414,9 @@
    * наполняется страницей: смена счётчика не должна переписывать панель. На
    * телефоне клавиш нет — новый ответ берёт кнопка Refresh.
    */
-  function queueText(frame, phone = false) {
-    const w = waitingText(frame);
-    return [frame?.newer && (phone ? 'new answer' : 'new answer · ^R'), w && `[${w}]`].filter(Boolean).join(' ');
+  function queueText(frame, phone = false, html = false) {
+    const w = waitingText(frame, html);
+    return [frame?.newer && (phone ? 'new answer' : html ? nav('refresh', 'new answer · ^R') : 'new answer · ^R'), w && `[${w}]`].filter(Boolean).join(' ');
   }
 
   /** Секунды → местное HH:MM. */
@@ -1504,8 +1523,8 @@
     if (closed) head.push('<span class="ans-waiting ans-closed">closed</span>');
     const h = f.history && f.history.total > 1 ? f.history : null;
     if (h) {
-      const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'log' ? 'log' : ''];
-      head.push(`<span class="ans-waiting ans-history">${esc(about.filter(Boolean).join(' · '))}</span>`);
+      const about = [`${nav('older', h.index)} of ${nav('newer', h.total)}`, h.at ? clock(h.at) : '', h.kind === 'log' ? 'log' : ''];
+      head.push(`<span class="ans-waiting ans-history">${about.filter(Boolean).join(' · ')}</span>`);
     }
     // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
@@ -1641,7 +1660,7 @@
     return out.join('');
   }
 
-  return { answersArmed, allAnswered, canSnoozeFrame, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, compactBeforeRun, COPY_BUTTON, reasonText,
+  return { answersArmed, allAnswered, canSnoozeFrame, frameMenuActions, frameArgs, wantsUnread, pressBody, initialState, sendFocused, falseCallOf, ownAnswered, ownDraft, askRecord, asksFor, notesFor, restoreDraft, errorState, loadingState, nobodyState, keyOfEvent, zoomOfEvent, onKey, onClick, onResult, setReply, neighbour, endReasonText, render, markdown, blockText, compactPrompt, compactKey, compactNote, compactBeforeRun, COPY_BUTTON, reasonText,
     esc, clock, cleanText, bodyLines, OWN_ICON, SENDING, sendingText, NOTES_LIMIT, notesText, quoteText, quoteStart, findQuote, quotePlaces, annotateRefusal, draftKey, takesText, moveText,
     allowsOf, allowRefusal, allowAnswered, sendOf, mergeQuiet, forgetDone, queueText, stayEnter, updateOf, updateHtml };
 });

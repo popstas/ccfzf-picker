@@ -248,7 +248,8 @@ test('отправка ответа передаёт набор в onResult: п�
 
 function headPage(rows) {
   const ctx = {
-    window: { SessionGroups: { labelSessions: list => list.map(r => ({ ...r, label: r.label ?? r.title })) }, UiState: require('../frontend-src/ui-state.js') },
+    ...require('../frontend-src/session-glyph'), CONFIG: { sshHost: 'remote' },
+    window: { PickerAnswers: require('../frontend-src/picker-answers'), SessionGroups: { labelSessions: list => list.map(r => ({ ...r, label: r.label ?? r.title })) }, UiState: require('../frontend-src/ui-state.js') },
     uiToggles: {},
     lastState: { sessions: [] },
     bellMode: null,
@@ -276,8 +277,23 @@ test('шапка на телефоне: имя не кликается', () => {
   assert.ok(ctx.answersHeadHtml({ id: 's1' }).includes('<span class="label">sign-pdf</span>'));
 });
 
-test('шапка: сессии нет в списке — пусто, render рисует запасную', () => {
-  assert.strictEqual(headPage([]).answersHeadHtml({ id: 's9' }), '');
+test('без строки имя и кнопки берутся из кадра с учётом Columns', () => {
+  const ctx = headPage([]);
+  ctx.uiToggles = { showAnswerSeen: { answer: true }, showAnswerClose: { answer: true }, showId: { answer: true } };
+  const frame = { id: 's9999', name: '<head>', state: 'review' };
+  const html = ctx.answersHeadHtml(frame);
+  assert.match(html, /ans-name.*&lt;head&gt;.*review/);
+  assert.match(html, /class="sid">s999</);
+  assert.match(html, /data-key="w"/);
+  for (const extra of [{ closed: true }, { resumable: true }, { state: 'active' }]) {
+    const limited = ctx.answersHeadHtml({ ...frame, ...extra });
+    assert.match(limited, /data-key="q"/);
+    assert.doesNotMatch(limited, /data-key="w"/);
+  }
+  ctx.uiToggles.showAnswerSeen.answer = false;
+  assert.doesNotMatch(ctx.answersHeadHtml(frame), /data-key="q"/);
+  ctx.uiToggles.showAnswerClose.answer = false;
+  assert.doesNotMatch(ctx.answersHeadHtml(frame), /ans-action/);
   assert.strictEqual(headPage([{ id: 's1', label: 'x', state: 'idle' }]).answersHeadHtml({ id: null }), '');
 });
 

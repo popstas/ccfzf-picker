@@ -48,6 +48,10 @@ a Mac). Tabs on the left, the page on the right.
   start with the value `list` had when you upgraded), `last turn age`,
   `autopilot`, `letters`, `last letter`, `steps` and `step text` (on); it lives
   in `ui.json` next to `list`.
+  **Mark seen** (`showAnswerSeen`) and **Close session** (`showAnswerClose`)
+  each have just the `answer` checkbox. Both are on by default. Turn either off
+  to hide the eye or cross in the Answer header. These settings also apply
+  when the session has no row in the list.
   `steps` is the [steps of the task](interface.md#steps-of-the-task): the bar
   under a session (`list`) and the line with their names in Answer (`answer`),
   both on. `step text` (`showStepText`) is the

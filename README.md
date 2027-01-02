@@ -176,6 +176,12 @@ and a session opens in the terminal of your choice.
   saved (up to 50, marked `log`, read only).
   If the panel has no answer to show (no window, for example) and the agent is
   not working, `Ctrl+↑` starts from the last answer.
+  Click the left or right number in either header counter to go back or forward
+  through answers or waiting sessions. Click `new answer` to refresh. Right-click
+  the name or press `Ctrl+K` for the session menu. The eye marks the session seen
+  and the cross asks before closing it. Hide either in Settings → Columns → answer.
+  Even without a list row, the eye and **Mark seen** in the menu work like
+  `Q` and move to the next waiting session.
   When the session has moved on since it asked — it now declares that it waits for
   someone else (`claude-wt wait set --kind external`) — a note above the questions
   says since when, what for, and how its last reply begins; the questions stay and

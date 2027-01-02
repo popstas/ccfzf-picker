@@ -245,6 +245,8 @@
       showLastLetter: { list: true, statusline: false, answer: true },
       showSteps: { list: true, statusline: false, answer: true },
       showStepText: { list: true, statusline: false, answer: true },
+      showAnswerSeen: { answer: true },
+      showAnswerClose: { answer: true },
       showAutopilot: { list: true, statusline: false, answer: true },
       showTodo: { list: true, statusline: false },
       onlyWindow: { list: false, statusline: false },
@@ -1382,6 +1384,7 @@
         + `<td><select data-field="autopilotMark">${options}</select></td><td></td>`
         + answerCell('showAutopilot') + '</tr>';
     };
+    const actionRow = (key, label) => `<tr><td>${label}</td><td></td><td></td>${answerCell(key)}</tr>`;
     const th = (label, hint) => `<th title="${esc(hint)}">${esc(label)}</th>`;
     // hide dimmed windows — только на Windows, как и в статуслайне пикера
     // (`os` в TOGGLE_CHECKS): в другой системе панели задач нет, и строка
@@ -1405,7 +1408,9 @@
       + `<label>${esc(title)}</label><table class="axes"><tr><th>Column</th>`
       + (listHeadCell || th('list', AXIS_HINTS.list)) + th('statusline', AXIS_HINTS.statusline)
       + th('answer', AXIS_HINTS.answer)
-      + '</tr>' + keys.map(row).join('') + '</table></div>';
+      + '</tr>' + keys.map(row).join('')
+      + (keys === otherKeys ? actionRow('showAnswerSeen', 'Mark seen') + actionRow('showAnswerClose', 'Close session') : '')
+      + '</table></div>';
     return groupTable('Recommended', RECOMMENDED_KEYS.filter(here), recommendedHead)
       + groupTable('Other', otherKeys)
       + '<div class="field axes-group"><label>Filters</label><table class="axes">'

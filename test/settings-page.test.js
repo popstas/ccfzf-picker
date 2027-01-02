@@ -2095,3 +2095,12 @@ test('негодный пресет под автосохранением не �
   assert.ok(!calls.some(c => c.cmd === 'save_config'), 'save_config не должен был позваться');
   assert.match(status.textContent, /ask\.presets mine: effort/);
 });
+
+test('кнопки шапки по умолчанию включены только в Answer', () => {
+  const html = axesHtml();
+  for (const key of ['showAnswerSeen', 'showAnswerClose']) {
+    const row = rowOf(html, key);
+    assert.match(row, /data-axis="answer" data-key="\w+" checked/);
+    assert.doesNotMatch(row, /data-axis="(list|statusline)"/);
+  }
+});

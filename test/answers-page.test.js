@@ -45,7 +45,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     answersAsks: new Map(), answersAllowed: new Map(),
     keepDraft: () => {},
     answersDraft: null,
-    answersLastOpt: null,
+    answersLastOpt: null, answersCardEdit: null,
     answersBox: { focus: () => {} },
     answersPanel: { querySelector: () => null },
     shownQuestions: () => ctx.answersPanel,
@@ -59,7 +59,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     setTimeout: () => 0, clearTimeout: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'copyCode', 'answersClick', 'answersMouseDown', 'raiseNamed'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'copyCode', 'answerSessionAction', 'answersClick', 'answersMouseDown', 'raiseNamed'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, sent, invoked, notices };
 }
 
@@ -367,8 +367,16 @@ test('тик с той же разметкой не пишет панель за
   assert.strictEqual(writes, 2, 'сменилась шапка — панель переписывается');
   ctx.answersState = { frame: { id: 's1', waiting: [{ id: 's1' }, { id: 's2' }] } };
   ctx.renderAnswers();
-  assert.strictEqual(queue.textContent, '[1 of 2 waiting]');
+  assert.strictEqual(queue.innerHTML.replace(/<[^>]*>/g, ''), '[1 of 2 waiting]');
   assert.strictEqual(writes, 2, 'сменился счётчик — меняется только узел');
+  ctx.answersDraft = { key: 's1' };
+  ctx.answersBox = { value: 'draft' };
+  ctx.answersState.frame.newer = true;
+  ctx.renderAnswers();
+  assert.match(queue.innerHTML, /data-nav="refresh"/);
+  assert.equal(ctx.answersBox.value, 'draft');
+  assert.equal(writes, 2);
+  ctx.answersDraft = null;
 
   // Строка статуса — мимо сравнения разметки: подсказка без нового html доходит.
   const status = () => [ctx.ansStatus.textContent, ctx.ansStatus.hidden, ctx.message.style.display];
@@ -1264,4 +1272,95 @@ test('Shift+mousedown по варианту не тянет выделение',
   assert.strictEqual(prevented, 0);
   down(true);
   assert.strictEqual(prevented, 1);
+});
+
+test('клики шапки вызывают те же сочетания, что и клавиатура', () => {
+  const { ctx } = page(CHOICES);
+  vm.runInContext(sourceOf('pressAnswersKey'), ctx);
+  const keys = [];
+  ctx.answersKeydown = e => keys.push([e.code, !!e.ctrlKey, !!e.shiftKey]);
+  for (const nav of ['older', 'newer', 'prev', 'next', 'refresh']) ctx.answersClick(click('ans-nav', { nav }));
+  assert.deepEqual(keys, [['ArrowUp', true, false], ['ArrowDown', true, false],
+    ['Tab', false, true], ['Tab', false, false], ['KeyR', true, false]]);
+});
+
+test('меню Answer берёт сессию кадра при открытии и выполнении, левый клик показывает список', () => {
+  const { ctx, invoked } = page(CHOICES);
+  const row = { id: CHOICES.id, label: 'current' };
+  Object.assign(ctx, { rows: [{ id: 'other' }], active: 0, answersRow: id => id === row.id && row,
+    actionsFor: () => [{ id: 'info' }], rowKey: r => r.id, menuActive: 0, menuSubmenu: null,
+    renderMenu: data => Object.assign(ctx, { menuMainData: data, menuKey: data.key, menuActions: data.actions }),
+    closeMenu: () => { ctx.menuMainData = null; }, runAction: r => assert.equal(r.id, row.id) });
+  vm.runInContext(['openMenu', 'openAnswersMenu', 'runMenuAction'].map(sourceOf).join('\n'), ctx);
+  ctx.openAnswersMenu();
+  assert.equal(ctx.menuKey, row.id);
+  ctx.runMenuAction();
+  ctx.answersClick(click('ans-name'));
+  assert.deepEqual(invoked[0], ['open_list', { id: row.id }]);
+  assert.match(SESSIONS_HTML, /KeyK'[\s\S]{0,140}openAnswersMenu\(/);
+  assert.match(SESSIONS_HTML, /answersPanel.addEventListener\('contextmenu'[\s\S]{0,200}ans-name[\s\S]{0,150}openAnswersMenu\(/);
+});
+
+test('кнопки шапки вызывают q и w, отмена подтверждения исключает закрытие', () => {
+  const { ctx } = page(CHOICES);
+  const keys = [];
+  ctx.pressAnswersKey = k => keys.push(k);
+  ctx.confirm = () => false;
+  ctx.answersClick(click('ans-action', { key: 'q' }));
+  ctx.answersClick(click('ans-action', { key: 'w' }));
+  assert.deepEqual(keys, ['q']);
+  ctx.confirm = () => true;
+  ctx.answersClick(click('ans-action', { key: 'w' }));
+  assert.deepEqual(keys, ['q', 'w']);
+});
+
+test('действие пользователя close в меню Answer не закрывает сессию', () => {
+  const { ctx } = page(CHOICES);
+  const row = { id: CHOICES.id };
+  const action = { id: 'close' };
+  const calls = [];
+  Object.assign(ctx, { CONFIG: { actions: [action] }, menuActions: [action], menuActive: 0,
+    menuKey: row.id, menuMainData: { ...row, answers: true }, menuSubmenu: null,
+    closeMenu() {}, answersRow: () => row, runAction: (r, id) => calls.push([r, id]),
+    confirm: () => assert.fail('пользовательское действие не закрывает сессию') });
+  vm.runInContext(sourceOf('runMenuAction'), ctx);
+  ctx.runMenuAction();
+  assert.deepEqual(calls, [[row, 'close']]);
+});
+
+test('кнопки сессии при открытом ответе объясняют отказ до подтверждения', () => {
+  const { ctx, notices } = page({ ...CHOICES, kind: 'review' });
+  ctx.answersState.reply = { text: 'draft' };
+  ctx.confirm = () => assert.fail('поле открыто');
+  ctx.pressAnswersKey = () => assert.fail('поле открыто');
+  for (const key of ['w', 'q']) ctx.answersClick(click('ans-action', { key }));
+  assert.equal(notices.length, 2);
+  assert.equal(ctx.answersState.reply.text, 'draft');
+});
+
+test('меню без строки использует кадр, глаз отмечает его и переходит дальше', () => {
+  for (const extra of [{ closed: true }, { closed: true, closedUnread: true }, { state: 'review' }, { state: 'active' }]) {
+    const frame = { kind: 'review', id: 'current', name: 'test', waiting: [{ id: 'current' }, { id: 'next' }], ...extra };
+    const { ctx, notices } = page(frame);
+    const calls = [];
+    Object.assign(ctx, { rows: [{ id: 'other' }], active: 0, answersRow: () => undefined,
+      CONFIG: { sshHost: 'remote', actions: [] }, rowKey: row => row.id, menuSubmenu: null,
+      renderMenu: data => Object.assign(ctx, { menuMainData: data, menuKey: data.key, menuActions: data.actions }),
+      closeMenu: () => { ctx.menuMainData = null; },
+      pressAnswersKey: key => ctx.applyAnswers(PickerAnswers.onKey(ctx.answersState, key)),
+      seenFromAnswers: id => calls.push(id), goToNeighbour: (f, id, dir) => calls.push(PickerAnswers.neighbour(f, id, dir)) });
+    vm.runInContext(['openMenu', 'openAnswersMenu', 'runMenuAction'].map(sourceOf).join('\n'), ctx);
+    ctx.openAnswersMenu();
+    assert.equal(ctx.menuKey, frame.id);
+    const ids = ctx.menuActions.map(a => a.id);
+    assert.equal(ids.includes('close'), !frame.closed && frame.state !== 'active');
+    assert.equal(ids.includes('show'), !frame.closed);
+    assert.equal(ids.includes('snooze'), !frame.closed || !!frame.closedUnread);
+    ctx.menuActive = ids.indexOf('seen');
+    ctx.runMenuAction();
+    assert.deepEqual(calls, ['current', 'next']);
+    ctx.answersState.frame = {};
+    ctx.openAnswersMenu();
+    assert.match(notices.at(-1), /No session actions/);
+  }
 });
