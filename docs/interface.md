@@ -1093,7 +1093,9 @@ still work.
   text), press `Alt+Q` and type what to change, for example `shorter`. The
   selected words are already in the field as `> ` lines, with the cursor under
   them. Select more of the same card and press `Alt+Q` again to add another quote
-  with its own comment; what you typed stays. A field that holds only quotes is
+  with its own comment; what you typed stays, and while the field is open a double
+  click in that card selects a word instead of opening the editor. A field that
+  holds only quotes is
   not sent: the bottom line asks for an instruction. A fork of the session
   rewrites the message (`claude-wt session rewrite-message`, Claude Code only);
   `undo` takes one step back. The instruction is not a comment to the agent.

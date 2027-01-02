@@ -6604,7 +6604,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   function cardDblClick(e) {
     const el = e.target.closest('.ans-mtext') && e.target.closest('.ans-mcard');
-    if (el && !answersCardEdit) cardAct('edit', Number(el.dataset.block));
+    if (!el || answersCardEdit) return;
+    const block = Number(el.dataset.block);
+    // При открытом указании двойной клик выделяет слово под цитату: правка снесла бы набранное.
+    if (answersDraft?.rewrite?.card.block !== block) cardAct('edit', block);
   }
 
   /** Кнопка карточки блока `block`: `mark`, `edit`, `undo`, `check`. */
@@ -6666,6 +6669,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
       e.preventDefault();
       if (e.repeat || sendingThis()) return true;
       closeDraft(true);
+      // Закрытая правка вернула тексту карточки его высоту, а на экране ещё прежний текст: поле
+      // встало бы поверх низа карточки.
+      render();
       const frame = answersState.frame;
       const card = cardsNow(frame)[target.block];
       if (card?.state !== 'idle') return true;
@@ -6676,6 +6682,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       openDraft({ key, clarify: true, quote: target.quote, rewrite: { key, card: { ...card, original: originalOf(frame, card) } } }, anchor, cited);
       growBox();
       answersBox.scrollTop = answersBox.scrollHeight;
+      answersBox.scrollIntoView({ block: 'nearest' });
       render();
       return true;
     }
@@ -7489,7 +7496,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!answersDraft) return;
     const { key, note } = answersDraft;
     if (save && !answersDraft.clarify && (answersBox.value.trim() || note)) answersNotes.set(key, withOpenNote(answersNotes.get(key) || []));
-    if (answersDraft.rewrite) answersBox.style.height = '';
+    if (answersDraft.rewrite) {
+      answersBox.style.height = '';
+      if (answersState?.hint) answersState = { ...answersState, hint: '' };
+    }
     answersDraft = null;
     answersBox.value = '';
     answersBox.hidden = true;
@@ -7502,13 +7512,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
   function finishDraft(send) {
     const { q, clarify, quote, at, rewrite } = answersDraft;
     const text = answersBox.value.trim();
-    if (rewrite) {
-      const bare = send && window.PickerMessages.onlyQuotes(text);
-      answersState = { ...answersState, hint: bare ? 'type an instruction under the quote' : '' };
-      if (bare) {
-        render();
-        return;
-      }
+    if (rewrite && send && window.PickerMessages.onlyQuotes(text)) {
+      answersState = { ...answersState, hint: 'type an instruction under the quote' };
+      render();
+      return;
     }
     // Сохранённый свой ответ уводит к неотвеченному; пустой (удаление) и Esc — нет.
     const answered = send && q !== undefined && !clarify && text;
@@ -7526,7 +7533,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (e.isComposing) return true;
     if (suggestKeydown(e, noteField)) return true;
     const { matchesHotkey, parseAnnotateKey } = window.ActionHotkey;
-    if (answersDraft.rewrite && matchesHotkey(e, parseAnnotateKey(CONFIG.annotateKey)) && quoteMore(e)) return true;
+    if (answersDraft.rewrite && matchesHotkey(e, parseAnnotateKey(CONFIG.annotateKey))) {
+      if (quoteMore(e)) return true;
+      // Выделения нет: фокус в поле, как прежде, но без «œ» от Option+Q на маке.
+      e.preventDefault();
+    }
     // `Ctrl+Enter` — отправка, а Enter здесь только сохраняет.
     if (window.PickerAnswers.stayEnter(e)) { e.preventDefault(); return true; }
     if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {

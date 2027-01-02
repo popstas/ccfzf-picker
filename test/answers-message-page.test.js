@@ -310,6 +310,63 @@ test('поле указания растёт под цитаты и после �
   assert.strictEqual(t.ctx.answersBox.style.height, '', 'комментариям поле прежнее');
 });
 
+test('двойной клик по слову своей карточки поле указания не сносит', () => {
+  const t = page();
+  selectIn(t, 'He');
+  altQ(t);
+  t.ctx.answersBox.value += 'короче';
+  const card = node('ans-mcard', { block: '0' });
+  const text = { closest: sel => (sel === '.ans-mtext' ? text : sel === '.ans-mcard' ? card : null) };
+  t.ctx.cardDblClick({ target: text });
+  assert.strictEqual(t.ctx.answersCardEdit, null);
+  assert.strictEqual(t.ctx.answersBox.value, '> He\nкороче');
+});
+
+test('из поля правки указание встаёт под уже перерисованную карточку', () => {
+  const t = page();
+  t.act('edit');
+  const order = [];
+  t.ctx.render = () => order.push('render');
+  t.ctx.answersBody.querySelector = () => { order.push('anchor'); return node('ans-mcard'); };
+  altQ(t);
+  assert.deepStrictEqual(order.slice(-3), ['render', 'anchor', 'render']);
+});
+
+test('Alt+Q в поле указания символ не печатает и без выделения', () => {
+  const t = page();
+  selectIn(t, '');
+  altQ(t);
+  const e = key('KeyQ', 'œ', { altKey: true });
+  t.ctx.answersKeydown(e);
+  assert.strictEqual(e.prevented, true);
+});
+
+test('выросшее под цитату поле видно целиком', () => {
+  const t = page();
+  const seen = [];
+  Object.assign(t.ctx.answersBox, { scrollHeight: 120, clientHeight: 60, offsetHeight: 62 });
+  t.ctx.answersBox.scrollIntoView = () => seen.push(t.ctx.answersBox.style.height);
+  selectIn(t, 'Hell');
+  altQ(t);
+  assert.strictEqual(seen.at(-1), '122px');
+});
+
+test('подсказка о пустом указании уходит вместе с полем', () => {
+  for (const close of [t => t.act('edit'), t => t.act('undo')]) {
+    const t = page();
+    t.act('edit');
+    type(t, 'Hello!');
+    t.press('Enter', 'Enter');
+    selectIn(t, 'Hell');
+    altQ(t);
+    t.press('Enter', 'Enter');
+    assert.ok(t.ctx.answersState.hint);
+    t.ctx.answersBody.querySelector = () => node('ans-mcard');
+    close(t);
+    assert.deepStrictEqual([t.ctx.answersDraft, t.ctx.answersState.hint], [null, '']);
+  }
+});
+
 test('Esc в поле с одними цитатами закрывает его', () => {
   const t = page();
   selectIn(t, 'Hell');
