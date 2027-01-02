@@ -45,7 +45,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     answersAsks: new Map(), answersAllowed: new Map(),
     keepDraft: () => {},
     answersDraft: null,
-    answersLastOpt: null,
+    answersLastOpt: null, answersCardEdit: null,
     answersBox: { focus: () => {} },
     answersPanel: { querySelector: () => null },
     shownQuestions: () => ctx.answersPanel,
@@ -59,7 +59,7 @@ function page(frame, selection = '', invokeImpl = async () => {}) {
     setTimeout: () => 0, clearTimeout: () => {},
   };
   vm.createContext(ctx);
-  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'copyCode', 'answersClick', 'answersMouseDown', 'raiseNamed'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
+  vm.runInContext(['notesNow', 'sendingThis', 'dropNote', 'applyAnswers', 'copyCode', 'answerSessionAction', 'answersClick', 'answersMouseDown', 'raiseNamed'].map(sourceOf).join('\n'), ctx, { filename: 'sessions.html' });
   return { ctx, sent, invoked, notices };
 }
 
@@ -1312,4 +1312,28 @@ test('кнопки шапки вызывают q и w, отмена подтве
   ctx.confirm = () => true;
   ctx.answersClick(click('ans-action', { key: 'w' }));
   assert.deepEqual(keys, ['q', 'w']);
+});
+
+test('действие пользователя close в меню Answer не закрывает сессию', () => {
+  const { ctx } = page(CHOICES);
+  const row = { id: CHOICES.id };
+  const action = { id: 'close' };
+  const calls = [];
+  Object.assign(ctx, { CONFIG: { actions: [action] }, menuActions: [action], menuActive: 0,
+    menuKey: row.id, menuMainData: { ...row, answers: true }, menuSubmenu: null,
+    closeMenu() {}, answersRow: () => row, runAction: (r, id) => calls.push([r, id]),
+    confirm: () => assert.fail('пользовательское действие не закрывает сессию') });
+  vm.runInContext(sourceOf('runMenuAction'), ctx);
+  ctx.runMenuAction();
+  assert.deepEqual(calls, [[row, 'close']]);
+});
+
+test('кнопки сессии при открытом ответе объясняют отказ до подтверждения', () => {
+  const { ctx, notices } = page({ ...CHOICES, kind: 'review' });
+  ctx.answersState.reply = { text: 'draft' };
+  ctx.confirm = () => assert.fail('поле открыто');
+  ctx.pressAnswersKey = () => assert.fail('поле открыто');
+  for (const key of ['w', 'q']) ctx.answersClick(click('ans-action', { key }));
+  assert.equal(notices.length, 2);
+  assert.equal(ctx.answersState.reply.text, 'draft');
 });

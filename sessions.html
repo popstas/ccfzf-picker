@@ -8138,6 +8138,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (typeof cardClick === 'function' && cardClick(e)) return;
     const el = e.target.closest('.ans-action, .ans-nav, .ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    if (el?.classList.contains('ans-action')) {
+      if (!second) answerSessionAction(el.dataset.key);
+      return;
+    }
     // Shift по варианту с буквой — метка (в диалоге букв нет, там всё по-прежнему).
     // Выделения он не тянет (mousedown погашен), и прежнее выделенное клику не помеха.
     const mark = e.shiftKey && !!el?.classList.contains('ans-opt') && !!el.dataset.letter;
@@ -8184,11 +8188,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Диалог первым кликом отправляет, второй ему не нужен.
     if (second && !(opt && frame.kind === 'choices' && prev && !prev.sent
       && prev.id === frame.id && prev.version === frame.version && prev.key === key)) return;
-    if (el.classList.contains('ans-action')) {
-      if (el.dataset.key === 'w' && !confirm(`Close session ${frame.name || frame.id}?`)) return;
-      pressAnswersKey(el.dataset.key);
-      return;
-    }
     if (el.classList.contains('ans-nav')) {
       if (String(window.getSelection())) return;
       const { nav } = el.dataset;
@@ -10016,6 +10015,17 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return actions;
   }
 
+  // В поле q и w — текст. Не просить подтверждения, если клавиша не сработает.
+  function answerSessionAction(key) {
+    if (answersDraft || answersState.reply || answersCardEdit) {
+      showNotice('Finish editing before using session actions');
+      return;
+    }
+    const frame = answersState.frame;
+    if (key === 'w' && !confirm(`Close session ${frame.name || frame.id}?`)) return;
+    pressAnswersKey(key);
+  }
+
   function openAnswersMenu() {
     const frame = answersState?.frame;
     const row = frame?.id && answersRow(frame.id);
@@ -10764,8 +10774,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     closeMenu();
     if (target) {
       if (answersState?.frame?.id !== target.id) return;
-      if (actionId === 'close') {
-        if (confirm(`Close session ${target.label}?`)) pressAnswersKey('w');
+      if (actionId === 'close' && !CONFIG.actions.some(a => a.id === actionId)) {
+        answerSessionAction('w');
       } else runAction(answersRow(target.id), actionId);
       return;
     }
