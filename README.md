@@ -176,6 +176,8 @@ and a session opens in the terminal of your choice.
   saved (up to 50, marked `log`, read only).
   If the panel has no answer to show (no window, for example) and the agent is
   not working, `Ctrl+↑` starts from the last answer.
+  Only the answer scrolls. The eye and cross stay at the right edge of the
+  header, after both counters. A log entry shows `log` before its number.
   Click the left or right number in either header counter to go back or forward
   through answers or waiting sessions. Click `new answer` to refresh. Right-click
   the name or press `Ctrl+K` for the session menu. The eye marks the session seen

@@ -913,6 +913,10 @@ opens its row in the list — and Answer stays open on it: with pin off it is
 pinned until closed, so the raised window ends up on top. If the window cannot
 be raised, the panel says why and the pin goes back.
 
+The scrollbar starts below the Answer header. The eye and cross stay at the
+right edge after both counters, even when a scrollbar appears. Log entries
+show `log` before the history counter, as in `log · 6 of 6 · 11:11`.
+
 In the Answer header, click the first number in `10 of 11` for an older answer
 and the second for a newer one. In `[1 of 2 waiting]` the numbers go to the
 previous and next waiting sessions (`Shift+Tab` and `Tab`). Click `new answer`
