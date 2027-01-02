@@ -367,6 +367,13 @@ test('метка: незнакомый ключ, повтор, кривое зн
   }
 });
 
+test('метка: значения за пределом, который принимает lookup, — bad block: иначе отказ на весь список', () => {
+  assert.deepStrictEqual(paramsOfBlock('to=-1234567890123456789 reply=2147483647'), { to: '-1234567890123456789', reply: 2147483647 });
+  for (const tag of ['to=12345678901234567890', 'to=-12345678901234567890', 'reply=2147483648']) {
+    assert.match(paramsOfBlock(tag).error || '', /^bad block: bad /, tag);
+  }
+});
+
 test('source: у блока без параметров хеш прежний, другой to или reply — другой', () => {
   const source = tag => M.messagesOf(review(`Черновик:\n\n${tagged(tag)}\n\n**1.** Отправить? (ок)\n- a) Да`))[0].source;
   // Значение снято с master до появления параметров: отправленные карточки остаются `sent`.

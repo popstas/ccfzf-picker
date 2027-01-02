@@ -51,9 +51,15 @@
     }).join('');
   }
 
-  /** Адрес в `to=`: логин, ссылка на него или числовой id. Имя не принимается: тёзки. */
-  const ADDRESS = /^(@|(https:\/\/)?t\.me\/)[A-Za-z][A-Za-z0-9_]{2,31}$|^-?[1-9]\d*$/;
+  /**
+   * Адрес в `to=`: логин, ссылка на него или числовой id. Имя не принимается:
+   * тёзки. Пределы — как у `messages lookup`: один кривой пункт он отвергает
+   * вместе со всем списком, и погасли бы все карточки.
+   */
+  const ADDRESS = /^(@|(https:\/\/)?t\.me\/)[A-Za-z][A-Za-z0-9_]{2,31}$|^-?[1-9]\d{0,18}$/;
   const ID = /^[1-9]\d*$/;
+  /** Id сообщения в Telegram — int32. */
+  const REPLY_MAX = 2147483647;
 
   /**
    * Параметры метки блока `message to=… reply=… topic=…`: без них — `{}`. Всё
@@ -65,7 +71,8 @@
       const [, name, value] = word.match(/^([^=]*)=?(.*)$/);
       if (!['to', 'reply', 'topic'].includes(name)) return { error: `bad block: unknown parameter "${name}"` };
       if (Object.hasOwn(params, name)) return { error: `bad block: "${name}" is repeated` };
-      if (name === 'to' ? !ADDRESS.test(value) : !(ID.test(value) && Number.isSafeInteger(Number(value)))) {
+      const max = name === 'reply' ? REPLY_MAX : Number.MAX_SAFE_INTEGER;
+      if (name === 'to' ? !ADDRESS.test(value) : !(ID.test(value) && Number(value) <= max)) {
         return { error: `bad block: bad ${name} "${value}"` };
       }
       params[name] = name === 'to' ? value : Number(value);
