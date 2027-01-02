@@ -564,3 +564,15 @@ test('вид списка на телефоне: умолчание, мусор 
   assert.deepStrictEqual(phone({ phone: { group: 'x', title: 'no' } }), { group: 'status', title: true });
   assert.deepStrictEqual(phone({ phone: { group: 'machine', title: false } }), { group: 'machine', title: false });
 });
+
+test('обе кнопки Answer по умолчанию включены и выключаются независимо', () => {
+  for (const key of ['showAnswerSeen', 'showAnswerClose']) {
+    const other = key === 'showAnswerSeen' ? 'showAnswerClose' : 'showAnswerSeen';
+    const defaults = { toggles: { [key]: { answer: true }, [other]: { answer: true } } };
+    const ui = normalizeUiState({ toggles: { [key]: { answer: false } } }, defaults);
+    assert.deepEqual(ui.toggles[key], { answer: false });
+    const axes = UiState.answerColumns(ui.toggles);
+    assert.equal(axes[key], false);
+    assert.equal(axes[other], true);
+  }
+});

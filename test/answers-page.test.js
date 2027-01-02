@@ -369,6 +369,14 @@ test('тик с той же разметкой не пишет панель за
   ctx.renderAnswers();
   assert.strictEqual(queue.innerHTML.replace(/<[^>]*>/g, ''), '[1 of 2 waiting]');
   assert.strictEqual(writes, 2, 'сменился счётчик — меняется только узел');
+  ctx.answersDraft = { key: 's1' };
+  ctx.answersBox = { value: 'draft' };
+  ctx.answersState.frame.newer = true;
+  ctx.renderAnswers();
+  assert.match(queue.innerHTML, /data-nav="refresh"/);
+  assert.equal(ctx.answersBox.value, 'draft');
+  assert.equal(writes, 2);
+  ctx.answersDraft = null;
 
   // Строка статуса — мимо сравнения разметки: подсказка без нового html доходит.
   const status = () => [ctx.ansStatus.textContent, ctx.ansStatus.hidden, ctx.message.style.display];
@@ -1274,4 +1282,34 @@ test('клики шапки вызывают те же сочетания, чт�
   for (const nav of ['older', 'newer', 'prev', 'next', 'refresh']) ctx.answersClick(click('ans-nav', { nav }));
   assert.deepEqual(keys, [['ArrowUp', true, false], ['ArrowDown', true, false],
     ['Tab', false, true], ['Tab', false, false], ['KeyR', true, false]]);
+});
+
+test('меню Answer берёт сессию кадра при открытии и выполнении, левый клик показывает список', () => {
+  const { ctx, invoked } = page(CHOICES);
+  const row = { id: CHOICES.id, label: 'current' };
+  Object.assign(ctx, { rows: [{ id: 'other' }], active: 0, answersRow: id => id === row.id && row,
+    actionsFor: () => [{ id: 'info' }], rowKey: r => r.id, menuActive: 0, menuSubmenu: null,
+    renderMenu: data => Object.assign(ctx, { menuMainData: data, menuKey: data.key, menuActions: data.actions }),
+    closeMenu: () => { ctx.menuMainData = null; }, runAction: r => assert.equal(r.id, row.id) });
+  vm.runInContext(['openMenu', 'openAnswersMenu', 'runMenuAction'].map(sourceOf).join('\n'), ctx);
+  ctx.openAnswersMenu();
+  assert.equal(ctx.menuKey, row.id);
+  ctx.runMenuAction();
+  ctx.answersClick(click('ans-name'));
+  assert.deepEqual(invoked[0], ['open_list', { id: row.id }]);
+  assert.match(SESSIONS_HTML, /KeyK'[\s\S]{0,140}openAnswersMenu\(/);
+  assert.match(SESSIONS_HTML, /answersPanel.addEventListener\('contextmenu'[\s\S]{0,200}ans-name[\s\S]{0,150}openAnswersMenu\(/);
+});
+
+test('кнопки шапки вызывают q и w, отмена подтверждения исключает закрытие', () => {
+  const { ctx } = page(CHOICES);
+  const keys = [];
+  ctx.pressAnswersKey = k => keys.push(k);
+  ctx.confirm = () => false;
+  ctx.answersClick(click('ans-action', { key: 'q' }));
+  ctx.answersClick(click('ans-action', { key: 'w' }));
+  assert.deepEqual(keys, ['q']);
+  ctx.confirm = () => true;
+  ctx.answersClick(click('ans-action', { key: 'w' }));
+  assert.deepEqual(keys, ['q', 'w']);
 });

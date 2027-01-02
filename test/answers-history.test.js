@@ -177,7 +177,7 @@ test('шапка и строка клавиш при total > 1', () => {
 test('один пункт или менеджер без истории — шапка и клавиши прежние', () => {
   for (const h of [history({ total: 1, index: 1 }), null, undefined]) {
     const html = A.render(state({ history: h }));
-    assert.ok(!html.includes('answer 1 of') && !html.includes('Ctrl+↑'), String(h && h.total));
+    assert.ok(!html.includes('ans-history') && !html.includes('Ctrl+↑'), String(h && h.total));
   }
 });
 

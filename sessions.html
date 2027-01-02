@@ -54,6 +54,8 @@
         #answers .ans-row .meta { font-weight: normal; }
         #answers .ans-row .text { flex: 1 1 auto; }
         #answers .ans-nav, #answers .ans-name { cursor: pointer; }
+        #answers .ans-action { flex: none; display: flex; padding: 2px; cursor: pointer; border: none; background: none; color: var(--fg-dim); }
+        #answers .ans-action:hover { color: var(--fg-strong); }
         #answers .ans-name:hover { text-decoration: underline; }
         /* Кружки детей берут только остаток строки (`flex-basis: 0`): имя
            ужимается позже них. Минимум — под «+N». */
@@ -2273,6 +2275,8 @@
     // заводили. В статуслайн не вынесена — место внизу кончилось.
     showPrompts: { list: true, statusline: false, answer: 'list' },
     showAge: { list: true, statusline: false, answer: true },
+    showAnswerSeen: { answer: true },
+    showAnswerClose: { answer: true },
     // Только ось answer: вид значка в списке решает `autopilotMark`, галки в
     // статуслайне у него нет.
     showAutopilot: { list: true, statusline: false, answer: true },
@@ -7776,11 +7780,18 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const axes = window.UiState.answerColumns(uiToggles);
     const name = sessionNameHtml(
       axes.showAutopilot === false ? { ...row, hideAutopilotMark: true } : row, 0, '', '', '', false);
-    const shown = globalThis.document?.body?.classList?.contains('phone') ? name
+    const phone = globalThis.document?.body?.classList?.contains('phone');
+    const action = (key, title, icon) => `<button type="button" class="ans-action" data-key="${key}" title="${title}" aria-label="${title}">`
+      + `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">${icon}</svg></button>`;
+    const seen = !phone && axes.showAnswerSeen ? action('q', 'Mark seen (Q)',
+      '<path d="M1 8Q8 -2 15 8Q8 18 1 8Z"/><circle cx="8" cy="8" r="2"/>') : '';
+    const close = !phone && axes.showAnswerClose && !frame.closed && !frame.resumable
+      ? action('w', 'Close session (W)', '<path d="M3 3L13 13M13 3L3 13"/>') : '';
+    const shown = phone ? name
       : name.replace('<span class="label">', '<span class="label ans-name" title="Show in the list">');
     return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${shown}`
       + '<span class="ans-kids" hidden><span class="child-dots"></span><span class="child-more"></span></span>'
-      + '</div></div><div class="meta"></div>';
+      + '</div></div><div class="meta"></div>' + seen + close;
   }
 
   /** Кружки живых потомков сессии для шапки; закрытые лежат в истории списка. */
@@ -8126,7 +8137,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (typeof cardClick === 'function' && cardClick(e)) return;
-    const el = e.target.closest('.ans-nav, .ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    const el = e.target.closest('.ans-action, .ans-nav, .ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     // Shift по варианту с буквой — метка (в диалоге букв нет, там всё по-прежнему).
     // Выделения он не тянет (mousedown погашен), и прежнее выделенное клику не помеха.
     const mark = e.shiftKey && !!el?.classList.contains('ans-opt') && !!el.dataset.letter;
@@ -8173,6 +8184,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Диалог первым кликом отправляет, второй ему не нужен.
     if (second && !(opt && frame.kind === 'choices' && prev && !prev.sent
       && prev.id === frame.id && prev.version === frame.version && prev.key === key)) return;
+    if (el.classList.contains('ans-action')) {
+      if (el.dataset.key === 'w' && !confirm(`Close session ${frame.name || frame.id}?`)) return;
+      pressAnswersKey(el.dataset.key);
+      return;
+    }
     if (el.classList.contains('ans-nav')) {
       if (String(window.getSelection())) return;
       const { nav } = el.dataset;
@@ -10000,8 +10016,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return actions;
   }
 
-  function openMenu() {
-    const session = rows[active];
+  function openAnswersMenu() {
+    const frame = answersState?.frame;
+    const row = frame?.id && answersRow(frame.id);
+    if (row) openMenu({ ...row, label: row.label || frame.name || row.title || row.id }, true);
+  }
+
+  function openMenu(session = rows[active], answers = false) {
     if (!session) return;
     // У заголовка секции нет ни id, ни имени: меню на нём вышло бы озаглавленным
     // словом «undefined» и без единого работающего пункта. Его действие одно —
@@ -10018,6 +10039,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     globalThis.used?.('menu.open');
     renderMenu({
       key: rowKey(session),
+      answers,
+      closed: answers && Boolean(answersState.frame.closed || answersState.frame.resumable),
       id: session.id,
       label: session.label,
       cwd: session.cwd,
@@ -10737,7 +10760,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     const key = menuKey;
     const actionId = action.id;
+    const target = menuMainData?.answers ? menuMainData : null;
     closeMenu();
+    if (target) {
+      if (answersState?.frame?.id !== target.id) return;
+      if (actionId === 'close') {
+        if (confirm(`Close session ${target.label}?`)) pressAnswersKey('w');
+      } else runAction(answersRow(target.id), actionId);
+      return;
+    }
     // По ключу карточки, а не по индексу active и не по голому id: список
     // перерисовывается раз в секунду, пока меню открыто, render() пересобирает
     // rows в порядке текущей сортировки, и active остаётся числом — строка под
@@ -11921,7 +11952,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const plainCtrl = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
     if (plainCtrl && e.code === 'KeyK') {
       e.preventDefault();
-      openMenu();
+      if (answersState && shownModeAndQuery().mode === 'answers') openAnswersMenu();
+      else openMenu();
       return;
     }
     // Окна ask и answers списка не показывают: его префиксы и раскладка не их.
@@ -12157,6 +12189,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
   answersMedit.addEventListener('blur', cardBlurred);
   answersPanel.addEventListener('mousedown', answersMouseDown);
   answersPanel.addEventListener('click', answersClick);
+  answersPanel.addEventListener('contextmenu', e => {
+    if (!e.target.closest('.ans-name')) return;
+    e.preventDefault();
+    openAnswersMenu();
+  });
   // Наведение на путь готовит скрытое окно View, и клик только показывает файл.
   // Подходит ли файл, решает Rust; движение внутри той же ссылки не в счёт.
   answersPanel.addEventListener('pointerover', (e) => {

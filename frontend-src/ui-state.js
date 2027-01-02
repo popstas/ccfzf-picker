@@ -57,6 +57,10 @@
     const src = typeof saved === 'boolean' ? { list: saved }
       : saved && typeof saved === 'object' ? saved : {};
     const pick = (value, other) => (typeof value === 'boolean' ? value : other);
+    // Кнопки шапки не имеют галок списка и статуслайна.
+    if (fallback?.answer !== undefined && fallback.list === undefined && fallback.statusline === undefined) {
+      return { answer: pick(src.answer, def.answer) };
+    }
     const out = { list: pick(src.list, def.list), statusline: pick(src.statusline, def.statusline) };
     // Ось `answer` (шапка Answer) есть только у ключей, у чьего умолчания она
     // названа; `'list'` в умолчании — «как list из файла», чтобы у прежнего

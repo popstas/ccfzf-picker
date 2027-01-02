@@ -912,9 +912,20 @@ line says `Session is not in the list`. Not on the phone.
 opens its row in the list — and Answer stays open on it: with pin off it is
 pinned until closed, so the raised window ends up on top. If the window cannot
 be raised, the panel says why and the pin goes back.
+
+In the Answer header, click the first number in `10 of 11` for an older answer
+and the second for a newer one. In `[1 of 2 waiting]` the numbers go to the
+previous and next waiting sessions (`Shift+Tab` and `Tab`). Click `new answer`
+to refresh (`Ctrl+R`).
+
+For a session in the list, click its name to show it there or right-click it
+to open its menu (`Ctrl+K`). The eye marks it seen (`Q`). The cross asks for
+confirmation before closing it (`W`) and is hidden for closed sessions.
+Settings → Columns → answer lets you hide either button.
+
 `Ctrl+↑` / `Ctrl+↓` page through the session's recent significant answers —
 questions and the summaries the agent marked — and the header then says
-`answer 2 of 3 · 00:19`. The mode opens on the
+`2 of 3 · 00:19`. The mode opens on the
 newest unanswered one if there is any. Unanswered questions can be answered from
 an older message too; answered or superseded ones are read only, and the panel
 says why. Picks and typed text stay with their own message.
@@ -922,7 +933,7 @@ says why. Picks and typed text stay with their own message.
 For a Claude Code session the first `Ctrl+↑` also reads the session log
 (`ccfzf --answers`, up to 50 earlier answers; turns that only went to wait for
 something are skipped), so the answers the picker never saved are in the same
-row: `answer 7 of 23 · 19:04 · log`. The answer of the last turn is in that row
+row: `7 of 23 · 19:04 · log`. The answer of the last turn is in that row
 only when the live panel has none (no window, nothing to answer) and the agent
 is neither working nor waiting on a dialog. Such an answer is read only
 (`read only: from the session log`). The list is read again for another session,
