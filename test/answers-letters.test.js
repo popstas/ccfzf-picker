@@ -80,6 +80,7 @@ function page(axes = {}) {
     answersHeadHtml: () => '<span class="label">price-import</span>',
     answersSessionOf: () => null,
     hasLog: () => false,
+    answersRoot: { style: {}, prepend() {}, querySelector: () => null },
     answersPanel: { style: {} }, list: { style: {} }, message: { style: {} }, notice: '',
     ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} },
     answersAsks: new Map(), answersAllowed: new Map(), obsidianVaults: [],

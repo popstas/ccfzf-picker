@@ -1510,7 +1510,7 @@
    * запасная: имя и состояние из кадра.
    * `taskHtml` — задача сессии своей строкой под шапкой, тоже готовая.
    */
-  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, taskHtml = '', statusHtml = '', statusKey = false, askLast = false, compacted = () => '', messageCard = null } = {}) {
+  function render(state, nowMs = Date.now(), { notes: all = [], noteKey = '', headHtml = '', actionsHtml = '', pathOf, sessionOf, vault, asks = [], canClarify = false, dimAnswered = false, allowed = () => '', logKeys = false, taskHtml = '', statusHtml = '', statusKey = false, askLast = false, compacted = () => '', messageCard = null } = {}) {
     const f = state.frame || {};
     const notes = notesFor(all, f);
     const head = [];
@@ -1523,12 +1523,12 @@
     if (closed) head.push('<span class="ans-waiting ans-closed">closed</span>');
     const h = f.history && f.history.total > 1 ? f.history : null;
     if (h) {
-      const about = [`${nav('older', h.index)} of ${nav('newer', h.total)}`, h.at ? clock(h.at) : '', h.kind === 'log' ? 'log' : ''];
+      const about = [h.kind === 'log' ? 'log' : '', `${nav('older', h.index)} of ${nav('newer', h.total)}`, h.at ? clock(h.at) : ''];
       head.push(`<span class="ans-waiting ans-history">${about.filter(Boolean).join(' · ')}</span>`);
     }
     // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';
-    head.push('<span class="ans-waiting ans-queue"></span>');
+    head.push('<span class="ans-waiting ans-queue"></span>', actionsHtml);
     // `.ans-steps`, `.ans-step-text` (шаги задачи) и `.ans-letters` (переписка) наполняет страница мимо
     // этой разметки, иначе отметка шага или новое письмо переписывали бы панель
     // вместе с набранным.

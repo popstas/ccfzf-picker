@@ -62,6 +62,7 @@ function page() {
     toggles: { showContext: true, showCache: true, showPrompts: true },
     CONFIG: {},
     answersSessionOf: () => null,
+    answersRoot: { style: {}, prepend() {}, querySelector: sel => sel === '.ans-head' ? null : ctx.answersBody.querySelector(sel) },
     answersPanel: { style: {} },
     list: { style: {} },
     message: { style: {} },
@@ -289,7 +290,7 @@ test('не влезшие кружки уходят под «+N» и в шапк
     get scrollWidth() { return 40 * dots.filter(d => !d.hidden).length; },
     querySelectorAll: () => dots,
   };
-  const ctx = { list: { querySelectorAll: () => [] }, answersBody: { querySelectorAll: () => [box] } };
+  const ctx = { list: { querySelectorAll: () => [] }, answersRoot: { querySelectorAll: () => [box] } };
   vm.createContext(ctx);
   vm.runInContext(sourceOf('fitChildStrips'), ctx);
   ctx.fitChildStrips();

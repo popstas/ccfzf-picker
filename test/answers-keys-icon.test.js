@@ -88,10 +88,10 @@ test('пустая шапка .ans-head: в nobody is waiting внутри то�
 });
 
 test('CSS: пустая .ans-head и пустая .ans-keys скрыты, ? закреплён вверху справа с отступом', () => {
-  assert.match(SESSIONS_HTML, /#answers \{[^}]*--ans-pad: 14px;[^}]*--ans-pad-r: 40px;[^}]*padding: 0 var\(--ans-pad-r\) 8px var\(--ans-pad\);/);
-  assert.match(SESSIONS_HTML, /#answers \.ans-head \{[^}]*margin: 0 calc\(-1 \* var\(--ans-pad-r\)\) 8px calc\(-1 \* var\(--ans-pad\)\);/);
+  assert.match(SESSIONS_HTML, /#answers-scroll \{[^}]*position: relative;[^}]*overflow-y: auto;/);
+  assert.match(SESSIONS_HTML, /#answers \.ans-head \{ flex: none;/);
   assert.match(SESSIONS_HTML, /#answers \.ans-head:not\(:has\(> :not\(\.ans-queue:empty\)\)\) \{ display: none; \}/);
-  assert.match(SESSIONS_HTML, /#answers \.ans-help \{[^}]*position: sticky;[^}]*top: calc\(var\(--ans-head-h, 0px\) \+ 8px\);[^}]*height: 0;[^}]*overflow: visible;[^}]*margin-right: calc\(var\(--ans-pad\) - var\(--ans-pad-r\)\);[^}]*pointer-events: none;/);
+  assert.match(SESSIONS_HTML, /#answers \.ans-help \{[^}]*position: sticky;[^}]*top: 0;[^}]*height: 0;[^}]*overflow: visible;[^}]*margin-right: calc\(var\(--ans-pad\) - var\(--ans-pad-r\)\);[^}]*pointer-events: none;/);
   assert.match(SESSIONS_HTML, /#answers \.ans-help \.ask-help \{[^}]*pointer-events: auto;/);
   assert.match(SESSIONS_HTML, /#answers \.ans-keys:empty \{ display: none; \}/);
   assert.match(SESSIONS_HTML, /#ans-reply \{[^}]*width: 100%;[^}]*margin: 10px 0 4px;/);
@@ -99,6 +99,6 @@ test('CSS: пустая .ans-head и пустая .ans-keys скрыты, ? за
 });
 
 test('телефон: .ans-help скрыт и правый отступ не съедает ширину', () => {
-  assert.match(PHONE_CSS, /body\.phone #answers \{[^}]*--ans-pad-r: 10px;[^}]*padding: 0 var\(--ans-pad-r\) 8px var\(--ans-pad\);/);
+  assert.match(PHONE_CSS, /body\.phone #answers \{[^}]*--ans-pad-r: 10px;/);
   assert.match(PHONE_CSS, /body\.phone #answers :is\(\.ans-keys, \.ans-help\) \{ display: none; \}/);
 });

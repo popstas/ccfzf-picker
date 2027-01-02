@@ -164,6 +164,7 @@ function page({ s1 = source(), x = target(), press = () => ({ result: 'sent', fr
     wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full', phonePrefs: {},
     answersBox: { value: '', hidden: true, focus: () => {} }, answersReply: { value: '', hidden: true, focus: () => {}, scrollIntoView: () => {} },
     answersBody: { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] },
+    answersRoot: { style: {}, prepend() {}, querySelector: () => null },
     answersPanel: { querySelector: () => null, scrollTop: 0, style: {} },
     shownQuestions: () => ({ querySelector: () => null }),
     ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',

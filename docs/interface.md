@@ -913,6 +913,10 @@ opens its row in the list — and Answer stays open on it: with pin off it is
 pinned until closed, so the raised window ends up on top. If the window cannot
 be raised, the panel says why and the pin goes back.
 
+The scrollbar starts below the Answer header. The eye and cross stay at the
+right edge after both counters, even when a scrollbar appears. Log entries
+show `log` before the history counter, as in `log · 6 of 6 · 11:11`.
+
 In the Answer header, click the first number in `10 of 11` for an older answer
 and the second for a newer one. In `[1 of 2 waiting]` the numbers go to the
 previous and next waiting sessions (`Shift+Tab` and `Tab`). Click `new answer`
@@ -940,7 +944,7 @@ says why. Picks and typed text stay with their own message.
 For a Claude Code session the first `Ctrl+↑` also reads the session log
 (`ccfzf --answers`, up to 50 earlier answers; turns that only went to wait for
 something are skipped), so the answers the picker never saved are in the same
-row: `7 of 23 · 19:04 · log`. The answer of the last turn is in that row
+row: `log · 7 of 23 · 19:04`. The answer of the last turn is in that row
 only when the live panel has none (no window, nothing to answer) and the agent
 is neither working nor waiting on a dialog. Such an answer is read only
 (`read only: from the session log`). The list is read again for another session,

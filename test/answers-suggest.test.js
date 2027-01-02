@@ -132,6 +132,7 @@ function page({ frames, skills = args => Promise.resolve({ skills: SKILLS[args.c
     list: { style: {} },
     message: { style: {} },
     answersBody: { innerHTML: '', querySelector: () => null },
+    answersRoot: { style: {}, prepend() {}, querySelector: () => null },
     answersPanel: { style: {}, scrollTop: 0, querySelector: () => null, getBoundingClientRect: () => ({ top: 0 }) },
     answersBox: node(),
     answersReply: node(),

@@ -566,7 +566,7 @@ test('шапка ответа из лога и строка клавиш без 
   const frame = AnswersLog.logFrame({ entry: 'log-2', at: 1797899000, text: 'x' }, { id: 's1' },
     AnswersLog.pagesOf(LOG, null));
   const html = A.render(A.initialState(frame), 0, { logKeys: true });
-  assert.ok(html.replace(/<[^>]+>/g, '').includes(`3 of 4 · ${hhmm(1797899000)} · log`), html);
+  assert.ok(html.replace(/<[^>]+>/g, '').includes(`log · 3 of 4 · ${hhmm(1797899000)}`), html);
   assert.ok(keysOf(html).includes('Ctrl+↑ older · Ctrl+↓ newer'));
   for (const over of [{ history: null }, { kind: 'review', history: null }, { kind: 'dialog', history: null }, { kind: 'none', history: null }]) {
     assert.ok(A.render(state(over), 0, { logKeys: true }).includes('Ctrl+↑ older'), over.kind);
