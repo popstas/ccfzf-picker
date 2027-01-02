@@ -337,7 +337,6 @@ function makeCloseWindowPage(invokeImpl) {
   const ctx = {
     closingSessions: new Set(),
     closeHttp: () => '127.0.0.1:9722',
-    sessionName: row => row.label || '',
     showNotice: msg => log.notices.push(msg),
     applyState: state => log.applied.push(state),
     invoke: (cmd, args) => {
@@ -381,6 +380,25 @@ test('closeDeadWindow: отказ виден словами менеджера, 
     assert.deepStrictEqual(log.notices, ['Closing demo…', `Could not close demo: ${why}`]);
     assert.strictEqual(log.invokes.length, 1);
     assert.strictEqual(ctx.closingSessions.size, 0, 'замок снят и на отказе');
+  }
+});
+
+test('closeDeadWindow: имя — title или label, иначе имя окна, иначе короткий id', async () => {
+  const id = 'dbb0fb73-e729-4dcb-a303-96892e0aacec';
+  const cases = [
+    [{ title: 'from-title', label: 'from-label', windowTitle: 'win' }, 'from-title'],
+    [{ title: '', label: 'from-label', windowTitle: 'win' }, 'from-label'],
+    // Пустой транскрипт: имя в списке видно только из окна.
+    [{ title: '', label: '', windowTitle: ' from-window ' }, 'from-window'],
+    [{ title: '', label: '', windowTitle: '' }, 'dbb0fb73'],
+  ];
+  for (const [fields, name] of cases) {
+    const ok = makeCloseWindowPage();
+    await ok.ctx.closeDeadWindow({ id, lost: true, ...fields });
+    assert.deepStrictEqual(ok.log.notices, [`Closing ${name}…`, `Closed ${name}`]);
+    const no = makeCloseWindowPage(() => Promise.reject('boom'));
+    await no.ctx.closeDeadWindow({ id, lost: true, ...fields });
+    assert.deepStrictEqual(no.log.notices, [`Closing ${name}…`, `Could not close ${name}: boom`]);
   }
 });
 

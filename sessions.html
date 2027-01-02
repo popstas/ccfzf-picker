@@ -6050,7 +6050,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
    */
   async function closeDeadWindow(row) {
     if (closingSessions.has(row.id)) return;
-    const name = sessionName(row) || row.id.slice(0, 8);
+    // Не sessionName: тот кончается полным id, а у пустого транскрипта имя есть
+    // только у окна — его и видно в строке.
+    const name = row.title || row.label || String(row.windowTitle || '').trim() || row.id.slice(0, 8);
     closingSessions.add(row.id);
     showNotice(`Closing ${name}…`);
     try {
