@@ -142,6 +142,13 @@
       ? `the session is connected to topic ${telegram.topic}, not topic ${at.topic}` : '';
   }
 
+  /** Про эту карточку спрашивают Telegram: параметры есть и они не кривые. */
+  const askable = card => !!card.params && !card.params.error;
+
+  /** `items` для `claude-wt telegram resolve` — по карточкам с параметрами, по порядку. */
+  const resolveItems = cards => cards.filter(askable)
+    .map(({ params }) => ({ to: params.to ?? null, reply: params.reply ?? null, topic: params.topic ?? null }));
+
   /** Причина отказа `telegram resolve` — всего запроса или одного пункта. */
   function lookupWhy(reply) {
     const why = oneLine(reply.why);
@@ -306,8 +313,47 @@
   /** Кнопка карточки: страница разбирает клик по `.ans-mact`, `data-act` и `data-block`. */
   const button = (card, act, label, text) => `<button type="button" class="ans-mact" data-act="${act}" data-block="${card.block}" title="${label}" aria-label="${label}">${text}</button>`;
 
+  /** `DD.MM HH:MM` даты сообщения из Telegram: строка ISO или секунды. */
+  function when(date) {
+    const at = new Date(typeof date === 'number' ? date * 1000 : date ?? NaN);
+    if (Number.isNaN(at.getTime())) return '';
+    const two = n => String(n).padStart(2, '0');
+    return `${two(at.getDate())}.${two(at.getMonth() + 1)} ${A.clock(at.getTime() / 1000)}`;
+  }
+
+  const span = (cls, text) => (text ? ` <span class="${cls}">${A.esc(text)}</span>` : '');
+
+  /**
+   * Шапка карточки с параметрами: имя из Telegram, после отправки — то, что видели
+   * при галочке. Пока имени нет (ищем, отказ, история, телефон) — как в метке.
+   */
+  function addresseeHtml(card, { telegram, found }) {
+    const gone = card.state === 'sending' || card.state === 'unknown' || card.state === 'sent';
+    const target = gone ? card : targetOf(card, { telegram, found });
+    if (target && !target.error && target.chatId !== undefined) {
+      const kind = target.kind === 'channel' ? 'channel'
+        : target.kind === 'group' ? `group${Number.isInteger(target.members) ? `, ${target.members} members` : ''}` : '';
+      const meta = [kind, target.topic && `topic ${target.topic}`].filter(Boolean).join(', ');
+      return `<span class="ans-mto ans-maddr">Message → <span class="ans-mname">${A.esc(target.title || target.username || String(target.chatId))}</span>`
+        + `${span('ans-mlogin', target.username && `@${target.username}`)}${span('ans-mkind', meta)}</span>`;
+    }
+    const { to, topic, reply } = card.params;
+    const tag = [to ?? telegram?.title, topic && `topic ${topic}`, reply && `reply to ${reply}`].filter(Boolean).join(', ');
+    return `<span class="ans-mto">${tag ? `Message → ${A.esc(tag)} (Telegram)` : 'Message (Telegram)'}</span>`;
+  }
+
+  /** Цитата сообщения, на которое отвечаем, — как его отдал Telegram. */
+  function replyHtml(card, { telegram, found }) {
+    const target = card.params && targetOf(card, { telegram, found });
+    const reply = target && !target.error && target.reply;
+    if (!reply) return '';
+    const head = [oneLine(reply.author), when(reply.date)].filter(Boolean).join(', ');
+    return `<div class="ans-mreply"><div class="ans-mreply-head">${A.esc(head)}</div>`
+      + `<div class="ans-mreply-text">${A.esc(A.cleanText(reply.text || '') || '(no text)')}</div></div>`;
+  }
+
   /** Низ карточки: галочка, причина, ход отправки. */
-  function footHtml(card, { live, phone, telegram, refusal, single, checking }) {
+  function footHtml(card, { live, phone, telegram, found, refusal, single, checking }) {
     if (card.state === 'sending') return 'sending…';
     if (card.state === 'rewriting') return 'rewriting…';
     if (card.state === 'sent') return `sent${card.sentAt ? ` ${A.clock(card.sentAt / 1000)}` : ''}`;
@@ -316,13 +362,16 @@
       return `unknown whether it was sent ${check}`;
     }
     if (!live) return '';
-    const reason = refusal || canSend(card, telegram);
+    const reason = refusal || canSend(card, telegram, found);
+    // Отказ по ответу Telegram сам не повторяется: спросить заново просит человек.
+    const retry = found && askable(card) && targetOf(card, { telegram, found })?.error
+      ? ` ${button(card, 'retry', 'Ask Telegram again', 'retry')}` : '';
     // Отмеченная с причиной остаётся с галочкой на вид снятой: иначе причину нечем исправить.
-    if (reason && !card.checked) return A.esc(reason);
+    if (reason && !card.checked) return `${A.esc(reason)}${retry}`;
     const on = card.checked && !reason;
     return `<button type="button" class="ans-mact ans-mcheck" data-act="mark" data-block="${card.block}" role="checkbox" aria-checked="${on}">`
       + `<span class="ans-mbox">${on ? '✓' : ''}</span>Send with the answer</button>${single ? ' <span class="ans-mkey">(m)</span>' : ''}`
-      + `${reason ? ` <span class="ans-merr">${A.esc(reason)}</span>` : ''}`;
+      + `${reason ? ` <span class="ans-merr">${A.esc(reason)}</span>` : ''}${retry}`;
   }
 
   /**
@@ -338,16 +387,17 @@
     const acts = (open && card.prev !== undefined ? button(card, 'undo', 'Undo the last change', 'undo') : '')
       + (open ? button(card, 'edit', 'Edit the message', A.OWN_ICON) : '');
     const cls = `ans-mcard ${card.state}${card.checked ? ' checked' : ''}`;
+    const head = askable(card) ? addresseeHtml(card, ctx)
+      : `<span class="ans-mto">${to && !card.params ? `Message → ${A.esc(to)} (Telegram)` : 'Message (Telegram)'}</span>`;
     return `<div class="${cls}" data-block="${card.block}">`
-      + `<div class="ans-mhead"><span class="ans-mto">${to ? `Message → ${A.esc(to)} (Telegram)` : 'Message (Telegram)'}</span>`
-      + `<span class="ans-macts">${acts}</span></div>`
-      + `<div class="ans-mbody">${A.COPY_BUTTON}<div class="ans-mtext">${A.esc(card.text)}</div></div>`
+      + `<div class="ans-mhead">${head}<span class="ans-macts">${acts}</span></div>`
+      + `${replyHtml(card, ctx)}<div class="ans-mbody">${A.COPY_BUTTON}<div class="ans-mtext">${A.esc(card.text)}</div></div>`
       + `<div class="ans-mfoot">${footHtml(card, ctx)}</div>`
       + `${card.why ? `<div class="ans-merr">${A.esc(card.why)}</div>` : ''}</div>`;
   }
 
   return {
-    TEXT_MAX, TITLE_MAX, CHECK_GUARD_MS, paramsOf, messagesOf, cardsOf, pristine, isLive, targetOf, canSend, mark, edit, undo, starting, sendBody,
+    TEXT_MAX, TITLE_MAX, CHECK_GUARD_MS, paramsOf, messagesOf, cardsOf, pristine, isLive, askable, resolveItems, targetOf, canSend, mark, edit, undo, starting, sendBody,
     afterSend, afterCheck, afterRewrite, quoteLines, onlyQuotes, rewriteAsk, sentLine, unreported, cardHtml,
   };
 });

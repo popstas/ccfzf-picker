@@ -118,6 +118,7 @@
     f('answers.message-mark', 'Answer: mark a message'), f('answers.message-send', 'Answer: send a message'),
     f('answers.message-edit', 'Answer: edit a message'), f('answers.message-rewrite', 'Answer: rewrite a message'),
     f('answers.message-undo', 'Answer: undo a message change', true), f('answers.message-check', 'Answer: look for a sent message', true),
+    f('answers.message-retry', 'Answer: ask Telegram about an addressee again', true),
     f('answers.link', 'Answer: open a link'), f('answers.summary', 'Answer: open a PR from the task summary'), f('answers.command', 'Answer: / skill suggestion'),
     f('answers.mention', 'Answer: @ session mention'), f('answers.login', 'Answer: @ Telegram login'), f('answers.task', 'Answer: @ vault task'),
     f('answers.deck', 'Answer: action from the deck'),

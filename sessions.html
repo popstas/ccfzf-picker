@@ -223,6 +223,13 @@
         #answers .ans-mcard.unknown { border-color: var(--danger); }
         #answers .ans-mhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; background: var(--surface); border-radius: 7px 7px 0 0; }
         #answers .ans-mto { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fg-strong); font-weight: 600; }
+        #answers .ans-maddr { display: flex; align-items: baseline; gap: 6px; }
+        #answers .ans-mname { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.15em; font-weight: 600; }
+        #answers .ans-mlogin, #answers .ans-mkind { flex: 0 0 auto; font-weight: 400; }
+        #answers .ans-mlogin { color: var(--fg-dim); }
+        #answers .ans-mreply { margin: 8px 8px 0; padding: 1px 0 1px 12px; border-left: 3px solid var(--fg-dimmer); color: var(--fg-muted); overflow-wrap: anywhere; }
+        #answers .ans-mreply-head { color: var(--fg-dim); }
+        #answers .ans-mreply-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-wrap; }
         #answers .ans-macts { display: flex; flex: 0 0 auto; gap: 4px; }
         #answers .ans-mact { padding: 0 6px; font: inherit; cursor: pointer; color: var(--fg-dim); background: none; border: 0; border-radius: 4px; }
         #answers .ans-mact:hover { color: var(--fg-strong); background: var(--row-active); }
@@ -237,7 +244,7 @@
         #answers .ans-mbox { display: inline-flex; align-items: center; justify-content: center; width: 1.1em; height: 1.1em; border: 1px solid var(--fg-dim); border-radius: 3px; }
         /* Пустая клетка держит базовую линию отмеченной: иначе `(m)` прыгает. */
         #answers .ans-mbox:empty::before { content: '✓'; visibility: hidden; }
-        #answers .ans-mfoot .ans-mact[data-act="check"] { margin-left: 6px; border: 1px solid var(--border); }
+        #answers .ans-mfoot .ans-mact[data-act="check"], #answers .ans-mfoot .ans-mact[data-act="retry"] { margin-left: 6px; border: 1px solid var(--border); }
         #answers .ans-mkey { color: var(--fg-dim); }
         #answers .ans-merr { color: var(--danger); }
         #answers div.ans-merr { padding: 0 8px 6px; }
@@ -2039,6 +2046,8 @@
   // Идущие `check` и переписывания: `{ act, key, block, source }`. `key` меняет
   // `followDrafts` — ответ ложится на переехавшую карточку.
   const answersFlights = new Set();
+  // Ответы `telegram resolve` по сообщению и подключённому чату; null — запрос идёт.
+  const answersTargets = new Map();
   // Идёт нажатие с доски: отмеченные сообщения с неё не отправляются.
   let answersDeckPress = false;
   // Те же три словаря в том виде, в каком лежат в ui.json (`answersDrafts`), и
@@ -6500,6 +6509,69 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersState = { ...rest, ...cardCounts(rest.frame) };
   }
 
+  /**
+   * Что спросить у Telegram про карточки кадра, или null. Ключ — сообщение и
+   * подключённый чат (он нужен только карточкам без `to`): тот же кадр второго
+   * запроса не делает.
+   */
+  function targetsAsk(frame) {
+    const M = window.PickerMessages;
+    const cards = cardsNow(frame).filter(M.askable);
+    if (!cards.length) return null;
+    const items = M.resolveItems(cards);
+    const chat = items.some(i => i.to === null) ? cardChat(frame) : null;
+    const key = JSON.stringify([frame.id, cards[0].source, chat?.chatId ?? null, chat?.topic ?? null]);
+    return { key, items, blocks: cards.map(c => c.block) };
+  }
+
+  /** Пункт ответа `telegram resolve` этой карточки; null — ещё не ответил. */
+  function foundOf(frame, card) {
+    const ask = card.params && targetsAsk(frame);
+    const reply = ask && answersTargets.get(ask.key);
+    if (!reply) return null;
+    if (reply.ok !== true) return { ok: false, error: reply.error, why: reply.why };
+    return reply.items?.[ask.blocks.indexOf(card.block)] || { ok: false, why: 'no answer' };
+  }
+
+  /** Новый ответ Telegram назвал не того, кого видели при галочке, — она снимается с причиной. */
+  function retireMarks() {
+    const frame = answersState?.frame;
+    if (!frame?.id) return;
+    for (const card of cardsNow(frame)) {
+      if (!card.checked || !card.params) continue;
+      const found = foundOf(frame, card);
+      const no = found && window.PickerMessages.canSend(card, cardChat(frame), found);
+      if (no) putCard(window.PickerAnswers.draftKey(frame), { ...card, checked: false, why: no });
+    }
+  }
+
+  /**
+   * Спросить адресатов живого кадра одним вызовом: Telegram-сессия одна, и
+   * параллельные получили бы `session locked`. Отказ сам не повторяется.
+   */
+  async function lookupTargets() {
+    const frame = answersState?.frame;
+    if (!window.PickerMessages.isLive(frame, onPhone())) return;
+    const source = cardHost(frame.id);
+    const ask = targetsAsk(frame);
+    if (!ask || !source || source === 'local' || answersTargets.has(ask.key)) return;
+    answersTargets.set(ask.key, null);
+    let reply;
+    try {
+      reply = await invoke('telegram_resolve', { source, id: frame.id, body: JSON.stringify({ v: 1, items: ask.items }) });
+    } catch (e) {
+      reply = { ok: false, why: String(e) };
+    }
+    answersTargets.set(ask.key, reply || { ok: false });
+    retireMarks();
+    recountCards();
+    render();
+    // Карточка выросла (имя, цитата) — поле указания переезжает под неё.
+    const block = answersDraft?.rewrite?.card.block;
+    const anchor = block !== undefined && answersBody.querySelector(`.ans-mcard[data-block="${block}"]`);
+    if (anchor) placeBox(anchor);
+  }
+
   /** Разметка карточки блока `block` для `render`. */
   function messageCardHtml(block) {
     const frame = answersState.frame;
@@ -6507,8 +6579,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const card = cards[block];
     if (!card) return null;
     const M = window.PickerMessages;
+    lookupTargets();
+    const live = M.isLive(frame, onPhone());
     return M.cardHtml(card, {
-      live: M.isLive(frame, onPhone()), phone: onPhone(), telegram: cardChat(frame), refusal: cardRefusal(frame),
+      live, phone: onPhone(), telegram: cardChat(frame), found: live ? foundOf(frame, card) : null, refusal: cardRefusal(frame),
       single: cards.length === 1,
       checking: !!flightOf('check', window.PickerAnswers.draftKey(frame), card),
     });
@@ -6642,7 +6716,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (answersDraft?.rewrite?.card.block !== block) cardAct('edit', block);
   }
 
-  /** Кнопка карточки блока `block`: `mark`, `edit`, `undo`, `check`. */
+  /** Кнопка карточки блока `block`: `mark`, `edit`, `undo`, `check`, `retry`. */
   function cardAct(act, block) {
     const frame = answersState?.frame;
     const card = cardsNow(frame)[block];
@@ -6655,6 +6729,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (sendingThis() || !M.isLive(frame, onPhone())) return;
+    if (act === 'retry') {
+      const ask = targetsAsk(frame);
+      if (ask) answersTargets.delete(ask.key);
+      globalThis.used?.('answers.message-retry');
+      lookupTargets();
+      render();
+      return;
+    }
     if (act === 'edit') {
       if (card.state === 'idle') openCardEdit(card);
       return;
@@ -6667,7 +6749,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } else if (act === 'mark') {
       const refusal = cardRefusal(frame);
       if (refusal && !card.checked) return;
-      putCard(key, refusal ? { ...card, checked: false } : M.mark(card, cardChat(frame)));
+      putCard(key, refusal ? { ...card, checked: false } : M.mark(card, cardChat(frame), foundOf(frame, card)));
       globalThis.used?.('answers.message-mark');
     }
     recountCards();
@@ -6849,7 +6931,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const told = () => M.unreported(answersCards, body.id);
     return async () => {
       for (const card of marked) {
-        const no = refusal || M.canSend(card, telegram);
+        const no = refusal || M.canSend(card, telegram, foundOf(frame, card));
         if (!no) continue;
         putCard(key, { ...card, checked: false, why: no });
         return { refused: no };
