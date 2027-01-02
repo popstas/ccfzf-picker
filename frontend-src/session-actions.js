@@ -491,12 +491,15 @@
    * Мерка — сам пункт `reopen` у строки, а не вторая копия его условий:
    * трей и `^K` обязаны соглашаться, какую сессию можно снять и поднять.
    * Сверх пункта — только разорванные: codex без окна с целой связью пачкой не
-   * снимают.
+   * снимают. По сессии — одна строка: карточек у неё столько же, сколько окон,
+   * и вторая подняла бы тот же id ещё раз.
    */
   function reopenableRows(rows, config, opts) {
+    const taken = new Set();
     return (Array.isArray(rows) ? rows : [])
       .filter(r => r?.disconnected === true
-        && availableActions(r, config, opts).some(a => a.id === 'reopen'));
+        && availableActions(r, config, opts).some(a => a.id === 'reopen')
+        && !taken.has(r.id) && taken.add(r.id));
   }
 
   /**

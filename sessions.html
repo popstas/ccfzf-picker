@@ -6833,13 +6833,15 @@ const infoBackdrop = document.getElementById('info-backdrop');
         if (!answersCardEdit) answersBox.focus({ preventScroll: true });
         return true;
       }
+      // Карточка занята (`rewriting`, `sent`, `unknown`): открывать нечего, и собранные цитаты
+      // прежней остаются — проверка до `closeDraft`, он опустошает поле.
+      if (cardsNow()[target.block]?.state !== 'idle') return true;
       closeDraft(true);
       // Закрытая правка вернула тексту карточки его высоту, а на экране ещё прежний текст: поле
       // встало бы поверх низа карточки.
       render();
       const frame = answersState.frame;
       const card = cardsNow(frame)[target.block];
-      if (card?.state !== 'idle') return true;
       const key = window.PickerAnswers.draftKey(frame);
       const anchor = answersBody.querySelector(`.ans-mcard[data-block="${target.block}"]`);
       // `clarify`: набранное — не комментарий агенту, в `notes` и на диск не идёт.
@@ -7685,8 +7687,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const { matchesHotkey, parseAnnotateKey } = window.ActionHotkey;
     if (answersDraft.rewrite && matchesHotkey(e, parseAnnotateKey(CONFIG.annotateKey))) {
       if (cardKey(e)) return true;
-      // Выделения нет: фокус в поле, как прежде, но без «œ» от Option+Q на маке.
-      e.preventDefault();
+      // Выделения нет: фокус в поле, как прежде, но без «œ» от Option+Q на маке. Только с Alt:
+      // `Ctrl+C` и прочие печатного не дают, а гасить их — отнять правку текста у поля.
+      if (e.altKey) e.preventDefault();
     }
     // `Ctrl+Enter` — отправка, а Enter здесь только сохраняет.
     if (window.PickerAnswers.stayEnter(e)) { e.preventDefault(); return true; }
