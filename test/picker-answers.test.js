@@ -1573,3 +1573,14 @@ test('mergeQuiet переносит closedUnread при переходе пос�
   assert.strictEqual(merged.closedUnread, true);
   assert.strictEqual(A.canSnoozeFrame(merged), true);
 });
+
+test('шапка разделяет цели переходов, одиночный счётчик без позиции остаётся текстом', () => {
+  const f = choicesFrame({ history: { index: 10, total: 11 }, newer: true, waiting: [{ id: 's1' }, { id: 's2' }] });
+  const html = A.render(A.initialState(f));
+  assert.match(html, /data-nav="older">10<\/span> of <span class="ans-nav" data-nav="newer">11</);
+  assert.doesNotMatch(html, /answer 10 of/);
+  const q = A.queueText(f, false, true);
+  assert.match(q, /data-nav="refresh">new answer · \^R</);
+  assert.match(q, /data-nav="prev">1<\/span> of .*data-nav="next">2</);
+  assert.equal(A.queueText({ id: 'other', waiting: [{ id: 's1' }] }, false, true), '[1 waiting]');
+});

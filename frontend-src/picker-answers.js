@@ -1383,10 +1383,15 @@
     return out.join('');
   }
 
-  function waitingText(frame) {
+  function nav(action, label) {
+    return `<span class="ans-nav" data-nav="${action}">${esc(String(label))}</span>`;
+  }
+
+  function waitingText(frame, html) {
     const ids = (Array.isArray(frame?.waiting) ? frame.waiting : []).map(w => w && w.id);
     if (!ids.length || frame.nobody) return '';
     const i = ids.indexOf(frame.id);
+    if (html && i >= 0 && ids.length > 1) return `${nav('prev', i + 1)} of ${nav('next', ids.length)} waiting`;
     return i < 0 ? `${ids.length} waiting` : `${i + 1} of ${ids.length} waiting`;
   }
 
@@ -1395,9 +1400,9 @@
    * наполняется страницей: смена счётчика не должна переписывать панель. На
    * телефоне клавиш нет — новый ответ берёт кнопка Refresh.
    */
-  function queueText(frame, phone = false) {
-    const w = waitingText(frame);
-    return [frame?.newer && (phone ? 'new answer' : 'new answer · ^R'), w && `[${w}]`].filter(Boolean).join(' ');
+  function queueText(frame, phone = false, html = false) {
+    const w = waitingText(frame, html);
+    return [frame?.newer && (phone ? 'new answer' : html ? nav('refresh', 'new answer · ^R') : 'new answer · ^R'), w && `[${w}]`].filter(Boolean).join(' ');
   }
 
   /** Секунды → местное HH:MM. */
@@ -1504,8 +1509,8 @@
     if (closed) head.push('<span class="ans-waiting ans-closed">closed</span>');
     const h = f.history && f.history.total > 1 ? f.history : null;
     if (h) {
-      const about = [`answer ${h.index} of ${h.total}`, h.at ? clock(h.at) : '', h.kind === 'log' ? 'log' : ''];
-      head.push(`<span class="ans-waiting ans-history">${esc(about.filter(Boolean).join(' · '))}</span>`);
+      const about = [`${nav('older', h.index)} of ${nav('newer', h.total)}`, h.at ? clock(h.at) : '', h.kind === 'log' ? 'log' : ''];
+      head.push(`<span class="ans-waiting ans-history">${about.filter(Boolean).join(' · ')}</span>`);
     }
     // У сессии с логом листать есть куда и без запомненных ответов (`logKeys`).
     const pages = h || logKeys ? ' · Ctrl+↑ older · Ctrl+↓ newer' : '';

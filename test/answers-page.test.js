@@ -367,7 +367,7 @@ test('тик с той же разметкой не пишет панель за
   assert.strictEqual(writes, 2, 'сменилась шапка — панель переписывается');
   ctx.answersState = { frame: { id: 's1', waiting: [{ id: 's1' }, { id: 's2' }] } };
   ctx.renderAnswers();
-  assert.strictEqual(queue.textContent, '[1 of 2 waiting]');
+  assert.strictEqual(queue.innerHTML.replace(/<[^>]*>/g, ''), '[1 of 2 waiting]');
   assert.strictEqual(writes, 2, 'сменился счётчик — меняется только узел');
 
   // Строка статуса — мимо сравнения разметки: подсказка без нового html доходит.
@@ -1264,4 +1264,14 @@ test('Shift+mousedown по варианту не тянет выделение',
   assert.strictEqual(prevented, 0);
   down(true);
   assert.strictEqual(prevented, 1);
+});
+
+test('клики шапки вызывают те же сочетания, что и клавиатура', () => {
+  const { ctx } = page(CHOICES);
+  vm.runInContext(sourceOf('pressAnswersKey'), ctx);
+  const keys = [];
+  ctx.answersKeydown = e => keys.push([e.code, !!e.ctrlKey, !!e.shiftKey]);
+  for (const nav of ['older', 'newer', 'prev', 'next', 'refresh']) ctx.answersClick(click('ans-nav', { nav }));
+  assert.deepEqual(keys, [['ArrowUp', true, false], ['ArrowDown', true, false],
+    ['Tab', false, true], ['Tab', false, false], ['KeyR', true, false]]);
 });

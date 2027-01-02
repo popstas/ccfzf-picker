@@ -53,7 +53,7 @@
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
         #answers .ans-row .text { flex: 1 1 auto; }
-        #answers .ans-name { cursor: pointer; }
+        #answers .ans-nav, #answers .ans-name { cursor: pointer; }
         #answers .ans-name:hover { text-decoration: underline; }
         /* Кружки детей берут только остаток строки (`flex-basis: 0`): имя
            ужимается позже них. Минимум — под «+N». */
@@ -7846,9 +7846,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return true;
   }
 
-  /** Кнопка панели телефона: та же дорога, что у keydown с этой клавишей. */
-  function pressAnswersKey(key) {
-    answersKeydown({ key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, preventDefault() {} });
+  /** Кнопки шапки и панели телефона: та же дорога, что у keydown с этой клавишей. */
+  function pressAnswersKey(key, modifiers = {}) {
+    answersKeydown({ ...modifiers, key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, preventDefault() {} });
   }
 
   // Доска OpenDeck (`frontend-src/deck.js`): страница сообщает менеджеру, что
@@ -8126,7 +8126,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (typeof cardClick === 'function' && cardClick(e)) return;
-    const el = e.target.closest('.ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
+    const el = e.target.closest('.ans-nav, .ans-name, .child-dot, .md-link, .ans-allow, .ans-tip, .ans-edit, .ans-del, .ans-own, .ans-ask, .ans-retry, .ans-dhead, .ans-detail, .ans-send, .ans-opt, .ans-q, .ts-btn, .ts-name');
     // Shift по варианту с буквой — метка (в диалоге букв нет, там всё по-прежнему).
     // Выделения он не тянет (mousedown погашен), и прежнее выделенное клику не помеха.
     const mark = e.shiftKey && !!el?.classList.contains('ans-opt') && !!el.dataset.letter;
@@ -8173,6 +8173,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Диалог первым кликом отправляет, второй ему не нужен.
     if (second && !(opt && frame.kind === 'choices' && prev && !prev.sent
       && prev.id === frame.id && prev.version === frame.version && prev.key === key)) return;
+    if (el.classList.contains('ans-nav')) {
+      if (String(window.getSelection())) return;
+      const { nav } = el.dataset;
+      if (nav === 'prev' || nav === 'next') pressAnswersKey('Tab', { shiftKey: nav === 'prev' });
+      else pressAnswersKey({ older: 'ArrowUp', newer: 'ArrowDown', refresh: 'r' }[nav], { ctrlKey: true });
+      return;
+    }
     // Имя в шапке — список на этой сессии, Answer остаётся. Выделенное мышью не клик.
     if (el.classList.contains('ans-name')) {
       if (String(window.getSelection())) return;
@@ -8344,9 +8351,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Очередь меняется сама (тихий кадр) — тоже мимо неё, и до замера кружков.
     const queue = answersBody.querySelector('.ans-head .ans-queue');
     if (queue) {
-      const text = window.PickerAnswers.queueText(answersState.frame, globalThis.document?.body?.classList?.contains('phone'));
+      const text = window.PickerAnswers.queueText(answersState.frame, globalThis.document?.body?.classList?.contains('phone'), true);
       if (queue.shown !== text) {
-        queue.textContent = text;
+        queue.innerHTML = text;
         queue.shown = text;
       }
     }
