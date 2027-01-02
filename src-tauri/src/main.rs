@@ -2077,6 +2077,13 @@ async fn telegram_send(source: String, id: String, body: String, check: bool) ->
     blocking("telegram", move || state_source::telegram_send(&source, &id, &body, check)).await
 }
 
+/// Адресаты и цитаты карточек ответа: `claude-wt telegram resolve` на машине источника.
+#[tauri::command]
+async fn telegram_resolve(source: String, id: String, body: String) -> Result<serde_json::Value, String> {
+    let source = state_source::Source::from_label(&source);
+    blocking("resolve", move || state_source::telegram_resolve(&source, &id, &body)).await
+}
+
 /// Переписать сообщение по указанию (Alt+Q в карточке Answer).
 #[tauri::command]
 async fn rewrite_message(source: String, id: String, body: String) -> Result<serde_json::Value, String> {
@@ -4811,7 +4818,7 @@ fn main() {
             restore_snapshot, place_windows, set_picker_selection, open_session, open_project,
             new_session, vendor_new,
             save_config, suspend_hotkeys, resume_hotkeys, hotkey_defaults, open_settings, project_hotkeys_taken, action_icons,
-            set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, telegram_send, rewrite_message, session_false_call, task_status, task_summary, task_statuses, step_types, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
+            set_comment, set_auto_compact, search_transcripts, session_answers, list_skills, suggest_session_name, answers_end, clarify_question, telegram_send, telegram_resolve, rewrite_message, session_false_call, task_status, task_summary, task_statuses, step_types, task_jev_key, open_in_editor, editor_info, read_log, tracker_signal_status, open_desktop_session, open_folder,
             wezterm_bell::wezterm_bell, wezterm_bell::set_wezterm_bell,
             manager_answers::answers_frame, manager_answers::answers_press, manager_answers::answer_window,
             claude_usage::claude_usage, claude_usage::claude_usage_refresh,
