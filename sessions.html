@@ -8330,7 +8330,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // До `syncAgain` и `paintNotes`: блоки меняют высоту и места.
     if (rewritten) placeQuoted();
     if (typeof placeCardEdit === 'function') placeCardEdit();
-    if (typeof placeRewriteBox === 'function') placeRewriteBox();
     // Очередь меняется сама (тихий кадр) — тоже мимо неё, и до замера кружков.
     const queue = answersBody.querySelector('.ans-head .ans-queue');
     if (queue) {
@@ -8380,6 +8379,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     syncReplyBox();
     paintAnswersSuggest();
     requestWindowIcons();
+    // Всё, что дописано в шапку мимо разметки, сдвигает карточку: поля карточки — после.
+    if (typeof placeCardEdit === 'function') placeCardEdit();
+    if (typeof placeRewriteBox === 'function') placeRewriteBox();
     message.style.display = 'none';
     // Мимо сравнения разметки: подсказка меняется и без кадра.
     const note = notice || answersState.hint || '';
