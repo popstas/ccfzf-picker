@@ -284,6 +284,32 @@ test('одни цитаты без указаний не отправляютс�
   assert.strictEqual(t.ctx.answersState.hint, '');
 });
 
+test('набор убирает подсказку о пустом указании', () => {
+  const t = page();
+  selectIn(t, 'Hell');
+  altQ(t);
+  t.press('Enter', 'Enter');
+  t.ctx.answersBox.value += 'к';
+  t.ctx.typeNote();
+  assert.strictEqual(t.ctx.answersState.hint, '');
+});
+
+test('поле указания растёт под цитаты и после закрытия возвращается', () => {
+  const t = page();
+  Object.assign(t.ctx.answersBox, { scrollHeight: 120, clientHeight: 60, offsetHeight: 62 });
+  selectIn(t, 'Hell');
+  altQ(t);
+  assert.strictEqual(t.ctx.answersBox.style.height, '122px');
+  Object.assign(t.ctx.answersBox, { scrollHeight: 140, clientHeight: 120, offsetHeight: 122 });
+  t.ctx.typeNote();
+  assert.strictEqual(t.ctx.answersBox.style.height, '142px', 'и от набора');
+  Object.assign(t.ctx.answersBox, { scrollHeight: 2000, clientHeight: 140, offsetHeight: 142 });
+  t.ctx.typeNote();
+  assert.strictEqual(t.ctx.answersBox.style.height, '320px', 'не выше половины окна');
+  t.press('Escape', 'Escape');
+  assert.strictEqual(t.ctx.answersBox.style.height, '', 'комментариям поле прежнее');
+});
+
 test('Esc в поле с одними цитатами закрывает его', () => {
   const t = page();
   selectIn(t, 'Hell');

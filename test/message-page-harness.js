@@ -34,7 +34,7 @@ const FUNCTIONS = [
   'cardChat', 'flightOf', 'cardHost', 'cardRefusal', 'cardsNow', 'originalOf', 'findCard', 'setCard', 'putCard', 'cardCounts',
   'recountCards', 'messageCardHtml', 'openCardEdit', 'typeCardEdit', 'editedCard', 'closeCardEdit', 'cardEditKeydown', 'cardBlurred',
   'placeCardEdit',
-  'cardClick', 'cardDblClick', 'cardAct', 'cardSelection', 'cardKey', 'quoteMore', 'editSlot', 'rewriteCard', 'checkCard', 'sendCard',
+  'cardClick', 'cardDblClick', 'cardAct', 'cardSelection', 'cardKey', 'quoteMore', 'growBox', 'editSlot', 'rewriteCard', 'checkCard', 'sendCard',
   'notesWith', 'cardOutbox', 'markReported', 'followDrafts',
 ];
 

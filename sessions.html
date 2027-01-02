@@ -6674,6 +6674,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // `clarify`: набранное — не комментарий агенту, в `notes` и на диск не идёт.
       const cited = target.quote ? `${M.quoteLines(target.quote)}\n` : '';
       openDraft({ key, clarify: true, quote: target.quote, rewrite: { key, card: { ...card, original: originalOf(frame, card) } } }, anchor, cited);
+      growBox();
       answersBox.scrollTop = answersBox.scrollHeight;
       render();
       return true;
@@ -6703,6 +6704,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const gap = typed && !typed.endsWith('\n') ? '\n' : '';
     answersBox.value = `${typed}${gap}${window.PickerMessages.quoteLines(target.quote)}\n`;
     answersBox.focus({ preventScroll: true });
+    growBox();
     answersBox.scrollTop = answersBox.scrollHeight;
     answersBox.scrollIntoView({ block: 'nearest' });
     paintAnswersSuggest();
@@ -7442,7 +7444,24 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   function typeNote() {
-    if (answersDraft) keepDraftSoon(answersDraft.key);
+    if (!answersDraft) return;
+    keepDraftSoon(answersDraft.key);
+    if (!answersDraft.rewrite) return;
+    growBox();
+    // Указание уже пишут — просьба о нём внизу лишняя.
+    if (answersState.hint) {
+      answersState = { ...answersState, hint: '' };
+      render();
+    }
+  }
+
+  /**
+   * Поле указания растёт под цитаты и набранное, до половины окна: в трёх строках вторая цитата
+   * уводит первую из виду. Только растёт; высоту возвращает `closeDraft`.
+   */
+  function growBox() {
+    const over = answersBox.scrollHeight - answersBox.clientHeight;
+    if (over > 0) answersBox.style.height = `${Math.min(answersBox.offsetHeight + over, (window.innerHeight || 640) / 2)}px`;
   }
 
   /** Черновики из ui.json — в словари страницы; только на старте. */
@@ -7470,6 +7489,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!answersDraft) return;
     const { key, note } = answersDraft;
     if (save && !answersDraft.clarify && (answersBox.value.trim() || note)) answersNotes.set(key, withOpenNote(answersNotes.get(key) || []));
+    if (answersDraft.rewrite) answersBox.style.height = '';
     answersDraft = null;
     answersBox.value = '';
     answersBox.hidden = true;
