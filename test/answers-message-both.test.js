@@ -289,6 +289,18 @@ test('в указании одни цитаты или пусто — Alt+Q на
   }
 });
 
+test('Alt+Q на занятой карточке не стирает собранные цитаты', () => {
+  for (const state of ['rewriting', 'sent', 'unknown']) {
+    const t = opened(TWO());
+    t.ask('> Hello\n');
+    const key = t.ctx.answersDraft.rewrite.key;
+    t.ctx.setCard(key, { ...t.ctx.cardsNow()[1], state });
+    t.select('Second', 1);
+    t.altQ();
+    assert.deepStrictEqual([t.ctx.answersDraft?.rewrite.card.block, t.ctx.answersBox.value], [0, '> Hello\n'], state);
+  }
+});
+
 // ── место поля и клики ──────────────────────────────────────────────────────
 
 test('карточка выросла от правки — поле указания переезжает под неё', () => {

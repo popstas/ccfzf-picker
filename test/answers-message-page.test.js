@@ -341,6 +341,23 @@ test('Alt+Q в поле указания символ не печатает и �
   assert.strictEqual(e.prevented, true);
 });
 
+test('annotateKey = Ctrl+C: без цитаты копирование в поле указания цело, с цитатой клавиша наша', () => {
+  const t = page();
+  t.ctx.CONFIG.annotateKey = 'Ctrl+C';
+  const press = () => {
+    const e = key('KeyC', 'c', { ctrlKey: true });
+    t.ctx.answersKeydown(e);
+    return e.prevented;
+  };
+  selectIn(t, '');
+  press();
+  assert.ok(t.ctx.answersDraft.rewrite, 'поле указания открыто');
+  assert.strictEqual(press(), false);
+  selectIn(t, 'Hel');
+  assert.strictEqual(press(), true);
+  assert.match(t.ctx.answersBox.value, /> Hel/);
+});
+
 test('выросшее под цитату поле видно целиком', () => {
   const t = page();
   const seen = [];

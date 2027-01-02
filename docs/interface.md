@@ -1170,7 +1170,9 @@ Text of the message
   - `Enter` in the field saves an open edit and rewrites the text as it is now.
     `undo` keeps the field, and after a rewrite brings back your hand edits.
   - Another card can be edited meanwhile. `Alt+Q` on it says
-    `finish the open rewrite first` if the field holds more than quotes.
+    `finish the open rewrite first` if the field holds more than quotes. On a
+    card that is being rewritten or is already sent it does nothing, and the
+    quotes stay in the field.
 - **`unknown whether it was sent`** (a timeout, a broken connection): the card is
   locked on that text. `check` looks for the message in the chat: found means
   `sent`, `not found in the chat` unlocks the card so you can mark it again.

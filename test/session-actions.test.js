@@ -93,6 +93,13 @@ test('reopenableRows — те же строки, у которых меню пр
   assert.deepStrictEqual(reopenableRows(null), []);
 });
 
+test('reopenableRows — сессия с двумя окнами поднимается один раз', () => {
+  // Карточка на окно: без отсева трей запустил бы два `resume` одной сессии.
+  const row = { id: 'a', cwd: '/home/user/x', live: true, lost: true, disconnected: true };
+  const rows = [{ ...row, window: { title: 'первое' } }, { ...row, window: { title: 'второе' } }];
+  assert.deepStrictEqual(reopenableRows(rows, {}, { os: 'linux' }), [rows[0]]);
+});
+
 // Пункт трея жмут при скрытом пикере, а WebView2 у скрытого окна усыпляет
 // страницу, и команду собирает она. Поэтому Rust сперва показывает окно, а
 // страница ждёт свежего ответа: список скрытого пикера мог отстать на восемь
