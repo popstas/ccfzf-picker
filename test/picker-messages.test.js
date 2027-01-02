@@ -468,3 +468,34 @@ test('sendBody: без параметров v:1, с любым параметр�
   const topicOnly = M.mark(named('topic=12'), CHAT, found({ chatId: CHAT.chatId, topic: 12 }));
   assert.deepStrictEqual([M.sendBody(topicOnly, 'k').v, M.sendBody(topicOnly, 'k').to, M.sendBody(topicOnly, 'k').reply], [2, null, null]);
 });
+
+// ── адресат: исход и строка агенту ──────────────────────────────────────────
+
+const sentTo = (tag, seen = found({ reply: QUOTE }), over = {}) => ({
+  ...M.starting(M.mark(named(tag), CHAT, seen), 1000), ...over,
+});
+
+test('reply-gone и lookup — точно не ушло: галочка на месте, причина видна', () => {
+  for (const error of ['reply-gone', 'lookup']) {
+    const after = M.afterSend(sentTo('to=@login reply=12345'), { ok: false, error, why: 'w' }, 2000);
+    assert.deepStrictEqual([after.state, after.checked, after.why], ['idle', true, `${error}: w`]);
+  }
+});
+
+test('ушло с адресатом: имя — то, что человек видел, а не из ответа отправки', () => {
+  const card = sentTo('to=@login');
+  for (const done of [
+    M.afterSend(card, { ok: true, messageId: 555, title: '@login' }, 2000),
+    M.afterCheck({ ...card, state: 'unknown' }, { ok: true, found: true, messageId: 555, title: '555' }, 90000),
+  ]) assert.strictEqual(done.title, 'Марина Иванова');
+});
+
+test('строка агенту: имя, логин, id и reply; без параметров — прежняя', () => {
+  const sent = (tag, seen) => M.afterSend(sentTo(tag, seen), { ok: true, messageId: 555, title: 'Team chat' }, 2000);
+  assert.strictEqual(M.sentLine(sent('to=@login reply=12345')), '[sent to Telegram: Марина Иванова @marina, id 555, reply to 12345] as drafted');
+  assert.strictEqual(M.sentLine(sent('to=555', found({ username: null }))), '[sent to Telegram: Марина Иванова, id 555] as drafted');
+  assert.strictEqual(M.sentLine({ ...sent('to=@login'), edited: true, text: 'Привет' }),
+    '[sent to Telegram: Марина Иванова @marina, id 555]\n> Привет');
+  const plain = M.afterSend(M.starting(M.mark(cardOf(), CHAT), 1000), { ok: true, messageId: 7, title: 'Team chat' }, 2000);
+  assert.strictEqual(M.sentLine(plain), '[sent to Telegram: Team chat, id 7] as drafted');
+});

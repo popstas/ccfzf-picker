@@ -309,12 +309,15 @@
     const why = m.state === 'sending' ? 'the picker was closed while sending' : isFilled(m.why) ? m.why : '';
     const prev = typeof m.prev === 'string' ? m.prev : undefined;
     if (state === 'idle' && prev === undefined && m.edited !== true && !attempt && !why) return null;
-    const numbers = ['chatId', 'topic', 'startedAt', 'messageId', 'sentAt']
+    const numbers = ['chatId', 'topic', 'reply', 'startedAt', 'messageId', 'sentAt']
       .filter(k => Number.isFinite(m[k])).map(k => [k, m[k]]);
     return {
       block: m.block, source: m.source, session: m.session, text: m.text, state, attempt, checked: false,
       ...Object.fromEntries(numbers),
       ...(isFilled(m.title) && { title: m.title }),
+      // Адресат из метки блока — то, что человек видел при галочке: по нему идёт `check`.
+      ...(isFilled(m.to) && { to: m.to }),
+      ...(isFilled(m.username) && { username: m.username }),
       ...(prev !== undefined && { prev }),
       ...(m.edited === true && { edited: true }),
       ...(why && { why }),

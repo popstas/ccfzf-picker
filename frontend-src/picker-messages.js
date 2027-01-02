@@ -34,7 +34,7 @@
   const CHECK_GUARD_MS = 60000;
 
   /** Отказы, при которых сообщение точно не ушло (контракт claude-wt). */
-  const NOT_SENT = new Set(['usage', 'from-agent', 'not-connected', 'chat-changed', 'denied', 'busy', 'flood']);
+  const NOT_SENT = new Set(['usage', 'from-agent', 'not-connected', 'chat-changed', 'denied', 'busy', 'flood', 'reply-gone', 'lookup']);
 
   /** Поле кадра, из которого `render` рисует текст агента. */
   function textOf(frame) {
@@ -124,6 +124,9 @@
 
   const MOVED = 'the session is connected to another chat now';
   const AGAIN = ': mark it again';
+
+  /** Адресат назван меткой блока: уходит `v:2`, а имя — то, что человек видел. */
+  const addressed = card => !!(card.params || card.to || card.reply);
 
   /** Адрес карточки без `to` — чат, подключённый к сессии. */
   const subscribed = card => !card.params?.to;
@@ -221,11 +224,10 @@
    * параметрами — `v:2`: старый ccfzf его отвергнет, а не отправит без ответа.
    */
   function sendBody(card, key, check = false) {
-    const addressed = !!(card.params || card.to || card.reply);
     return {
-      v: addressed ? 2 : 1, key, block: card.block, source: card.source, attempt: card.attempt,
+      v: addressed(card) ? 2 : 1, key, block: card.block, source: card.source, attempt: card.attempt,
       chatId: card.chatId, topic: card.topic ?? null, text: card.text,
-      ...(addressed && { to: card.to ?? null, reply: card.reply ?? null }),
+      ...(addressed(card) && { to: card.to ?? null, reply: card.reply ?? null }),
       ...(check && { startedAt: card.startedAt }),
     };
   }
@@ -235,7 +237,7 @@
   const sentCard = (card, reply, now) => ({
     ...card, state: 'sent', checked: false, why: undefined, prev: undefined,
     messageId: Number.isSafeInteger(reply.messageId) ? reply.messageId : undefined,
-    title: oneLine(reply.title) || card.title, sentAt: now,
+    title: (addressed(card) && card.title) || oneLine(reply.title) || card.title, sentAt: now,
   });
 
   const whyOf = (reply, fallback) => oneLine(reply?.why || reply?.error) || fallback;
@@ -286,8 +288,10 @@
 
   /** Строка агенту об ушедшем сообщении; правленый текст — цитатой под ней. */
   function sentLine(card) {
+    const login = card.username ? ` @${card.username}` : '';
     const id = card.messageId === undefined ? '' : `, id ${card.messageId}`;
-    const head = `[sent to Telegram: ${oneLine(card.title).slice(0, TITLE_MAX) || 'chat'}${id}]`;
+    const reply = card.reply ? `, reply to ${card.reply}` : '';
+    const head = `[sent to Telegram: ${oneLine(card.title).slice(0, TITLE_MAX) || 'chat'}${login}${id}${reply}]`;
     if (!card.edited) return `${head} as drafted`;
     return `${head}\n${quoteLines(card.text)}`;
   }
