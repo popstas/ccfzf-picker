@@ -1656,7 +1656,7 @@
 <body>
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
-<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div><textarea id="ans-medit" hidden aria-label="Edit the message"></textarea></div>
+<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div><textarea id="ans-medit" hidden aria-label="Edit the message"></textarea><style id="ans-room"></style></div>
 <div id="ask" hidden><div id="ask-main"><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-corner"></div><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-over"><div id="ask-agents" role="listbox" aria-label="Agent" hidden></div></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div><div id="ask-presets" hidden></div></div>
 <div id="message">Loading…</div>
 <div id="letters-pop" hidden></div>
@@ -2481,11 +2481,14 @@ let commentRow = null;
   const answersBox = document.getElementById('ans-box');
   const answersReply = document.getElementById('ans-reply');
   const answersMedit = document.getElementById('ans-medit');
+  const answersRoom = document.getElementById('ans-room');
   const answersBoxSkills = document.getElementById('ans-box-skills');
   const answersReplySkills = document.getElementById('ans-reply-skills');
   // Размер окна и Ctrl+= меняют, нужен ли повтор вопросов под текстом хода.
   new ResizeObserver(() => syncAgain()).observe(answersPanel);
   new ResizeObserver(() => { syncAgain(); paintNotes(); }).observe(answersBody);
+  // Место под поле указания — по его высоте: её меняют набор, цитаты, уголок и ширина окна.
+  new ResizeObserver(() => placeRewriteBox()).observe(answersBox);
 
   /** `stepTypeColors: false` гасит цвета типов шагов одним правилом, без перерисовки строк. */
   function applyStepColors() {
@@ -6689,9 +6692,16 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersMedit.style.left = `${at.left - panel.left}px`;
   }
 
-  /** Поле указания переписать — под своей карточкой: она растёт от имени, цитаты и правки. */
+  /**
+   * Поле указания переписать — под своей карточкой: она растёт от имени, цитаты и правки.
+   * Под ней освобождается место на высоту поля, чтобы соседняя карточка не оказалась под ним.
+   * Правилом стиля, а не отступом узла: перерисовка панели меняет узлы, и прокрутка прыгала бы.
+   */
   function placeRewriteBox() {
     const block = answersDraft?.rewrite?.card.block;
+    const room = block === undefined ? ''
+      : `#answers .ans-mcard[data-block="${block}"] { margin-bottom: ${answersBox.offsetHeight + 12}px; }`;
+    if (answersRoom.textContent !== room) answersRoom.textContent = room;
     const anchor = block !== undefined && answersBody.querySelector(`.ans-mcard[data-block="${block}"]`);
     if (anchor) placeBox(anchor);
   }
@@ -7648,6 +7658,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersDraft = null;
     answersBox.value = '';
     answersBox.hidden = true;
+    if (typeof placeRewriteBox === 'function') placeRewriteBox();
     keepDraft(key);
     window.getSelection().removeAllRanges();
     focusSearch();

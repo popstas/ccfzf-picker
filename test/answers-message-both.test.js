@@ -318,3 +318,41 @@ test('уход с кадра закрывает и правку, и указан
   t.ctx.closeDraft(true);
   assert.deepStrictEqual([t.ctx.answersDraft, t.ctx.answersCardEdit, t.card().text], [null, null, 'Bye']);
 });
+
+// ── место под поле: соседняя карточка не накрыта ─────────────────────────────
+
+const ROOM = height => `#answers .ans-mcard[data-block="0"] { margin-bottom: ${height}px; }`;
+
+test('под карточкой с открытым указанием освобождается место на высоту поля', () => {
+  const t = live(TWO());
+  t.ctx.answersBox.offsetHeight = 40;
+  t.select('Hello');
+  t.altQ();
+  assert.strictEqual(t.ctx.answersRoom.textContent, ROOM(52));
+  t.ctx.answersBox.offsetHeight = 100;
+  t.ctx.placeRewriteBox();
+  assert.strictEqual(t.ctx.answersRoom.textContent, ROOM(112));
+  const source = fs.readFileSync(path.join(__dirname, '..', 'sessions.html'), 'utf8');
+  assert.match(source, /new ResizeObserver\(\(\) => placeRewriteBox\(\)\)\.observe\(answersBox\)/,
+    'высоту меняют набор, цитаты, уголок поля и ширина окна');
+});
+
+test('поле закрыли — отступ снят: Esc, отправка, уход с кадра', () => {
+  for (const [how, close] of [
+    ['Esc', t => t.press('Escape', 'Escape')],
+    ['Enter', t => t.press('Enter', 'Enter')],
+    ['уход с кадра', t => t.ctx.closeDraft(true)],
+  ]) {
+    const t = opened(TWO());
+    assert.notStrictEqual(t.ctx.answersRoom.textContent, '', how);
+    close(t);
+    assert.strictEqual(t.ctx.answersRoom.textContent, '', how);
+  }
+});
+
+test('комментарию и своему ответу место не освобождается', () => {
+  const t = live();
+  t.ctx.openDraft({ key: 'b5a54ce3-a022-4c9a-aa91-e306d75bdc76', quote: 'x', at: 0 }, t.cards[0]);
+  t.ctx.placeRewriteBox();
+  assert.strictEqual(t.ctx.answersRoom.textContent, '');
+});

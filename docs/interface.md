@@ -1138,6 +1138,8 @@ Text of the message
   `undo` takes one step back. The instruction is not a comment to the agent.
 - **Both at once:** the instruction field stays open until Enter or Esc in it, so
   you can fix words by hand and collect remarks for the agent in any order.
+  The text below moves down to make room for the field, so the next card stays
+  in reach.
   - `✎` or a double click opens the editor, the field stays under the card.
     Double click and `Alt+Q` quotes that word: the edit is saved and the quote is
     added to the field.

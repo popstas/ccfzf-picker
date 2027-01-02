@@ -100,7 +100,7 @@ function page(frame = review(), over = {}) {
     ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false,
     cards: false, wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full', phonePrefs: {},
     answersDraft: null, answersLastOpt: null,
-    answersBox: box(), answersReply: box(), answersMedit: box(),
+    answersBox: box(), answersReply: box(), answersMedit: box(), answersRoom: { textContent: '' },
     answersBody: { querySelector: () => node('ans-q') },
     answersPanel: { querySelector: () => null, getBoundingClientRect: rect, scrollTop: 0 },
     shownQuestions: () => ({ querySelector: () => ({ getBoundingClientRect: rect, scrollIntoView: () => {} }) }),
