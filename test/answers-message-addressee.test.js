@@ -282,6 +282,10 @@ test('Alt+Q, правка, Esc и Enter работают и на карточк�
   selectIn(t, 'By');
   altQ(t);
   assert.strictEqual(t.ctx.answersBox.value, '> By\n');
+  // Пока поле открыто, двойной клик по тексту выделяет слово, а не открывает правку.
+  const inCard = { dataset: { block: '0' } };
+  t.ctx.cardDblClick({ target: { closest: sel => (sel === '.ans-mcard' ? inCard : {}) } });
+  assert.strictEqual(t.ctx.answersCardEdit, null);
   t.ctx.answersBox.value = '> By\nкороче';
   t.press('Enter', 'Enter');
   await flush();
