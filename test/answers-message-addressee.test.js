@@ -335,3 +335,13 @@ test('ответ на retry пришёл, когда смотрят другой
   await t.load(frame);
   assert.deepStrictEqual([t.card(0).checked, t.card(0).why], [false, 'the addressee changed: mark it again']);
 });
+
+test('тот же блок в новом ходе спрашивается заново: логин мог перейти другому', async () => {
+  const turn = id => frameOf(['to=@marina'], { history: { id, index: 1, total: 1 } });
+  const t = page(turn('h1'));
+  await draw(t);
+  t.ctx.resolve = answer(item({ title: 'Someone else' }));
+  await t.load(turn('h2'));
+  assert.ok((await draw(t)).includes('Someone else'));
+  assert.strictEqual(t.lookups().length, 2);
+});

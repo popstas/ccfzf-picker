@@ -514,3 +514,12 @@ test('у ушедшей цитата только из того чата, куд
   assert.ok(html(CHAT, here).includes('ans-mreply'));
   assert.ok(!html({ ...CHAT, chatId: -200 }, found({ chatId: -200, reply: QUOTE })).includes('ans-mreply'));
 });
+
+test('targetOf: топик из метки и топик в ответе Telegram разные — отказ', () => {
+  const card = named('to=@login topic=12');
+  for (const topic of [13, null]) {
+    assert.match(M.targetOf(card, { found: found({ topic }) }).error, /topic/, String(topic));
+    assert.strictEqual(M.mark(card, CHAT, found({ topic })).checked, false);
+  }
+  assert.strictEqual(M.mark(card, CHAT, found({ topic: 12 })).checked, true);
+});

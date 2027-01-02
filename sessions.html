@@ -6510,9 +6510,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /**
-   * Что спросить у Telegram про карточки кадра, или null. Ключ — сообщение и
+   * Что спросить у Telegram про карточки кадра, или null. Ключ — ход, сообщение и
    * подключённый чат (он нужен только карточкам без `to`): тот же кадр второго
-   * запроса не делает.
+   * запроса не делает, а тот же блок в новом ходе спрашивается заново.
    */
   function targetsAsk(frame) {
     const M = window.PickerMessages;
@@ -6520,7 +6520,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!cards.length) return null;
     const items = M.resolveItems(cards);
     const chat = items.some(i => i.to === null) ? cardChat(frame) : null;
-    const key = JSON.stringify([frame.id, cards[0].source, chat?.chatId ?? null, chat?.topic ?? null]);
+    const key = JSON.stringify([window.PickerAnswers.draftKey(frame), cards[0].source, chat?.chatId ?? null, chat?.topic ?? null]);
     return { key, items, blocks: cards.map(c => c.block) };
   }
 

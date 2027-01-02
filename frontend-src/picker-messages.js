@@ -172,6 +172,7 @@
     // Без цитаты человек не увидел бы, на что отвечает.
     if (params.reply !== undefined && !found.reply) return { error: 'reply-gone: the message to reply to is not found' };
     if (params.reply !== undefined && found.reply.id !== params.reply) return { error: 'Telegram returned another message, not the one to reply to' };
+    if (params.topic !== undefined && found.topic !== params.topic) return { error: 'Telegram answered with another topic' };
     const target = {
       chatId: found.chatId, topic: found.topic ?? null, title: oneLine(found.title), username: oneLine(found.username),
       kind: found.kind, members: found.members ?? null, reply: found.reply ?? null,
