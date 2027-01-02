@@ -1086,13 +1086,17 @@ still work.
 - A double click on an option sends as usual, marked messages included. From the
   deck an answer with a marked message is not sent: send it from the window.
   [Compact before running a plan](#compact-before-running-a-plan) is skipped.
-- **Edit by hand:** `✎` or a double click on the text. Enter is a new line,
-  `Ctrl+Enter` or leaving the field saves, Esc cancels.
+- **Edit by hand:** `✎` or a double click on the text. `Enter`, `Ctrl+Enter` or
+  leaving the field saves, `Shift+Enter` is a new line, Esc cancels. Saving sends
+  nothing.
 - **Rewrite by instruction:** select words in the card (or nothing, for the whole
-  text), press `Alt+Q` and type what to change, for example `shorter`. A fork of
-  the session rewrites it (`claude-wt session rewrite-message`, Claude Code
-  only); `undo` takes one step back. The instruction is not a comment to the
-  agent.
+  text), press `Alt+Q` and type what to change, for example `shorter`. The
+  selected words are already in the field as `> ` lines, with the cursor under
+  them. Select more of the same card and press `Alt+Q` again to add another quote
+  with its own comment; what you typed stays. A field that holds only quotes is
+  not sent: the bottom line asks for an instruction. A fork of the session
+  rewrites the message (`claude-wt session rewrite-message`, Claude Code only);
+  `undo` takes one step back. The instruction is not a comment to the agent.
 - **`unknown whether it was sent`** (a timeout, a broken connection): the card is
   locked on that text. `check` looks for the message in the chat: found means
   `sent`, `not found in the chat` unlocks the card so you can mark it again.

@@ -15,6 +15,9 @@ function selectIn(t, quote = '', n = 0) {
 
 const altQ = t => t.press('KeyQ', 'q', { altKey: true });
 
+/** Вводная строка указания с цитатами: форк читает её вместе с ними. */
+const INTRO = 'Строки с «> » — фрагменты сообщения: текст под фрагментом — указание к нему, текст до первого — ко всему сообщению. Чего указания не касаются, оставь дословно.';
+
 const type = (t, text) => { t.ctx.answersMedit.value = text; t.ctx.typeCardEdit(); };
 
 test('карандаш открывает поле с текстом, Ctrl+Enter сохраняет и снимает галочку', () => {
@@ -29,17 +32,52 @@ test('карандаш открывает поле с текстом, Ctrl+Enter
   assert.deepStrictEqual([t.card().text, t.card().prev, t.card().checked], ['Bye', 'Hello', false]);
 });
 
-test('Enter в поле — новая строка, а не отправка; Esc отменяет и галочку не трогает', async () => {
+test('Enter в поле сохраняет, Shift+Enter — новая строка; ничего не отправляется', async () => {
   const t = page();
   t.mark();
   t.act('edit');
-  const e = key('Enter', 'Enter');
+  const e = key('Enter', 'Enter', { shiftKey: true });
   t.ctx.answersKeydown(e);
   assert.strictEqual(e.prevented, false, 'перенос строки делает само поле');
+  assert.ok(t.ctx.answersCardEdit);
+  type(t, 'Bye');
+  assert.strictEqual(t.press('Enter', 'Enter'), true);
+  await flush();
+  assert.strictEqual(t.ctx.answersCardEdit, null);
+  assert.deepStrictEqual([t.card().text, t.card().checked], ['Bye', false]);
+  assert.deepStrictEqual([t.sends().length, t.presses().length], [0, 0]);
+});
+
+test('Esc отменяет и галочку не трогает', () => {
+  const t = page();
+  t.mark();
+  t.act('edit');
   type(t, 'другое');
   t.press('Escape', 'Escape');
-  await flush();
-  assert.deepStrictEqual([t.card().text, t.card().checked, t.sends().length], ['Hello', true, 0]);
+  assert.deepStrictEqual([t.card().text, t.card().checked], ['Hello', true]);
+});
+
+// Разметка после отмены та же, `render` панель не переписывает: спрятанный под полем текст
+// вернуть может только само закрытие.
+test('закрытая правка возвращает текст карточки', () => {
+  const ways = {
+    'Esc без правки': t => t.press('Escape', 'Escape'),
+    'Esc после правки': (t) => { type(t, 'другое'); t.press('Escape', 'Escape'); },
+    'Enter без изменений': t => t.press('Enter', 'Enter'),
+    'уход фокуса': t => t.ctx.cardBlurred(),
+    'клик мимо': t => t.click('ans-title'),
+  };
+  for (const [name, close] of Object.entries(ways)) {
+    const t = page();
+    const slot = { clientWidth: 100, style: {}, getBoundingClientRect: () => ({ top: 0, left: 0 }) };
+    t.ctx.answersBody.querySelector = () => slot;
+    t.act('edit');
+    t.ctx.placeCardEdit();
+    assert.strictEqual(slot.style.visibility, 'hidden', name);
+    close(t);
+    assert.strictEqual(t.ctx.answersCardEdit, null, name);
+    assert.deepStrictEqual([slot.style.visibility, slot.style.height], ['', ''], name);
+  }
 });
 
 test('правка туда и обратно к тому же тексту галочку снимает; Esc — возвращает как было', () => {
@@ -143,11 +181,12 @@ test('Alt+Q в карточке зовёт переписывание и ком�
   altQ(t);
   assert.strictEqual(t.ctx.answersBox.hidden, false);
   assert.match(t.ctx.answersBox.placeholder, /Rewrite/);
-  t.ctx.answersBox.value = 'короче';
+  assert.strictEqual(t.ctx.answersBox.value, '> Hell\n', 'поле открыто уже с цитатой');
+  t.ctx.answersBox.value += 'короче';
   t.press('Enter', 'Enter');
   await flush();
   const call = t.calls.find(c => c.cmd === 'rewrite_message');
-  assert.deepStrictEqual([call.id, call.source, call.body], [SID, 'agg', { text: 'Hello', quote: 'Hell', ask: 'короче' }]);
+  assert.deepStrictEqual([call.id, call.source, call.body], [SID, 'agg', { text: 'Hello', ask: `${INTRO}\n\n> Hell\nкороче` }]);
   assert.ok(t.html().includes('rewriting…'));
   assert.deepStrictEqual([t.card().state, t.card().checked], ['rewriting', false]);
   t.act('edit');
@@ -173,16 +212,85 @@ test('Alt+Q без выделенного куска правит весь те�
   assert.deepStrictEqual(t.calls[0].body, { text: 'Hello', ask: 'короче' });
 });
 
-test('Alt+Q в поле правки берёт выделенное в поле', async () => {
+test('Alt+Q в поле правки кладёт выделенное в поле цитатой', async () => {
   const t = page();
   t.act('edit');
   Object.assign(t.ctx.answersMedit, { selectionStart: 0, selectionEnd: 4 });
   altQ(t);
   assert.strictEqual(t.ctx.answersCardEdit, null);
-  t.ctx.answersBox.value = 'x';
+  assert.strictEqual(t.ctx.answersBox.value, '> Hell\n');
+});
+
+test('выделенные несколько строк — каждая своей цитатой', () => {
+  const t = page();
+  selectIn(t, 'Hel\n\nlo');
+  altQ(t);
+  assert.strictEqual(t.ctx.answersBox.value, '> Hel\n>\n> lo\n');
+});
+
+/** Поле указания открыто, набрано `typed`, выделено `quote` в карточке `n`; фокус поля выделение снимает. */
+function again(t, typed, quote, n = 0) {
+  t.ctx.answersBox.value = typed;
+  selectIn(t, quote, n);
+  const selected = t.ctx.window.getSelection;
+  t.ctx.answersBox.focus = () => {
+    t.ctx.window.getSelection = () => ({ anchorNode: null, focusNode: null, toString: () => '', removeAllRanges: () => {} });
+  };
+  t.ctx.window.getSelection = selected;
+  altQ(t);
+}
+
+test('Alt+Q при открытом поле дописывает цитату в конец, набранное на месте', () => {
+  const t = page();
+  selectIn(t, 'He');
+  altQ(t);
+  const draft = t.ctx.answersDraft;
+  again(t, '> He\nкороче', 'lo');
+  assert.strictEqual(t.ctx.answersBox.value, '> He\nкороче\n> lo\n');
+  assert.strictEqual(t.ctx.answersDraft, draft, 'поле не переоткрывается');
+  again(t, '> He\n', 'lo');
+  assert.strictEqual(t.ctx.answersBox.value, '> He\n> lo\n', 'пустой строки перед цитатой не добавляется');
+  again(t, '', 'lo');
+  assert.strictEqual(t.ctx.answersBox.value, '> lo\n');
+});
+
+test('Alt+Q при открытом поле без выделения в своей карточке текст не трогает', () => {
+  const t = page(review(`${block('Hello')}\n\n${block('Second')}`));
+  selectIn(t, '');
+  altQ(t);
+  again(t, 'короче', '');
+  again(t, 'короче', 'Sec', 1);
+  t.ctx.answersBox.value = 'короче';
+  t.ctx.window.getSelection = () => ({ anchorNode: null, focusNode: null, toString: () => 'мимо', removeAllRanges: () => {} });
+  altQ(t);
+  assert.strictEqual(t.ctx.answersBox.value, 'короче');
+  assert.strictEqual(t.ctx.answersDraft.rewrite.card.block, 0);
+});
+
+test('одни цитаты без указаний не отправляются: подсказка внизу, поле открыто', async () => {
+  const t = page();
+  selectIn(t, 'Hell');
+  altQ(t);
   t.press('Enter', 'Enter');
   await flush();
-  assert.strictEqual(t.calls[0].body.quote, 'Hell');
+  assert.strictEqual(t.calls.length, 0);
+  assert.strictEqual(t.ctx.answersBox.hidden, false);
+  assert.strictEqual(t.ctx.answersBox.value, '> Hell\n');
+  assert.match(t.ctx.answersState.hint, /instruction/);
+  t.ctx.answersBox.value += 'короче';
+  t.press('Enter', 'Enter');
+  await flush();
+  assert.strictEqual(t.calls.filter(c => c.cmd === 'rewrite_message').length, 1);
+  assert.strictEqual(t.ctx.answersState.hint, '');
+});
+
+test('Esc в поле с одними цитатами закрывает его', () => {
+  const t = page();
+  selectIn(t, 'Hell');
+  altQ(t);
+  t.press('Enter', 'Enter');
+  t.press('Escape', 'Escape');
+  assert.deepStrictEqual([t.ctx.answersDraft, t.ctx.answersState.hint], [null, '']);
 });
 
 test('ошибка переписывания — прежний текст и причина', async () => {
@@ -248,7 +356,7 @@ test('переписывание по устаревшему снимку отп
   t.enter();
   await flush();
   assert.strictEqual(t.card().state, 'sent');
-  t.ctx.rewriteCard(SID, stale, '', 'короче');
+  t.ctx.rewriteCard(SID, stale, 'короче');
   await flush();
   assert.deepStrictEqual([t.card().state, t.card().text], ['sent', 'Hello']);
   assert.strictEqual(t.calls.filter(c => c.cmd === 'rewrite_message').length, 0);

@@ -33,7 +33,8 @@ const FUNCTIONS = [
   // Карточки сообщений.
   'cardChat', 'flightOf', 'cardHost', 'cardRefusal', 'cardsNow', 'originalOf', 'findCard', 'setCard', 'putCard', 'cardCounts',
   'recountCards', 'messageCardHtml', 'openCardEdit', 'typeCardEdit', 'editedCard', 'closeCardEdit', 'cardEditKeydown', 'cardBlurred',
-  'cardClick', 'cardDblClick', 'cardAct', 'cardSelection', 'cardKey', 'rewriteCard', 'checkCard', 'sendCard',
+  'placeCardEdit',
+  'cardClick', 'cardDblClick', 'cardAct', 'cardSelection', 'cardKey', 'quoteMore', 'editSlot', 'rewriteCard', 'checkCard', 'sendCard',
   'notesWith', 'cardOutbox', 'markReported', 'followDrafts',
 ];
 
@@ -60,7 +61,7 @@ const key = (code, k, mods = {}) => {
 
 /** Узел, как его увидит обработчик: `closest` отвечает на свой класс. */
 const node = (cls, dataset = {}) => {
-  const el = { dataset, classList: { contains: c => c === cls }, getBoundingClientRect: rect };
+  const el = { dataset, style: {}, classList: { contains: c => c === cls }, getBoundingClientRect: rect };
   el.closest = sel => (sel.split(', ').includes(`.${cls}`) ? el : null);
   return el;
 };

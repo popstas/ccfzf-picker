@@ -179,12 +179,27 @@
     return text.trim() ? edit(idle, text, original) : { ...idle, why: whyOf(reply, 'rewrite failed') };
   }
 
+  /** Цитата строками `> `: в строке агенту об ушедшем и в указании переписать. */
+  const quoteLines = text => A.cleanText(text).split('\n').map(line => (line ? `> ${line}` : '>')).join('\n');
+
+  const isQuote = line => line.startsWith('>');
+
+  /** В указании одни цитаты: что с ними делать, человек ещё не написал. */
+  const onlyQuotes = ask => !!ask && ask.split('\n').every(line => !line.trim() || isQuote(line));
+
+  /** Вводная перед указанием с цитатами: промпт форка у ccfzf про `> ` не знает. */
+  const QUOTE_INTRO = 'Строки с «> » — фрагменты сообщения: текст под фрагментом — указание к нему, '
+    + 'текст до первого — ко всему сообщению. Чего указания не касаются, оставь дословно.';
+
+  /** `ask` для `session rewrite-message` из набранного в поле. */
+  const rewriteAsk = ask => (ask.split('\n').some(isQuote) ? `${QUOTE_INTRO}\n\n${ask}` : ask);
+
   /** Строка агенту об ушедшем сообщении; правленый текст — цитатой под ней. */
   function sentLine(card) {
     const id = card.messageId === undefined ? '' : `, id ${card.messageId}`;
     const head = `[sent to Telegram: ${oneLine(card.title).slice(0, TITLE_MAX) || 'chat'}${id}]`;
     if (!card.edited) return `${head} as drafted`;
-    return `${head}\n${A.cleanText(card.text).split('\n').map(line => (line ? `> ${line}` : '>')).join('\n')}`;
+    return `${head}\n${quoteLines(card.text)}`;
   }
 
   /** Ушедшее, о чём агенту ещё не сказано: `[[ключ черновика, карточка]]`. */
@@ -239,6 +254,6 @@
 
   return {
     TEXT_MAX, TITLE_MAX, CHECK_GUARD_MS, messagesOf, cardsOf, pristine, isLive, canSend, mark, edit, undo, starting, sendBody,
-    afterSend, afterCheck, afterRewrite, sentLine, unreported, cardHtml,
+    afterSend, afterCheck, afterRewrite, quoteLines, onlyQuotes, rewriteAsk, sentLine, unreported, cardHtml,
   };
 });
