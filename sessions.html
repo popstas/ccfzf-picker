@@ -42,7 +42,7 @@
         /* Первая строка закреплена при прокрутке. Отступ сверху — у неё, а не у панели:
            иначе текст просвечивал бы над ней; фон на всю ширину — отрицательными полями.
            `z-index` выше блоков текста и ниже подсказки щита. */
-        #answers .ans-head { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; gap: 8px; margin: 0 calc(-1 * var(--ans-pad-r)) 8px calc(-1 * var(--ans-pad)); padding: 8px var(--ans-pad) 4px; color: var(--fg-strong); font-weight: 600; background: var(--bg); border-bottom: 1px solid var(--border); }
+        #answers .ans-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; margin: 0 calc(-1 * var(--ans-pad-r)) 8px calc(-1 * var(--ans-pad)); padding: 8px var(--ans-pad) 4px; color: var(--fg-strong); font-weight: 600; background: var(--bg); border-bottom: 1px solid var(--border); }
         /* Пустая шапка (одна пустая `.ans-queue`, например `nobody is waiting`) скрыта:
            иначе под верхней рамкой окна остаётся двойная граница. */
         #answers .ans-head:not(:has(> :not(.ans-queue:empty))) { display: none; }
@@ -50,6 +50,7 @@
            если она видна). Нулевая высота не сдвигает содержимое вниз. */
         #answers .ans-help { position: sticky; top: calc(var(--ans-head-h, 0px) + 8px); z-index: 2; display: flex; justify-content: flex-end; height: 0; overflow: visible; margin-right: calc(var(--ans-pad) - var(--ans-pad-r)); pointer-events: none; }
         #answers .ans-help .ask-help { align-self: flex-start; margin-left: 0; background: var(--bg); pointer-events: auto; }
+        #answers .ans-title { margin-right: auto; }
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
         #answers .ans-row .meta { font-weight: normal; }
         #answers .ans-row .text { flex: 1 1 auto; }
@@ -7766,7 +7767,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * `.meta` и место под кружки детей здесь пустые: их наполняет `renderAnswers`
    * мимо этой разметки.
    */
-  function answersHeadHtml(frame) {
+  function answersHeadHtml(frame, actions = []) {
     // `label` строке приписывает labelSessions уже над готовым списком, а у
     // сырых строк `rowsOf` его нет — без этого имя рисовалось бы undefined.
     // Тот же вызов, что в buildSessionsPayload, и пометки двойников совпадают
@@ -7786,11 +7787,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const close = !phone && axes.showAnswerClose && !frame.closed && !frame.resumable
       && (row ? frame.state !== 'active' : fallback.some(a => a.id === 'close'))
       ? action('w', 'Close session (W)', '<path d="M3 3L13 13M13 3L3 13"/>') : '';
+    actions.push(seen, close);
     if (!row) {
       const label = escapeHtml(frame.name || frame.id);
       const state = frame.state ? ' · ' + escapeHtml(frame.state) : '';
       return `<div class="text"><div class="name"><span class="label ans-name" title="Session menu">${label}</span>${state}</div></div>`
-        + `<div class="meta">${sessionIdHtml(frame, axes.showId)}</div>` + seen + close;
+        + `<div class="meta">${sessionIdHtml(frame, axes.showId)}</div>`;
     }
     const name = sessionNameHtml(
       axes.showAutopilot === false ? { ...row, hideAutopilotMark: true } : row, 0, '', '', '', false);
@@ -7798,7 +7800,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       : name.replace('<span class="label">', '<span class="label ans-name" title="Show in the list">');
     return statusDotHtml(row, bellMode) + `<div class="text"><div class="name">${shown}`
       + '<span class="ans-kids" hidden><span class="child-dots"></span><span class="child-more"></span></span>'
-      + '</div></div><div class="meta"></div>' + seen + close;
+      + '</div></div><div class="meta"></div>';
   }
 
   /** Кружки живых потомков сессии для шапки; закрытые лежат в истории списка. */
@@ -8335,11 +8337,12 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const row = answersRow(answersState.frame?.id);
     // Без модуля — стенды тестов, которым строка статуса не нужна.
     const status = window.TaskStatus ? taskStatusView() : { html: '', key: false };
+    const actions = [];
     const html = window.PickerAnswers.render(answersState, Date.now(), {
       taskHtml: taskTitleHtml(row),
       statusHtml: status.html,
       statusKey: status.key,
-      notes: notesShown(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame),
+      notes: notesShown(), noteKey: CONFIG.annotateKey, headHtml: answersHeadHtml(answersState.frame, actions), actionsHtml: actions.join(''),
       pathOf: (raw, explicit) => window.PathMap.mapTextPath(raw, row, CONFIG.pathMap, { explicit }),
       sessionOf: answersSessionOf,
       vault: window.PathMap.vaultOf(row, obsidianVaults),

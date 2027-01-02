@@ -281,19 +281,25 @@ test('без строки имя и кнопки берутся из кадра 
   const ctx = headPage([]);
   ctx.uiToggles = { showAnswerSeen: { answer: true }, showAnswerClose: { answer: true }, showId: { answer: true } };
   const frame = { id: 's9999', name: '<head>', state: 'review' };
-  const html = ctx.answersHeadHtml(frame);
+  const render = f => {
+    const actions = [];
+    const headHtml = ctx.answersHeadHtml(f, actions);
+    return ctx.window.PickerAnswers.render({ frame: f }, Date.now(), { headHtml, actionsHtml: actions.join('') });
+  };
+  const html = render({ ...frame, history: { kind: 'log', index: 6, total: 6, at: 100 } });
+  assert.match(html, /log · .*6.* of .*6.* · \d+:\d+.*ans-queue.*data-key="q".*data-key="w"/);
   assert.match(html, /ans-name.*&lt;head&gt;.*review/);
   assert.match(html, /class="sid">s999</);
   assert.match(html, /data-key="w"/);
   for (const extra of [{ closed: true }, { resumable: true }, { state: 'active' }]) {
-    const limited = ctx.answersHeadHtml({ ...frame, ...extra });
+    const limited = render({ ...frame, ...extra });
     assert.match(limited, /data-key="q"/);
     assert.doesNotMatch(limited, /data-key="w"/);
   }
   ctx.uiToggles.showAnswerSeen.answer = false;
-  assert.doesNotMatch(ctx.answersHeadHtml(frame), /data-key="q"/);
+  assert.doesNotMatch(render(frame), /data-key="q"/);
   ctx.uiToggles.showAnswerClose.answer = false;
-  assert.doesNotMatch(ctx.answersHeadHtml(frame), /ans-action/);
+  assert.doesNotMatch(render(frame), /ans-action/);
   assert.strictEqual(headPage([{ id: 's1', label: 'x', state: 'idle' }]).answersHeadHtml({ id: null }), '');
 });
 
