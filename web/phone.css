@@ -6,7 +6,7 @@ body.phone #statusline:not(:has(#ans-status:not([hidden]))),
 body.phone #statusline > :not(#ans-status) { display: none !important; }
 body.phone #ans-status { font-size: 14px; }
 body.phone:not(.picker) #search { display: none !important; }
-body.phone #answers { --ans-pad: 10px; --ans-pad-r: 10px; padding: 0 var(--ans-pad-r) 8px var(--ans-pad); overflow-x: hidden; overflow-wrap: anywhere; }
+body.phone #answers { --ans-pad: 10px; --ans-pad-r: 10px; overflow-wrap: anywhere; }
 body.phone #answers .ans-head { flex-wrap: wrap; }
 /* Имя сессии видно целиком — кому отвечаешь; метки и счётчики уходят ниже. */
 body.phone #answers .ans-row { flex-wrap: wrap; row-gap: 2px; }
@@ -16,7 +16,7 @@ body.phone #answers .ans-row .name .label { overflow: visible; white-space: norm
 
 /* Вопросы под пальцем: короткий кадр прижат к панели кнопок, длинный листается с начала текста.
    Высоту добирает тело панели, поэтому и поле ответа `review` под ним тоже внизу. */
-body.phone #answers { display: flex; flex-direction: column; }
+body.phone #answers-scroll { display: flex; flex-direction: column; overflow-x: hidden; }
 body.phone #answers-body { display: flex; flex: 1 0 auto; flex-direction: column; }
 body.phone #answers .ans-bottom { margin-top: auto; padding-top: 8px; }
 

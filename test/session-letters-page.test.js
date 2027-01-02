@@ -140,7 +140,7 @@ test('опрос переписки стоит на показе окна и г�
 
 test('перерисовка списка и Answer сверяет подсказку со строками', () => {
   assert.match(SESSIONS_HTML, /new MutationObserver\(\(\) => lettersPop\.sync\(\)\)/);
-  assert.match(SESSIONS_HTML, /\[list, answersPanel\][\s\S]{0,80}childList: true, subtree: true/);
+  assert.match(SESSIONS_HTML, /\[list, answersRoot\][\s\S]{0,80}childList: true, subtree: true/);
 });
 
 test('с телефона chat_messages не зовётся ни из списка, ни из Answer', async () => {

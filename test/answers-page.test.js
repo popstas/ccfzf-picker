@@ -338,10 +338,28 @@ test('тик с той же разметкой не пишет панель за
     window: { PickerAnswers: { draftKey: PickerAnswers.draftKey, queueText: PickerAnswers.queueText, takesText: () => true, render: (st, now, opts) => PickerAnswers.render(PickerAnswers.initialState({ ...CHOICES, at: 1 }), now, opts) }, PathMap: { vaultOf: () => '' } },
     answersState: { frame: { id: 's1', waiting: [] } },
     answersHtml: '',
+    answersRoot: {
+      style: {},
+      prepend(node) {
+        assert.ok(node && !this.head);
+        this.head = node;
+      },
+      querySelector(sel) {
+        if (sel === '.ans-head') return this.head;
+        if (sel === '.ans-head .ans-queue' && this.head) return queue;
+      },
+    },
     answersPanel: { style: {}, querySelector: () => null },
     shownQuestions: () => ctx.answersPanel,
     syncAgain: () => {},
-    answersBody: { set innerHTML(v) { writes++; }, querySelector: sel => (sel === '.ans-head .ans-queue' ? queue : null) },
+    answersBody: {
+      set innerHTML(v) {
+        writes++;
+        assert.match(v, /^<div class="ans-head">/);
+        this.firstElementChild = { remove() { ctx.answersRoot.head = null; } };
+      },
+      querySelector: () => null,
+    },
     answersHeadHtml: () => head,
     taskTitleHtml: require('../frontend-src/session-glyph.js').taskTitleHtml,
     answersRow: () => undefined,
@@ -815,6 +833,7 @@ test('renderAnswers переводит путь по строке кадра и 
     obsidianVaults: [],
     answersSessionOf: name => (name === 'co-x' ? 's2' : null),
     answersHtml: '',
+    answersRoot: { style: {}, prepend() {}, querySelector: () => null },
     answersPanel: { style: {}, querySelector: () => null },
     syncAgain: () => {},
     answersBody: { set innerHTML(v) { html = v; }, querySelector: () => null },
@@ -847,6 +866,7 @@ test('renderAnswers: вольт ссылок — по каталогу стро�
     answersState: PickerAnswers.initialState({ ...CHOICES, message: 'см. [[a]]' }),
     answersSessionOf: () => null,
     answersHtml: '',
+    answersRoot: { style: {}, prepend() {}, querySelector: () => null },
     answersPanel: { style: {}, querySelector: () => null },
     syncAgain: () => {},
     answersBody: { set innerHTML(v) { html = v; }, querySelector: () => null },
@@ -1298,7 +1318,7 @@ test('меню Answer берёт сессию кадра при открытии
   ctx.answersClick(click('ans-name'));
   assert.deepEqual(invoked[0], ['open_list', { id: row.id }]);
   assert.match(SESSIONS_HTML, /KeyK'[\s\S]{0,140}openAnswersMenu\(/);
-  assert.match(SESSIONS_HTML, /answersPanel.addEventListener\('contextmenu'[\s\S]{0,200}ans-name[\s\S]{0,150}openAnswersMenu\(/);
+  assert.match(SESSIONS_HTML, /answersRoot.addEventListener\('contextmenu'[\s\S]{0,200}ans-name[\s\S]{0,150}openAnswersMenu\(/);
 });
 
 test('кнопки шапки вызывают q и w, отмена подтверждения исключает закрытие', () => {

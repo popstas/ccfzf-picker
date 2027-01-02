@@ -136,7 +136,7 @@ test('в окнах ask и answers render список не рисует', () =>
     ROLE: 'ask', window: { ProjectList: { markHotkeysTaken() {} } }, rows: [], projectRows: [], hotkeysTaken: [],
     CONFIG: {}, transcriptSearch: { reset() {} }, answersState: null, notice: '', error: 'boom', followSelection: () => () => {},
     shownModeAndQuery: () => ({ mode: 'sessions', query: '' }),
-    answersPanel: { style: {} }, list: { style: {} }, message: { style: {} },
+    answersRoot: { querySelector: () => null, style: {} }, list: { style: {} }, message: { style: {} },
   }, 'render');
   ctx.render();
   assert.strictEqual(ctx.list.style.display, 'none');

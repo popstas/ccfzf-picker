@@ -38,17 +38,15 @@
         #list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 0; }
         /* Панель режима ответов (`/a`, picker-answers.js) — на месте списка:
            вопросы показываются целиком, окна сессии за пикером не видно. */
-        #answers { --ans-pad: 14px; --ans-pad-r: 40px; position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--ans-pad-r) 8px var(--ans-pad); }
-        /* Первая строка закреплена при прокрутке. Отступ сверху — у неё, а не у панели:
-           иначе текст просвечивал бы над ней; фон на всю ширину — отрицательными полями.
-           `z-index` выше блоков текста и ниже подсказки щита. */
-        #answers .ans-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; margin: 0 calc(-1 * var(--ans-pad-r)) 8px calc(-1 * var(--ans-pad)); padding: 8px var(--ans-pad) 4px; color: var(--fg-strong); font-weight: 600; background: var(--bg); border-bottom: 1px solid var(--border); }
+        #answers { --ans-pad: 14px; --ans-pad-r: 40px; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+        #answers-scroll { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px var(--ans-pad-r) 8px var(--ans-pad); }
+        #answers .ans-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px var(--ans-pad) 4px; color: var(--fg-strong); font-weight: 600; background: var(--bg); border-bottom: 1px solid var(--border); }
         /* Пустая шапка (одна пустая `.ans-queue`, например `nobody is waiting`) скрыта:
            иначе под верхней рамкой окна остаётся двойная граница. */
         #answers .ans-head:not(:has(> :not(.ans-queue:empty))) { display: none; }
         /* `?` с клавишами закреплён в правом верхнем углу области ответа (под шапкой,
            если она видна). Нулевая высота не сдвигает содержимое вниз. */
-        #answers .ans-help { position: sticky; top: calc(var(--ans-head-h, 0px) + 8px); z-index: 2; display: flex; justify-content: flex-end; height: 0; overflow: visible; margin-right: calc(var(--ans-pad) - var(--ans-pad-r)); pointer-events: none; }
+        #answers .ans-help { position: sticky; top: 0; z-index: 2; display: flex; justify-content: flex-end; height: 0; overflow: visible; margin-right: calc(var(--ans-pad) - var(--ans-pad-r)); pointer-events: none; }
         #answers .ans-help .ask-help { align-self: flex-start; margin-left: 0; background: var(--bg); pointer-events: auto; }
         #answers .ans-title { margin-right: auto; }
         #answers .ans-title.ans-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; }
@@ -1659,7 +1657,7 @@
 <body>
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
-<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div><textarea id="ans-medit" hidden aria-label="Edit the message"></textarea><style id="ans-room"></style></div>
+<div id="answers" style="display:none"><div id="answers-scroll"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div><textarea id="ans-medit" hidden aria-label="Edit the message"></textarea><style id="ans-room"></style></div></div>
 <div id="ask" hidden><div id="ask-main"><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-corner"></div><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-over"><div id="ask-agents" role="listbox" aria-label="Agent" hidden></div></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div><div id="ask-presets" hidden></div></div>
 <div id="message">Loading…</div>
 <div id="letters-pop" hidden></div>
@@ -2467,7 +2465,8 @@ let commentRow = null;
 
   const search = document.getElementById('search');
   const list = document.getElementById('list');
-  const answersPanel = document.getElementById('answers');
+  const answersRoot = document.getElementById('answers');
+  const answersPanel = document.getElementById('answers-scroll');
   const askPanel = document.getElementById('ask');
   const askBox = document.getElementById('ask-text');
   const askErr = document.getElementById('ask-err');
@@ -3948,7 +3947,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Кружки, не влезшие в строку детей или шапку Answer, прячутся под «+N»: переноса нет. */
   function fitChildStrips() {
-    for (const box of [list, answersBody].flatMap(root => [...root.querySelectorAll('.child-dots')])) {
+    for (const box of [list, answersRoot].flatMap(root => [...root.querySelectorAll('.child-dots')])) {
       const dots = box.querySelectorAll('.child-dot');
       const more = box.nextElementSibling;
       for (const dot of dots) dot.hidden = false;
@@ -4300,12 +4299,13 @@ const infoBackdrop = document.getElementById('info-backdrop');
       answersSeq++;
       answersHtml = '';
       answersBody.innerHTML = '';
+      answersRoot.querySelector('.ans-head')?.remove();
       ansStatus.textContent = '';
       ansStatus.hidden = true;
       paintNotes();
       syncReplyBox();
     }
-    answersPanel.style.display = 'none';
+    answersRoot.style.display = 'none';
     // Окна ask и answers списка не рисуют: answers попадает сюда между кадрами.
     if (ROLE !== 'picker') {
       list.style.display = 'none';
@@ -7493,12 +7493,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const nodes = () => [...answersBody.querySelectorAll('.ans-qtext, .ans-opt, .ans-line, .ans-msg > *, .ans-anns')]
       .filter(n => !n.closest('.ans-detail'));
     const top = answersPanel.scrollTop;
-    // Верх читаемого — под закреплённой шапкой.
-    const edge = top + headHeight();
     const boxTop = parseFloat(answersBox.style.top);
-    const inView = answersDraft && boxTop < top + answersPanel.clientHeight && boxTop + answersBox.offsetHeight > edge;
+    const inView = answersDraft && boxTop < top + answersPanel.clientHeight && boxTop + answersBox.offsetHeight > top;
     const list = nodes();
-    const seen = seenOf(list, edge);
+    const seen = seenOf(list, top);
     // Поле комментария к цитате держится за узел над ним: у него нет своего вопроса.
     const boxed = answersDraft && answersDraft.q === undefined
       // Скрытая копия `.ans-again` стоит последней и меряется нулями.
@@ -7517,11 +7515,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (inView) answersPanel.scrollTop = top + parseFloat(answersBox.style.top) - boxTop;
   }
 
-  /** Высота закреплённой первой строки: под ней читаемого не видно. */
-  function headHeight() {
-    return answersBody.querySelector('.ans-head')?.offsetHeight || 0;
-  }
-
   /**
    * Повтор вопросов (`.ans-again`) нужен, только если к его началу верх верхних
    * вопросов уже ушёл за край панели; помещается — лишний. Рисуется видимым и
@@ -7529,15 +7522,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
    * и браузер сдвинул бы прокрутку вверх.
    */
   function syncAgain() {
-    const head = headHeight();
-    // Высота шапки меняется с Ctrl+= и переносом; `scrollIntoView` вверх не прячет под неё выбранное.
-    answersPanel.style.scrollPaddingTop = `${head}px`;
-    answersPanel.style.setProperty?.('--ans-head-h', `${head}px`);
     const again = answersBody.querySelector('.ans-again');
     const first = answersBody.querySelector('.ans-q');
     if (!again || !first) return;
     again.hidden = false;
-    again.hidden = again.offsetTop - answersPanel.clientHeight + head <= first.offsetTop;
+    again.hidden = again.offsetTop - answersPanel.clientHeight <= first.offsetTop;
   }
 
   /**
@@ -7549,7 +7538,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     const again = answersBody.querySelector('.ans-again');
     const first = answersBody.querySelector('.ans-q');
     if (!again || again.hidden || !first) return answersBody;
-    const seen = first.offsetTop < answersPanel.scrollTop + headHeight()
+    const seen = first.offsetTop < answersPanel.scrollTop
       && again.offsetTop < answersPanel.scrollTop + answersPanel.clientHeight;
     return seen ? again : answersBody;
   }
@@ -8332,7 +8321,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Вернувшись к списку, paint пришлёт выбор заново.
     selectionSync.sync(null);
     list.style.display = 'none';
-    answersPanel.style.display = '';
+    answersRoot.style.display = '';
     // Строка кадра — ради путей в тексте хода: относительные считаются от её каталога.
     const row = answersRow(answersState.frame?.id);
     // Без модуля — стенды тестов, которым строка статуса не нужна.
@@ -8364,7 +8353,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       // прежних узлах, где читаемое ещё можно удержать, — новые получат уже такую же.
       const old = answersBody.querySelector('.ans-update');
       if (old && old.frame === window.PickerAnswers.draftKey(answersState.frame)) paintAnswersUpdate(row);
+      answersRoot.querySelector('.ans-head')?.remove();
       answersBody.innerHTML = html;
+      // Прокручиваются ответ и поля ввода. Ширина шапки не зависит от полосы прокрутки.
+      answersRoot.prepend(answersBody.firstElementChild);
       answersHtml = html;
     }
     // Ожидание сессии меняется и без нового кадра — мимо сравниваемой разметки. Сразу после записи,
@@ -8374,7 +8366,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (rewritten) placeQuoted();
     if (typeof placeCardEdit === 'function') placeCardEdit();
     // Очередь меняется сама (тихий кадр) — тоже мимо неё, и до замера кружков.
-    const queue = answersBody.querySelector('.ans-head .ans-queue');
+    const queue = answersRoot.querySelector('.ans-head .ans-queue');
     if (queue) {
       const text = window.PickerAnswers.queueText(answersState.frame, globalThis.document?.body?.classList?.contains('phone'), true);
       if (queue.shown !== text) {
@@ -8385,7 +8377,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     // Величины шапки — мимо сравниваемой разметки: кеш и возраст меняются сами,
     // и переписывать из-за них всю панель нельзя. `shown` живёт на узле, поэтому
     // после полной перерисовки новый пустой узел заполняется снова.
-    const meta = row && answersBody.querySelector('.ans-head .meta');
+    const meta = row && answersRoot.querySelector('.ans-head .meta');
     if (meta) {
       const axes = window.UiState.answerColumns(uiToggles);
       const values = sessionIdHtml(row, axes.showId === true)
@@ -8396,7 +8388,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       }
     }
     // Кружки детей — тоже мимо неё: состояние ребёнка не должно стирать набранное.
-    const kids = row && answersBody.querySelector('.ans-head .ans-kids');
+    const kids = row && answersRoot.querySelector('.ans-head .ans-kids');
     if (kids) {
       const dots = answersKidsHtml(row.id);
       if (kids.shown !== dots) {
@@ -12216,19 +12208,19 @@ const infoBackdrop = document.getElementById('info-backdrop');
     else if (answersState) refreshAnswers();
   });
   // Правка сообщения человеку: двойной клик по тексту, набор и уход фокуса.
-  answersPanel.addEventListener('dblclick', cardDblClick);
+  answersRoot.addEventListener('dblclick', cardDblClick);
   answersMedit.addEventListener('input', () => { typeCardEdit(); placeCardEdit(); placeRewriteBox(); });
   answersMedit.addEventListener('blur', cardBlurred);
-  answersPanel.addEventListener('mousedown', answersMouseDown);
-  answersPanel.addEventListener('click', answersClick);
-  answersPanel.addEventListener('contextmenu', e => {
+  answersRoot.addEventListener('mousedown', answersMouseDown);
+  answersRoot.addEventListener('click', answersClick);
+  answersRoot.addEventListener('contextmenu', e => {
     if (!e.target.closest('.ans-name')) return;
     e.preventDefault();
     openAnswersMenu();
   });
   // Наведение на путь готовит скрытое окно View, и клик только показывает файл.
   // Подходит ли файл, решает Rust; движение внутри той же ссылки не в счёт.
-  answersPanel.addEventListener('pointerover', (e) => {
+  answersRoot.addEventListener('pointerover', (e) => {
     const link = e.target.closest('.md-link[data-path]');
     if (link && !link.contains(e.relatedTarget)) invoke('view_preload', { path: link.dataset.path }).catch(() => {});
   });
@@ -12260,7 +12252,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   document.documentElement.addEventListener('mouseleave', () => lettersPop.leave());
   // Строки перерисовываются под мышью: подсказка сверяется с ними после каждой записи.
   const lettersSync = new MutationObserver(() => lettersPop.sync());
-  for (const el of [list, answersPanel]) lettersSync.observe(el, { childList: true, subtree: true });
+  for (const el of [list, answersRoot]) lettersSync.observe(el, { childList: true, subtree: true });
 
   list.addEventListener('click', (e) => {
     if (menuOpen) return;

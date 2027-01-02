@@ -164,6 +164,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     paintAnswersSteps: () => {}, paintAnswersStepText: () => {},
     paintAnswersLetters: () => {},
     answersBody: { innerHTML: '', querySelector: sel => (sel.startsWith('.ans-head ') ? null : rectAt(() => 10)), querySelectorAll: () => [node(0), node(100 + 50 * blocks(9)), ...hidden] },
+    answersRoot: { style: {}, prepend() {}, querySelector: () => null },
     answersPanel: { querySelector: () => null, ...rectAt(() => 10), scrollTop: 0, clientHeight: 600, style: {} },
     shownQuestions: () => ({
       querySelector: sel => {
@@ -201,7 +202,7 @@ function page({ rows = [], frames = { s1: choices(), s2: review() }, ui, hidden 
     'guardFieldKeys', 'finishDraft', 'replyKeydown', 'dropNote', 'carriedKeys', 'moveDraftText', 'withDrafts', 'answersPaged', 'loadAnswers', 'revealReply', 'sendAnswers', 'applyAnswers',
     'answersKeydown', 'answersClick', 'syncReplyBox', 'goToNeighbour', 'lastInQueue', 'withOpenNote', 'flushAnswersDrafts',
     'keepDraft', 'keepDraftSoon', 'typeNote', 'restoreAnswersDrafts', 'saveUi', 'answersRow', 'notesShown', 'renderAnswers', 'paintAnswersUpdate', 'hasLog',
-    'clarifyRefusal', 'sameAsk', 'askable', 'openClarify', 'selectedQuote', 'askKey', 'askDetails', 'settleAsk', 'retryAsk', 'foldAsk', 'headHeight', 'renderKeeping',
+    'clarifyRefusal', 'sameAsk', 'askable', 'openClarify', 'selectedQuote', 'askKey', 'askDetails', 'settleAsk', 'retryAsk', 'foldAsk', 'renderKeeping',
     'quotedNow', 'quotedPlaces', 'placeQuoted'].map(sourceOf).join('\n')
     + '\nfunction render() { renderAnswers(); }\nfunction annotateSelection() {}\nfunction answersTextNodes() { return []; }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   if (ui) ctx.restoreAnswersDrafts(UiState.normalizeUiState(ui).answersDrafts);

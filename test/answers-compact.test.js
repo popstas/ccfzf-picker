@@ -122,6 +122,7 @@ function page({ press = () => ({ result: 'sent', frame: { kind: 'none', id: 's1'
     wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full', phonePrefs: {},
     answersBox: { value: '', hidden: true, focus: () => {} }, answersReply: { value: '', hidden: true, focus: () => {}, scrollIntoView: () => {} },
     answersBody: { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] },
+    answersRoot: { style: {}, prepend() {}, querySelector: () => null },
     answersPanel: { querySelector: () => null, scrollTop: 0, style: {} },
     shownQuestions: () => ({ querySelector: () => null }),
     ansStatus: { textContent: '', hidden: true }, selectionSync: { sync: () => {} }, list: { style: {} }, message: { style: {} }, notice: '',

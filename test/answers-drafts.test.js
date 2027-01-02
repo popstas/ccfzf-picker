@@ -420,10 +420,11 @@ function hideAndShow(p) {
   const hidden = SESSIONS_HTML.match(/await listen\('picker-hidden', (\(\) => \{[\s\S]*?\n {4}\})\);/);
   // Из render — только разбор режима ответов: список ниже него здесь не нужен.
   const render = sourceOf('render');
-  const cut = render.indexOf('answersPanel.style.display = \'none\';');
+  const cut = render.indexOf('answersRoot.style.display = \'none\';');
   assert.ok(hidden && cut > 0, 'picker-hidden или render изменились — тест сторожит не то');
   const noop = () => {};
   Object.assign(ctx, {
+    answersRoot: { style: {}, querySelector: () => null },
     pin: 'off', answersEnding: false, reloadUi: noop, answersHtml: '', active: 0, selectionReset: false,
     activePanel: '', hoverProjectCwd: '', projectRows: [], hotkeysTaken: [], fullscreen: false, error: '', rows: [], message: {}, ansStatus: { textContent: '', hidden: true },
     closeAsk: noop, closeMenu: noop, closeInfo: noop, lettersFeed: { refresh: noop, stop: noop }, lettersPop: { leave: noop }, closeKeys: noop, paintToggles: noop, renderAnswers: noop,
