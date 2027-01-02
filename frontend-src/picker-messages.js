@@ -12,9 +12,10 @@
    * Цена ошибки — сообщение не тому, не то или дважды, поэтому всё неясное
    * запирает карточку (`unknown`), а отпирает только `found:false` от `check`.
    *
-   * Карточка: `{block, source, session, text, prev?, edited?, checked, state,
-   * attempt, chatId?, topic?, title?, startedAt?, messageId?, sentAt?, why?,
-   * reported?}`, `state` — idle | rewriting | sending | unknown | sent.
+   * Карточка: `{block, source, session, text, params?, prev?, edited?, checked,
+   * state, attempt, chatId?, topic?, title?, username?, to?, reply?, startedAt?,
+   * messageId?, sentAt?, why?, reported?}`, `state` — idle | rewriting | sending
+   * | unknown | sent. `params` — из метки блока; без них адресат — чат сессии.
    * `source` — хеш исходного сообщения агента: ключ черновика без истории равен
    * id сессии, и тот же текст в новом сообщении иначе считался бы отправленным.
    */
@@ -121,14 +122,66 @@
 
   const sameChat = (card, telegram) => card.chatId === telegram.chatId && (card.topic ?? null) === (telegram.topic ?? null);
 
+  const MOVED = 'the session is connected to another chat now';
+  const AGAIN = ': mark it again';
+
+  /** Адрес карточки без `to` — чат, подключённый к сессии. */
+  const subscribed = card => !card.params?.to;
+
+  /**
+   * Почему `at` (`{chatId, topic}`) — не подключённый чат, или пусто. Топик
+   * сверяется, только когда он есть у подписки: подписка на весь форум пускает
+   * ответ в любой топик.
+   */
+  function movedWhy(at, telegram) {
+    if (at.chatId !== telegram.chatId) return MOVED;
+    return telegram.topic != null && (at.topic ?? null) !== telegram.topic
+      ? `the session is connected to topic ${telegram.topic}, not topic ${at.topic}` : '';
+  }
+
+  /** Причина отказа `telegram resolve` — всего запроса или одного пункта. */
+  function lookupWhy(reply) {
+    const why = oneLine(reply.why);
+    if (!reply.error || reply.error === 'failed') return why || 'lookup failed';
+    return why ? `${reply.error}: ${why}` : reply.error;
+  }
+
+  /**
+   * Кому уйдёт карточка: `{chatId, topic, title, …}`, `{error}` или null, пока
+   * `telegram resolve` не ответил. `found` — его пункт этой карточки; без
+   * параметров адресат — подписка, и Telegram не спрашивают.
+   */
+  function targetOf(card, { telegram, found } = {}) {
+    const { params } = card;
+    if (params?.error) return { error: params.error };
+    if (subscribed(card) && !telegram) return { error: 'no chat connected' };
+    if (!params) return { chatId: telegram.chatId, topic: telegram.topic ?? null, title: telegram.title };
+    if (!found) return null;
+    if (found.ok !== true) return { error: lookupWhy(found) };
+    if (!Number.isSafeInteger(found.chatId)) return { error: 'the chat id is unknown: update ccfzf' };
+    // Без цитаты человек не увидел бы, на что отвечает.
+    if (params.reply !== undefined && !found.reply) return { error: 'reply-gone: the message to reply to is not found' };
+    const target = {
+      chatId: found.chatId, topic: found.topic ?? null, title: oneLine(found.title), username: oneLine(found.username),
+      kind: found.kind, members: found.members ?? null, reply: found.reply ?? null,
+    };
+    const moved = subscribed(card) && movedWhy(target, telegram);
+    return moved ? { error: moved } : target;
+  }
+
   /** Пусто — отправить можно, иначе причина для человека. */
-  function canSend(card, telegram) {
+  function canSend(card, telegram, found) {
     if (locked(card)) return card.state === 'sent' ? 'already sent' : card.state === 'unknown' ? 'check it first' : `${card.state}…`;
-    if (!telegram) return 'no chat connected';
-    if (!Number.isSafeInteger(telegram.chatId)) return 'the chat id is unknown: reconnect the chat or update ccfzf';
+    // Подписку переподключили: это видно сразу, не дожидаясь нового ответа Telegram.
+    const moved = card.params && card.checked && subscribed(card) && telegram ? movedWhy(card, telegram) : '';
+    if (moved) return `${moved}${AGAIN}`;
+    const target = targetOf(card, { telegram, found });
+    if (!target) return 'looking up…';
+    if (target.error) return target.error;
+    if (!Number.isSafeInteger(target.chatId)) return 'the chat id is unknown: reconnect the chat or update ccfzf';
     if (!card.text.trim()) return 'empty message';
     if (card.text.length > TEXT_MAX) return `too long (${card.text.length} of ${TEXT_MAX})`;
-    if (card.checked && !sameChat(card, telegram)) return 'the session is connected to another chat now: mark it again';
+    if (card.checked && !sameChat(card, target)) return `${card.params?.to ? 'the addressee changed' : MOVED}${AGAIN}`;
     return '';
   }
 
@@ -136,13 +189,17 @@
    * Поставить или снять галочку. Чат запоминается тот, что человек видел:
    * переподключили после отметки — отправка его не подменит.
    */
-  function mark(card, telegram) {
+  function mark(card, telegram, found) {
     if (locked(card)) return card;
-    if (card.checked && !canSend(card, telegram)) return { ...card, checked: false, why: undefined };
+    const off = () => ({ ...card, checked: false, why: undefined });
+    if (card.checked && !canSend(card, telegram, found)) return off();
     // Отметить заново нечем (чат отключён) — отметка только снимается.
-    if (canSend({ ...card, checked: false }, telegram)) return card.checked ? { ...card, checked: false, why: undefined } : card;
-    const { chatId, topic, title } = telegram;
-    return { ...card, checked: true, chatId, topic: topic ?? null, title, why: undefined };
+    if (canSend({ ...card, checked: false }, telegram, found)) return card.checked ? off() : card;
+    const { chatId, topic, title, username } = targetOf(card, { telegram, found });
+    return {
+      ...card, checked: true, chatId, topic: topic ?? null, title, why: undefined,
+      ...(card.params && { to: card.params.to, reply: card.params.reply, username: username || undefined }),
+    };
   }
 
   /** Новый текст: галочка снимается, прежний остаётся для `undo`. */
@@ -159,11 +216,16 @@
   /** Начало попытки: на диск это ложится до вызова ssh. */
   const starting = (card, now) => ({ ...card, state: 'sending', startedAt: now, why: undefined });
 
-  /** stdin `claude-wt telegram send`; `check` ищет то, что было в попытке. */
+  /**
+   * stdin `claude-wt telegram send`; `check` ищет то, что было в попытке. С
+   * параметрами — `v:2`: старый ccfzf его отвергнет, а не отправит без ответа.
+   */
   function sendBody(card, key, check = false) {
+    const addressed = !!(card.params || card.to || card.reply);
     return {
-      v: 1, key, block: card.block, source: card.source, attempt: card.attempt,
+      v: addressed ? 2 : 1, key, block: card.block, source: card.source, attempt: card.attempt,
       chatId: card.chatId, topic: card.topic ?? null, text: card.text,
+      ...(addressed && { to: card.to ?? null, reply: card.reply ?? null }),
       ...(check && { startedAt: card.startedAt }),
     };
   }
@@ -281,7 +343,7 @@
   }
 
   return {
-    TEXT_MAX, TITLE_MAX, CHECK_GUARD_MS, paramsOf, messagesOf, cardsOf, pristine, isLive, canSend, mark, edit, undo, starting, sendBody,
+    TEXT_MAX, TITLE_MAX, CHECK_GUARD_MS, paramsOf, messagesOf, cardsOf, pristine, isLive, targetOf, canSend, mark, edit, undo, starting, sendBody,
     afterSend, afterCheck, afterRewrite, quoteLines, onlyQuotes, rewriteAsk, sentLine, unreported, cardHtml,
   };
 });

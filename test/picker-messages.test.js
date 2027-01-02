@@ -373,3 +373,98 @@ test('source: у блока без параметров хеш прежний, �
   assert.strictEqual(source(''), '626a0ae70de522b9');
   assert.strictEqual(new Set(['', 'to=@login', 'to=@other', 'to=@login reply=1', 'to=@login reply=2'].map(source)).size, 5);
 });
+
+// ── адресат: targetOf, галочка, тело отправки ───────────────────────────────
+
+const named = (tag, over = {}) => ({ ...cardOf(review(tagged(tag))), ...over });
+const found = (over = {}) => ({
+  ok: true, chatId: 555, topic: null, title: 'Марина Иванова', username: 'marina', kind: 'user', members: null, reply: null, ...over,
+});
+const QUOTE = { id: 12345, author: 'Марина', date: '2026-12-23T14:05:00+00:00', text: 'Можно срок?' };
+const TOPIC_CHAT = { ...CHAT, topic: 5 };
+
+test('targetOf: с to подписка не нужна, null — ещё ищем, отказ Telegram — ошибка', () => {
+  const card = named('to=@login');
+  assert.strictEqual(M.targetOf(card, {}), null);
+  assert.deepStrictEqual(M.targetOf(card, { found: found() }), {
+    chatId: 555, topic: null, title: 'Марина Иванова', username: 'marina', kind: 'user', members: null, reply: null,
+  });
+  assert.deepStrictEqual(M.targetOf(card, { found: { ok: false, error: 'not-found', why: 'no such login' } }),
+    { error: 'not-found: no such login' });
+  assert.deepStrictEqual(M.targetOf(card, { found: { ok: false, error: 'failed', why: 'update ccfzf' } }), { error: 'update ccfzf' });
+  assert.deepStrictEqual(M.targetOf(named('cc=1'), { found: found(), telegram: CHAT }), { error: 'bad block: unknown parameter "cc"' });
+  assert.match(M.targetOf(card, { found: found({ chatId: undefined }) }).error, /chat id/);
+});
+
+test('targetOf: reply без сообщения в ответе Telegram — отказ: цитаты перед галочкой не было бы', () => {
+  const card = named('to=@login reply=12345');
+  assert.match(M.targetOf(card, { found: found() }).error, /^reply-gone/);
+  assert.deepStrictEqual(M.targetOf(card, { found: found({ reply: QUOTE }) }).reply, QUOTE);
+});
+
+test('галочка: пока адресата нет или ошибка — не ставится; запоминает то, что видели', () => {
+  const card = named('to=@login reply=12345');
+  assert.strictEqual(M.canSend(card, CHAT, null), 'looking up…');
+  assert.strictEqual(M.mark(card, CHAT, null).checked, false);
+  const gone = { ok: false, error: 'reply-gone', why: 'deleted' };
+  assert.strictEqual(M.canSend(card, CHAT, gone), 'reply-gone: deleted');
+  assert.strictEqual(M.mark(card, CHAT, gone).checked, false);
+  assert.strictEqual(M.mark(named('to=Марина'), CHAT, found()).checked, false);
+  const marked = M.mark(card, null, found({ reply: QUOTE }));
+  assert.deepStrictEqual(
+    [marked.checked, marked.chatId, marked.topic, marked.to, marked.reply, marked.title, marked.username],
+    [true, 555, null, '@login', 12345, 'Марина Иванова', 'marina']);
+  assert.strictEqual(M.canSend(marked, null, found({ reply: QUOTE })), '');
+  assert.strictEqual(M.mark(marked, null, found({ reply: QUOTE })).checked, false);
+});
+
+test('галочка: Telegram ответил другим id или топиком — причина, а не отправка (ревью 5)', () => {
+  const marked = M.mark(named('to=@login'), null, found());
+  for (const other of [found({ chatId: 777 }), found({ topic: 3 })]) {
+    assert.strictEqual(M.canSend(marked, null, other), 'the addressee changed: mark it again');
+  }
+});
+
+test('подписка сменилась: карточка с to не меняется, без to — прежняя причина', () => {
+  const OTHER = { ...CHAT, chatId: -200 };
+  const withTo = M.mark(named('to=@login'), CHAT, found());
+  assert.strictEqual(M.canSend(withTo, OTHER, found()), '');
+  assert.strictEqual(M.canSend(withTo, null, found()), '');
+  const here = found({ chatId: CHAT.chatId, reply: QUOTE });
+  const noTo = M.mark(named('reply=12345'), CHAT, here);
+  assert.strictEqual(noTo.checked, true);
+  // Пока новый ответ не пришёл, причина уже видна: прежний к этой подписке не относится.
+  for (const seen of [null, here]) {
+    assert.match(M.canSend(noTo, OTHER, seen), /^the session is connected to another chat now/);
+  }
+  assert.strictEqual(M.canSend(named('reply=12345'), null, here), 'no chat connected');
+  assert.match(M.canSend(named('reply=12345'), OTHER, here), /^the session is connected to another chat now/);
+});
+
+test('без to, подписка на весь форум: reply в топике 12 — не смена подписки, уходит topic=12', () => {
+  const inTopic = found({ chatId: CHAT.chatId, topic: 12, reply: QUOTE });
+  const marked = M.mark(named('reply=12345'), CHAT, inTopic);
+  assert.deepStrictEqual([marked.checked, marked.topic], [true, 12]);
+  assert.strictEqual(M.canSend(marked, CHAT, inTopic), '');
+  assert.strictEqual(M.sendBody(marked, 'k').topic, 12);
+});
+
+test('без to, подписка на топик: чужой топик в ответе или смена топика — не галочка', () => {
+  const wrong = found({ chatId: CHAT.chatId, topic: 12, reply: QUOTE });
+  assert.strictEqual(M.canSend(named('reply=12345'), TOPIC_CHAT, wrong), 'the session is connected to topic 5, not topic 12');
+  const mine = found({ chatId: CHAT.chatId, topic: 5, reply: QUOTE });
+  const marked = M.mark(named('reply=12345'), TOPIC_CHAT, mine);
+  assert.strictEqual(marked.checked, true);
+  assert.strictEqual(M.canSend(marked, { ...CHAT, topic: 6 }, null), 'the session is connected to topic 6, not topic 5: mark it again');
+});
+
+test('sendBody: без параметров v:1, с любым параметром v:2 с to и reply', () => {
+  const plain = M.mark(cardOf(), CHAT);
+  assert.deepStrictEqual(Object.keys(M.sendBody(plain, 'k')), ['v', 'key', 'block', 'source', 'attempt', 'chatId', 'topic', 'text']);
+  assert.strictEqual(M.sendBody(plain, 'k').v, 1);
+  const marked = M.mark(named('to=@login reply=12345'), null, found({ reply: QUOTE }));
+  const body = M.sendBody(marked, 'k');
+  assert.deepStrictEqual([body.v, body.to, body.reply, body.chatId, body.topic], [2, '@login', 12345, 555, null]);
+  const topicOnly = M.mark(named('topic=12'), CHAT, found({ chatId: CHAT.chatId, topic: 12 }));
+  assert.deepStrictEqual([M.sendBody(topicOnly, 'k').v, M.sendBody(topicOnly, 'k').to, M.sendBody(topicOnly, 'k').reply], [2, null, null]);
+});
