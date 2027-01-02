@@ -918,9 +918,16 @@ and the second for a newer one. In `[1 of 2 waiting]` the numbers go to the
 previous and next waiting sessions (`Shift+Tab` and `Tab`). Click `new answer`
 to refresh (`Ctrl+R`).
 
-For a session in the list, click its name to show it there or right-click it
-to open its menu (`Ctrl+K`). The eye marks it seen (`Q`). The cross asks for
-confirmation before closing it (`W`) and is hidden for closed sessions.
+Right-click the name or press `Ctrl+K` to open the session menu. If the
+session is in the list, left-click its name to show it there. The eye marks
+the session seen and moves to the next waiting session (`Q`). The cross asks
+for confirmation before closing it (`W`).
+
+If the session has no list row, the menu uses its ID. **Mark seen** works
+like `Q`, even on closed sessions. **Show** is available for live sessions.
+**Snooze** is available for live sessions and unread closed ones. Closing
+requires a live session with an idle agent and a configured SSH host.
+If no actions are available, the status line says so.
 Settings → Columns → answer lets you hide either button.
 
 `Ctrl+↑` / `Ctrl+↓` page through the session's recent significant answers —

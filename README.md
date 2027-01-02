@@ -180,6 +180,8 @@ and a session opens in the terminal of your choice.
   through answers or waiting sessions. Click `new answer` to refresh. Right-click
   the name or press `Ctrl+K` for the session menu. The eye marks the session seen
   and the cross asks before closing it. Hide either in Settings → Columns → answer.
+  Even without a list row, the eye and **Mark seen** in the menu work like
+  `Q` and move to the next waiting session.
   When the session has moved on since it asked — it now declares that it waits for
   someone else (`claude-wt wait set --kind external`) — a note above the questions
   says since when, what for, and how its last reply begins; the questions stay and
