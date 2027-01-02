@@ -1125,19 +1125,30 @@ Text of the message
 - A double click on an option sends as usual, marked messages included. From the
   deck an answer with a marked message is not sent: send it from the window.
   [Compact before running a plan](#compact-before-running-a-plan) is skipped.
-- **Edit by hand:** `✎` or a double click on the text. `Enter`, `Ctrl+Enter` or
-  leaving the field saves, `Shift+Enter` is a new line, Esc cancels. Saving sends
-  nothing.
+- **Edit by hand:** `✎` or a double click on the text; the double-clicked word
+  stays selected in the editor. `Enter`, `Ctrl+Enter` or leaving the field saves,
+  `Shift+Enter` is a new line, Esc cancels. Saving sends nothing.
 - **Rewrite by instruction:** select words in the card (or nothing, for the whole
   text), press `Alt+Q` and type what to change, for example `shorter`. The
   selected words are already in the field as `> ` lines, with the cursor under
   them. Select more of the same card and press `Alt+Q` again to add another quote
-  with its own comment; what you typed stays, and while the field is open a double
-  click in that card selects a word instead of opening the editor. A field that
-  holds only quotes is
+  with its own comment; what you typed stays. A field that holds only quotes is
   not sent: the bottom line asks for an instruction. A fork of the session
   rewrites the message (`claude-wt session rewrite-message`, Claude Code only);
   `undo` takes one step back. The instruction is not a comment to the agent.
+- **Both at once:** the instruction field stays open until Enter or Esc in it, so
+  you can fix words by hand and collect remarks for the agent in any order.
+  The text below moves down to make room for the field, so the next card stays
+  in reach.
+  - `✎` or a double click opens the editor, the field stays under the card.
+    Double click and `Alt+Q` quotes that word: the edit is saved and the quote is
+    added to the field.
+  - `Enter` in the editor saves, Esc drops only the edit; both return to the
+    field. Clicking from one into the other saves the edit.
+  - `Enter` in the field saves an open edit and rewrites the text as it is now.
+    `undo` keeps the field, and after a rewrite brings back your hand edits.
+  - Another card can be edited meanwhile. `Alt+Q` on it says
+    `finish the open rewrite first` if the field holds more than quotes.
 - **`unknown whether it was sent`** (a timeout, a broken connection): the card is
   locked on that text. `check` looks for the message in the chat: found means
   `sent`, `not found in the chat` unlocks the card so you can mark it again.

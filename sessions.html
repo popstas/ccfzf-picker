@@ -1656,7 +1656,7 @@
 <body>
 <input id="search" type="text" placeholder="Search claude sessions…" autocomplete="off" spellcheck="false">
 <div id="list"></div>
-<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div><textarea id="ans-medit" hidden aria-label="Edit the message"></textarea></div>
+<div id="answers" style="display:none"><div id="answers-body"></div><textarea id="ans-box" rows="3" hidden aria-label="Comment on the selected text" placeholder="Comment - Enter saves, Shift+Enter new line, Esc cancels"></textarea><div id="ans-box-skills" class="ans-skills" hidden></div><textarea id="ans-reply" rows="3" hidden aria-label="Reply to the session" placeholder="Reply - Enter sends, Shift+Enter new line, Esc cancels"></textarea><div id="ans-reply-skills" class="ans-skills" hidden></div><textarea id="ans-medit" hidden aria-label="Edit the message"></textarea><style id="ans-room"></style></div>
 <div id="ask" hidden><div id="ask-main"><textarea id="ask-text" rows="1" placeholder="New task" aria-label="Task" spellcheck="false"></textarea><div id="ask-corner"></div><div id="ask-err" role="alert" hidden></div><div id="ask-bar"></div><div id="ask-over"><div id="ask-agents" role="listbox" aria-label="Agent" hidden></div></div><div id="ask-menu" hidden><input id="ask-filter" aria-label="Project" autocomplete="off" spellcheck="false"><div id="ask-projects"></div></div><div id="ask-skills" hidden></div></div><div id="ask-presets" hidden></div></div>
 <div id="message">Loading…</div>
 <div id="letters-pop" hidden></div>
@@ -2481,11 +2481,14 @@ let commentRow = null;
   const answersBox = document.getElementById('ans-box');
   const answersReply = document.getElementById('ans-reply');
   const answersMedit = document.getElementById('ans-medit');
+  const answersRoom = document.getElementById('ans-room');
   const answersBoxSkills = document.getElementById('ans-box-skills');
   const answersReplySkills = document.getElementById('ans-reply-skills');
   // Размер окна и Ctrl+= меняют, нужен ли повтор вопросов под текстом хода.
   new ResizeObserver(() => syncAgain()).observe(answersPanel);
   new ResizeObserver(() => { syncAgain(); paintNotes(); }).observe(answersBody);
+  // Место под поле указания — по его высоте: её меняют набор, цитаты, уголок и ширина окна.
+  new ResizeObserver(() => placeRewriteBox()).observe(answersBox);
 
   /** `stepTypeColors: false` гасит цвета типов шагов одним правилом, без перерисовки строк. */
   function applyStepColors() {
@@ -6565,10 +6568,6 @@ const infoBackdrop = document.getElementById('info-backdrop');
     retireMarks(frame);
     recountCards();
     render();
-    // Карточка выросла (имя, цитата) — поле указания переезжает под неё.
-    const block = answersDraft?.rewrite?.card.block;
-    const anchor = block !== undefined && answersBody.querySelector(`.ans-mcard[data-block="${block}"]`);
-    if (anchor) placeBox(anchor);
   }
 
   /** Разметка карточки блока `block` для `render`. */
@@ -6587,8 +6586,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     });
   }
 
-  function openCardEdit(card) {
-    closeDraft(true);
+  function openCardEdit(card, word) {
+    // Поле указания переписать живёт рядом с правкой; комментарий и свой ответ закрываются.
+    if (!answersDraft?.rewrite) closeDraft(true);
     const frame = answersState.frame;
     answersCardEdit = { key: window.PickerAnswers.draftKey(frame), card, original: originalOf(frame, card) };
     answersMedit.value = card.text;
@@ -6596,6 +6596,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     globalThis.used?.('answers.message-edit');
     render();
     answersMedit.focus({ preventScroll: true });
+    // Слово двойного клика остаётся выделенным: `Alt+Q` тут же берёт его цитатой.
+    if (word) answersMedit.setSelectionRange(...word);
   }
 
   /** Набор в поле правки: пишется сразу, галочка снимается с первой правки. */
@@ -6614,8 +6616,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return answersCardEdit.touched ? { ...card, checked: false } : card;
   }
 
-  /** Закрыть правку: `save` — с набранным, иначе вернуть карточку, какой она была. */
-  function closeCardEdit(save) {
+  /**
+   * Закрыть правку: `save` — с набранным, иначе вернуть карточку, какой она была.
+   * `refocus: false` — фокус уже переходит туда, куда кликнули.
+   */
+  function closeCardEdit(save, refocus = true) {
     if (!answersCardEdit) return;
     const { key, card, original } = answersCardEdit;
     const text = answersMedit.value;
@@ -6630,7 +6635,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (slot) slot.style.height = slot.style.visibility = '';
     putCard(key, next);
     recountCards();
-    focusSearch();
+    if (!refocus) return;
+    // Открытое указание забирает фокус обратно.
+    if (answersDraft?.rewrite) answersBox.focus({ preventScroll: true });
+    else focusSearch();
   }
 
   /** Клавиши правки: Enter и `Ctrl+Enter` — сохранить, `Shift+Enter` — перенос, Esc — отменить, Alt+Q — переписать. */
@@ -6649,13 +6657,14 @@ const infoBackdrop = document.getElementById('info-backdrop');
   }
 
   /** Уход фокуса сохраняет. Ушло из фокуса всё окно — только записать: вернутся в то же поле. */
-  function cardBlurred() {
+  function cardBlurred(e) {
     if (!answersCardEdit) return;
     if (document.activeElement === answersMedit) {
       keepDraft(answersCardEdit.key);
       return;
     }
-    closeCardEdit(true);
+    // В поле указания кликнули мышью: курсор там ставит сам браузер.
+    closeCardEdit(true, e?.relatedTarget !== answersBox);
     render();
   }
 
@@ -6683,6 +6692,20 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersMedit.style.left = `${at.left - panel.left}px`;
   }
 
+  /**
+   * Поле указания переписать — под своей карточкой: она растёт от имени, цитаты и правки.
+   * Под ней освобождается место на высоту поля, чтобы соседняя карточка не оказалась под ним.
+   * Правилом стиля, а не отступом узла: перерисовка панели меняет узлы, и прокрутка прыгала бы.
+   */
+  function placeRewriteBox() {
+    const block = answersDraft?.rewrite?.card.block;
+    const room = block === undefined ? ''
+      : `#answers .ans-mcard[data-block="${block}"] { margin-bottom: ${answersBox.offsetHeight + 12}px; }`;
+    if (answersRoom.textContent !== room) answersRoom.textContent = room;
+    const anchor = block !== undefined && answersBody.querySelector(`.ans-mcard[data-block="${block}"]`);
+    if (anchor) placeBox(anchor);
+  }
+
   /** Клик по кнопке карточки и клик мимо открытой правки; true — дальше не разбирать. */
   function cardClick(e) {
     if (e.target === answersMedit) return true;
@@ -6707,16 +6730,23 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return false;
   }
 
+  /** Слово двойного клика — смещения в тексте карточки, без пробела, что Windows берёт следом. */
+  function pickedWord() {
+    const selection = window.getSelection();
+    const { anchorNode, focusNode, anchorOffset, focusOffset } = selection;
+    if (anchorNode !== focusNode || !Number.isInteger(anchorOffset)) return null;
+    const from = Math.min(anchorOffset, focusOffset);
+    return [from, from + String(selection).trimEnd().length];
+  }
+
   function cardDblClick(e) {
     const el = e.target.closest('.ans-mtext') && e.target.closest('.ans-mcard');
-    if (!el || answersCardEdit) return;
-    const block = Number(el.dataset.block);
-    // При открытом указании двойной клик выделяет слово под цитату: правка снесла бы набранное.
-    if (answersDraft?.rewrite?.card.block !== block) cardAct('edit', block);
+    // Слово берётся до правки: её поле снимет выделение страницы.
+    if (el && !answersCardEdit) cardAct('edit', Number(el.dataset.block), pickedWord());
   }
 
   /** Кнопка карточки блока `block`: `mark`, `edit`, `undo`, `check`, `retry`. */
-  function cardAct(act, block) {
+  function cardAct(act, block, word) {
     const frame = answersState?.frame;
     const card = cardsNow(frame)[block];
     if (!card) return;
@@ -6737,12 +6767,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
       return;
     }
     if (act === 'edit') {
-      if (card.state === 'idle') openCardEdit(card);
+      if (card.state === 'idle') openCardEdit(card, word);
       return;
     }
     if (act === 'undo') {
-      // Открытое указание писалось про прежний текст.
-      if (answersDraft?.rewrite) closeDraft(false);
       putCard(key, M.undo(card, originalOf(frame, card)));
       globalThis.used?.('answers.message-undo');
     } else if (act === 'mark') {
@@ -6777,10 +6805,29 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (!M) return false;
     const { matchesHotkey, parseAnnotateKey } = window.ActionHotkey;
     if (matchesHotkey(e, parseAnnotateKey(CONFIG.annotateKey))) {
+      // Цитата берётся до фокуса: он снимает выделение.
       const target = cardSelection();
       if (!target) return false;
+      const open = answersDraft?.rewrite;
+      const same = open?.card.block === target.block;
+      // Указание этой карточки открыто, а выделения нет: клавиша полю.
+      if (same && !target.quote && !answersCardEdit) return false;
       e.preventDefault();
       if (e.repeat || sendingThis()) return true;
+      if (same) {
+        closeCardEdit(true);
+        render();
+        addQuote(target.quote);
+        return true;
+      }
+      // Набранное про другую карточку молча не выбрасывается.
+      const typed = open ? answersBox.value.trim() : '';
+      if (typed && !M.onlyQuotes(typed)) {
+        answersState = { ...answersState, hint: 'finish the open rewrite first' };
+        render();
+        if (!answersCardEdit) answersBox.focus({ preventScroll: true });
+        return true;
+      }
       closeDraft(true);
       // Закрытая правка вернула тексту карточки его высоту, а на экране ещё прежний текст: поле
       // встало бы поверх низа карточки.
@@ -6810,34 +6857,28 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return true;
   }
 
-  /**
-   * Alt+Q при открытом поле указания: выделенное в той же карточке — цитатой в конец, набранное
-   * на месте. false — выделения в ней нет, клавиша идёт полю как прежде.
-   */
-  function quoteMore(e) {
-    // Цитата берётся до фокуса: он снимает выделение.
-    const target = cardSelection();
-    if (!target?.quote || target.block !== answersDraft.rewrite.card.block) return false;
-    e.preventDefault();
-    if (e.repeat) return true;
-    const typed = answersBox.value;
-    const gap = typed && !typed.endsWith('\n') ? '\n' : '';
-    answersBox.value = `${typed}${gap}${window.PickerMessages.quoteLines(target.quote)}\n`;
+  /** Выделенное — цитатой в конец открытого указания; набранное на месте. */
+  function addQuote(quote) {
+    if (quote) {
+      const typed = answersBox.value;
+      const gap = typed && !typed.endsWith('\n') ? '\n' : '';
+      answersBox.value = `${typed}${gap}${window.PickerMessages.quoteLines(quote)}\n`;
+    }
     answersBox.focus({ preventScroll: true });
     growBox();
     answersBox.scrollTop = answersBox.scrollHeight;
     answersBox.scrollIntoView({ block: 'nearest' });
     paintAnswersSuggest();
-    return true;
   }
 
   /** Переписать сообщение форком сессии; поздний ответ прежнего сообщения отбрасывается. */
   async function rewriteCard(key, asked, ask) {
     const { original, ...snapshot } = asked;
     const id = snapshot.session;
-    // Пока писали указание, карточку могли откатить или отправить: старый снимок её не затирает.
+    // Пока писали указание, карточку могли править, откатить или отправить: переписывается то,
+    // что на ней сейчас, а не снимок. Нетронутая не хранится — это исходный текст.
     const card = findCard(key, snapshot) || { ...snapshot, text: original, prev: undefined, edited: undefined };
-    if (card.state !== 'idle' || card.text !== snapshot.text) return;
+    if (card.state !== 'idle') return;
     const flight = { act: 'rewrite', key, block: card.block, source: card.source };
     // Прежнее переписывание той же карточки вытесняется: его поздний ответ не берётся.
     answersFlights.delete(flightOf('rewrite', key, card));
@@ -7464,7 +7505,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (shift) answersPanel.scrollTop = top + shift;
     if (!answersDraft) return;
     const block = answersDraft.q !== undefined && shownQuestions().querySelector(`.ans-q[data-q="${answersDraft.q}"]`);
-    if (block) placeBox(block);
+    if (answersDraft.rewrite) placeRewriteBox();
+    else if (block) placeBox(block);
     else if (boxShift) answersBox.style.top = `${parseFloat(answersBox.style.top) + boxShift}px`;
     // Человек смотрит в открытое поле: оно остаётся на том же месте экрана.
     if (inView) answersPanel.scrollTop = top + parseFloat(answersBox.style.top) - boxTop;
@@ -7616,6 +7658,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     answersDraft = null;
     answersBox.value = '';
     answersBox.hidden = true;
+    if (typeof placeRewriteBox === 'function') placeRewriteBox();
     keepDraft(key);
     window.getSelection().removeAllRanges();
     focusSearch();
@@ -7647,7 +7690,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (suggestKeydown(e, noteField)) return true;
     const { matchesHotkey, parseAnnotateKey } = window.ActionHotkey;
     if (answersDraft.rewrite && matchesHotkey(e, parseAnnotateKey(CONFIG.annotateKey))) {
-      if (quoteMore(e)) return true;
+      if (cardKey(e)) return true;
       // Выделения нет: фокус в поле, как прежде, но без «œ» от Option+Q на маке.
       e.preventDefault();
     }
@@ -7664,6 +7707,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
 
   /** Остальные клавиши открытого поля — ему: Tab не уводит фокус, `^P` и `^R` не доходят до печати. */
   function guardFieldKeys(e, box) {
+    // Одиночный модификатор фокус не уводит: на живой клавиатуре `Alt` приходит своим keydown
+    // раньше `Alt+Q`, и переход в поле снял бы выделенное под цитату.
+    if (/^(Alt|AltGraph|Control|Shift|Meta|CapsLock)$/.test(e.key)) return;
     if (e.code === 'Tab') {
       e.preventDefault();
     } else if ((e.ctrlKey || e.metaKey) && !e.altKey
@@ -8040,7 +8086,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
     if (e.target.closest('.ans-copy') || e.target.closest('.ans-compact')
       || (e.detail > 1 && e.target.closest('.ans-opt'))
       // Клик мимо открытой правки фокус не уводит: её сохраняет `cardClick`.
-      || (typeof answersCardEdit !== 'undefined' && answersCardEdit && e.target !== answersMedit)
+      // Клик из правки в поле указания — обычный переход: курсор встаёт, куда кликнули.
+      || (typeof answersCardEdit !== 'undefined' && answersCardEdit && e.target !== answersMedit && e.target !== answersBox)
       || (e.shiftKey && e.target.closest('.ans-opt[data-letter], .md-link[data-path], .md-link[data-note]'))) e.preventDefault();
   }
 
@@ -8098,7 +8145,8 @@ const infoBackdrop = document.getElementById('info-backdrop');
       const drag = !second && !mark && selected;
       // Выделенное мышью фокус поля сбросил бы, и `^C` копировал бы пустоту.
       if (pick ? drag : selected && !e.target.closest('button')) return;
-      answersBox.focus(pick ? { preventScroll: true } : undefined);
+      // Клик по тексту карточки не прокручивает: второй клик двойного попал бы мимо слова.
+      answersBox.focus(pick || e.target.closest('.ans-mtext') ? { preventScroll: true } : undefined);
       if (!pick || sendingThis()) return;
     }
     if (!el) return;
@@ -8342,6 +8390,9 @@ const infoBackdrop = document.getElementById('info-backdrop');
     syncReplyBox();
     paintAnswersSuggest();
     requestWindowIcons();
+    // Всё, что дописано в шапку мимо разметки, сдвигает карточку: поля карточки — после.
+    if (typeof placeCardEdit === 'function') placeCardEdit();
+    if (typeof placeRewriteBox === 'function') placeRewriteBox();
     message.style.display = 'none';
     // Мимо сравнения разметки: подсказка меняется и без кадра.
     const note = notice || answersState.hint || '';
@@ -12095,7 +12146,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
   });
   // Правка сообщения человеку: двойной клик по тексту, набор и уход фокуса.
   answersPanel.addEventListener('dblclick', cardDblClick);
-  answersMedit.addEventListener('input', () => { typeCardEdit(); placeCardEdit(); });
+  answersMedit.addEventListener('input', () => { typeCardEdit(); placeCardEdit(); placeRewriteBox(); });
   answersMedit.addEventListener('blur', cardBlurred);
   answersPanel.addEventListener('mousedown', answersMouseDown);
   answersPanel.addEventListener('click', answersClick);

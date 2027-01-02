@@ -295,3 +295,13 @@ test('не влезшие кружки уходят под «+N» и в шапк
   ctx.fitChildStrips();
   assert.strictEqual(more.textContent, '+2');
 });
+
+test('поля карточки сообщения встают после того, как шапка дописана: от неё зависит место карточки', () => {
+  const p = page();
+  const seen = [];
+  p.ctx.placeCardEdit = () => seen.push(['правка', p.filled()]);
+  p.ctx.placeRewriteBox = () => seen.push(['указание', p.filled()]);
+  p.ctx.renderAnswers();
+  assert.deepStrictEqual(seen.at(-1), ['указание', 1]);
+  assert.deepStrictEqual(seen.filter(s => s[0] === 'правка').at(-1), ['правка', 1]);
+});

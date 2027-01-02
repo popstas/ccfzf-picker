@@ -204,7 +204,8 @@ and a session opens in the terminal of your choice.
   A draft of a message to a person (a `message` code block from the agent) is a
   card with its addressee: the chat connected to the session, or the person and
   the message to reply to that the agent named (`message to=@login reply=12345`),
-  shown as Telegram knows them. Edit it by hand or with `Alt+Q`, tick **Send with
+  shown as Telegram knows them. Edit it by hand and by instruction (`Alt+Q`), both
+  fields open at once if you like, tick **Send with
   the answer** (`m` when there is one card), and it goes to Telegram before the
   answer ([details](docs/interface.md#messages-to-people)).
   With a deck board (windows11-manager and the streamdock-http-button plugin)

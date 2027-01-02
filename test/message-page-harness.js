@@ -34,7 +34,7 @@ const FUNCTIONS = [
   'cardChat', 'flightOf', 'cardHost', 'cardRefusal', 'cardsNow', 'originalOf', 'findCard', 'setCard', 'putCard', 'cardCounts',
   'recountCards', 'messageCardHtml', 'openCardEdit', 'typeCardEdit', 'editedCard', 'closeCardEdit', 'cardEditKeydown', 'cardBlurred',
   'placeCardEdit', 'targetsAsk', 'foundOf', 'retireMarks', 'lookupTargets',
-  'cardClick', 'cardDblClick', 'cardAct', 'cardSelection', 'cardKey', 'quoteMore', 'growBox', 'editSlot', 'rewriteCard', 'checkCard', 'sendCard',
+  'cardClick', 'cardDblClick', 'cardAct', 'cardSelection', 'cardKey', 'addQuote', 'pickedWord', 'placeRewriteBox', 'growBox', 'editSlot', 'rewriteCard', 'checkCard', 'sendCard',
   'notesWith', 'cardOutbox', 'markReported', 'followDrafts',
 ];
 
@@ -100,7 +100,7 @@ function page(frame = review(), over = {}) {
     ROLE: 'answers', sortMode: 'recent', uiToggles: {}, fullscreen: false, collapsed: {}, order: {}, hidden: {}, tree: false,
     cards: false, wideSplit: 'equal', answersZoom: 100, pin: 'off', askUi: {}, childRows: 'full', phonePrefs: {},
     answersDraft: null, answersLastOpt: null,
-    answersBox: box(), answersReply: box(), answersMedit: box(),
+    answersBox: box(), answersReply: box(), answersMedit: box(), answersRoom: { textContent: '' },
     answersBody: { querySelector: () => node('ans-q') },
     answersPanel: { querySelector: () => null, getBoundingClientRect: rect, scrollTop: 0 },
     shownQuestions: () => ({ querySelector: () => ({ getBoundingClientRect: rect, scrollIntoView: () => {} }) }),
@@ -147,7 +147,7 @@ function page(frame = review(), over = {}) {
   };
   vm.createContext(ctx);
   ctx.showLast = () => {};
-  vm.runInContext(FUNCTIONS.map(sourceOf).join('\n') + '\nfunction render() { syncReplyBox(); }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
+  vm.runInContext(FUNCTIONS.map(sourceOf).join('\n') + '\nfunction render() { syncReplyBox(); placeRewriteBox(); }' + NO_SUGGEST, ctx, { filename: 'sessions.html' });
   ctx.answersState = ctx.withDrafts(ctx.answersState);
 
   const press = (code, k, mods) => ctx.answersKeydown(key(code, k, mods));

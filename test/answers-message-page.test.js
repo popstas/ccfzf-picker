@@ -16,7 +16,7 @@ function selectIn(t, quote = '', n = 0) {
 const altQ = t => t.press('KeyQ', 'q', { altKey: true });
 
 /** Вводная строка указания с цитатами: форк читает её вместе с ними. */
-const INTRO = 'Строки с «> » — фрагменты сообщения: текст под фрагментом — указание к нему, текст до первого — ко всему сообщению. Чего указания не касаются, оставь дословно.';
+const INTRO = 'Строки с «> » — фрагменты сообщения: текст под фрагментом — указание к нему, текст до первого — ко всему сообщению. Сообщение после цитаты могли поправить руками: если такого фрагмента уже нет, указание относится к тому, что стоит на его месте. Чего указания не касаются, оставь дословно.';
 
 const type = (t, text) => { t.ctx.answersMedit.value = text; t.ctx.typeCardEdit(); };
 
@@ -310,7 +310,7 @@ test('поле указания растёт под цитаты и после �
   assert.strictEqual(t.ctx.answersBox.style.height, '', 'комментариям поле прежнее');
 });
 
-test('двойной клик по слову своей карточки поле указания не сносит', () => {
+test('двойной клик по слову своей карточки открывает правку, поле указания не сносит', () => {
   const t = page();
   selectIn(t, 'He');
   altQ(t);
@@ -318,7 +318,7 @@ test('двойной клик по слову своей карточки пол
   const card = node('ans-mcard', { block: '0' });
   const text = { closest: sel => (sel === '.ans-mtext' ? text : sel === '.ans-mcard' ? card : null) };
   t.ctx.cardDblClick({ target: text });
-  assert.strictEqual(t.ctx.answersCardEdit, null);
+  assert.ok(t.ctx.answersCardEdit);
   assert.strictEqual(t.ctx.answersBox.value, '> He\nкороче');
 });
 
@@ -352,7 +352,7 @@ test('выросшее под цитату поле видно целиком', 
 });
 
 test('подсказка о пустом указании уходит вместе с полем', () => {
-  for (const close of [t => t.act('edit'), t => t.act('undo')]) {
+  for (const close of [t => t.press('Escape', 'Escape'), t => t.ctx.closeDraft(true)]) {
     const t = page();
     t.act('edit');
     type(t, 'Hello!');
@@ -417,7 +417,7 @@ test('ключ черновика сменился, пока писали ука
   assert.deepStrictEqual([t.card().text, t.card().state], ['Hi', 'idle']);
 });
 
-test('пока писали указание, карточку откатили: переписывание по старому снимку не идёт', async () => {
+test('пока писали указание, карточку откатили: переписывается то, что на ней сейчас', async () => {
   const t = page();
   t.act('edit');
   type(t, 'Bye');
@@ -428,8 +428,8 @@ test('пока писали указание, карточку откатили:
   t.ctx.answersBox.value = 'короче';
   t.press('Enter', 'Enter');
   await flush();
-  assert.strictEqual(t.card().text, 'Hello');
-  assert.strictEqual(t.calls.filter(c => c.cmd === 'rewrite_message').length, 0);
+  assert.deepStrictEqual(t.calls.filter(c => c.cmd === 'rewrite_message').map(c => c.body.text), ['Hello']);
+  assert.strictEqual(t.card().text, 'Hi');
 });
 
 test('переписывание по устаревшему снимку отправленную карточку не отпирает', async () => {
