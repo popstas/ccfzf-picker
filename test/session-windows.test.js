@@ -515,3 +515,21 @@ test('placeIds без настройки stale отсева не делает', 
     assert.deepStrictEqual(trackerIcons(null, 'win-host'), { projects: new Map(), head: '' });
   });
 }
+
+test('closeHttp: менеджер машины окна строки; openSession: false и безымянная машина — пусто', () => {
+  const { closeHttp } = SessionWindows;
+  const state = { windowHosts: [
+    { host: 'nb', http: { port: 9722 } },
+    { host: 'mac', http: { port: 9800 }, openSession: false },
+    { host: 'mute' },
+  ] };
+  const row = host => ({ window: { host } });
+  assert.equal(closeHttp(row('nb'), state, 'nb'), '127.0.0.1:9722');
+  assert.equal(closeHttp(row('nb'), state, 'mac'), 'nb:9722', 'чужая машина окна');
+  assert.equal(closeHttp(row('mac'), state, 'nb'), '', 'трекер мака этого не умеет');
+  assert.equal(closeHttp(row('mute'), state, 'nb'), '');
+  assert.equal(closeHttp({}, state, 'nb'), '', 'окна нет');
+  // Своё поднимаемое окно важнее главного чужого — как у httpFor.
+  const two = { windows: [{ host: 'mac', pid: 2 }, { host: 'nb', pid: 3 }] };
+  assert.equal(closeHttp(two, state, 'nb'), '127.0.0.1:9722');
+});

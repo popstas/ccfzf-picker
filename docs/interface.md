@@ -764,6 +764,15 @@ cancel it. Right after the picker was hidden for a long time, with both kinds at
 once, it brings back the ones with the agent gone; press it again for the stuck
 ones.
 
+**Close window**, right after **Reopen session** on a row whose agent is gone,
+only removes it: windows11-manager on the window's machine closes the dead
+window and opens nothing — for a row with nothing to resume, say. Nothing is
+asked. The status line says `Closed <name>`, or `Could not close <name>:` with
+the manager's reason (`update windows11-manager` for one that does not know the
+command yet). The item is there when that machine's window manager has announced
+its HTTP address — not on a Mac window, a local session on Windows, a Claude
+Desktop session or the phone — and has no hotkey.
+
 **Click and Ctrl+click** (`Cmd+click` on a Mac) on a session row do what
 `Click on a session` and `Ctrl+click on a session` say: `Show the session` (the
 default for both) or `Open Answer`. `Open Answer` works where the row has an

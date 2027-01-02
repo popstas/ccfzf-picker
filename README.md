@@ -98,7 +98,9 @@ and a session opens in the terminal of your choice.
   window and resumes the session in its place (without it, a new terminal opens
   and the old window stays). If the agent is still running, it is stopped after a
   confirmation and resumed in a new terminal; the dead window is left as it is.
-  `Enter` still raises the old window. The signs come from `ccfzf`.
+  `Enter` still raises the old window. The signs come from `ccfzf`. To only get
+  rid of a row whose agent is gone, `^K` → **Close window**: windows11-manager
+  closes the dead window and opens nothing.
 - **Auto-compact before the cache expires** (off by default, settings →
   Auto-compact) — an idle session with 16% of context or more gets `/compact`
   at the 58th minute after its last reply, while the prompt cache is still warm.

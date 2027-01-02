@@ -344,6 +344,13 @@
       && !winLocal && !transportApi.isDesktopRow(row) && (vendor.takeover || vendor.reopenClosed)) {
       actions.push({ id: 'reopen', label: 'Reopen session' });
     }
+    // Мёртвое окно без подъёма сессии: Reopen есть не всегда к чему (пустой
+    // транскрипт), а другого способа убрать строку нет (решение Стаса
+    // 02.01.2027). Умеет ли это менеджер машины окна — `canCloseWindow`
+    // страницы (`SessionWindows.closeHttp`).
+    if (lost && (opts || {}).canCloseWindow && !winLocal && !transportApi.isDesktopRow(row)) {
+      actions.push({ id: 'close-window', label: 'Close window' });
+    }
     // Переклейка предлагается только там, где ей есть за что тянуть: живая
     // сессия с известным pid. Пикер эту команду не выполняет — отдаёт человеку,
     // см. buildAttachCommand.
@@ -438,6 +445,7 @@
     // Codex и agy на машине агрегатора; локальный источник и Claude Desktop
     // `run_end` не закрывает.
     // У `lost` процесса нет: «Closed» ответил бы, а строка и окно остались бы.
+    // Его окно закрывает `Close window` выше.
     if (row && row.id && row.live && !lost && transportApi.isSshRow(row) && !transportApi.isDesktopRow(row)) {
       const item = { id: 'close', label: 'Close session' };
       if (cfg.closeSessionKey) item.hotkey = cfg.closeSessionKey;

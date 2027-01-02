@@ -71,7 +71,7 @@
     f('unsnooze', 'Unsnooze'), f('reopen', 'Reopen session', true), f('attach', 'Copy reptyr command', true),
     f('resume', 'Resume in terminal'), f('auto-compact', 'Auto-compact switch'),
     f('auto-extend', 'Auto extend'), f('auto-extend-stop', 'Stop auto extend'),
-    f('close', 'Close session'),
+    f('close', 'Close session'), f('close-window', 'Close window', true),
     f('type', 'Project type'), f('tile', 'Tile windows'), f('cascade', 'Cascade windows'),
     f('open-remote', 'Open on the tracker machine'), f('restore', 'Restore snapshot', true),
     f('custom-action', 'Configured folder action'),

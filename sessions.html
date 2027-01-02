@@ -4684,6 +4684,11 @@ const infoBackdrop = document.getElementById('info-backdrop');
     return window.SessionWindows.httpFor(row, lastState, CONFIG.windowHost);
   }
 
+  /** Кому закрывать мёртвое окно строки. Пусто — пункта `Close window` нет. */
+  function closeHttp(row) {
+    return window.SessionWindows.closeHttp(row, lastState, CONFIG.windowHost);
+  }
+
   /** Куда просить об открытии сессии. Пусто — менеджера не достать. */
   function managerHttpHere() {
     return window.SessionWindows.managerHttp(lastState, CONFIG.windowHost);
@@ -6036,6 +6041,33 @@ const infoBackdrop = document.getElementById('info-backdrop');
     } else {
       const why = window.PickerAnswers.endReasonText(reply);
       showNotice(`Could not close ${name}: ${why}`);
+    }
+  }
+
+  /**
+   * `Close window` в `^K` у строки `lost`: менеджер машины окна закрывает мёртвое
+   * окно, ничего не открывая. Подтверждения нет — терять в нём нечего.
+   */
+  async function closeDeadWindow(row) {
+    if (closingSessions.has(row.id)) return;
+    // Не sessionName: тот кончается полным id, а у пустого транскрипта имя есть
+    // только у окна — его и видно в строке.
+    const name = row.title || row.label || String(row.windowTitle || '').trim() || row.id.slice(0, 8);
+    closingSessions.add(row.id);
+    showNotice(`Closing ${name}…`);
+    try {
+      await invoke('close_window', { id: row.id, http: closeHttp(row) });
+      showNotice(`Closed ${name}`);
+      invoke('poll_now').then(applyState).catch(() => {});
+    } catch (e) {
+      // Из отказа берётся причина менеджера; 404 — менеджер без этой команды.
+      const text = String(e);
+      const reason = text.match(/: status \d+: close-window: (.+)$/);
+      const why = reason ? reason[1]
+        : /: status 404\b/.test(text) ? `update windows11-manager (${text})` : text;
+      showNotice(`Could not close ${name}: ${why}`);
+    } finally {
+      closingSessions.delete(row.id);
     }
   }
 
@@ -9805,6 +9837,7 @@ const infoBackdrop = document.getElementById('info-backdrop');
       closedWaiting: Boolean(row && !row.live && closedIds.has(row.id)),
       windowHere: rowCanFocus(row),
       inBackground: inBackground(row),
+      canCloseWindow: Boolean(row && row.lost && closeHttp(row)),
     });
     if (phoneList()) return window.SessionActions.phoneActions(actions, { canRaise: rowCanFocus(row) });
     if (window.OpenTransport.canOpenRemote(row, openManagerHere(), CONFIG.windowHost, managerReachable())) {
@@ -10350,6 +10383,10 @@ const infoBackdrop = document.getElementById('info-backdrop');
     }
     if (id === 'close') {
       closeFromList(row);
+      return;
+    }
+    if (id === 'close-window') {
+      closeDeadWindow(row);
       return;
     }
     if (id === 'comment') {
