@@ -1074,19 +1074,49 @@ An agent can put a draft of a message to a person into its answer as a code bloc
 labelled `message` (not nested in a list or quote, with its closing fence). Answer
 draws it as a card: **Message → <chat> (Telegram)** (`<chat>, topic 12` for a
 forum topic), the text and a **Send with
-the answer** checkbox. The chat is the one connected to the session
-([Telegram mark](#telegram-mark)); the block never names it. The text is literal:
-`**` and `[text](url)` are shown and sent as they are. Without a connected chat
-the card says `no chat connected` instead of the checkbox; editing and copying
-still work.
+the answer** checkbox. A plain `message` block goes to the chat connected to the
+session ([Telegram mark](#telegram-mark)). The text is literal: `**` and
+`[text](url)` are shown and sent as they are. Without a connected chat the card
+says `no chat connected` instead of the checkbox; editing and copying still work.
+
+The agent may name the addressee and the message being answered in the block's
+label:
+
+````
+```message to=@login reply=12345 topic=12
+Text of the message
+```
+````
+
+- `to` is `@login`, a `t.me/login` link or a numeric id, never a name; without it
+  the message goes to the connected chat. `reply` is the id of a message in that
+  chat, `topic` a forum topic. All three are optional. An unknown or malformed
+  parameter gives a card without a checkbox and `bad block: …`.
+- Such a card does not trust the agent with names. The picker asks Telegram once
+  for all cards of the answer (`claude-wt telegram resolve`, recent ccfzf) and
+  shows what it returned: **Message → Name** in larger type, `@login`,
+  `group, 34 members` or `channel`, and under the header the quote of the message
+  being answered (author, `DD.MM HH:MM`, up to three lines). Until the answer
+  comes the card says `looking up…` and has no checkbox.
+- If Telegram does not find the addressee or the message, or the request fails,
+  the card gives the reason and a `retry` button; nothing is retried by itself.
+- The checkbox remembers the chat, topic and message you saw, and the message goes
+  there. Without `to` the connected chat must still be the same; with `to` it does
+  not matter. If a later lookup returns another chat or topic, the mark is cleared.
+- With a reply the message is not sent at all when the original is gone.
+- History and the phone do not ask Telegram: the header shows `to` and `reply` as
+  the agent wrote them.
+- Several cards can go to different people; each has its own checkbox, and `m`
+  works only when the answer has one card.
 
 - **Mark** with the checkbox, or with `m` when the answer has one card and the
   current question has no option `m`. Nothing else marks a card, any change of
   the text clears the mark, and the mark is not kept over a restart.
 - **Send** is sending the answer. Marked messages go first, one by one, then the
   answer to the agent with a line
-  `[sent to Telegram: <chat>, id <n>] as drafted`, or with the final text quoted
-  under it if you changed the text. If a message does not go out, nothing is
+  `[sent to Telegram: <chat>, id <n>] as drafted` (for a card with parameters
+  `[sent to Telegram: <name> @login, id <n>, reply to <m>]`), or with the final
+  text quoted under it if you changed the text. If a message does not go out, nothing is
   typed to the agent. If it went out and the answer was refused, the line goes
   with the session's next answer.
 - On an answer without questions a marked card adds a **Send** button and Enter
@@ -1114,7 +1144,8 @@ still work.
   During the first minute after the attempt `not found` does not unlock, since
   the message may still be on its way.
 - A message holds up to 4096 characters. If the session was connected to another
-  chat after you marked the card, sending is refused until you mark it again.
+  chat after you marked a card without `to`, sending is refused until you mark it
+  again.
 - If a newer answer arrived while you were reading this one, nothing is sent:
   press `^R` first.
 

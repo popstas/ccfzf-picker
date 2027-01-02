@@ -1314,7 +1314,9 @@
       const text = code.lines.join('\n');
       // Карточка сообщения человеку: закрытая ограда `message` без отступа —
       // с отступом она в пункте списка. Текст отдаётся сырым.
-      const card = closed && message && code.lang === 'message' && code.indent === 0 ? message(blockText(unesc(text))) : null;
+      // Параметры метки (`message to=@login`) разбирает сама карточка.
+      const tag = closed && message && code.indent === 0 && /^message(\s|$)/.test(code.lang) ? unesc(code.lang) : '';
+      const card = tag ? message(blockText(unesc(text)), tag) : null;
       if (card != null) { out.push(card); return; }
       const button = closed && compact ? compact(compactPrompt(code.before, text)) : '';
       out.push(`<pre>${button}${COPY_BUTTON}<code>${text}</code></pre>`);

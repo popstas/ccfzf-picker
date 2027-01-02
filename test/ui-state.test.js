@@ -430,6 +430,18 @@ test('черновик карточки сообщения: галочка на 
   }
 });
 
+test('карточка с адресатом: to, reply, chatId, topic, title и username переживают запись', () => {
+  const card = {
+    block: 0, source: 'abc', session: 's1', text: 'Hi', state: 'unknown', attempt: 0, checked: false,
+    chatId: 555, topic: 12, to: '@login', reply: 12345, title: 'Марина Иванова', username: 'marina', startedAt: 1000,
+  };
+  const read = m => normalizeUiState({ answersDrafts: [{ key: 'k', messages: [m] }] }, {}).answersDrafts[0].messages[0];
+  assert.deepStrictEqual(read(card), card);
+  // Мусор и `null` от карточки без `to` или `reply` не пишутся.
+  const bare = read({ ...card, to: null, reply: 'x', username: 5 });
+  assert.deepStrictEqual(['to', 'reply', 'username'].filter(k => k in bare), []);
+});
+
 test('черновик с одной карточкой не пуст', () => {
   const card = { block: 0, source: 'a', session: 's1', text: 'Hi', state: 'sent', attempt: 0, checked: false, messageId: 1 };
   assert.strictEqual(keepAnswersDraft([], { key: 'k', messages: [card] }).length, 1);

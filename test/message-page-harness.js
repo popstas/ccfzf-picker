@@ -33,7 +33,7 @@ const FUNCTIONS = [
   // Карточки сообщений.
   'cardChat', 'flightOf', 'cardHost', 'cardRefusal', 'cardsNow', 'originalOf', 'findCard', 'setCard', 'putCard', 'cardCounts',
   'recountCards', 'messageCardHtml', 'openCardEdit', 'typeCardEdit', 'editedCard', 'closeCardEdit', 'cardEditKeydown', 'cardBlurred',
-  'placeCardEdit',
+  'placeCardEdit', 'targetsAsk', 'foundOf', 'retireMarks', 'lookupTargets',
   'cardClick', 'cardDblClick', 'cardAct', 'cardSelection', 'cardKey', 'quoteMore', 'growBox', 'editSlot', 'rewriteCard', 'checkCard', 'sendCard',
   'notesWith', 'cardOutbox', 'markReported', 'followDrafts',
 ];
@@ -119,6 +119,17 @@ function page(frame = review(), over = {}) {
     // Ответы команд: значение или функция от тела.
     telegram: () => ({ ok: true, messageId: ++messageId, title: ctx.row?.telegram?.title, replayed: false }),
     rewrite: { ok: true, text: 'Hi' },
+    answersTargets: new Map(),
+    // `telegram resolve`: `to: null` — подключённый чат, прочим — свой id на пункт.
+    resolve: call => ({
+      ok: true,
+      items: call.body.items.map((i, n) => ({
+        ok: true, chatId: i.to === null ? ctx.row.telegram.chatId : 555 + n, topic: i.topic ?? null,
+        title: i.to === null ? ctx.row.telegram.title : `Person ${n}`, username: i.to ? i.to.replace('@', '') : null,
+        kind: 'user', members: null,
+        reply: i.reply && { id: i.reply, author: 'Марина', date: '2026-12-23T14:05:00', text: 'Можно срок?' },
+      })),
+    }),
     invoke: async (cmd, args) => {
       if (cmd === 'answers_frame') return ctx.frames[args.id];
       if (cmd === 'save_ui') { ctx.disk = { ...ctx.disk, ...plain(args.ui) }; return null; }
@@ -129,6 +140,7 @@ function page(frame = review(), over = {}) {
       calls.push(call);
       if (cmd === 'telegram_send') return typeof ctx.telegram === 'function' ? ctx.telegram(call) : ctx.telegram;
       if (cmd === 'rewrite_message') return typeof ctx.rewrite === 'function' ? ctx.rewrite(call) : ctx.rewrite;
+      if (cmd === 'telegram_resolve') return typeof ctx.resolve === 'function' ? ctx.resolve(call) : ctx.resolve;
       return ctx.press;
     },
     ...over,
@@ -146,12 +158,13 @@ function page(frame = review(), over = {}) {
   const mark = n => act('mark', n);
   const sends = () => calls.filter(c => c.cmd === 'telegram_send');
   const presses = () => calls.filter(c => c.cmd === 'answers_press');
+  const lookups = () => calls.filter(c => c.cmd === 'telegram_resolve');
   const card = (n = 0) => plain(ctx.cardsNow()[n]);
   /** Тот же кадр заново, как после `answers_frame`. */
   const load = async (next = frame) => { ctx.frames[next.id] = next; await ctx.loadAnswers(next.id); };
   const html = () => PickerAnswers.render(ctx.answersState, 0, { messageCard: ctx.messageCardHtml });
   const pause = () => timers.splice(0).forEach(fn => fn && fn());
-  return { ctx, calls, notices, press, enter, click, act, mark, sends, presses, card, load, html, pause };
+  return { ctx, calls, notices, press, enter, click, act, mark, sends, presses, lookups, card, load, html, pause };
 }
 
 module.exports = { page, review, choices, block, node, key, deferred, flush, plain, CHAT, SID };

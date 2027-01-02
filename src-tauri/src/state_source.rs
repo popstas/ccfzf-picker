@@ -657,6 +657,23 @@ pub fn telegram_send(source: &Source, id: &str, body: &str, check: bool) -> Resu
     Ok(telegram_outcome(code, &output))
 }
 
+/// Кому уйдут карточки с адресатом в метке — `claude-wt telegram resolve`:
+/// только чтение, адресаты едут через stdin.
+fn telegram_resolve_remote(id: &str) -> String {
+    format!("exec $SHELL -ic 'claude-wt telegram resolve --session-id {id}'")
+}
+
+/// Потолок всей команды `telegram resolve`: сама она укладывается в 30 с,
+/// остальное — ssh и rc интерактивного шелла.
+const TELEGRAM_RESOLVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
+
+/// `body` — `{v, items}` на stdin команды; ответ — как есть, старый ccfzf — `update ccfzf`.
+pub fn telegram_resolve(source: &Source, id: &str, body: &str) -> Result<serde_json::Value, String> {
+    let (code, output) =
+        run_bounded(source, id, telegram_resolve_remote(id), Some(body), TELEGRAM_RESOLVE_TIMEOUT)?;
+    Ok(clarify_outcome(code, &output))
+}
+
 /// Переписать сообщение по указанию человека (Alt+Q в карточке). Отдельная
 /// команда, а не режим `clarify`: старый ccfzf вернул бы пояснение, и оно
 /// попало бы в сообщение человеку.
@@ -802,7 +819,7 @@ pub fn looks_like_session_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, rewrite_message, rewrite_remote, telegram_outcome, telegram_remote, telegram_send, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, notify_remote, ExtendMode, answers_args, json_outcome, messages_args, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
+        auto_compact_args, clarify_outcome, clarify_question, clarify_remote, rewrite_message, rewrite_remote, telegram_outcome, telegram_remote, telegram_resolve, telegram_resolve_remote, telegram_send, false_call_remote, session_false_call, command_for, comment_args, compact_remote, dump_args, end_outcome, end_remote, extend_remote, notify_remote, ExtendMode, answers_args, json_outcome, messages_args, session_answers, run_end, run_compact, run_extend, dump_env_prefix, looks_like_session_id, search_args, search_stdin, session_name_args, skills_args, sources_from,
         state_args, Source, DUMP_ENV,
         task_jev_key, task_jev_key_remote, task_summary, task_summary_remote, task_status, task_status_remote, task_statuses, list_remote, step_types,
     };
@@ -929,6 +946,10 @@ mod tests {
             rewrite_remote(id),
             "exec $SHELL -ic 'claude-wt session rewrite-message --session-id b5a54ce3-a022-4c9a-aa91-e306d75bdc76'"
         );
+        assert_eq!(
+            telegram_resolve_remote(id),
+            "exec $SHELL -ic 'claude-wt telegram resolve --session-id b5a54ce3-a022-4c9a-aa91-e306d75bdc76'"
+        );
     }
 
     /// `update ccfzf` — это «точно не ушло», и карточка отпирается: признать им
@@ -959,6 +980,8 @@ mod tests {
         assert!(telegram_send(&Source::Ssh("h".into()), "x; rm -rf ~", "{}", true).is_err());
         assert!(rewrite_message(&Source::Local, id, "{}").is_err());
         assert!(rewrite_message(&Source::Ssh("h".into()), "x; rm -rf ~", "{}").is_err());
+        assert!(telegram_resolve(&Source::Local, id, "{}").is_err());
+        assert!(telegram_resolve(&Source::Ssh("h".into()), "x; rm -rf ~", "{}").is_err());
     }
 
     #[test]
